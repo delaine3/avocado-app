@@ -29,6 +29,7 @@ export async function createChildPlant(
   const notes = formData.get("notes")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
   const inSoil = formData.get("in_soil") === "on";
+  const weatherExposed = inSoil && formData.get("weather_exposed") === "on";
 
   if (!parentPlantId) {
     return { ok: false, message: "Parent plant is missing." };
@@ -66,6 +67,7 @@ export async function createChildPlant(
     user_id: user.id,
     is_private: isPrivate,
     in_soil: inSoil,
+    weather_exposed: weatherExposed,
     parent_plant_id: Number(parentPlantId),
   });
 
@@ -101,6 +103,7 @@ export async function createPlant(
   const notes = formData.get("notes")?.toString().trim() || null;
   const is_private = formData.get("is_private") === "on";
   const in_soil = formData.get("in_soil") === "on";
+  const weather_exposed = in_soil && formData.get("weather_exposed") === "on";
   const parent_plant_id_raw = formData.get("parent_plant_id")?.toString();
   const parent_plant_id = parent_plant_id_raw
     ? Number(parent_plant_id_raw)
@@ -123,6 +126,7 @@ export async function createPlant(
     user_id: user.id,
     is_private,
     in_soil,
+    weather_exposed,
     parent_plant_id,
   });
 

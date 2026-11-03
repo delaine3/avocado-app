@@ -77,6 +77,13 @@ export default function NewPlantForm() {
 
       <div>
         <label className="flex items-center gap-3">
+          <input type="checkbox" name="weather_exposed" className="h-6 w-6" />
+          <span className="font-medium">Exposed to outdoor rain and heat</span>
+        </label>
+        <p className="mt-2 text-sm text-stone-500">Only enable for soil plants outside. Rain estimates do not count as manual watering.</p>
+      </div>
+      <div>
+        <label className="flex items-center gap-3">
           <input type="checkbox" name="is_private" className="h-6 w-6" />
           <span className="font-medium">Keep this plant private?</span>
         </label>

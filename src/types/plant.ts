@@ -24,6 +24,7 @@ export interface Plant {
   label?: string;
   is_private: boolean;
   in_soil: boolean;
+  weather_exposed?: boolean;
   parent_plant_id: number | null;
   most_recent_action: CareActionType | string;
   health_status: "healthy" | "struggling" | "recovering" | "dead";

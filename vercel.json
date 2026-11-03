@@ -1,8 +1,8 @@
 {
   "crons": [
     {
-      "path": "/api/check-plant-care",
-      "schedule": "0 9 * * *"
+      "path": "/api/weather-check",
+      "schedule": "0 7 * * *"
     }
   ]
 }

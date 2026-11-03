@@ -150,6 +150,10 @@ export default async function PlantDetailPage({
       : Promise.resolve({ data: null, error: null }),
   ]);
 
+  const {data:plantWeather} = isOwner && typedPlant.in_soil && typedPlant.weather_exposed
+    ? await supabase.from("plant_weather_events").select("weather_date,rainfall_mm,max_temp_c")
+      .eq("plant_id",plantId).eq("user_id",user.id).order("weather_date",{ascending:false}).limit(14)
+    : {data:null};
   const typedCareLogs = (careLogs ?? []) as CareLog[];
   const typedChildPlants = (childPlants ?? []) as ChildPlant[];
   const typedParentPlant = parentPlant as ParentPlant;
@@ -274,6 +278,21 @@ export default async function PlantDetailPage({
           </div>
         </section>
 
+        {isOwner && typedPlant.in_soil && typedPlant.weather_exposed && (
+          <section className="mt-8 rounded border bg-white/80 p-4 text-stone-900">
+            <h2 className="text-lg font-semibold">🌦️ Outdoor weather history</h2>
+            <p className="mt-1 text-sm">Estimated rainfall and maximum heat at the garden coordinates. Not watering logs or moisture measurements.</p>
+            {!plantWeather?.length ? <p className="mt-3 text-sm">No completed-day weather records yet. Configure the location and daily check.</p> :
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">{plantWeather.map(day=>
+                <div key={day.weather_date} className="rounded border p-3">
+                  <p className="font-semibold">{day.weather_date}</p>
+                  <p>🌧️ {day.rainfall_mm} mm modeled rain</p>
+                  <p>☀️ {day.max_temp_c}°C max</p>
+                  {Number(day.max_temp_c)>=33 && <p className="font-medium text-orange-800">Hot day: check soil moisture.</p>}
+                </div>
+              )}</div>}
+          </section>
+        )}
         {typedChildPlants.length > 0 && (
           <section className="mt-8 rounded border p-2">
             <h2 className="text-lg font-semibold">Child Plants</h2>
