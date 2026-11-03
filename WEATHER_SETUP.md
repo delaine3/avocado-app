@@ -7,7 +7,7 @@
    - **RESEND_API_KEY**: your existing Resend email API key.
    - **RESEND_FROM_EMAIL**: verified Resend sender address. Without this, the onboarding sender only works for your verified account.
    - Existing **NEXT_PUBLIC_SUPABASE_URL** and **NEXT_PUBLIC_SUPABASE_ANON_KEY** are still used.
-3. In Dashboard, detect or enter approximate garden coordinates and save. Browser detection needs HTTPS/localhost and consent. Coordinates are rounded to 2 decimals.
+3. In Dashboard, tap **Use my current location** to request your phone browser's location permission. If it cannot obtain the location or no permission prompt appears, **search for your town or nearby city and select a result**. There are no latitude/longitude input fields. Browser detection needs HTTPS/localhost, device location services, and website permission. If blocked, open AvoLog directly in Safari or Chrome and follow the on-screen permission guidance. Coordinates are rounded to 2 decimals before saving.
 4. Edit each outdoor soil plant and enable **Exposed to outdoor weather**. Indoor soil pots and plants in water remain unaffected.
 5. Deployment schedules the weather check once per day (Vercel Hobby-compatible). It saves recent model-estimated rain and max heat per outdoor soil plant, and forecasts per account. It emails the Supabase account email once per day for intense heat (36°C+), heavy rain (40mm+), gusts (70km/h+), storms, or hot dry conditions (33°C+ and minimal rain) when outdoor plants have no recent manual watering record.
 
