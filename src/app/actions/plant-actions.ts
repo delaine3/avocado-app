@@ -165,6 +165,7 @@ export async function updatePlant(
   const notes = formData.get("notes")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
   var inSoil = formData.get("in_soil") === "on";
+  const weatherExposed = formData.get("weather_exposed") === "on";
   const healthStatus = formData.get("health_status")?.toString().trim();
   var plantStatus = formData.get("plant_status")?.toString().trim();
 
@@ -200,6 +201,7 @@ export async function updatePlant(
       notes,
       is_private: isPrivate,
       in_soil: inSoil,
+      weather_exposed: inSoil && weatherExposed,
       health_status: healthStatus,
       plant_status: plantStatus,
     })

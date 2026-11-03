@@ -200,6 +200,13 @@ export default function EditPlantButton({
 
               <div>
                 <label className="flex items-center gap-3">
+                  <input type="checkbox" name="weather_exposed" defaultChecked={plant.weather_exposed ?? false} className="h-6 w-6" />
+                  <span className="font-medium">Exposed to outdoor rain and heat</span>
+                </label>
+                <p className="mt-2 text-sm text-stone-500">Enable only if this soil plant actually receives outdoor weather.</p>
+              </div>
+              <div>
+                <label className="flex items-center gap-3">
                   <input
                     type="checkbox"
                     name="is_private"

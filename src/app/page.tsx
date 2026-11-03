@@ -9,6 +9,7 @@ import { redirect } from "next/navigation";
 import LoadingLink from "../components/LoadingLink";
 import Link from "next/link";
 import FilterForm from "../components/FilterForm";
+import WeatherLocationSettings from "../components/WeatherLocationSettings";
 
 const plantStatusStyles = {
   active: "bg-green-200 text-green-800",
@@ -79,6 +80,11 @@ export default async function HomePage({
   if (!user) {
     redirect("/login");
   }
+  const [{data:gardenSettings,error:gardenError},{data:recentWeather,error:weatherError}] = await Promise.all([
+    supabase.from("weather_settings").select("latitude,longitude,location_label").eq("user_id",user.id).maybeSingle(),
+    supabase.from("weather_daily").select("weather_date,rainfall_mm,max_temp_c,record_type")
+      .eq("user_id",user.id).order("weather_date",{ascending:false}).limit(7),
+  ]);
   let plantsQuery = supabase
     .from("plants")
     .select("*", { count: "exact" })
@@ -201,6 +207,21 @@ export default async function HomePage({
             </p>
           </div>
         </div>
+        <WeatherLocationSettings settings={gardenSettings} />
+        {gardenError && <p className="mt-3 text-red-800">Weather settings unavailable. Apply the database migration.</p>}
+        {weatherError && <p className="mt-3 text-red-800">Weather records unavailable. Apply the database migration.</p>}
+        {recentWeather && recentWeather.length > 0 && (
+          <section className="mt-6 rounded-lg border bg-white/85 p-5 text-stone-900">
+            <h2 className="text-lg font-semibold">Recent garden weather estimates</h2>
+            <p className="text-sm">Past modeled conditions and upcoming forecasts. Rain is not proof of wet soil.</p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {recentWeather.map(day=><div key={day.weather_date} className="rounded border p-3">
+                <p className="font-medium">{day.weather_date} · {day.record_type === "forecast" ? "Forecast" : "Recent model"}</p>
+                <p>🌧️ {day.rainfall_mm} mm · ☀️ {day.max_temp_c}°C max</p>
+              </div>)}
+            </div>
+          </section>
+        )}
         {error && (
           <div className="mt-8 rounded border border-red-200 bg-red-50 p-5 text-red-700">
             Failed to load plants: {error.message}
@@ -287,6 +308,7 @@ export default async function HomePage({
                     : "No care logs yet"}
                 </p>
                 <p>Location: {plant.location ?? "Not set"}</p>
+                {plant.in_soil && plant.weather_exposed && <p className="mt-2 rounded bg-white/75 p-2 text-sm text-[#4a2c14]">🌦️ Outdoor weather tracking enabled. Open history for rain and heat estimates.</p>}
 
                 <p>
                   Container:{" "}
