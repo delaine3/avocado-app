@@ -1,39 +1,20 @@
-"use client";
+import Link from "next/link";
 
-import LoadingLink from "./LoadingLink";
+const links = [
+  { href: "/privacy", label: "Privacy" },
+  { href: "/terms", label: "Terms" },
+  { href: "/disclaimer", label: "Disclaimer" },
+  { href: "/community-guidelines", label: "Community guidelines" },
+];
 
 export default function Footer() {
   return (
-    <div
-      className="sticky bottom-0 z-40 w-full border-b px-4 py-3 backdrop-blur-md"
-      style={{ background: "#455411" }}
-    >
-      <div className="mx-auto flex items-center justify-end gap-3">
-        <LoadingLink
-          className="flex items-center gap-3 rounded px-3 py-2 text-white hover:bg-white/20"
-          href="/privacy"
-        >
-          Privacy
-        </LoadingLink>
-        <LoadingLink
-          className="flex items-center gap-3 rounded px-3 py-2 text-white hover:bg-white/20"
-          href="/terms"
-        >
-          Terms
-        </LoadingLink>
-        <LoadingLink
-          className="flex items-center gap-3 rounded px-3 py-2 text-white hover:bg-white/20"
-          href="/disclaimer"
-        >
-          Disclaimer
-        </LoadingLink>
-        <LoadingLink
-          className="flex items-center gap-3 rounded px-3 py-2 text-white hover:bg-white/20"
-          href="/community-guidelines"
-        >
-          Guidelines
-        </LoadingLink>
-      </div>
-    </div>
+    <footer className="relative mt-auto w-full border-t border-[#35420d] bg-[#455411] text-white">
+      <nav aria-label="Legal and site information" className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-6 gap-y-2 px-4 py-5 text-xs sm:text-sm">
+        {links.map(link => (
+          <Link key={link.href} href={link.href} className="rounded-md px-1 py-1 text-white/90 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white">{link.label}</Link>
+        ))}
+      </nav>
+    </footer>
   );
 }

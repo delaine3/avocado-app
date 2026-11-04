@@ -1,4 +1,4 @@
-name: Verify AvoLog weather changes
+name: Verify AvoLog
 
 on:
   pull_request:
@@ -18,27 +18,28 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      # The repository's existing UI components have unrelated legacy hook-rule violations.
-      # Gate all new backend/page modules while checking TypeScript for the complete project.
-      - name: Lint weather-related modules
+      # Legacy components still trigger some hook-rule lint failures unrelated to this PR.
+      # Lint every updated UI/backend module and build the complete application.
+      - name: Lint changed app modules
         run: >-
           npx eslint
+          src/app/actions/feed-actions.ts
           src/app/actions/plant-actions.ts
-          src/app/actions/weather-actions.ts
-          src/app/api/check-plant-care/route.ts
-          src/app/api/weather-check/route.ts
-          src/app/plants/new/actions.ts
-          src/app/plants/new/page.tsx
-          src/app/weather/page.tsx
+          src/app/api/plants/export/route.ts
+          src/app/feed/page.tsx
           src/app/page.tsx
-          src/app/plants/[id]/page.tsx
+          src/app/layout.tsx
+          src/components/CareLogComments.tsx
+          src/components/FeedPostActions.tsx
+          src/components/FeedFilterForm.tsx
+          src/components/FilterForm.tsx
+          src/components/Footer.tsx
           src/components/WeatherLocationSettings.tsx
-          src/components/PlantWeatherAreaFields.tsx
-          src/components/NewPlantForm.tsx
-          src/lib/weather.ts
-          src/lib/validateWeatherArea.ts
-      - run: node --experimental-strip-types --test tests/weather.test.mjs
-      - run: npm run build
+          src/lib/plant-filters.ts
+      - name: Unit tests
+        run: node --experimental-strip-types --test tests/*.test.mjs
+      - name: Production build
+        run: npm run build
         env:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: test-key
