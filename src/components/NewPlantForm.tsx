@@ -8,8 +8,9 @@ import ContainerTypeahead from "@/src/components/ContainerTypeahead";
 import SubmitButton from "@/src/components/SubmitButton";
 import { createPlant } from "@/src/app/plants/new/actions";
 import LoadingLink from "./LoadingLink";
+import PlantWeatherAreaFields, { type WeatherAreaOption } from "./PlantWeatherAreaFields";
 
-export default function NewPlantForm() {
+export default function NewPlantForm({ weatherAreas }: { weatherAreas: WeatherAreaOption[] }) {
   const [state, formAction] = useActionState(createPlant, null);
 
   useEffect(() => {
@@ -75,13 +76,8 @@ export default function NewPlantForm() {
         </p>
       </div>
 
-      <div>
-        <label className="flex items-center gap-3">
-          <input type="checkbox" name="weather_exposed" className="h-6 w-6" />
-          <span className="font-medium">Exposed to outdoor rain and heat</span>
-        </label>
-        <p className="mt-2 text-sm text-stone-500">Only enable for soil plants outside. Rain estimates do not count as manual watering.</p>
-      </div>
+      <PlantWeatherAreaFields areas={weatherAreas} />
+
       <div>
         <label className="flex items-center gap-3">
           <input type="checkbox" name="is_private" className="h-6 w-6" />

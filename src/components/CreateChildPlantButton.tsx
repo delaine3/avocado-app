@@ -6,10 +6,12 @@ import type { ActionResult } from "../app/actions/plant-actions";
 import PlantStageTypeahead from "./PlantStageTypeahead";
 import ContainerTypeahead from "./ContainerTypeahead";
 import Spinner from "./Spinner";
+import PlantWeatherAreaFields, { type WeatherAreaOption } from "./PlantWeatherAreaFields";
 
 type Props = {
   parentPlantId: number;
   parentPlantName: string;
+  weatherAreas: WeatherAreaOption[];
   action: (
     prevState: ActionResult | null,
     formData: FormData,
@@ -19,6 +21,7 @@ type Props = {
 export default function CreateChildPlantButton({
   parentPlantId,
   parentPlantName,
+  weatherAreas,
   action,
 }: Props) {
   const [open, setOpen] = useState(false);
@@ -116,6 +119,8 @@ export default function CreateChildPlantButton({
                   changes.
                 </p>
               </div>
+
+              <PlantWeatherAreaFields areas={weatherAreas} />
 
               <div>
                 <label className="flex items-center gap-3">

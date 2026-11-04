@@ -1,16 +1,27 @@
-# Free garden weather setup
+# AvoLog daily weather tracking and rain care notes
 
-1. Run **supabase/migrations/20261103_weather_care.sql** in the Supabase SQL Editor.
-2. In Vercel project settings, configure these server-side environment variables and redeploy:
-   - **SUPABASE_SERVICE_ROLE_KEY**: Supabase Project Settings > API. NEVER expose this in browser code or commit it.
-   - **CRON_SECRET**: secure random string, e.g. generated using openssl rand -hex 32.
-   - **RESEND_API_KEY**: your existing Resend email API key.
-   - **RESEND_FROM_EMAIL**: verified Resend sender address. Without this, the onboarding sender only works for your verified account.
-   - Existing **NEXT_PUBLIC_SUPABASE_URL** and **NEXT_PUBLIC_SUPABASE_ANON_KEY** are still used.
-3. In Dashboard, tap **Use my current location** to request your phone browser's location permission. If it cannot obtain the location or no permission prompt appears, **search for your town or nearby city and select a result**. There are no latitude/longitude input fields. Browser detection needs HTTPS/localhost, device location services, and website permission. If blocked, open AvoLog directly in Safari or Chrome and follow the on-screen permission guidance. Coordinates are rounded to 2 decimals before saving.
-4. Edit each outdoor soil plant and enable **Exposed to outdoor weather**. Indoor soil pots and plants in water remain unaffected.
-5. Deployment schedules the weather check once per day (Vercel Hobby-compatible). It saves recent model-estimated rain and max heat per outdoor soil plant, and forecasts per account. It emails the Supabase account email once per day for intense heat (36°C+), heavy rain (40mm+), gusts (70km/h+), storms, or hot dry conditions (33°C+ and minimal rain) when outdoor plants have no recent manual watering record.
+## Set up (free-tier services only)
 
-**Limitations:** Weather models do not detect soil moisture, do not prove a particular garden got rain, and are not official emergency warnings. Check actual soil before watering. Daily checks are not immediate alerts. Vercel Hobby scheduling may vary by an hour; Resend has free quotas; Supabase Free projects can pause; Open-Meteo free API is non-commercial and requires attribution. Removing the garden location stops future monitoring; it does not delete historical rows.
+1. Apply `supabase/migrations/20261103_weather_care.sql` if not already applied.
+2. Apply `supabase/migrations/20261104_multi_location_weather.sql` and then `20261104b_tracking_start.sql` via Supabase SQL Editor. The original single location, prior completed-day weather records, and eligible outdoor plant assignments are migrated. Existing tables stay available for rollback.
+3. In Vercel's server-only environment variables set `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`, `RESEND_API_KEY`, and a verified `RESEND_FROM_EMAIL`; retain existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. Do not expose or commit secrets.
+4. Merge and deploy the updated production build. On Dashboard, **add a weather area** using phone location permission or **town search**. No manual GPS numbers.
+5. For each outdoor plant, edit it, check **Outdoor plant exposed to rain and heat**, then select the relevant saved **weather area**. Plants indoors, under cover, or in water should not be marked as exposed.
+6. Open **Weather areas → View weather history** to see completed-day conditions for each area, including 0 mm days. Each plant's page shows weather events and automatic rain notes.
 
-The old /api/check-plant-care endpoint is separate and unchanged.
+## Records and safeguards
+
+- The Vercel Hobby cron calls `/api/weather-check` once per day at approximately 07:00 UTC.
+- Past model weather is recorded in `weather_location_daily` by **area and day**, including dry days. Records include date, estimated precipitation (mm), maximum/minimum temperature, weather code and peak gusts.
+- Only completed days are recorded; today/tomorrow forecasts are reserved for alerts. The last 3 completed days can be refreshed after a short outage; longer outages may leave gaps.
+- Each eligible outdoor soil plant linked to the area gets `plant_weather_events`. If precipitation is **at least 0.1 mm**, it gets a **private** `care_logs` entry with action `weather_note` and `weather_auto_date` containing the location, date, modeled rain, temperature and a warning that it is NOT manual watering.
+- The database uniqueness rule on `(plant_id, weather_auto_date)` prevents duplicate rain entries on cron retry. The app excludes automatic weather notes from its manual care reminder and dashboard's last-cared calculation.
+- Weather recording starts the day a plant is assigned to a weather area. The app does not claim earlier rainfall fell on a newly assigned plant.
+- Email warnings from multiple saved areas are consolidated into one daily email per account, subject to Resend Free limits. Gardening thresholds are not official weather-emergency notices.
+- Pausing an area preserves past records. Deleting an area permanently deletes its daily history and disconnects plants; past care notes remain.
+
+## Technical and safety limits
+
+Open-Meteo's free API is non-commercial and requires attribution. The data are regional numerical model estimates, not on-site rain-gauge readings or soil moisture. Precipitation totals may include non-rain forms elsewhere. Confirm conditions locally before watering. Vercel Hobby cron timing can vary within an hour and cannot send immediate storm alerts. A user can save up to eight weather areas. The daily job currently processes at most 100 active areas; if usage grows, implement pagination and batch processing.
+
+The old single-location tables remain for rollback and can be retired after the new production system is verified.

@@ -9,6 +9,7 @@ import ContainerTypeahead from "./ContainerTypeahead";
 import { Plant } from "../types/plant";
 import Spinner from "./Spinner";
 import SubmitButton from "./SubmitButton";
+import PlantWeatherAreaFields, { type WeatherAreaOption } from "./PlantWeatherAreaFields";
 
 type EditPlantButtonProps = {
   action: (
@@ -16,11 +17,13 @@ type EditPlantButtonProps = {
     formData: FormData,
   ) => Promise<ActionResult>;
   plant: Plant;
+  weatherAreas: WeatherAreaOption[];
 };
 
 export default function EditPlantButton({
   action,
   plant,
+  weatherAreas,
 }: EditPlantButtonProps) {
   const [open, setOpen] = useState(false);
 
@@ -198,13 +201,11 @@ export default function EditPlantButton({
                 </p>
               </div>
 
-              <div>
-                <label className="flex items-center gap-3">
-                  <input type="checkbox" name="weather_exposed" defaultChecked={plant.weather_exposed ?? false} className="h-6 w-6" />
-                  <span className="font-medium">Exposed to outdoor rain and heat</span>
-                </label>
-                <p className="mt-2 text-sm text-stone-500">Enable only if this soil plant actually receives outdoor weather.</p>
-              </div>
+              <PlantWeatherAreaFields
+                areas={weatherAreas}
+                defaultExposed={plant.weather_exposed ?? false}
+                defaultAreaId={plant.weather_location_id ?? null}
+              />
               <div>
                 <label className="flex items-center gap-3">
                   <input
