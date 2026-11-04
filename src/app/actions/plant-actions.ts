@@ -182,10 +182,10 @@ export async function updatePlant(
     formData.get("container_type")?.toString().trim() || null;
   const notes = formData.get("notes")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
-  var inSoil = formData.get("in_soil") === "on";
+  let inSoil = formData.get("in_soil") === "on";
   const weatherExposed = formData.get("weather_exposed") === "on";
   const healthStatus = formData.get("health_status")?.toString().trim();
-  var plantStatus = formData.get("plant_status")?.toString().trim();
+  let plantStatus = formData.get("plant_status")?.toString().trim();
 
   const validHealthStatuses = ["healthy", "struggling", "recovering", "dead"];
 
@@ -204,8 +204,8 @@ export async function updatePlant(
   if (healthStatus == "dead") {
     plantStatus = "archived";
   }
-  if (containerType !== "water_glass") {
-    inSoil = true;
+  if (containerType === "water_glass") {
+    inSoil = false;
   }
 
   const { error } = await supabase

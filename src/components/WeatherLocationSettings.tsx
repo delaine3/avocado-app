@@ -196,7 +196,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
           Your device may ask for permission. Only an approximate location is stored.
         </p>
         {help && <div className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          <p><strong>iPhone:</strong> Settings → Privacy &amp; Security → Location Services. Also check Safari's website Location setting.</p>
+          <p><strong>iPhone:</strong> Settings → Privacy &amp; Security → Location Services. Also check Safari&apos;s website Location setting.</p>
           <p className="mt-1"><strong>Android:</strong> Settings → Location, then enable Location permission for Chrome and AvoLog.</p>
           <p className="mt-1">Open AvoLog directly in Safari or Chrome rather than an in-app browser. Town search works without location access.</p>
         </div>}
