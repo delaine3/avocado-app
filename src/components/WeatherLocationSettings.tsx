@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { CheckCircle2, CloudSun, Loader2, MapPin, Search } from "lucide-react";
+import { CheckCircle2, CloudSun, Loader2, MapPin, Search, ChevronDown } from "lucide-react";
 import {
   saveWeatherLocation,
   setWeatherLocationActive,
@@ -136,7 +136,15 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-[#d7dec0] bg-white/90 p-5 text-stone-900 shadow-sm sm:p-6">
+    <details className="group mt-5 overflow-hidden rounded-2xl border border-[#d7dec0] bg-white/90 text-stone-900 shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 marker:hidden sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="rounded-xl bg-[#e4edce] p-2.5 text-[#455411]"><CloudSun size={22} aria-hidden="true" /></span>
+          <span className="min-w-0"><strong className="block text-base">Weather areas</strong><span className="block text-xs text-stone-600">{areas.length} saved · Manage locations and weather history</span></span>
+        </span>
+        <ChevronDown aria-hidden="true" size={19} className="shrink-0 transition-transform group-open:rotate-180" />
+      </summary>
+      <section className="border-t border-stone-200 px-4 pb-5 pt-4 sm:px-6">
       <div className="flex items-start gap-3">
         <div className="rounded-xl bg-[#e4edce] p-3 text-[#455411]"><CloudSun size={24} aria-hidden="true" /></div>
         <div>
@@ -231,6 +239,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
         Recent weather models are estimates, not on-site rain-gauge readings. Conditions may differ between nearby gardens.
         Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.
       </p>
-    </section>
+      </section>
+    </details>
   );
 }

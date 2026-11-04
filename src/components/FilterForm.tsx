@@ -1,83 +1,126 @@
-type FilterFormProps = {
-  healthFilter?: string;
-  statusFilter?: string;
-  sort?: string;
-  inSoil?: string;
-};
+import Link from "next/link";
+import { Download, Search, SlidersHorizontal } from "lucide-react";
+import type { PlantFilters } from "../lib/plant-filters";
+import type { WeatherAreaOption } from "./PlantWeatherAreaFields";
+
 export default function FilterForm({
-  statusFilter,
-  healthFilter,
-  inSoil,
-  sort,
-}: FilterFormProps) {
+  filters, weatherAreas,
+}: { filters: PlantFilters; weatherAreas: WeatherAreaOption[] }) {
+  const inputStyle = "mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900";
+  const exportFields: Record<string, string> = {
+    q: filters.q, search_by: filters.searchBy, sort: filters.sort,
+    health: filters.health, status: filters.status, in_soil: filters.inSoil,
+    stage: filters.stage, visibility: filters.visibility, weather: filters.weather,
+    weather_area: filters.weatherArea ? String(filters.weatherArea) : "",
+  };
+
   return (
-    <details className="relative mt-6">
-      <summary className="cursor-pointer rounded bg-[#4a2c14] px-4 py-2 text-white"></summary>
-
-      <form
-        method="GET"
-        className="absolute z-10 mt-2 flex min-w-64 flex-col gap-3 rounded border bg-white p-4 shadow-lg"
-      >
-        <label>
-          Sort
-          <select
-            name="sort"
-            defaultValue={sort ?? "newest"}
-            className="mt-1 w-full rounded border px-3 py-2"
-          >
-            <option value="newest">Newest added</option>
-            <option value="oldest">Oldest added</option>
-            <option value="name_asc">Name A → Z</option>
-            <option value="name_desc">Name Z → A</option>
-          </select>
-        </label>
-        <label>
-          Health
-          <select
-            name="health"
-            defaultValue={healthFilter ?? ""}
-            className="mt-1 w-full rounded border px-3 py-2"
-          >
-            <option value="">All health</option>
-            <option value="healthy">Healthy</option>
-            <option value="struggling">Struggling</option>
-            <option value="recovering">Recovering</option>
-            <option value="dead">Dead</option>
-          </select>
-        </label>
-
-        <label>
-          Plant status
-          <select
-            name="status"
-            defaultValue={statusFilter ?? ""}
-            className="mt-1 w-full rounded border px-3 py-2"
-          >
-            <option value="">All plants</option>
-            <option value="active">Active</option>
-            <option value="gifted">Gifted</option>
-            <option value="archived">Archived</option>
-          </select>
-        </label>
-        <label>
-          In Soil
-          <select
-            name="in_soil"
-            defaultValue={inSoil ?? ""}
-            className="mt-1 w-full rounded border px-3 py-2"
-          >
-            <option value="">All plants</option>
-            <option value="true">True</option>
-            <option value="false">False</option>
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="rounded bg-[#4a2c14] px-4 py-2 text-white"
-        >
-          Apply
+    <div className="mt-5 space-y-3">
+      <form action="/" method="GET" className="rounded-2xl border border-[#d5d9c6] bg-white/90 p-4 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex min-w-0 flex-[2_1_220px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-3 focus-within:border-[#455411]">
+            <Search size={18} aria-hidden="true" className="shrink-0 text-[#455411]" />
+            <span className="sr-only">Search plants</span>
+            <input className="min-w-0 w-full py-3 text-base outline-none" type="search"
+              name="q" defaultValue={filters.q} placeholder="Find a plant..." maxLength={80} />
+          </label>
+          <button type="submit" className="min-h-11 rounded-xl bg-[#455411] px-4 text-sm font-semibold text-white">Search</button>
+        </div>
+        <details className="group mt-3">
+          <summary className="inline-flex cursor-pointer list-none items-center gap-2 rounded-lg border border-stone-300 bg-stone-50 px-3 py-2 text-sm font-semibold text-[#455411] [&::-webkit-details-marker]:hidden">
+            <SlidersHorizontal size={17} aria-hidden="true" /> Filter &amp; sort
+          </summary>
+          <div className="mt-4 grid gap-4 border-t border-stone-200 pt-4 sm:grid-cols-2 lg:grid-cols-3">
+            <label className="text-sm font-semibold">Search in
+              <select className={inputStyle} name="search_by" defaultValue={filters.searchBy}>
+                <option value="name">Plant names</option>
+                <option value="location">Plant locations</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Sort by
+              <select className={inputStyle} name="sort" defaultValue={filters.sort}>
+                <option value="newest">Recently added</option>
+                <option value="updated">Recently updated</option>
+                <option value="oldest">Oldest first</option>
+                <option value="name_asc">Name A–Z</option>
+                <option value="name_desc">Name Z–A</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Health
+              <select name="health" className={inputStyle} defaultValue={filters.health}>
+                <option value="">Any health</option>
+                {["healthy","struggling","recovering","dead"].map(v=><option key={v} value={v}>{v[0].toUpperCase()+v.slice(1)}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Plant status
+              <select name="status" className={inputStyle} defaultValue={filters.status}>
+                <option value="">All statuses</option>
+                <option value="active">Active</option>
+                <option value="gifted">Gifted</option>
+                <option value="archived">Archived</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Growth stage
+              <select name="stage" className={inputStyle} defaultValue={filters.stage}>
+                <option value="">Any stage</option>
+                {["dormant","cracked","rooting","stem_emerging","leafing","potted","outdoor","established"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Weather area
+              <select name="weather_area" className={inputStyle} defaultValue={filters.weatherArea ?? ""}>
+                <option value="">All weather areas</option>
+                {weatherAreas.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+            <fieldset className="sm:col-span-2">
+              <legend className="mb-2 text-sm font-semibold">Growing medium</legend>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { value:"",label:"All plants" },{value:"soil",label:"🪴 In soil"},{value:"water",label:"💧 In water"},
+                ].map(o=><label key={o.label} className="cursor-pointer">
+                  <input type="radio" name="in_soil" value={o.value} defaultChecked={filters.inSoil===o.value} className="peer sr-only" />
+                  <span className="inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-sm peer-checked:border-[#455411] peer-checked:bg-[#455411] peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">{o.label}</span>
+                </label>)}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">Visibility</legend>
+              <div className="flex flex-wrap gap-2">
+                {[{value:"",label:"Any"},{value:"private",label:"🔒 Private"},{value:"public",label:"🌍 Public"}].map(o=><label key={o.label} className="cursor-pointer">
+                  <input type="radio" name="visibility" value={o.value} defaultChecked={filters.visibility===o.value} className="peer sr-only" />
+                  <span className="inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-sm peer-checked:border-[#455411] peer-checked:bg-[#455411] peer-checked:text-white">{o.label}</span>
+                </label>)}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend className="mb-2 text-sm font-semibold">Outdoor weather tracking</legend>
+              <div className="flex flex-wrap gap-2">
+                {[{value:"",label:"Any"},{value:"outdoor",label:"🌦️ Tracked"},{value:"untracked",label:"Not tracked"}].map(o=><label key={o.label} className="cursor-pointer">
+                  <input type="radio" name="weather" value={o.value} defaultChecked={filters.weather===o.value} className="peer sr-only" />
+                  <span className="inline-flex rounded-full border border-stone-300 bg-white px-3 py-2 text-sm peer-checked:border-[#455411] peer-checked:bg-[#455411] peer-checked:text-white">{o.label}</span>
+                </label>)}
+              </div>
+            </fieldset>
+          </div>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <button type="submit" className="rounded-xl bg-[#455411] px-4 py-2.5 text-sm font-semibold text-white">Apply filters</button>
+            <Link href="/" className="text-sm font-semibold text-[#455411] underline">Clear all</Link>
+          </div>
+        </details>
+      </form>
+      <form action="/api/plants/export" method="GET" className="flex flex-wrap items-center justify-end gap-2">
+        {Object.entries(exportFields).map(([key,value])=><input type="hidden" key={key} name={key} value={value} />)}
+        <label htmlFor="export-format" className="text-xs font-semibold text-[#341705]">Download filtered records</label>
+        <select id="export-format" name="format" className="rounded-lg border border-[#455411]/30 bg-white px-2 py-2 text-sm">
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
+          <option value="tsv">TSV</option>
+          <option value="ndjson">JSON Lines</option>
+        </select>
+        <button type="submit" className="inline-flex items-center gap-2 rounded-lg bg-[#4a2c14] px-3 py-2 text-sm font-semibold text-white">
+          <Download size={16} aria-hidden="true" /> Export
         </button>
       </form>
-    </details>
+    </div>
   );
 }

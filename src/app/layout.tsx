@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Nunito } from "next/font/google";
 import "./globals.css";
 import Header from "../components/Header";
-import LoadingLink from "../components/LoadingLink";
 import Footer from "../components/Footer";
 
 const nunito = Nunito({
@@ -15,18 +14,12 @@ export const metadata: Metadata = {
   description: "Track your plants.",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <body
-        className={`${nunito.className} min-h-90 flex flex-col bg-stone-50 `}
-      >
+    <html lang="en" className="min-h-full antialiased">
+      <body className={`${nunito.className} flex min-h-dvh flex-col overflow-x-hidden bg-[#bed582] text-[#341705]`}>
         <Header />
-        {children}
+        <div className="flex w-full flex-1 flex-col">{children}</div>
         <Footer />
       </body>
     </html>

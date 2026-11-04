@@ -10,6 +10,7 @@ import LoadingLink from "../components/LoadingLink";
 import Link from "next/link";
 import FilterForm from "../components/FilterForm";
 import WeatherLocationSettings from "../components/WeatherLocationSettings";
+import { getPlantFilters, buildPlantQuery } from "../lib/plant-filters";
 
 const plantStatusStyles = {
   active: "bg-green-200 text-green-800",
@@ -48,7 +49,8 @@ export default async function HomePage({
     health?: string;
     status?: string;
     sort?: string;
-    in_soil?: string;
+    in_soil?: string; q?: string; search_by?: string; stage?: string;
+    visibility?: string; weather?: string; weather_area?: string;
   }>; // describes the type of the object Next.js will pass in
 }) {
   const params = await searchParams; //get search parameter object
@@ -62,10 +64,7 @@ export default async function HomePage({
     query.set("page", String(newPage));
     return `/?${query.toString()}`;
   };
-  const sort = params.sort ?? "newest";
-  const healthFilter = params.health;
-  const inSoil = params.in_soil;
-  const plantStatus = params.status;
+  const filters = getPlantFilters(params);
   const page = Math.max(1, Math.floor(Number(params.page)) || 1); //convert page to a number, default to 1, never allow anything below 1, round down to nearest int
   const pageSize = 10;
   const from = (page - 1) * pageSize; // - 1 makes sure that we index starting at 0
@@ -82,39 +81,7 @@ export default async function HomePage({
   }
   const { data: weatherAreas, error: weatherAreasError } = await supabase.from("weather_locations")
     .select("id,name,is_active").eq("user_id",user.id).order("name");
-  let plantsQuery = supabase
-    .from("plants")
-    .select("*", { count: "exact" })
-    .eq("user_id", user.id);
-
-  if (healthFilter) {
-    plantsQuery = plantsQuery.eq("health_status", healthFilter);
-  }
-  if (inSoil == "true") {
-    plantsQuery = plantsQuery.eq("in_soil", inSoil);
-  }
-  if (inSoil == "false") {
-    plantsQuery = plantsQuery.eq("in_soil", inSoil);
-  }
-  if (plantStatus) {
-    plantsQuery = plantsQuery.eq("plant_status", plantStatus);
-  }
-  if (sort === "name_asc") {
-    plantsQuery = plantsQuery.order("name", { ascending: true });
-  }
-
-  if (sort === "name_desc") {
-    plantsQuery = plantsQuery.order("name", { ascending: false });
-  }
-
-  if (sort === "oldest") {
-    plantsQuery = plantsQuery.order("started_at", { ascending: true });
-  }
-
-  if (sort === "newest") {
-    plantsQuery = plantsQuery.order("started_at", { ascending: false });
-  }
-  plantsQuery = plantsQuery.range(from, to);
+  const plantsQuery = buildPlantQuery(supabase, user.id, filters).range(from, to);
   const [
     { data: plants, error, count },
     { data: careLogs, error: careLogsError },
@@ -175,35 +142,20 @@ export default async function HomePage({
   }
 
   const visiblePages = Array.from(
-    {
-      length: Math.min(10, Math.max(0, totalPages - page - 1)),
-    },
-    (_, index) => page + index + 1,
+    { length: Math.min(5, totalPages) },
+    (_, index) => Math.min(Math.max(1, page - 2), Math.max(1, totalPages - 4)) + index,
   );
   return (
     <main className="min-h-screen p-4 sm:p-8 page">
       <div className="mx-auto max-w-5xl">
-        <div
-          className="flex items-start justify-between gap-3 rounded border border-white/30 p-4 shadow-sm"
-          style={{
-            backdropFilter: "blur(16px)",
-            WebkitBackdropFilter: "blur(16px)",
-            backgroundColor: "rgba(255, 255, 255, 0.65)",
-          }}
-        >
-          <FilterForm
-            healthFilter={healthFilter}
-            statusFilter={plantStatus}
-            sort={sort}
-          />
-          <div>
-            <h1 className="text-4xl font-bold tracking-tight title">
-              AvoLog🌱🥑
-            </h1>
-            <p className="mt-3 text-lg">
-              Track your plants, water changes, growth, and photos.
-            </p>
-          </div>
+        <div className="rounded-2xl border border-white/40 bg-white/75 px-5 py-5 shadow-sm sm:px-6">
+          <h1 className="text-3xl font-extrabold tracking-tight text-[#4a2c14] sm:text-4xl">
+            Your plants 🌱
+          </h1>
+          <p className="mt-2 text-sm text-[#5b4636] sm:text-base">
+            Search, check growth, and track care across your collection.
+          </p>
+          <FilterForm filters={filters} weatherAreas={weatherAreas ?? []} />
         </div>
         <WeatherLocationSettings areas={weatherAreas ?? []} />
         {weatherAreasError && <p className="mt-3 rounded bg-red-50 p-3 text-red-800">Weather locations unavailable. Apply the new database migration.</p>}
@@ -217,7 +169,13 @@ export default async function HomePage({
             Failed to load care logs: {careLogsError.message}
           </div>
         )}
-        <section className="mt-10 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <p className="mt-5 text-sm font-semibold text-[#4a2c14]">{count ?? 0} plant{count === 1 ? "" : "s"} match your filters</p>
+        {!error && !plantsWithCareData.length && (
+          <div className="mt-4 rounded-xl border bg-white/80 p-6 text-center">
+            No plants match those filters. <Link href="/" className="font-semibold underline">Clear filters</Link>
+          </div>
+        )}
+        <section className="mt-5 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {plantsWithCareData.map((plant) => (
             <div
               key={plant.id}
@@ -340,7 +298,7 @@ export default async function HomePage({
             </div>
           ))}
         </section>{" "}
-        <div className="mt-8 flex items-center justify-center gap-4">
+        <nav aria-label="Plant pages" className="mt-8 flex flex-wrap items-center justify-center gap-2">
           {page > 1 && (
             <Link
               className="rounded-lg bg-[#4a2c14] px-4 py-2 text-lg text-white"
@@ -350,7 +308,7 @@ export default async function HomePage({
             </Link>
           )}
           <span>
-            Page {page} of {totalPages}
+            Page {totalPages ? page : 0} of {totalPages}
           </span>
           {page < totalPages && (
             <Link
@@ -358,11 +316,6 @@ export default async function HomePage({
               href={buildPageHref(page + 1)}
             >
               ❯
-            </Link>
-          )}
-          {page > 1 && (
-            <Link className="rounded border p-2" href={buildPageHref(1)}>
-              1
             </Link>
           )}
           {visiblePages.map((pageNumber) => (
@@ -374,15 +327,8 @@ export default async function HomePage({
               {pageNumber}
             </Link>
           ))}
-          {page < totalPages && (
-            <Link
-              className="rounded border p-2"
-              href={buildPageHref(totalPages)}
-            >
-              Last
-            </Link>
-          )}
-        </div>
+
+        </nav>
       </div>
     </main>
   );
