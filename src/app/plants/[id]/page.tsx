@@ -126,6 +126,7 @@ export default async function PlantDetailPage({
     { data: allPlants },
     { data: childPlants },
     { data: parentPlant },
+    { data: weatherAreas },
   ] = await Promise.all([
     careLogsQuery,
 
@@ -148,6 +149,9 @@ export default async function PlantDetailPage({
           .eq("id", typedPlant.parent_plant_id)
           .single()
       : Promise.resolve({ data: null, error: null }),
+
+    supabase.from("weather_locations").select("id,name,is_active")
+      .eq("user_id",user.id).order("name"),
   ]);
 
   const {data:plantWeather} = isOwner && typedPlant.in_soil && typedPlant.weather_exposed
@@ -157,6 +161,7 @@ export default async function PlantDetailPage({
   const typedCareLogs = (careLogs ?? []) as CareLog[];
   const typedChildPlants = (childPlants ?? []) as ChildPlant[];
   const typedParentPlant = parentPlant as ParentPlant;
+  const currentWeatherArea = (weatherAreas ?? []).find(area => area.id === typedPlant.weather_location_id);
 
   const plantOptions = (
     (allPlants ?? []) as { id: number; name: string }[]
@@ -205,11 +210,12 @@ export default async function PlantDetailPage({
 
             {isOwner && (
               <div className="flex flex-wrap gap-3">
-                <EditPlantButton action={updatePlant} plant={typedPlant} />
+                <EditPlantButton action={updatePlant} plant={typedPlant} weatherAreas={weatherAreas ?? []} />
 
                 <CreateChildPlantButton
                   parentPlantId={typedPlant.id}
                   parentPlantName={typedPlant.name}
+                  weatherAreas={weatherAreas ?? []}
                   action={createChildPlant}
                 />
               </div>
@@ -260,6 +266,16 @@ export default async function PlantDetailPage({
             </p>
           </div>
 
+          {isOwner && typedPlant.weather_exposed && (
+            <div className="rounded border p-2">
+              <h2 className="text-lg font-semibold">Garden weather area</h2>
+              {currentWeatherArea ? (
+                <Link href={`/weather?location=${currentWeatherArea.id}`} className="mt-2 inline-block text-[#455411] underline">
+                  {currentWeatherArea.name} · Daily history
+                </Link>
+              ) : <p className="mt-2 text-amber-800">Select a weather area in Edit Plant.</p>}
+            </div>
+          )}
           <div className="rounded border p-2">
             <h2 className="text-lg font-semibold">Container Type</h2>
             <p className="mt-2">
@@ -281,6 +297,8 @@ export default async function PlantDetailPage({
         {isOwner && typedPlant.in_soil && typedPlant.weather_exposed && (
           <section className="mt-8 rounded border bg-white/80 p-4 text-stone-900">
             <h2 className="text-lg font-semibold">🌦️ Outdoor weather history</h2>
+            {currentWeatherArea && <Link className="mt-1 inline-block text-sm font-medium text-[#455411] underline"
+              href={`/weather?location=${currentWeatherArea.id}`}>See every recorded day for {currentWeatherArea.name}</Link>}
             <p className="mt-1 text-sm">Estimated rainfall and maximum heat at the garden coordinates. Not watering logs or moisture measurements.</p>
             {!plantWeather?.length ? <p className="mt-3 text-sm">No completed-day weather records yet. Configure the location and daily check.</p> :
               <div className="mt-3 grid gap-2 sm:grid-cols-2">{plantWeather.map(day=>
@@ -364,8 +382,8 @@ export default async function PlantDetailPage({
                           <span
                             className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 text-[10px] font-semibold uppercase tracking-normal sm:px-3 sm:text-xs sm:tracking-wide ${logMeta.className}`}
                           >
-                            <span className="leading-none">{logMeta.icon}</span>
-                            {logMeta.label}
+                            <span className="leading-none">{log.weather_auto_date ? "🌧️" : logMeta.icon}</span>
+                            {log.weather_auto_date ? "Automatically recorded rain" : logMeta.label}
                           </span>
 
                           <div
@@ -392,7 +410,8 @@ export default async function PlantDetailPage({
                             />
                           )}
 
-                        {isOwner && (
+                        {log.weather_auto_date && <p className="text-xs text-stone-700">Regional weather estimate, not a manual watering entry.</p>}
+                        {isOwner && !log.weather_auto_date && (
                           <div className="flex flex-wrap items-center gap-2">
                             <EditCareLogButton
                               action={updateCareLog}

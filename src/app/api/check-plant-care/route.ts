@@ -41,6 +41,8 @@ export async function GET(req: Request) {
   const { data: careLogs, error: logsError } = await supabase
     .from("care_logs")
     .select("plant_id, action_date")
+    .eq("user_id", user.id)
+    .is("weather_auto_date", null)
     .order("action_date", { ascending: false });
 
   if (logsError) {

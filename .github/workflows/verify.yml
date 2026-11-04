@@ -1,0 +1,44 @@
+name: Verify AvoLog weather changes
+
+on:
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      # The repository's existing UI components have unrelated legacy hook-rule violations.
+      # Gate all new backend/page modules while checking TypeScript for the complete project.
+      - name: Lint weather-related modules
+        run: >-
+          npx eslint
+          src/app/actions/plant-actions.ts
+          src/app/actions/weather-actions.ts
+          src/app/api/check-plant-care/route.ts
+          src/app/api/weather-check/route.ts
+          src/app/plants/new/actions.ts
+          src/app/plants/new/page.tsx
+          src/app/weather/page.tsx
+          src/app/page.tsx
+          src/app/plants/[id]/page.tsx
+          src/components/WeatherLocationSettings.tsx
+          src/components/PlantWeatherAreaFields.tsx
+          src/components/NewPlantForm.tsx
+          src/lib/weather.ts
+          src/lib/validateWeatherArea.ts
+      - run: node --experimental-strip-types --test tests/weather.test.mjs
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: test-key

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "../../../lib/supabase-server";
 import type { ActionResult } from "../../actions/plant-actions";
+import { validateWeatherArea } from "../../../lib/validateWeatherArea";
 
 export async function createChildPlant(
   _prevState: ActionResult | null,
@@ -30,6 +31,8 @@ export async function createChildPlant(
   const isPrivate = formData.get("is_private") === "on";
   const inSoil = formData.get("in_soil") === "on";
   const weatherExposed = inSoil && formData.get("weather_exposed") === "on";
+  const area = await validateWeatherArea(supabase, user.id, weatherExposed, formData.get("weather_location_id"));
+  if (area.error) return { ok: false, message: area.error };
 
   if (!parentPlantId) {
     return { ok: false, message: "Parent plant is missing." };
@@ -68,6 +71,8 @@ export async function createChildPlant(
     is_private: isPrivate,
     in_soil: inSoil,
     weather_exposed: weatherExposed,
+    weather_location_id: area.id,
+    weather_tracking_started_on: weatherExposed ? new Date().toISOString().slice(0, 10) : null,
     parent_plant_id: Number(parentPlantId),
   });
 
@@ -104,6 +109,8 @@ export async function createPlant(
   const is_private = formData.get("is_private") === "on";
   const in_soil = formData.get("in_soil") === "on";
   const weather_exposed = in_soil && formData.get("weather_exposed") === "on";
+  const area = await validateWeatherArea(supabase, user.id, weather_exposed, formData.get("weather_location_id"));
+  if (area.error) return { ok: false, message: area.error };
   const parent_plant_id_raw = formData.get("parent_plant_id")?.toString();
   const parent_plant_id = parent_plant_id_raw
     ? Number(parent_plant_id_raw)
@@ -127,6 +134,8 @@ export async function createPlant(
     is_private,
     in_soil,
     weather_exposed,
+    weather_location_id: area.id,
+    weather_tracking_started_on: weather_exposed ? new Date().toISOString().slice(0, 10) : null,
     parent_plant_id,
   });
 

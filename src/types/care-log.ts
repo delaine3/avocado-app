@@ -19,6 +19,7 @@ export interface CareLog {
   photo_url: string | null;
   container_type?: string | null;
   is_private: boolean;
+  weather_auto_date?: string | null;
   care_log_photos?: {
     id: number;
     photo_url: string;
