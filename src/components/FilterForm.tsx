@@ -110,7 +110,11 @@ export default function FilterForm({
       </form>
       <form action="/api/plants/export" method="GET" className="flex flex-wrap items-center justify-end gap-2">
         {Object.entries(exportFields).map(([key,value])=><input type="hidden" key={key} name={key} value={value} />)}
-        <label htmlFor="export-format" className="text-xs font-semibold text-[#341705]">Download filtered records</label>
+        <label htmlFor="export-dataset" className="text-xs font-semibold text-[#341705]">Download matching</label>
+        <select id="export-dataset" name="dataset" className="rounded-lg border border-[#455411]/30 bg-white px-2 py-2 text-sm">
+          <option value="plants">Plants</option>
+          <option value="care">Care history</option>
+        </select>
         <select id="export-format" name="format" className="rounded-lg border border-[#455411]/30 bg-white px-2 py-2 text-sm">
           <option value="csv">CSV</option>
           <option value="json">JSON</option>
