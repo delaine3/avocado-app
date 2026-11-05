@@ -147,7 +147,7 @@ export default async function CurrentWeatherPanel({
       ) : (
         <p className="mt-3 text-sm text-stone-700">
           Add your first garden area under{" "}
-          <a href="/#weather-areas" className="font-semibold text-[#455411] underline">Weather areas</a>
+          <Link href="/#weather-areas" className="font-semibold text-[#455411] underline">Weather areas</Link>
           {" "}to see the weather here.
         </p>
       )}
