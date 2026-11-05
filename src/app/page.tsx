@@ -10,6 +10,7 @@ import LoadingLink from "../components/LoadingLink";
 import Link from "next/link";
 import FilterForm from "../components/FilterForm";
 import WeatherLocationSettings from "../components/WeatherLocationSettings";
+import CurrentWeatherPanel from "../components/CurrentWeatherPanel";
 import { getPlantFilters, buildPlantQuery } from "../lib/plant-filters";
 
 const plantStatusStyles = {
@@ -80,7 +81,7 @@ export default async function HomePage({
     redirect("/login");
   }
   const { data: weatherAreas, error: weatherAreasError } = await supabase.from("weather_locations")
-    .select("id,name,is_active").eq("user_id",user.id).order("name");
+    .select("id,name,is_active,latitude,longitude").eq("user_id",user.id).order("name");
   const plantsQuery = buildPlantQuery(supabase, user.id, filters).range(from, to);
   const [
     { data: plants, error, count },
@@ -157,6 +158,7 @@ export default async function HomePage({
           </p>
           <FilterForm filters={filters} weatherAreas={weatherAreas ?? []} />
         </div>
+        <CurrentWeatherPanel areas={weatherAreas ?? []} />
         <WeatherLocationSettings areas={weatherAreas ?? []} />
         {weatherAreasError && <p className="mt-3 rounded bg-red-50 p-3 text-red-800">Weather locations unavailable. Apply the new database migration.</p>}
         {error && (

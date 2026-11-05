@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { describeWeather } from "../../lib/weather";
+import CurrentWeatherPanel from "../../components/CurrentWeatherPanel";
 
 type WeatherPageProps = { searchParams: Promise<{ location?: string; page?: string }> };
 
@@ -11,7 +12,7 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: areas, error: areasError } = await supabase.from("weather_locations")
-    .select("id,name,is_active").eq("user_id", user.id).order("name");
+    .select("id,name,is_active,latitude,longitude").eq("user_id", user.id).order("name");
 
   const locationId = Number(location);
   const selected = (areas ?? []).find(area => area.id === locationId) ?? areas?.[0];
@@ -59,6 +60,8 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
                 </Link>
               ))}
             </nav>
+
+            {selected && <CurrentWeatherPanel areas={[selected]} heading="Weather right now" />}
 
             <section className="mt-6 rounded-xl border border-stone-200 bg-white/90 p-5 text-stone-900">
               <h2 className="text-xl font-semibold">{selected?.name}</h2>

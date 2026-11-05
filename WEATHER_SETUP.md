@@ -25,3 +25,10 @@
 Open-Meteo's free API is non-commercial and requires attribution. The data are regional numerical model estimates, not on-site rain-gauge readings or soil moisture. Precipitation totals may include non-rain forms elsewhere. Confirm conditions locally before watering. Vercel Hobby cron timing can vary within an hour and cannot send immediate storm alerts. A user can save up to eight weather areas. The daily job currently processes at most 100 active areas; if usage grows, implement pagination and batch processing.
 
 The old single-location tables remain for rollback and can be retired after the new production system is verified.
+
+## Live current conditions on the app
+
+- Dashboard **Current weather** cards show estimated temperature, conditions, perceived temperature, humidity, wind and recent precipitation for each saved weather area. The individual location's **Weather history** page also shows that area's current conditions above its completed-day records.
+- Weather is requested server-side from Open-Meteo using the saved approximate coordinates. No new user permissions, keys, database tables or cron schedules are needed. The user doesn't need to leave the weather-area settings expanded.
+- Results are cached for roughly **15 minutes** to conserve requests on the free non-commercial Open-Meteo plan. Reopen/reload the page after that interval to see fresh model data. A failure in one area displays an unavailable message without blocking the other areas.
+- Recent rainfall is estimated **for the previous model interval** (usually around 15 minutes), not the full day's rainfall. Daily rain history and automatic rain care logs remain separate and continue to be created by the existing once-daily cron. **Current weather is not a real-time hazard-warning service.**
