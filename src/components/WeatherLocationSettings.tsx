@@ -136,7 +136,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
   }
 
   return (
-    <details className="group mt-5 overflow-hidden rounded-2xl border border-[#d7dec0] bg-white/90 text-stone-900 shadow-sm">
+    <details id="weather-areas" className="group mt-5 overflow-hidden rounded-2xl border border-[#d7dec0] bg-white/90 text-stone-900 shadow-sm">
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 marker:hidden sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-3">
           <span className="rounded-xl bg-[#e4edce] p-2.5 text-[#455411]"><CloudSun size={22} aria-hidden="true" /></span>

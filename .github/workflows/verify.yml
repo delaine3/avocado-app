@@ -35,6 +35,9 @@ jobs:
           src/components/FilterForm.tsx
           src/components/Footer.tsx
           src/components/WeatherLocationSettings.tsx
+          src/components/CurrentWeatherPanel.tsx
+          src/app/weather/page.tsx
+          src/lib/current-weather.ts
           src/lib/plant-filters.ts
       - name: Unit tests
         run: node --experimental-strip-types --test tests/*.test.mjs

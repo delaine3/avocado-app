@@ -10,6 +10,7 @@ import LoadingLink from "../components/LoadingLink";
 import Link from "next/link";
 import FilterForm from "../components/FilterForm";
 import WeatherLocationSettings from "../components/WeatherLocationSettings";
+import CurrentWeatherPanel from "../components/CurrentWeatherPanel";
 import { getPlantFilters, buildPlantQuery } from "../lib/plant-filters";
 
 const plantStatusStyles = {
@@ -80,7 +81,11 @@ export default async function HomePage({
     redirect("/login");
   }
   const { data: weatherAreas, error: weatherAreasError } = await supabase.from("weather_locations")
-    .select("id,name,is_active").eq("user_id",user.id).order("name");
+    .select("id,name,is_active,latitude,longitude").eq("user_id",user.id).order("name");
+  // Keep the rounded coordinates on the server. Client controls only need names and IDs.
+  const weatherAreaOptions = (weatherAreas ?? []).map(({ id, name, is_active }) => ({
+    id, name, is_active,
+  }));
   const plantsQuery = buildPlantQuery(supabase, user.id, filters).range(from, to);
   const [
     { data: plants, error, count },
@@ -155,9 +160,10 @@ export default async function HomePage({
           <p className="mt-2 text-sm text-[#5b4636] sm:text-base">
             Search, check growth, and track care across your collection.
           </p>
-          <FilterForm filters={filters} weatherAreas={weatherAreas ?? []} />
+          <FilterForm filters={filters} weatherAreas={weatherAreaOptions} />
         </div>
-        <WeatherLocationSettings areas={weatherAreas ?? []} />
+        <CurrentWeatherPanel areas={weatherAreas ?? []} />
+        <WeatherLocationSettings areas={weatherAreaOptions} />
         {weatherAreasError && <p className="mt-3 rounded bg-red-50 p-3 text-red-800">Weather locations unavailable. Apply the new database migration.</p>}
         {error && (
           <div className="mt-8 rounded border border-red-200 bg-red-50 p-5 text-red-700">
@@ -293,7 +299,7 @@ export default async function HomePage({
                   <Trash2 size={16} />
                 </ActionFormButton>
 
-                <EditPlantButton action={updatePlant} plant={plant} weatherAreas={weatherAreas ?? []} />
+                <EditPlantButton action={updatePlant} plant={plant} weatherAreas={weatherAreaOptions} />
               </div>
             </div>
           ))}
