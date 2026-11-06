@@ -1,4 +1,5 @@
 import type { Plant } from "../types/plant";
+import { Suspense } from "react";
 import { createSupabaseServerClient } from "../lib/supabase-server";
 import { Trash2 } from "lucide-react";
 import ActionFormButton from "../components/ActionFormButton";
@@ -162,7 +163,9 @@ export default async function HomePage({
           </p>
           <FilterForm filters={filters} weatherAreas={weatherAreaOptions} />
         </div>
-        <CurrentWeatherPanel areas={weatherAreas ?? []} />
+        <Suspense fallback={<div className="mt-5 rounded-2xl bg-white/80 p-5 text-sm">🌤️ Loading current weather...</div>}>
+          <CurrentWeatherPanel areas={weatherAreas ?? []} />
+        </Suspense>
         <WeatherLocationSettings areas={weatherAreaOptions} />
         {weatherAreasError && <p className="mt-3 rounded bg-red-50 p-3 text-red-800">Weather locations unavailable. Apply the new database migration.</p>}
         {error && (

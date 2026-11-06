@@ -4,6 +4,7 @@ import { parseCurrentWeather, fetchCurrentWeather } from "../src/lib/current-wea
 
 const example = {
   timezone_abbreviation: "SAST",
+  utc_offset_seconds: 7200,
   current: {
     time: "2026-11-05T12:15",
     interval: 900,
@@ -20,6 +21,7 @@ const example = {
 test("current weather includes model timestamp, rain interval, humidity, wind and feels-like", () => {
   const now = parseCurrentWeather(example);
   assert.equal(now.observedAt, "2026-11-05T12:15");
+  assert.equal(now.observedAtUtc, "2026-11-05T10:15:00.000Z");
   assert.equal(now.temperatureC, 30.4);
   assert.equal(now.feelsLikeC, 32.8);
   assert.equal(now.humidityPercent, 61);
@@ -40,6 +42,7 @@ test("missing optional variables never become fake zero values", () => {
   assert.equal(result.feelsLikeC, null);
   assert.equal(result.intervalMinutes, null);
   assert.equal(result.isDay, null);
+  assert.equal(result.observedAtUtc, null);
 });
 
 test("incomplete weather responses fail rather than invent conditions", () => {

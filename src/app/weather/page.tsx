@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import Link from "next/link";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { describeWeather } from "../../lib/weather";
@@ -27,6 +28,13 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
       .eq("user_id", user.id).eq("location_id", selected.id)
       .order("weather_date", { ascending: false }).range(from, to)
     : { data: null, error: null, count: 0 };
+
+  const { data: currentSamples, error: samplesError } = selected
+    ? await supabase.from("weather_current_samples")
+      .select("observed_at,temperature_c,feels_like_c,humidity_percent,recent_rain_mm,wind_kmh,weather_code")
+      .eq("user_id", user.id).eq("location_id", selected.id)
+      .order("observed_at", { ascending: false }).limit(24)
+    : { data: null, error: null };
 
   const totalPages = Math.ceil((count ?? 0) / pageSize);
   const pageHref = (n: number) => "/weather?location=" + selected?.id + "&page=" + n;
@@ -61,7 +69,27 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
               ))}
             </nav>
 
-            {selected && <CurrentWeatherPanel areas={[selected]} heading="Weather right now" />}
+            {selected && (
+              <Suspense fallback={<div className="mt-5 rounded-xl bg-white/80 p-5 text-sm">🌤️ Loading current weather...</div>}>
+                <CurrentWeatherPanel areas={[selected]} heading="Weather right now" />
+              </Suspense>
+            )}
+
+            <section className="mt-5 rounded-xl border border-stone-200 bg-white/90 p-5 text-stone-900">
+              <h2 className="text-lg font-semibold">Recent current-weather readings</h2>
+              <p className="mt-1 text-xs text-stone-600">Saved when you open the dashboard or this page. No hourly reading is claimed for times you did not visit.</p>
+              {samplesError && <p className="mt-3 text-sm text-amber-800">Cannot load saved readings. Check the current-weather database migration.</p>}
+              {!samplesError && !currentSamples?.length && <p className="mt-3 text-sm">No current readings saved yet. Reload the dashboard after this feature is deployed.</p>}
+              {!!currentSamples?.length && <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
+                {currentSamples.map(sample => (
+                  <div key={sample.observed_at} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-[#f5f8ec] p-3 text-sm">
+                    <span className="text-xs text-stone-600">{sample.observed_at.slice(0, 16).replace("T", " ")} UTC</span>
+                    <span className="font-bold">{Number(sample.temperature_c).toFixed(1)}°C · {describeWeather(sample.weather_code)}</span>
+                    <span className="text-xs text-stone-600">Recent rain {sample.recent_rain_mm == null ? "unavailable" : Number(sample.recent_rain_mm).toFixed(1) + " mm"}</span>
+                  </div>
+                ))}
+              </div>}
+            </section>
 
             <section className="mt-6 rounded-xl border border-stone-200 bg-white/90 p-5 text-stone-900">
               <h2 className="text-xl font-semibold">{selected?.name}</h2>

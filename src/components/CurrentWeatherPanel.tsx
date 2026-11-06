@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { createSupabaseServerClient } from "../lib/supabase-server";
 import {
   Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain,
   CloudSnow, CloudSun, Droplets, Moon, Sun, Wind, ArrowUpRight,
@@ -30,9 +31,10 @@ function ConditionsIcon({ code, isDay }: { code: number | null; isDay: boolean |
   return <Cloud {...props} />;
 }
 
-function WeatherCard({ area, weather }: {
+function WeatherCard({ area, weather, saved }: {
   area: WeatherAreaWithCoordinates;
   weather: CurrentWeather | null;
+  saved: boolean;
 }) {
   return (
     <article className="min-w-0 rounded-xl border border-[#dbe4c9] bg-[#f5f8ec] p-4 text-[#304012] shadow-sm">
@@ -91,6 +93,9 @@ function WeatherCard({ area, weather }: {
               </dd>
             </div>
           </dl>
+          <p className="mt-3 text-xs font-medium text-[#52691c]">
+            {saved ? "✓ This reading is saved in your weather history." : "This reading could not be saved. History will not include it."}
+          </p>
           {weather.temperatureC >= 33 && (
             <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-950">
               ☀️ Hot conditions. Check soil moisture for exposed plants.
@@ -118,9 +123,37 @@ export default async function CurrentWeatherPanel({
   areas: WeatherAreaWithCoordinates[];
   heading?: string;
 }) {
-  const results = await Promise.allSettled(
-    areas.map(area => fetchCurrentWeather(Number(area.latitude), Number(area.longitude))),
-  );
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const results = await Promise.all(areas.map(async area => {
+    try {
+      const weather = await fetchCurrentWeather(Number(area.latitude), Number(area.longitude));
+      if (!user || !weather.observedAtUtc) return { weather, saved: false };
+
+      // This write is user-scoped under Supabase RLS, never a service-role operation.
+      // Repeated page views of one 15-minute model interval are deduplicated by the primary key.
+      const { error } = await supabase.from("weather_current_samples").insert({
+        location_id: area.id,
+        user_id: user.id,
+        observed_at: weather.observedAtUtc,
+        temperature_c: weather.temperatureC,
+        feels_like_c: weather.feelsLikeC,
+        humidity_percent: weather.humidityPercent,
+        recent_rain_mm: weather.recentRainMm,
+        rain_interval_minutes: weather.intervalMinutes,
+        wind_kmh: weather.windKmh,
+        weather_code: weather.weatherCode,
+      });
+      if (error && error.code !== "23505") {
+        console.error("Could not record current weather", { code: error.code });
+        return { weather, saved: false };
+      }
+      return { weather, saved: true };
+    } catch {
+      // An outage in one weather area must not hide the others or the plant dashboard.
+      return { weather: null, saved: false };
+    }
+  }));
 
   return (
     <section aria-labelledby="current-weather-title" className="mt-5 rounded-2xl border border-[#d7dec0] bg-white/90 p-4 text-stone-900 shadow-sm sm:p-5">
@@ -130,7 +163,7 @@ export default async function CurrentWeatherPanel({
             🌤️ {heading}
           </h2>
           <p className="mt-1 text-xs text-stone-600">
-            Approximate local conditions · refreshed about every 15 minutes when you visit
+            Approximate local conditions · 15-minute updates when you reload · readings saved when viewed
           </p>
         </div>
       </div>
@@ -140,7 +173,8 @@ export default async function CurrentWeatherPanel({
             <WeatherCard
               key={area.id}
               area={area}
-              weather={results[index].status === "fulfilled" ? results[index].value : null}
+              weather={results[index].weather}
+              saved={results[index].saved}
             />
           ))}
         </div>
