@@ -4,6 +4,7 @@
  */
 export type CurrentWeather = {
   observedAt: string;
+  observedAtUtc: string | null;
   timezoneAbbreviation: string | null;
   temperatureC: number;
   feelsLikeC: number | null;
@@ -35,10 +36,17 @@ export function parseCurrentWeather(value: unknown): CurrentWeather {
     throw new Error("Incomplete current weather data");
   }
 
+  const offsetSeconds = numberOrNull(data.utc_offset_seconds);
+  // Open-Meteo's current.time is local to the queried area. Convert using its explicit offset.
+  // Without an offset we can display a reading but do not persist an ambiguous timestamp.
+  const observedAtUtc = offsetSeconds === null
+    ? null
+    : new Date(Date.parse(observedAt + "Z") - offsetSeconds * 1000).toISOString();
   const interval = numberOrNull(current.interval);
   const rain = numberOrNull(current.rain);
   return {
     observedAt,
+    observedAtUtc,
     timezoneAbbreviation:
       typeof data.timezone_abbreviation === "string" ? data.timezone_abbreviation : null,
     temperatureC,
