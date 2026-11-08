@@ -27,7 +27,7 @@ test("every completed day can be represented, even when there was no precipitati
     assert.equal(report.days[0].minTempC, 17);
     assert.equal(describeWeather(report.days[0].weatherCode), "Clear sky");
     assert.equal(describeWeather(report.days[1].weatherCode), "Rain or showers");
-    assert.match(requested[0], /past_days=3/);
+    assert.match(requested[0], /past_days=14/);
     assert.match(requested[0], /timezone=auto/);
   } finally {
     globalThis.fetch = original;
