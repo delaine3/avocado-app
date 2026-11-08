@@ -21,7 +21,7 @@ export async function fetchWeatherReport(latitude: number, longitude: number): P
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
   url.searchParams.set("daily", "precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code");
-  url.searchParams.set("past_days", "3");
+  // Repair gaps after temporary cron or provider outages, while keeping only completed days.\n  url.searchParams.set("past_days", "14");
   url.searchParams.set("forecast_days", "3");
   url.searchParams.set("timezone", "auto");
 
