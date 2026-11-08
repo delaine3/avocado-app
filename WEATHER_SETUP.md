@@ -13,7 +13,7 @@
 
 - The Vercel Hobby cron calls `/api/weather-check` once per day at approximately 07:00 UTC.
 - Past model weather is recorded in `weather_location_daily` by **area and day**, including dry days. Records include date, estimated precipitation (mm), maximum/minimum temperature, weather code and peak gusts.
-- Only completed days are recorded; today/tomorrow forecasts are reserved for alerts. The last 3 completed days can be refreshed after a short outage; longer outages may leave gaps.
+- Only completed days are recorded; today/tomorrow forecasts are reserved for alerts. The last 14 completed days can be refreshed after a short outage; longer outages may leave gaps. A backfill happens only when the daily job runs successfully; it does not replace scheduling.
 - Each eligible outdoor soil plant linked to the area gets `plant_weather_events`. If precipitation is **at least 0.1 mm**, it gets a **private** `care_logs` entry with action `weather_note` and `weather_auto_date` containing the location, date, modeled rain, temperature and a warning that it is NOT manual watering.
 - The database uniqueness rule on `(plant_id, weather_auto_date)` prevents duplicate rain entries on cron retry. The app excludes automatic weather notes from its manual care reminder and dashboard's last-cared calculation.
 - Weather recording starts the day a plant is assigned to a weather area. The app does not claim earlier rainfall fell on a newly assigned plant.
@@ -37,5 +37,5 @@ The old single-location tables remain for rollback and can be retired after the 
 
 - The November 6 production deployment failed with a Vercel Turbopack/next/font Google font resolver error. The new release removes the external build-time font dependency and uses the built-in system font stack.
 - The **Current weather** component saves each unique model observation on a signed-in dashboard/history page view in the private `weather_current_samples` table, protected by account-scoped RLS. Use `supabase/migrations/20261106_weather_current_samples.sql` before deploying. The latest 24 saved observations appear on each area's weather history page. They are samples on visits, **not a continuous weather-station feed**.
-- The scheduled completed-day history and automatic rain care logs still require the production-only `SUPABASE_SERVICE_ROLE_KEY` environment variable, which is currently absent from Vercel. Add the key directly in Vercel's Environment Variables settings; it must never be committed or exposed in browser code. The existing `CRON_SECRET` protects the scheduled endpoint.
+- The scheduled completed-day history and automatic rain care logs still require the production-only `SUPABASE_SERVICE_ROLE_KEY` environment variable, which was absent at the time this note was written. Check the variable exists in Production and redeploy after adding it; it must never be committed or exposed in browser code. The existing `CRON_SECRET` protects the scheduled endpoint.
 - Remember to enable outdoor weather tracking and select a location in each applicable plant's edit form before automatic plant-level rainfall entries can appear. This is separate from weather history for the area.
