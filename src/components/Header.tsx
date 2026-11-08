@@ -91,6 +91,12 @@ export default function Header() {
             </div>
 
             <div className="border-l-2 border-white pl-2">
+              <LoadingLink className="flex items-center gap-2 rounded px-3 py-2 text-white hover:bg-white/20" href="/farm">
+                🌼 My Farm
+              </LoadingLink>
+            </div>
+
+            <div className="border-l-2 border-white pl-2">
               <LoadingLink
                 className="flex items-center gap-3 rounded px-3 py-2 text-white hover:bg-white/20"
                 href="/feed"
