@@ -111,6 +111,14 @@ export default function ProfileDropdown({
               </LoadingLink>
 
               <LoadingLink
+                href="/farm"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded px-3 py-3 text-sm hover:bg-[#bed582]/40"
+              >
+                🌼 My Farm
+              </LoadingLink>
+
+              <LoadingLink
                 href="/feed"
                 onClick={() => setOpen(false)}
                 className="flex w-full items-center gap-2 rounded px-3 py-3 text-sm hover:bg-[#bed582]/40"
