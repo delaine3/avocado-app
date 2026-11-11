@@ -31,7 +31,7 @@ test("every scene has animals and never worms", () => {
     for (const weather of ["clear", "cloudy", "rain", "storm", "snow", "fog", "unknown"]) {
       const animals = gardenAnimals(time, weather);
       assert.ok(animals.length >= 1);
-      assert.ok(animals.every(a => !/worm/i.test(a.name && a.kind !== "worm")));
+      assert.ok(animals.every(a => !/worm/i.test(a.name) && a.kind !== "worm"));
       assert.ok(animals.every(a => !('emoji' in a)));
     }
   }
