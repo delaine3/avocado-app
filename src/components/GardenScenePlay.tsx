@@ -281,13 +281,17 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
         </div>
       </div>}
       {phase === "idle" && !menuOpen && <div className="absolute inset-0 z-20 pointer-events-none">
-        {visitors.map((visitor, index) => {
-          const position = visitor.kind === "rabbit" ? { left: "24%", top: "58%" } :
-            visitor.kind === "butterfly" ? { left: "72%", top: "36%" } :
-            { left: (20 + (index % 3) * 29) + "%", top: (45 + Math.floor(index / 3) * 16) + "%" };
+        {visitors.map(visitor => {
+          const locations: Record<string, { left: string; bottom: string }> = {
+            bird: { left: "28%", bottom: "11%" }, butterfly: { left: "76%", bottom: "42%" },
+            rooster: { left: "23%", bottom: "10%" }, rabbit: { left: "29%", bottom: "8%" },
+            owl: { left: "82%", bottom: "54%" }, fox: { left: "23%", bottom: "8%" },
+            duck: { left: "34%", bottom: "9%" }, frog: { left: "77%", bottom: "10%" },
+          };
+          const position = locations[visitor.kind];
           return <button type="button" key={visitor.kind} style={position}
             onClick={() => { reset(gameForAnimal(visitor.kind), mode); phaseRef.current = "playing"; setPhase("playing"); }}
-            className="pointer-events-auto absolute h-20 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent focus-visible:outline-4 focus-visible:outline-yellow-200"
+            className="pointer-events-auto absolute h-20 w-24 -translate-x-1/2 rounded-full bg-transparent focus-visible:outline-4 focus-visible:outline-yellow-200"
             aria-label={"Play " + visitor.name + " game"} />;
         })}
       </div>}
