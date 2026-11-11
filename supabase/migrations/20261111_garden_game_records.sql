@@ -72,9 +72,9 @@ begin
     daily_date = greatest(existing.daily_date,excluded.daily_date),
     plays = existing.plays + 1,
     updated_at = now()
-  returning garden_game_records.best_score,
-            garden_game_records.daily_best_score,
-            garden_game_records.daily_date;
+  returning existing.best_score,
+            existing.daily_best_score,
+            existing.daily_date;
 end;
 $$;
 
