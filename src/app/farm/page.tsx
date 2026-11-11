@@ -15,7 +15,7 @@ export default async function FarmPage() {
     { data: areas, error: areaError },
   ] = await Promise.all([
     supabase.from("plants")
-      .select("id,name,stage,health_status,plant_status,location,weather_exposed,started_at")
+      .select("id,name,stage,health_status,plant_status,location,weather_exposed,started_at,in_soil,container_type")
       .eq("user_id", user.id).order("created_at", { ascending: true }).limit(250),
     supabase.from("care_logs")
       .select("plant_id,action_date,action_type,photo_url")
