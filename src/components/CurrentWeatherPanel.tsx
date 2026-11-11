@@ -156,44 +156,39 @@ export default async function CurrentWeatherPanel({
   }));
 
   return (
-    <section aria-labelledby="current-weather-title" className="mt-5 rounded-2xl border border-[#d7dec0] bg-white/90 p-4 text-stone-900 shadow-sm sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 id="current-weather-title" className="text-lg font-bold text-[#4a2c14]">
-            🌤️ {heading}
-          </h2>
-          <p className="mt-1 text-xs text-stone-600">
-            Approximate local conditions · 15-minute updates when you reload · readings saved when viewed
+    <details className="group mt-5 rounded-2xl border border-[#d7dec0] bg-white/90 text-stone-900 shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 marker:hidden sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0">
+          <strong className="block text-base text-[#4a2c14]">🌤️ {heading}</strong>
+          <span className="mt-1 block text-sm text-stone-600">
+            {areas.length ? results.map((result, index) => result.weather ? areas[index].name + ": " + Math.round(result.weather.temperatureC) + "°C · " + describeWeather(result.weather.weatherCode) : areas[index].name + ": unavailable").join(" · ") : "Add a weather area to see local conditions"}
+          </span>
+        </span>
+        <span className="shrink-0 text-xs font-bold text-[#455411] group-open:hidden">Details ▾</span>
+        <span className="hidden shrink-0 text-xs font-bold text-[#455411] group-open:block">Hide ▴</span>
+      </summary>
+      <div className="border-t border-[#d7dec0] px-4 pb-5 pt-4 sm:px-5">
+        {areas.length ? (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {areas.map((area, index) => (
+              <WeatherCard key={area.id} area={area}
+                weather={results[index].weather} saved={results[index].saved} />
+            ))}
+          </div>
+        ) : (
+          <p className="text-sm text-stone-700">
+            Add a garden area under{" "}
+            <Link href="/#weather-areas" className="font-semibold text-[#455411] underline">Weather areas</Link>
+            {" "}to see the weather here.
           </p>
-        </div>
+        )}
+        {areas.length > 0 && (
+          <p className="mt-3 text-xs leading-relaxed text-stone-600">
+            Weather and rainfall are regional model estimates, not readings from your garden.
+            Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="font-medium underline">Open-Meteo</a>.
+          </p>
+        )}
       </div>
-      {areas.length ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {areas.map((area, index) => (
-            <WeatherCard
-              key={area.id}
-              area={area}
-              weather={results[index].weather}
-              saved={results[index].saved}
-            />
-          ))}
-        </div>
-      ) : (
-        <p className="mt-3 text-sm text-stone-700">
-          Add your first garden area under{" "}
-          <Link href="/#weather-areas" className="font-semibold text-[#455411] underline">Weather areas</Link>
-          {" "}to see the weather here.
-        </p>
-      )}
-      {areas.length > 0 && (
-        <p className="mt-3 text-xs leading-relaxed text-stone-600">
-          Weather and recent rainfall are regional model estimates, not readings from your garden.
-          Source:{" "}
-          <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="font-medium underline">
-            Open-Meteo
-          </a>.
-        </p>
-      )}
-    </section>
+    </details>
   );
 }

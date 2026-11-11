@@ -29,6 +29,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
   const [busy, setBusy] = useState(false);
   const [searching, setSearching] = useState(false);
   const [help, setHelp] = useState(false);
+  const [addAreaOpen, setAddAreaOpen] = useState(false);
 
   async function saveArea(latitude: number, longitude: number, fallbackName: string) {
     setBusy(true);
@@ -140,21 +141,11 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
       <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 marker:hidden sm:px-6 [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-3">
           <span className="rounded-xl bg-[#e4edce] p-2.5 text-[#455411]"><CloudSun size={22} aria-hidden="true" /></span>
-          <span className="min-w-0"><strong className="block text-base">Weather areas</strong><span className="block text-xs text-stone-600">{areas.length} saved · Manage locations and weather history</span></span>
+          <span className="min-w-0"><strong className="block text-base">Weather areas</strong><span className="block text-xs text-stone-600">{areas.length} saved · Manage locations</span></span>
         </span>
         <ChevronDown aria-hidden="true" size={19} className="shrink-0 transition-transform group-open:rotate-180" />
       </summary>
       <section className="border-t border-stone-200 px-4 pb-5 pt-4 sm:px-6">
-      <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-[#e4edce] p-3 text-[#455411]"><CloudSun size={24} aria-hidden="true" /></div>
-        <div>
-          <h2 className="text-xl font-bold">Weather areas</h2>
-          <p className="mt-1 text-sm text-stone-600">
-            Keep a daily history for each garden area, then link outdoor soil plants to it.
-          </p>
-        </div>
-      </div>
-
       {areas.length > 0 && (
         <ul className="mt-5 space-y-3">
           {areas.map(area => (
@@ -187,7 +178,13 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
         </ul>
       )}
 
-      <div className="mt-6 border-t border-stone-200 pt-5">
+      <button type="button" onClick={() => setAddAreaOpen(value => !value)}
+        aria-expanded={addAreaOpen}
+        className="mt-4 w-full rounded-xl border border-[#b9caa0] bg-[#edf4e3] px-4 py-3 text-left text-sm font-semibold text-[#455411]">
+        {addAreaOpen ? "− Hide location form" : "+ Add a weather area"}
+      </button>
+      {addAreaOpen && (
+      <div className="mt-4 border-t border-stone-200 pt-5">
         <h3 className="font-semibold">Add another weather area</h3>
         <label className="mt-3 block text-sm font-semibold" htmlFor="weather-area-name">
           Give it a name (optional)
@@ -235,6 +232,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
         </div>}
         {notice && <p role="status" className="mt-3 rounded-lg bg-[#eff5e3] p-3 text-sm">{notice}</p>}
       </div>
+      )}
       <p className="mt-4 text-xs text-stone-600">
         Recent weather models are estimates, not on-site rain-gauge readings. Conditions may differ between nearby gardens.
         Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.
