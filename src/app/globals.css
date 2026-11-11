@@ -325,3 +325,21 @@ body {
     animation: none !important;
   }
 }
+
+/* Brief, non-blocking feedback inside the garden scene. */
+.garden-game-feedback { animation: garden-game-pop .75s ease-out both; }
+.garden-game-hit { animation: garden-game-shake .35s ease-in-out; }
+@keyframes garden-game-pop {
+  0% { opacity: 0; transform: translate(-50%, 9px) scale(.8); }
+  22% { opacity: 1; transform: translate(-50%, -7px) scale(1.08); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -25px) scale(1); }
+}
+@keyframes garden-game-shake {
+  0%,100% { translate: 0 0; }
+  25%,75% { translate: -7px 0; }
+  50% { translate: 7px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-game-feedback,.garden-game-hit { animation: none !important; }
+}

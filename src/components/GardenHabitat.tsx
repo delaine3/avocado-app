@@ -2,7 +2,7 @@
 
 import type { GardenAnimal, GardenTime, GardenWeather, GardenVisitor } from "../lib/farm-scene";
 
-type Props = { visitors: GardenVisitor[]; time: GardenTime; weather: GardenWeather; temperatureC?: number | null; areaName?: string | null };
+type Props = { visitors: GardenVisitor[]; time: GardenTime; weather: GardenWeather; temperatureC?: number | null; areaName?: string | null; playing?: boolean };
 
 export function Creature({ kind }: { kind: GardenAnimal }) {
   const ink = "#354c37";
@@ -29,7 +29,7 @@ const spots: Record<GardenAnimal, { left: string; bottom: string; width: string;
   frog: { left: "73%", bottom: "10%", width: "61px", animation: "farm-hop" },
 };
 
-export default function GardenHabitat({ visitors, time, weather, temperatureC, areaName }: Props) {
+export default function GardenHabitat({ visitors, time, weather, temperatureC, areaName, playing = false }: Props) {
   const night = time === "night";
   const rainy = weather === "rain" || weather === "storm";
   const overcast = rainy || weather === "cloudy" || weather === "fog" || weather === "snow";
@@ -81,7 +81,7 @@ export default function GardenHabitat({ visitors, time, weather, temperatureC, a
         {weather === "storm" && <div className="farm-lightning pointer-events-none absolute inset-0 z-20 bg-white/60"/>}
         {night && <div className="pointer-events-none absolute inset-0 z-20 bg-[#18263c]/15"/>}
       </div>
-      {temperatureC !== null && temperatureC !== undefined && Number.isFinite(temperatureC) &&
+      {!playing && temperatureC !== null && temperatureC !== undefined && Number.isFinite(temperatureC) &&
         <div className="absolute bottom-3 right-3 z-30 rounded-full border border-white/40 bg-[#f9f6e9]/85 px-3 py-1.5 text-xs font-semibold text-[#35513e] shadow-sm backdrop-blur-sm">
           {Math.round(temperatureC)}°C{areaName ? " · "+areaName : ""}
         </div>}
