@@ -27,5 +27,6 @@ export async function saveGardenGameResult(gameId: string, mode: string, score: 
     console.error("Unable to save garden score", error);
     return { ok: false, message: "Your score couldn't be saved. Try again." };
   }
-  return { ok: true, best: Number(data.saved_best), daily: Number(data.saved_daily) };
+  const result = data as { saved_best: number; saved_daily: number };
+  return { ok: true, best: Number(result.saved_best), daily: Number(result.saved_daily) };
 }
