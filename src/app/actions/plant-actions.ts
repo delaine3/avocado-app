@@ -152,13 +152,14 @@ export async function updateCareLog(
       .from("plants")
       .update({
         container_type: containerType,
-        stage: "potted",
+        in_soil: containerIsSoil(containerType),
+        weather_exposed: false,
+        weather_location_id: null,
+        weather_tracking_started_on: null,
       })
-      .eq("id", Number(plantId));
+      .eq("id", Number(plantId)).eq("user_id", user.id);
 
-    if (plantUpdateError) {
-      return { ok: false, message: plantUpdateError.message };
-    }
+    if (plantUpdateError) return { ok: false, message: plantUpdateError.message };
   }
 
   revalidatePath(`/plants/${plantId}`);
@@ -204,9 +205,8 @@ export async function updatePlant(
   if (healthStatus == "dead") {
     plantStatus = "archived";
   }
-  if (containerType === "water_glass") {
-    inSoil = false;
-  }
+  if (containerIsWater(containerType)) inSoil = false;
+  else if (containerIsSoil(containerType)) inSoil = true;
 
   const { error } = await supabase
     .from("plants")
@@ -237,8 +237,12 @@ export async function updatePlant(
 }
 function containerIsSoil(containerType: string | null) {
   if (!containerType) return false;
+  return ["pot", "grow_bag", "outdoor_ground", "small_pot", "medium_pot",
+    "large_pot", "terracotta_pot", "ceramic_pot", "plastic_pot", "planter_box"].includes(containerType);
+}
 
-  return ["pot", "grow_bag", "outdoor_ground"].includes(containerType);
+function containerIsWater(containerType: string | null) {
+  return ["water_glass", "water_jar", "glass_vase"].includes(containerType ?? "");
 }
 
 //Create Care Log for all plants
@@ -438,13 +442,15 @@ export async function createCareLog(
     } = {
       container_type: containerType,
       in_soil: containerIsSoil(containerType),
-      location: "",
+      weather_exposed: false,
+      weather_location_id: null,
+      weather_tracking_started_on: null,
     };
 
     const { error: plantUpdateError } = await supabase
       .from("plants")
       .update(plantUpdatePayload)
-      .eq("id", Number(plantId));
+      .eq("id", Number(plantId)).eq("user_id", user.id);
 
     if (plantUpdateError) {
       return { ok: false, message: plantUpdateError.message };
