@@ -46,14 +46,35 @@ export function gardenWeather(
   return "cloudy";
 }
 
-export function gardenAnimals(time: GardenTime, weather: GardenWeather): { emoji: string; name: string }[] {
-  if (weather === "rain" || weather === "storm") return time === "night"
-    ? [{ emoji: "🦉", name: "Owl" }, { emoji: "🐸", name: "Frog" }]
-    : [{ emoji: "🦆", name: "Duck" }, { emoji: "🐦", name: "Bird" }];
+export type GardenAnimal = "bird" | "butterfly" | "rooster" | "rabbit" | "owl" | "fox" | "duck" | "frog";
+export type GardenVisitor = { kind: GardenAnimal; name: string };
+
+/**
+ * Wildlife is illustrative, not a claim that these species were observed.
+ * At least one visitor always appears; the scene never contains worms.
+ */
+export function gardenAnimals(time: GardenTime, weather: GardenWeather): GardenVisitor[] {
+  if (weather === "rain" || weather === "storm") {
+    return time === "night"
+      ? [{ kind: "owl", name: "Owl" }, { kind: "frog", name: "Frog" }]
+      : [{ kind: "duck", name: "Duck" }, { kind: "bird", name: "Bird" }];
+  }
   switch (time) {
-    case "dawn": return [{ emoji: "🐓", name: "Rooster" }, { emoji: "🐦", name: "Bird" }];
-    case "day": return [{ emoji: "🐦", name: "Bird" }, { emoji: "🦋", name: "Butterfly" }];
-    case "dusk": return [{ emoji: "🐇", name: "Rabbit" }, { emoji: "🐦", name: "Bird" }];
-    case "night": return [{ emoji: "🦉", name: "Owl" }, { emoji: "🦊", name: "Fox" }];
+    case "dawn": return [{ kind: "rooster", name: "Rooster" }, { kind: "bird", name: "Bird" }];
+    case "day": return [{ kind: "bird", name: "Bird" }, { kind: "butterfly", name: "Butterfly" }];
+    case "dusk": return [{ kind: "rabbit", name: "Rabbit" }, { kind: "butterfly", name: "Butterfly" }];
+    case "night": return [{ kind: "owl", name: "Owl" }, { kind: "fox", name: "Fox" }];
+  }
+}
+
+export function gardenWeatherLabel(weather: GardenWeather): string {
+  switch (weather) {
+    case "clear": return "Sunny";
+    case "cloudy": return "Cloudy";
+    case "rain": return "Rainy";
+    case "storm": return "Thunderstorms";
+    case "snow": return "Snowy";
+    case "fog": return "Foggy";
+    case "unknown": return "Weather unavailable";
   }
 }
