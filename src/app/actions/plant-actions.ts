@@ -208,6 +208,14 @@ export async function updatePlant(
   if (containerIsWater(containerType)) inSoil = false;
   else if (containerIsSoil(containerType)) inSoil = true;
 
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Please sign in." };
+  const { data: current, error: currentError } = await supabase.from("plants")
+    .select("in_soil,weather_exposed,weather_location_id,weather_tracking_started_on")
+    .eq("id", Number(plantId)).eq("user_id", user.id).maybeSingle();
+  if (currentError || !current) return { ok: false, message: "Plant not found." };
+
+  const keepWeather = inSoil && weatherExposed;
   const { error } = await supabase
     .from("plants")
     .update({
@@ -219,11 +227,15 @@ export async function updatePlant(
       notes,
       is_private: isPrivate,
       in_soil: inSoil,
-      weather_exposed: inSoil && weatherExposed,
+      weather_exposed: keepWeather,
+      weather_location_id: keepWeather ? current.weather_location_id : null,
+      weather_tracking_started_on: keepWeather
+        ? (current.weather_tracking_started_on ?? new Date().toISOString().slice(0, 10))
+        : null,
       health_status: healthStatus,
       plant_status: plantStatus,
     })
-    .eq("id", Number(plantId));
+    .eq("id", Number(plantId)).eq("user_id", user.id);
 
   if (error) {
     return { ok: false, message: error.message };
