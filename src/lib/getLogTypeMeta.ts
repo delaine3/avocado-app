@@ -141,8 +141,8 @@ export function getLogTypeMeta(actionType: string) {
       };
   }
 }
-// Care activities are based on how a plant is growing, not restricted by its
-// lifecycle stage. A leafing plant can still be growing roots in a jar.
+// The stage controls which growth events are offered. The growing medium
+// controls whether the care action is a water change or watering soil.
 export const careLogActions = [
   { value: "water_change", label: "Water Change" },
   { value: "watered", label: "Watered" },
@@ -167,32 +167,34 @@ export const careLogActions = [
 
 export type CareLogOption = { value: string; label: string };
 
-// Prefer relevant activities, but never hide growth observations and other
-// records because of a plant's stage.
+const stageActions: Record<string, string[]> = {
+  dormant: ["seed_crack", "root_growth"],
+  cracked: ["seed_crack", "root_growth", "stem_growth"],
+  rooting: ["root_growth", "stem_growth", "leaf_growth"],
+  stem_emerging: ["stem_growth", "root_growth", "leaf_growth"],
+  leafing: ["leaf_growth", "stem_growth", "root_growth"],
+  potted: ["leaf_growth", "stem_growth", "root_growth", "pest_check", "fertilized"],
+  outdoor: ["leaf_growth", "stem_growth", "pest_check", "pruned", "fertilized", "flowering", "fruiting", "harvest"],
+  established: ["leaf_growth", "pest_check", "pruned", "fertilized", "flowering", "fruiting", "harvest"],
+};
+
 export function getLogTypeOptionsForPlant({
-  stage,
-  inSoil,
+  stage, inSoil,
 }: {
   stage?: string | null;
   inSoil: boolean;
 }): { recommended: CareLogOption[]; other: CareLogOption[] } {
-  const early = ["dormant", "cracked", "rooting", "stem_emerging"].includes(stage ?? "");
-  const preferred = inSoil
-    ? early
-      ? ["watered", "root_growth", "stem_growth", "leaf_growth", "general_update"]
-      : ["watered", "leaf_growth", "stem_growth", "pest_check", "pruned", "general_update"]
-    : early
-      ? ["water_change", "seed_crack", "root_growth", "stem_growth", "leaf_growth", "general_update"]
-      : ["water_change", "root_growth", "stem_growth", "leaf_growth", "pest_check", "general_update"];
-
-  // Watering soil and replacing jar water are different actions.
-  const applicable = careLogActions.filter(
-    (action) => inSoil ? action.value !== "water_change" : action.value !== "watered",
+  const waterAction = inSoil ? "watered" : "water_change";
+  const allowed = [
+    waterAction,
+    ...(stageActions[stage ?? ""] ?? ["root_growth", "stem_growth", "leaf_growth"]),
+    "sunlight_adjusted",
+    "moved_location",
+    "repotted",
+    "general_update",
+  ];
+  const recommended = [...new Set(allowed)].flatMap(value =>
+    careLogActions.filter(action => action.value === value),
   );
-  return {
-    recommended: preferred.flatMap((value) =>
-      applicable.filter((action) => action.value === value),
-    ),
-    other: applicable.filter((action) => !preferred.includes(action.value)),
-  };
+  return { recommended, other: [] };
 }
