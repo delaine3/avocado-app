@@ -286,3 +286,42 @@ body {
   -webkit-appearance: none;
   appearance: none;
 }
+
+/* Garden wildlife: subtle everyday movement, not decorative emoji badges. */
+.farm-peck { animation: farm-peck 5s ease-in-out infinite; transform-origin: 50% 80%; }
+.farm-float { animation: farm-float 6s ease-in-out infinite; }
+.farm-hop { animation: farm-hop 7s ease-in-out infinite; }
+.farm-blink { animation: farm-blink 8s ease-in-out infinite; }
+.farm-walk { animation: farm-walk 10s ease-in-out infinite; }
+.farm-waddle { animation: farm-waddle 5s ease-in-out infinite; }
+.farm-wing { transform-origin: center; animation: farm-wing 2.5s ease-in-out infinite; }
+.farm-wings { transform-origin: 50% 50%; animation: farm-wing 1.4s ease-in-out infinite; }
+.farm-cloud { animation: farm-cloud 20s ease-in-out infinite alternate; }
+.farm-cloud-delayed { animation-delay: -9s; }
+.farm-rain {
+  background-image: repeating-linear-gradient(105deg, transparent 0 20px, #e4f7ffcc 21px 22px, transparent 23px 40px);
+  background-size: 60px 85px;
+  animation: farm-rain 0.9s linear infinite;
+}
+.farm-snow {
+  background-image: radial-gradient(circle, #fff 1.5px, transparent 2px);
+  background-size: 32px 44px;
+  animation: farm-rain 9s linear infinite;
+}
+.farm-lightning { animation: farm-lightning 14s linear infinite; opacity: 0; }
+@keyframes farm-peck { 0%,35%,65%,100% { transform: rotate(0deg) translateY(0); } 44%,51% { transform: rotate(10deg) translateY(3px); } }
+@keyframes farm-float { 0%,100% { transform: translate(0,0) rotate(-3deg); } 35% { transform: translate(-17px,-14px) rotate(6deg); } 65% { transform: translate(12px,-8px) rotate(-4deg); } }
+@keyframes farm-hop { 0%,32%,55%,100% { transform: translateY(0); } 41% { transform: translateY(-10px); } }
+@keyframes farm-blink { 0%,94%,100% { transform: scaleY(1); } 96% { transform: scaleY(.96); } }
+@keyframes farm-walk { 0%,100% { transform: translateX(0); } 50% { transform: translateX(18px); } }
+@keyframes farm-waddle { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@keyframes farm-wing { 0%,100% { transform: scaleX(1); } 50% { transform: scaleX(.78); } }
+@keyframes farm-cloud { from { transform: translateX(-10px); } to { transform: translateX(22px); } }
+@keyframes farm-rain { from { background-position: 0 0; } to { background-position: -60px 85px; } }
+@keyframes farm-lightning { 0%,91%,94%,100% { opacity: 0; } 92%,93% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) {
+  .farm-peck,.farm-float,.farm-hop,.farm-blink,.farm-walk,.farm-waddle,
+  .farm-wing,.farm-wings,.farm-cloud,.farm-rain,.farm-snow,.farm-lightning {
+    animation: none !important;
+  }
+}

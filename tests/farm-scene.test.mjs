@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gardenTime, gardenHour, gardenWeather, gardenAnimals } from "../src/lib/farm-scene.ts";
+import { gardenTime, gardenHour, gardenWeather, gardenAnimals, gardenWeatherLabel } from "../src/lib/farm-scene.ts";
 
 test("garden follows the hour of day", () => {
   assert.equal(gardenTime(6), "dawn");
@@ -31,7 +31,18 @@ test("every scene has animals and never worms", () => {
     for (const weather of ["clear", "cloudy", "rain", "storm", "snow", "fog", "unknown"]) {
       const animals = gardenAnimals(time, weather);
       assert.ok(animals.length >= 1);
-      assert.ok(animals.every(a => !/worm/i.test(a.name)));
+      assert.ok(animals.every(a => !/worm/i.test(a.name) && a.kind !== "worm"));
+      assert.ok(animals.every(a => !('emoji' in a)));
     }
   }
+});
+
+test("garden visitors have identifiable SVG species, not emoji", () => {
+  const types = new Set(["bird","butterfly","rooster","rabbit","owl","fox","duck","frog"]);
+  for (const time of ["dawn","day","dusk","night"]) {
+    for (const weather of ["clear","cloudy","rain","storm","snow","fog","unknown"]) {
+      for (const animal of gardenAnimals(time, weather)) assert.ok(types.has(animal.kind));
+    }
+  }
+  assert.equal(gardenWeatherLabel("storm"), "Thunderstorms");
 });

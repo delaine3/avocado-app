@@ -49,6 +49,7 @@ export default async function FarmPage() {
           observedAt: currentConditions.observedAt,
           timezone: currentConditions.timezone ?? null,
           areaName: area?.name ?? null,
+          temperatureC: currentConditions.temperatureC,
         } : null}
       />
     </main>
