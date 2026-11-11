@@ -13,6 +13,7 @@ export default async function FarmPage() {
     { data: careLogs, error: careError },
     { data: weather, error: weatherError },
     { data: areas, error: areaError },
+    { data: gameScores },
   ] = await Promise.all([
     supabase.from("plants")
       .select("id,name,stage,health_status,plant_status,location,weather_exposed,started_at,in_soil,container_type")
@@ -27,6 +28,7 @@ export default async function FarmPage() {
     supabase.from("weather_locations")
       .select("id,latitude,longitude,name").eq("user_id",user.id).eq("is_active",true)
       .order("id",{ascending:true}).limit(1),
+    supabase.from("garden_game_scores").select("game_id,mode,best_score").eq("user_id",user.id).limit(8),
   ]);
 
   // Current conditions are estimated for the saved garden area, not device location.
@@ -38,6 +40,7 @@ export default async function FarmPage() {
     <main className="min-h-screen bg-[#e8efca]">
       <FarmWorld
         accountId={user.id}
+        gameScores={gameScores ?? []}
         plants={plants ?? []}
         careLogs={careLogs ?? []}
         recentWeather={weather?.[0] ?? null}
