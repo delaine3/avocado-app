@@ -141,63 +141,60 @@ export function getLogTypeMeta(actionType: string) {
       };
   }
 }
-export function getLogTypeOptionsForStage(stage: string | null | undefined) {
-  switch (stage) {
-    case "dormant":
-    case "cracked":
-    case "rooting":
-    case "stem_emerging":
-      return [
-        { value: "water_change", label: "Water Change" },
-        { value: "seed_crack", label: "Seed Crack" },
-        { value: "root_growth", label: "Root Growth" },
-        { value: "stem_growth", label: "Stem Growth" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
-        { value: "moved_location", label: "Moved Location" },
-        { value: "repotted", label: "Repotted" },
-        { value: "general_update", label: "General Update" },
-      ];
+// The stage controls which growth events are offered. The growing medium
+// controls whether the care action is a water change or watering soil.
+export const careLogActions = [
+  { value: "water_change", label: "Water Change" },
+  { value: "watered", label: "Watered" },
+  { value: "seed_crack", label: "Seed Crack" },
+  { value: "root_growth", label: "Root Growth" },
+  { value: "stem_growth", label: "Stem Growth" },
+  { value: "leaf_growth", label: "Leaf Growth" },
+  { value: "repotted", label: "Repotted / Transferred" },
+  { value: "fertilized", label: "Fertilized" },
+  { value: "pruned", label: "Pruned" },
+  { value: "pest_check", label: "Pest Check" },
+  { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
+  { value: "moved_location", label: "Moved Location" },
+  { value: "outdoor_transplant", label: "Outdoor Transplant" },
+  { value: "weather_note", label: "Weather Note" },
+  { value: "mulched", label: "Mulched" },
+  { value: "flowering", label: "Flowering" },
+  { value: "fruiting", label: "Fruiting" },
+  { value: "harvest", label: "Harvest" },
+  { value: "general_update", label: "General Update" },
+] as const;
 
-    case "leafing":
-    case "potted":
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "stem_growth", label: "Stem Growth" },
-        { value: "repotted", label: "Repotted" },
-        { value: "fertilized", label: "Fertilized" },
-        { value: "pruned", label: "Pruned" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
-        { value: "moved_location", label: "Moved Location" },
-        { value: "outdoor_transplant", label: "Outdoor Transplant" },
-        { value: "general_update", label: "General Update" },
-      ];
+export type CareLogOption = { value: string; label: string };
 
-    case "outdoor":
-    case "established":
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "fertilized", label: "Fertilized" },
-        { value: "pruned", label: "Pruned" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "weather_note", label: "Weather Note" },
-        { value: "mulched", label: "Mulched" },
-        { value: "flowering", label: "Flowering" },
-        { value: "fruiting", label: "Fruiting" },
-        { value: "harvest", label: "Harvest" },
-        { value: "general_update", label: "General Update" },
-      ];
+const stageActions: Record<string, string[]> = {
+  dormant: ["seed_crack", "root_growth"],
+  cracked: ["seed_crack", "root_growth", "stem_growth"],
+  rooting: ["root_growth", "stem_growth", "leaf_growth"],
+  stem_emerging: ["stem_growth", "root_growth", "leaf_growth"],
+  leafing: ["leaf_growth", "stem_growth", "root_growth"],
+  potted: ["leaf_growth", "stem_growth", "root_growth", "pest_check", "fertilized"],
+  outdoor: ["leaf_growth", "stem_growth", "pest_check", "pruned", "fertilized", "flowering", "fruiting", "harvest"],
+  established: ["leaf_growth", "pest_check", "pruned", "fertilized", "flowering", "fruiting", "harvest"],
+};
 
-    default:
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "repotted", label: "Repotted" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "general_update", label: "General Update" },
-      ];
-  }
+export function getLogTypeOptionsForPlant({
+  stage, inSoil,
+}: {
+  stage?: string | null;
+  inSoil: boolean;
+}): { recommended: CareLogOption[]; other: CareLogOption[] } {
+  const waterAction = inSoil ? "watered" : "water_change";
+  const allowed = [
+    waterAction,
+    ...(stageActions[stage ?? ""] ?? ["root_growth", "stem_growth", "leaf_growth"]),
+    "sunlight_adjusted",
+    "moved_location",
+    "repotted",
+    "general_update",
+  ];
+  const recommended = [...new Set(allowed)].flatMap(value =>
+    careLogActions.filter(action => action.value === value),
+  );
+  return { recommended, other: [] };
 }

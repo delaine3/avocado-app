@@ -353,6 +353,7 @@ export default async function PlantDetailPage({
               <CareLogForm
                 plantId={typedPlant.id}
                 plantStage={typedPlant.stage}
+                inSoil={typedPlant.in_soil}
               />
             </div>
           )}

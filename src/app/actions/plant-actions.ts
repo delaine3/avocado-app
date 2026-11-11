@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { redirect } from "next/navigation";
+import { buildPlantOriginNotes, originQuestions } from "../../lib/plant-origin";
 export type ActionResult = {
   ok: boolean;
   message: string;
@@ -152,13 +153,14 @@ export async function updateCareLog(
       .from("plants")
       .update({
         container_type: containerType,
-        stage: "potted",
+        in_soil: containerIsSoil(containerType),
+        weather_exposed: false,
+        weather_location_id: null,
+        weather_tracking_started_on: null,
       })
-      .eq("id", Number(plantId));
+      .eq("id", Number(plantId)).eq("user_id", user.id);
 
-    if (plantUpdateError) {
-      return { ok: false, message: plantUpdateError.message };
-    }
+    if (plantUpdateError) return { ok: false, message: plantUpdateError.message };
   }
 
   revalidatePath(`/plants/${plantId}`);
@@ -180,7 +182,13 @@ export async function updatePlant(
   const location = formData.get("location")?.toString().trim() || null;
   const containerType =
     formData.get("container_type")?.toString().trim() || null;
-  const notes = formData.get("notes")?.toString().trim() || null;
+  const existingNotes = formData.get("notes")?.toString().trim() || "";
+  const answers: Record<string, string> = {};
+  for (const question of originQuestions) answers[question.name] = formData.get(question.name)?.toString() ?? "";
+  answers.source_detail = formData.get("source_detail")?.toString() ?? "";
+  answers.avocado_variety = formData.get("avocado_variety")?.toString() ?? "";
+  const extraStory = buildPlantOriginNotes(answers);
+  const notes = [existingNotes, extraStory].filter(Boolean).join("\n") || null;
   const isPrivate = formData.get("is_private") === "on";
   let inSoil = formData.get("in_soil") === "on";
   const weatherExposed = formData.get("weather_exposed") === "on";
@@ -204,10 +212,17 @@ export async function updatePlant(
   if (healthStatus == "dead") {
     plantStatus = "archived";
   }
-  if (containerType === "water_glass") {
-    inSoil = false;
-  }
+  if (containerIsWater(containerType)) inSoil = false;
+  else if (containerIsSoil(containerType)) inSoil = true;
 
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Please sign in." };
+  const { data: current, error: currentError } = await supabase.from("plants")
+    .select("in_soil,weather_exposed,weather_location_id,weather_tracking_started_on")
+    .eq("id", Number(plantId)).eq("user_id", user.id).maybeSingle();
+  if (currentError || !current) return { ok: false, message: "Plant not found." };
+
+  const keepWeather = inSoil && weatherExposed;
   const { error } = await supabase
     .from("plants")
     .update({
@@ -219,11 +234,15 @@ export async function updatePlant(
       notes,
       is_private: isPrivate,
       in_soil: inSoil,
-      weather_exposed: inSoil && weatherExposed,
+      weather_exposed: keepWeather,
+      weather_location_id: keepWeather ? current.weather_location_id : null,
+      weather_tracking_started_on: keepWeather
+        ? (current.weather_tracking_started_on ?? new Date().toISOString().slice(0, 10))
+        : null,
       health_status: healthStatus,
       plant_status: plantStatus,
     })
-    .eq("id", Number(plantId));
+    .eq("id", Number(plantId)).eq("user_id", user.id);
 
   if (error) {
     return { ok: false, message: error.message };
@@ -237,8 +256,12 @@ export async function updatePlant(
 }
 function containerIsSoil(containerType: string | null) {
   if (!containerType) return false;
+  return ["pot", "grow_bag", "outdoor_ground", "small_pot", "medium_pot",
+    "large_pot", "terracotta_pot", "ceramic_pot", "plastic_pot", "planter_box"].includes(containerType);
+}
 
-  return ["pot", "grow_bag", "outdoor_ground"].includes(containerType);
+function containerIsWater(containerType: string | null) {
+  return ["water_glass", "water_jar", "glass_vase"].includes(containerType ?? "");
 }
 
 //Create Care Log for all plants
@@ -433,18 +456,21 @@ export async function createCareLog(
     const plantUpdatePayload: {
       container_type: string;
       in_soil: boolean;
-      stage?: string;
-      location?: string;
+      weather_exposed: boolean;
+      weather_location_id: null;
+      weather_tracking_started_on: null;
     } = {
       container_type: containerType,
       in_soil: containerIsSoil(containerType),
-      location: "",
+      weather_exposed: false,
+      weather_location_id: null,
+      weather_tracking_started_on: null,
     };
 
     const { error: plantUpdateError } = await supabase
       .from("plants")
       .update(plantUpdatePayload)
-      .eq("id", Number(plantId));
+      .eq("id", Number(plantId)).eq("user_id", user.id);
 
     if (plantUpdateError) {
       return { ok: false, message: plantUpdateError.message };

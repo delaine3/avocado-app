@@ -266,3 +266,23 @@ body {
     padding: 2.5rem 1rem;
   }
 }
+
+/* iOS Safari date controls can retain an intrinsic width wider than the form. */
+.field-form,
+.field-form > *,
+.field-form input,
+.field-form select,
+.field-form textarea {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.field-form input[type="date"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  -webkit-appearance: none;
+  appearance: none;
+}
