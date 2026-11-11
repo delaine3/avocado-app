@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { redirect } from "next/navigation";
+import { buildPlantOriginNotes, originQuestions } from "../../lib/plant-origin";
 export type ActionResult = {
   ok: boolean;
   message: string;
@@ -181,7 +182,13 @@ export async function updatePlant(
   const location = formData.get("location")?.toString().trim() || null;
   const containerType =
     formData.get("container_type")?.toString().trim() || null;
-  const notes = formData.get("notes")?.toString().trim() || null;
+  const existingNotes = formData.get("notes")?.toString().trim() || "";
+  const answers: Record<string, string> = {};
+  for (const question of originQuestions) answers[question.name] = formData.get(question.name)?.toString() ?? "";
+  answers.source_detail = formData.get("source_detail")?.toString() ?? "";
+  answers.avocado_variety = formData.get("avocado_variety")?.toString() ?? "";
+  const extraStory = buildPlantOriginNotes(answers);
+  const notes = [existingNotes, extraStory].filter(Boolean).join("\n") || null;
   const isPrivate = formData.get("is_private") === "on";
   let inSoil = formData.get("in_soil") === "on";
   const weatherExposed = formData.get("weather_exposed") === "on";
