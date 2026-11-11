@@ -5,7 +5,7 @@ import { X, Trophy, Gamepad2 } from "lucide-react";
 import { saveGardenGameResult } from "../app/actions/garden-game-actions";
 import { GARDEN_GAMES, type GardenGameId, type GardenGameMode, type GardenGameRecord, gameForHour } from "../lib/garden-games";
 
-type Props = { featuredHour: number; records: GardenGameRecord[]; onClose: (); timezone?: string | null };
+type Props = { featuredHour: number; records: GardenGameRecord[]; onClose: () => void; timezone?: string | null };
 type Drop = { id: number; lane: number; good: boolean; position: number };
 const ARCADE_SECONDS = 35;
 const COZY_GOAL = 12;
