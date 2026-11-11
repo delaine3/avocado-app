@@ -1,12 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { transform } from "esbuild";
-
-const source = readFileSync(new URL("../src/lib/garden-games.ts", import.meta.url), "utf8");
-const compiled = transform(source, { loader: "ts", format: "esm" }).code;
-const { GARDEN_GAMES, gameForHour, isGardenGameId, isGardenGameMode, gardenDate } =
-  await import("data:text/javascript;base64," + Buffer.from(compiled).toString("base64"));
+import { GARDEN_GAMES, gameForHour, isGardenGameId, isGardenGameMode, gardenDate } from "../src/lib/garden-games.ts";
 
 test("every time period features its own game", () => {
   assert.equal(gameForHour(7), "seeds");
