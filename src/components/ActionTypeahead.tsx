@@ -1,21 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { getLogTypeOptionsForPlant } from "../lib/getLogTypeMeta";
 
 type Props = {
   plantStage?: string | null;
   inSoil: boolean;
-  defaultValue?: string | null;
-  onChange?: (value: string) => void;
+  value: string;
+  onChange: (value: string) => void;
 };
 
-export default function ActionTypeahead({
-  plantStage, inSoil, defaultValue, onChange,
-}: Props) {
-  const [value, setValue] = useState(defaultValue ?? "");
-  const [showAll, setShowAll] = useState(false);
-  const { recommended, other } = useMemo(
+export default function ActionTypeahead({ plantStage, inSoil, value, onChange }: Props) {
+  const { recommended } = useMemo(
     () => getLogTypeOptionsForPlant({ stage: plantStage, inSoil }),
     [plantStage, inSoil],
   );
@@ -26,28 +22,17 @@ export default function ActionTypeahead({
       <select
         id="care-action" name="action_type" required
         value={value}
-        onChange={(event) => { setValue(event.target.value); onChange?.(event.target.value); }}
-        className="w-full rounded border bg-white px-4 py-3 outline-none"
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full min-w-0 max-w-full rounded border bg-white px-4 py-3 outline-none"
       >
         <option value="" disabled>Select a care activity</option>
-        <optgroup label="Suggested activities">
-          {recommended.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </optgroup>
-        {(showAll || other.some((option) => option.value === value)) && (
-          <optgroup label="More activities">
-            {other.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </optgroup>
-        )}
+        {recommended.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
       </select>
-      <button
-        type="button"
-        className="mt-2 text-sm font-semibold text-[#355c2e] underline underline-offset-2"
-        onClick={() => setShowAll((previous) => !previous)}
-        aria-expanded={showAll}
-      >
-        {showAll ? "Show suggested activities only" : "Show all care activities"}
-      </button>
-      <p className="mt-1 text-xs text-stone-600">Growth and observations can be recorded at any stage.</p>
+      <p className="mt-1 text-xs text-stone-600">
+        Activities reflect this plant&apos;s stage and growing medium.
+      </p>
     </div>
   );
 }
