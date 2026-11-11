@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Camera, Flower2, Leaf, Settings2, Trophy } from "lucide-react";
+import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
+import { gardenAnimals, gardenHour, gardenTime, gardenWeather } from "../lib/farm-scene";
 
 type Plant = {
   id: number;
@@ -16,13 +17,19 @@ type Plant = {
 };
 type Care = { plant_id: number; action_date: string; action_type: string; photo_url: string | null };
 type Weather = { weather_date: string; rainfall_mm: number | null; weather_code: number | null };
-type Theme = "meadow" | "sunset" | "moonlight";
-
-const themes: Record<Theme, { label: string; sky: string; grass: string; mood: string }> = {
-  meadow: { label: "Sweet meadow", sky: "from-[#8bd6f0] via-[#d6f7ec] to-[#fef5d7]", grass: "from-[#93c669] to-[#5a9b51]", mood: "🌤️" },
-  sunset: { label: "Peachy sunset", sky: "from-[#eda4bd] via-[#ffcfaa] to-[#ffe8bc]", grass: "from-[#a2bf6a] to-[#74934d]", mood: "🌇" },
-  moonlight: { label: "Moonlit garden", sky: "from-[#252d5f] via-[#5c6599] to-[#989cb8]", grass: "from-[#5d9b79] to-[#306a61]", mood: "🌙" },
+type CurrentConditions = {
+  weatherCode: number | null;
+  recentRainMm: number | null;
+  observedAt: string;
+  timezone: string | null;
+  areaName: string | null;
 };
+const skies = {
+  dawn: "from-[#f5b98c] via-[#f8d7b2] to-[#d8ebc8]",
+  day: "from-[#8bcde9] via-[#d2eaf3] to-[#f2f0cb]",
+  dusk: "from-[#c78db4] via-[#f4ba9d] to-[#f7d6a3]",
+  night: "from-[#1a2949] via-[#3a5272] to-[#72858b]",
+} as const;
 function plantEmoji(plant: Plant): string {
   const name = plant.name.toLowerCase();
   if (plant.health_status === "dead") return "🍂";
@@ -48,16 +55,15 @@ function todayLocal(): string {
 }
 function readable(action: string) { return action.replaceAll("_", " "); }
 
-export default function FarmWorld({ accountId, plants, careLogs, recentWeather, dataError, weatherError }: {
+export default function FarmWorld({ plants, careLogs, recentWeather, currentConditions, dataError, weatherError }: {
   accountId: string; plants: Plant[]; careLogs: Care[]; recentWeather: Weather | null;
+  currentConditions: CurrentConditions | null;
   dataError: boolean; weatherError: boolean;
 }) {
-  const [theme, setTheme] = useState<Theme>("meadow");
-  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [now, setNow] = useState<Date | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
   const [plantQuery, setPlantQuery] = useState("");
   const [showAllPlants, setShowAllPlants] = useState(false);
-  const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<Plant | null>(null);
   const active = plants.filter(p => p.plant_status === "active" && p.health_status !== "dead");
   const today = todayLocal();
@@ -85,16 +91,20 @@ export default function FarmWorld({ accountId, plants, careLogs, recentWeather, 
     { name: "Orchard guardian", detail: "Raise 12 active plants", icon: "🌳", done: active.length >= 12 },
   ];
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("avolog-farm-" + accountId) || "{}");
-      if (saved.theme && saved.theme in themes) setTheme(saved.theme as Theme);
-    } catch { /* local settings are optional */ }
-    setReady(true);
-  }, [accountId]);
-  useEffect(() => {
-    if (!ready) return;
-    try { localStorage.setItem("avolog-farm-" + accountId, JSON.stringify({ theme })); } catch { /* private browsing */ }
-  }, [accountId, ready, theme]);
+    const update = () => setNow(new Date());
+    update();
+    const timer = window.setInterval(update, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const localHour = now ? gardenHour(now, currentConditions?.timezone) : 12;
+  const timeOfDay = gardenTime(localHour);
+  const conditions = gardenWeather(currentConditions?.weatherCode, currentConditions?.recentRainMm);
+  const animals = gardenAnimals(timeOfDay, conditions);
+  const rainy = conditions === "rain" || conditions === "storm";
+  const night = timeOfDay === "night";
+  const cloudy = conditions === "cloudy" || conditions === "fog" || rainy;
+  const sceneLabel = (timeOfDay === "night" ? "Night" : timeOfDay === "dawn" ? "Morning" : timeOfDay === "dusk" ? "Evening" : "Daytime") +
+    (currentConditions ? " · " + (rainy ? "Rain" : conditions === "clear" ? "Clear skies" : conditions === "cloudy" ? "Cloudy" : conditions === "storm" ? "Storm" : conditions === "fog" ? "Fog" : conditions === "snow" ? "Snow" : "Weather unavailable") : " · Weather unavailable");
   const lastCare = selected
     ? careLogs.find(c => c.plant_id === selected.id) : null;
 
@@ -106,71 +116,85 @@ export default function FarmWorld({ accountId, plants, careLogs, recentWeather, 
         </Link>
         <span className="rounded-full bg-[#fff6d6] px-4 py-2 text-sm font-extrabold text-[#806022] shadow-sm">Level {level} Gardener</span>
       </div>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[1.5rem] bg-white/90 px-5 py-4 shadow-sm">
-        <div>
-          <h1 className="text-2xl font-black text-[#314a27] sm:text-3xl">My farm</h1>
-          <p className="mt-1 text-sm text-[#5a6b45]">{active.length} growing plants · Level {level} gardener</p>
-        </div>
-        <button type="button" onClick={() => setCustomizeOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full border border-[#cbdcb9] bg-[#edf4e4] px-4 py-2 text-sm font-bold text-[#35531e]">
-          <Settings2 size={16} aria-hidden="true" /> Customize
-        </button>
+      <div className="mb-5 rounded-[1.5rem] bg-white/90 px-5 py-4 shadow-sm">
+        <h1 className="text-2xl font-black text-[#314a27] sm:text-3xl">My garden</h1>
+        <p className="mt-1 text-sm text-[#5a6b45]">{active.length} growing plants · {sceneLabel}</p>
       </div>
       {dataError && <p role="alert" className="mb-4 rounded-xl bg-rose-100 p-3 text-sm text-rose-800">Garden data could not be fully loaded. Refresh to try again.</p>}
       <div className="space-y-5">
         <div>
-          <section className="relative overflow-hidden rounded-[2rem] border-[6px] border-[#fff9e8] shadow-[0_15px_45px_#50693535]" aria-label="Interactive farm world">
-            <div className={"relative overflow-hidden bg-gradient-to-b " + themes[theme].sky}>
-              <div className="relative h-44 sm:h-52">
-                <div className="absolute left-[8%] top-5 text-5xl opacity-80" aria-hidden="true">☁️</div>
-                <div className="absolute right-[13%] top-6 text-6xl drop-shadow-lg" aria-hidden="true">{theme === "moonlight" ? "🌙" : "☀️"}</div>
-                <div className="absolute left-[48%] top-12 text-4xl" aria-hidden="true">☁️</div>
-                {theme === "moonlight" && <div className="absolute left-1/3 top-4 text-lg" aria-hidden="true">✨ ✨ ✨</div>}
-                <div className="absolute bottom-0 h-20 w-full rounded-t-[100%] bg-[#a5d18c]/65" />
-                <div className="absolute bottom-0 left-[40%] h-12 w-[75%] rounded-t-[100%] bg-[#8cb978]/80" />
-                <div className="absolute bottom-4 left-5 text-4xl drop-shadow-sm" aria-hidden="true">🌳</div>
-                <div className="absolute bottom-2 right-8 text-5xl drop-shadow-sm" aria-hidden="true">🌲</div>
+          <section className="relative overflow-hidden rounded-[1.7rem] border-[5px] border-[#fff9e8] shadow-lg"
+            aria-label={"Interactive garden scene: " + sceneLabel + ". " + animals.map(a => a.name).join(" and ") + " visiting."}>
+            <div className={"relative overflow-hidden bg-gradient-to-b " + skies[timeOfDay]}>
+              <div className="relative h-40 overflow-hidden sm:h-52">
+                {night && <div className="absolute inset-x-0 top-5 text-center text-lg tracking-[1.5em] text-white/80" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>}
+                <div className="absolute right-[12%] top-6 text-5xl sm:text-6xl" aria-hidden="true">
+                  {night ? "🌙" : rainy ? "🌧️" : cloudy ? "☁️" : timeOfDay === "dusk" ? "🌇" : "☀️"}
+                </div>
+                {cloudy && <div className="absolute left-[12%] top-7 text-5xl opacity-85" aria-hidden="true">☁️</div>}
+                <div className="absolute bottom-0 h-16 w-full rounded-t-[80%] bg-[#7ca969]/70" />
+                <div className="absolute bottom-0 left-[35%] h-12 w-[80%] rounded-t-[80%] bg-[#5d9457]/80" />
+                <div className="absolute bottom-1 left-[6%] text-5xl" aria-hidden="true">🌳</div>
+                <div className="absolute bottom-1 right-[5%] text-5xl" aria-hidden="true">🌲</div>
+                {rainy && <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-55"
+                  style={{ backgroundImage: "repeating-linear-gradient(110deg, transparent 0 14px, rgba(224,245,255,.75) 15px 16px, transparent 17px 29px)", backgroundSize: "34px 70px" }} />}
               </div>
-              <div className={"relative bg-gradient-to-b " + themes[theme].grass + " px-3 pb-8 pt-6 sm:px-6"}>
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white/85 px-3 py-3 text-sm font-semibold text-[#35552f]">
+              <div className="relative bg-gradient-to-b from-[#84b26d] via-[#77a15a] to-[#5b8246] px-3 pb-8 pt-5 sm:px-6">
+                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
                   <input id="farm-plant-search" type="search" value={plantQuery}
-                    onChange={(event) => setPlantQuery(event.target.value)}
-                    placeholder="Search your plants"
-                    className="min-w-0 flex-1 rounded-lg border border-[#c7d6b0] bg-white px-3 py-2 text-sm text-[#314a27] sm:max-w-sm" />
+                    onChange={event => setPlantQuery(event.target.value)} placeholder="Search your garden"
+                    className="min-w-0 flex-1 rounded-lg border border-[#c7d6b0] bg-white px-3 py-2 text-base text-[#314a27]" />
+                </div>
+                <div className="mb-5 flex items-end justify-around rounded-2xl border-b-[7px] border-[#9a8055] bg-[#b7d393]/60 px-3 pb-3 pt-2">
+                  {animals.map((animal, index) => (
+                    <span key={animal.name} role="img" aria-label={animal.name} title={animal.name}
+                      className={"text-4xl drop-shadow-md sm:text-5xl " + (index === 1 ? "translate-y-2" : "")}>
+                      {animal.emoji}
+                    </span>
+                  ))}
+                  <span aria-hidden="true" className="text-3xl">🌼</span>
                 </div>
                 {matchingPlants.length ? (
-                  <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 sm:gap-3">
-                    {visiblePlants.map((plant, index) => (
-                      <button
-                        type="button" key={plant.id}
-                        onClick={() => setSelected(plant)}
-                        className={"group relative flex min-h-24 min-w-0 flex-col items-center justify-end rounded-2xl border-2 border-[#d1a26b]/70 bg-[#a57847]/85 px-1 pb-2 pt-4 shadow-[inset_0_7px_0_#b88c5e,0_4px_0_#6d8751] transition hover:-translate-y-1 focus-visible:outline-2 focus-visible:outline-[#fffbbe] sm:min-h-28 " + (plant.plant_status !== "active" ? "opacity-60" : "")}
-                        aria-label={"View " + plant.name + ", " + plant.health_status}
-                        style={{ transform: "rotate(" + ((index % 3) - 1) * 0.7 + "deg)" }}
-                      >
-                        <span className="mb-1 text-3xl drop-shadow-md transition-transform group-hover:scale-125 sm:text-4xl" aria-hidden="true">{plantEmoji(plant)}</span>
-                        <span className="line-clamp-2 max-w-full rounded-md bg-[#fff5d7]/95 px-1 py-1 text-center text-[10px] font-extrabold leading-tight text-[#5c4828] sm:text-xs">{plant.name}</span>
-                        {plant.health_status === "struggling" && <span className="absolute right-1 top-1" title="Needs attention" aria-hidden="true">💛</span>}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5 sm:gap-x-4">
+                    {visiblePlants.map((plant, index) => {
+                      const inWater = plant.location?.toLowerCase().includes("water") || ["dormant","cracked","rooting"].includes(plant.stage ?? "");
+                      return (
+                        <button type="button" key={plant.id} onClick={() => setSelected(plant)}
+                          className={"group relative flex min-h-32 min-w-0 flex-col items-center justify-end overflow-hidden rounded-t-[1.4rem] rounded-b-xl border-x-[3px] border-b-[8px] border-[#6e492e] bg-gradient-to-b from-[#8cbd70] via-[#a5c97d] to-[#6e4b30] px-1 pb-2 pt-4 shadow-[0_6px_0_#4f7040] transition focus-visible:outline-4 focus-visible:outline-white sm:min-h-36 " + (plant.plant_status !== "active" ? "opacity-60" : "")}
+                          aria-label={"Open " + plant.name + ", " + plant.health_status}>
+                          <span className="absolute inset-x-0 bottom-8 h-7 rounded-t-[100%] bg-[#654327]/75" aria-hidden="true" />
+                          <span className="relative mb-1 text-4xl drop-shadow-md transition-transform group-hover:scale-110 sm:text-5xl" aria-hidden="true">
+                            {plantEmoji(plant)}
+                          </span>
+                          <span className="relative mb-1 text-lg leading-none" aria-hidden="true">{inWater ? "🫙" : "🌱"}</span>
+                          <span className="relative line-clamp-2 max-w-full rounded-md bg-[#fff7de]/95 px-1.5 py-1 text-center text-[11px] font-bold leading-tight text-[#513a25] sm:text-xs">{plant.name}</span>
+                          {plant.health_status === "struggling" && <span className="absolute right-1 top-1" title="Needs attention" aria-hidden="true">💛</span>}
+                          {index % 7 === 0 && <span className="absolute left-1 top-1 text-sm" aria-hidden="true">🌼</span>}
+                        </button>
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="rounded-2xl bg-[#fff4cb]/95 p-8 text-center text-[#466039]">
-                    <p className="text-5xl">🌱</p><p className="mt-3 font-bold">{plants.length ? "No plants match that search." : "Your farm begins with one real plant."}</p>
+                    <p className="text-5xl">🌱</p>
+                    <p className="mt-3 font-bold">{plants.length ? "No plants match that search." : "Your garden begins with one plant."}</p>
                     {!plants.length && <Link href="/plants/new" className="mt-4 inline-block rounded-full bg-[#416327] px-5 py-3 font-bold text-white">Add a plant</Link>}
                   </div>
                 )}
                 {matchingPlants.length > 18 && !plantQuery.trim() && (
                   <button type="button" onClick={() => setShowAllPlants(value => !value)}
-                    className="mt-4 w-full rounded-xl bg-white/90 px-4 py-3 text-sm font-bold text-[#395b26]">
+                    className="mt-5 w-full rounded-xl bg-white/90 px-4 py-3 text-sm font-bold text-[#395b26]">
                     {showAllPlants ? "Show fewer plants" : "Show all " + matchingPlants.length + " plants"}
                   </button>
                 )}
+                <div className="mt-6 flex items-center justify-center gap-3 text-2xl" aria-hidden="true">🌷 🌿 🌻 🌿 🌷</div>
+                {rainy && <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-25"
+                  style={{ backgroundImage: "repeating-linear-gradient(110deg, transparent 0 14px, rgba(224,245,255,.8) 15px 16px, transparent 17px 29px)", backgroundSize: "34px 70px" }} />}
               </div>
             </div>
           </section>
-          <p className="mt-2 text-center text-xs text-[#65734c]">The farm is a playful picture of your saved records, not a prediction of plant health or a substitute for checking soil.</p>
+          <p className="mt-2 text-center text-xs text-[#65734c]">A playful garden based on your saved plants and estimated local weather. Animals are illustrative.</p>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <Link href="/" className="rounded-full bg-[#4f742f] px-5 py-3 text-sm font-bold text-white">Open plant dashboard</Link>
             <button type="button" onClick={() => setProgressOpen(value => !value)}
@@ -207,33 +231,6 @@ export default function FarmWorld({ accountId, plants, careLogs, recentWeather, 
           )}
         </div>
         </div>
-
-      {customizeOpen && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-[#253823]/65 p-3 sm:p-6"
-          role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCustomizeOpen(false); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="farm-customize-heading"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[1.5rem] bg-[#fffaf0] p-5 text-[#314a27] shadow-2xl sm:p-7">
-            <div className="flex items-center justify-between gap-3">
-              <h2 id="farm-customize-heading" className="text-xl font-black">Customize your farm</h2>
-              <button type="button" onClick={() => setCustomizeOpen(false)} aria-label="Close customization"
-                className="rounded-full bg-[#e6edd8] px-3 py-2 font-bold">✕</button>
-            </div>
-            <p className="mt-2 text-sm text-[#5b6f4d]">Change the appearance of your farm.</p>
-            <h3 className="mt-6 font-bold">Sky</h3>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {(Object.keys(themes) as Theme[]).map(key => (
-                <button type="button" key={key} aria-pressed={theme === key} onClick={() => setTheme(key)}
-                  className={"rounded-full border px-4 py-2 text-sm font-bold " + (theme === key ? "border-[#3d652c] bg-[#e0efd1]" : "border-[#d7e4bd] bg-white")}>
-                  {themes[key].mood} {themes[key].label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-4 text-xs text-[#6c775e]">Your appearance preferences are saved on this device.</p>
-            <button type="button" onClick={() => setCustomizeOpen(false)}
-              className="mt-5 w-full rounded-full bg-[#4d7137] px-5 py-3 font-bold text-white">Done</button>
-          </section>
-        </div>
-      )}
 
       {selected && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#253823]/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}>
