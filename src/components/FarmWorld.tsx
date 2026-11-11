@@ -128,7 +128,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
               <div className="relative">
                 <GardenHabitat visitors={playingGarden ? animals.filter(animal => animal.kind !== "rabbit") : animals} time={timeOfDay} weather={conditions}
                   temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName}/>
-                <GardenScenePlay hour={localHour} records={gameRecords} onPlayingChange={setPlayingGarden} />
+                <GardenScenePlay hour={localHour} records={gameRecords} visitors={animals} onPlayingChange={setPlayingGarden} />
               </div>
               <div className="relative bg-gradient-to-b from-[#7da466] via-[#719a5a] to-[#587d47] px-3 pb-8 pt-5 sm:px-6">
                 <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
