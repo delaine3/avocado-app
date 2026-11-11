@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { getLogTypeOptionsForPlant } from "../lib/getLogTypeMeta";
 
 type Props = {
@@ -20,13 +20,6 @@ export default function ActionTypeahead({
     [plantStage, inSoil],
   );
 
-  useEffect(() => {
-    if (value && ![...recommended, ...other].some((option) => option.value === value)) {
-      setValue("");
-      onChange?.("");
-    }
-  }, [value, recommended, other, onChange]);
-
   return (
     <div>
       <label htmlFor="care-action" className="mb-2 block font-medium">What happened?</label>
@@ -40,7 +33,7 @@ export default function ActionTypeahead({
         <optgroup label="Suggested activities">
           {recommended.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </optgroup>
-        {showAll && (
+        {(showAll || other.some((option) => option.value === value)) && (
           <optgroup label="More activities">
             {other.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </optgroup>
