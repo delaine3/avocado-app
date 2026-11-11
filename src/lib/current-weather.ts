@@ -7,7 +7,6 @@ export type CurrentWeather = {
   observedAtUtc: string | null;
   timezoneAbbreviation: string | null;
   timezone: string | null;
-  timezone: string | null;
   temperatureC: number;
   feelsLikeC: number | null;
   humidityPercent: number | null;
@@ -51,7 +50,6 @@ export function parseCurrentWeather(value: unknown): CurrentWeather {
     observedAtUtc,
     timezoneAbbreviation:
       typeof data.timezone_abbreviation === "string" ? data.timezone_abbreviation : null,
-    timezone: typeof data.timezone === "string" ? data.timezone : null,
     timezone: typeof data.timezone === "string" ? data.timezone : null,
     temperatureC,
     feelsLikeC: numberOrNull(current.apparent_temperature),
