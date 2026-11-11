@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
 import { gardenAnimals, gardenHour, gardenTime, gardenWeather } from "../lib/farm-scene";
+import GardenHabitat from "./GardenHabitat";
 
 type Plant = {
   id: number;
@@ -25,13 +26,8 @@ type CurrentConditions = {
   observedAt: string;
   timezone: string | null;
   areaName: string | null;
+  temperatureC: number | null;
 };
-const skies = {
-  dawn: "from-[#f5b98c] via-[#f8d7b2] to-[#d8ebc8]",
-  day: "from-[#8bcde9] via-[#d2eaf3] to-[#f2f0cb]",
-  dusk: "from-[#c78db4] via-[#f4ba9d] to-[#f7d6a3]",
-  night: "from-[#1a2949] via-[#3a5272] to-[#72858b]",
-} as const;
 function plantEmoji(plant: Plant): string {
   const name = plant.name.toLowerCase();
   if (plant.health_status === "dead") return "🍂";
@@ -102,9 +98,6 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   const timeOfDay = gardenTime(localHour);
   const conditions = gardenWeather(currentConditions?.weatherCode, currentConditions?.recentRainMm);
   const animals = gardenAnimals(timeOfDay, conditions);
-  const rainy = conditions === "rain" || conditions === "storm";
-  const night = timeOfDay === "night";
-  const cloudy = conditions === "cloudy" || conditions === "fog" || rainy;
   const sceneLabel = (timeOfDay === "night" ? "Night" : timeOfDay === "dawn" ? "Morning" : timeOfDay === "dusk" ? "Evening" : "Daytime") +
     (currentConditions ? " · " + (conditions === "storm" ? "Storm" : rainy ? "Rain" : conditions === "clear" ? "Clear skies" : conditions === "cloudy" ? "Cloudy" : conditions === "fog" ? "Fog" : conditions === "snow" ? "Snow" : "Weather unavailable") : " · Weather unavailable");
   const lastCare = selected
@@ -127,35 +120,15 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
         <div>
           <section className="relative overflow-hidden rounded-[1.7rem] border-[5px] border-[#fff9e8] shadow-lg"
             aria-label={"Interactive garden scene: " + sceneLabel + ". " + animals.map(a => a.name).join(" and ") + " visiting."}>
-            <div className={"relative overflow-hidden bg-gradient-to-b " + skies[timeOfDay]}>
-              <div className="relative h-40 overflow-hidden sm:h-52">
-                {night && <div className="absolute inset-x-0 top-5 text-center text-lg tracking-[1.5em] text-white/80" aria-hidden="true">✦ ✧ ✦ ✧ ✦</div>}
-                <div className="absolute right-[12%] top-6 text-5xl sm:text-6xl" aria-hidden="true">
-                  {night ? "🌙" : rainy ? "🌧️" : cloudy ? "☁️" : timeOfDay === "dusk" ? "🌇" : "☀️"}
-                </div>
-                {cloudy && <div className="absolute left-[12%] top-7 text-5xl opacity-85" aria-hidden="true">☁️</div>}
-                <div className="absolute bottom-0 h-16 w-full rounded-t-[80%] bg-[#7ca969]/70" />
-                <div className="absolute bottom-0 left-[35%] h-12 w-[80%] rounded-t-[80%] bg-[#5d9457]/80" />
-                <div className="absolute bottom-1 left-[6%] text-5xl" aria-hidden="true">🌳</div>
-                <div className="absolute bottom-1 right-[5%] text-5xl" aria-hidden="true">🌲</div>
-                {rainy && <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-55"
-                  style={{ backgroundImage: "repeating-linear-gradient(110deg, transparent 0 14px, rgba(224,245,255,.75) 15px 16px, transparent 17px 29px)", backgroundSize: "34px 70px" }} />}
-              </div>
-              <div className="relative bg-gradient-to-b from-[#84b26d] via-[#77a15a] to-[#5b8246] px-3 pb-8 pt-5 sm:px-6">
+            <div className="relative overflow-hidden bg-[#709a61]">
+              <GardenHabitat visitors={animals} time={timeOfDay} weather={conditions}
+                temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName}/>
+              <div className="relative bg-gradient-to-b from-[#7da466] via-[#719a5a] to-[#587d47] px-3 pb-8 pt-5 sm:px-6">
                 <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
                   <input id="farm-plant-search" type="search" value={plantQuery}
                     onChange={event => setPlantQuery(event.target.value)} placeholder="Search your garden"
                     className="min-w-0 flex-1 rounded-lg border border-[#c7d6b0] bg-white px-3 py-2 text-base text-[#314a27]" />
-                </div>
-                <div className="mb-5 flex items-end justify-around rounded-2xl border-b-[7px] border-[#9a8055] bg-[#b7d393]/60 px-3 pb-3 pt-2">
-                  {animals.map((animal, index) => (
-                    <span key={animal.name} role="img" aria-label={animal.name} title={animal.name}
-                      className={"text-4xl drop-shadow-md sm:text-5xl " + (index === 1 ? "translate-y-2" : "")}>
-                      {animal.emoji}
-                    </span>
-                  ))}
-                  <span aria-hidden="true" className="text-3xl">🌼</span>
                 </div>
                 {matchingPlants.length ? (
                   <div className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5 sm:gap-x-4">
@@ -190,9 +163,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
                     {showAllPlants ? "Show fewer plants" : "Show all " + matchingPlants.length + " plants"}
                   </button>
                 )}
-                <div className="mt-6 flex items-center justify-center gap-3 text-2xl" aria-hidden="true">🌷 🌿 🌻 🌿 🌷</div>
-                {rainy && <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-25"
-                  style={{ backgroundImage: "repeating-linear-gradient(110deg, transparent 0 14px, rgba(224,245,255,.8) 15px 16px, transparent 17px 29px)", backgroundSize: "34px 70px" }} />}
+                <div className="mt-6 flex justify-around border-t border-[#b7c48a]/70 pt-3 text-xl" aria-hidden="true"><span>🌿</span><span>🌷</span><span>🌿</span><span>🌻</span><span>🌿</span></div>
               </div>
             </div>
           </section>
