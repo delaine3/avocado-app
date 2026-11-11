@@ -10,6 +10,7 @@ import { Plant } from "../types/plant";
 import Spinner from "./Spinner";
 import SubmitButton from "./SubmitButton";
 import PlantWeatherAreaFields, { type WeatherAreaOption } from "./PlantWeatherAreaFields";
+import { originQuestions } from "../lib/plant-origin";
 
 type EditPlantButtonProps = {
   action: (
@@ -166,6 +167,28 @@ export default function EditPlantButton({
                 </div>
               </div>
               <ContainerTypeahead defaultValue={plant.container_type} />
+
+              <details className="rounded-xl border border-[#c9d7ac] bg-white/70 p-4">
+                <summary className="cursor-pointer font-semibold">Add to this plant&apos;s story</summary>
+                <p className="mt-2 text-sm text-stone-600">Answer any questions you know. Your answers will be added to the existing notes.</p>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  {originQuestions.map(question => (
+                    <div key={question.name} className="min-w-0">
+                      <label htmlFor={`edit-${plant.id}-${question.name}`} className="mb-1 block text-sm font-medium">{question.label}</label>
+                      <select id={`edit-${plant.id}-${question.name}`} name={question.name}
+                        defaultValue="" className="w-full min-w-0 max-w-full rounded border bg-white px-3 py-2">
+                        {question.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                </div>
+                <label className="mt-4 block text-sm font-medium" htmlFor={`edit-${plant.id}-source-detail`}>Where exactly did it come from?</label>
+                <input id={`edit-${plant.id}-source-detail`} name="source_detail" maxLength={250}
+                  className="mt-1 w-full min-w-0 max-w-full rounded border px-3 py-2" />
+                <label className="mt-3 block text-sm font-medium" htmlFor={`edit-${plant.id}-variety`}>Variety (if known)</label>
+                <input id={`edit-${plant.id}-variety`} name="avocado_variety" maxLength={120}
+                  className="mt-1 w-full min-w-0 max-w-full rounded border px-3 py-2" />
+              </details>
 
               <div>
                 <label
