@@ -4,17 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Gamepad2, X, Trophy } from "lucide-react";
 import { Creature } from "./GardenHabitat";
 import { saveGardenGameResult } from "../app/actions/garden-game-actions";
-import { GARDEN_GAMES, gameForHour, type GardenGameId, type GardenGameMode, type GardenGameRecord } from "../lib/garden-games";
+import { GARDEN_GAMES, gameForAnimal, gameForHour, type GardenGameId, type GardenGameMode, type GardenGameRecord } from "../lib/garden-games";
 
 type Phase = "idle" | "playing" | "finished";
 type ObjectOnPath = { id: number; x: number; lane: number; kind: "good" | "bad" };
-type Props = { hour: number; records: GardenGameRecord[]; onPlayingChange?: (playing: boolean) => void };
+type Props = { hour: number; records: GardenGameRecord[]; visitors: import("../lib/farm-scene").GardenVisitor[]; onPlayingChange?: (playing: boolean) => void };
 const DURATION = 35;
 const COZY_TARGET = 12;
 const LANES = [18, 50, 82];
 const randomLane = () => Math.floor(Math.random() * 3);
 
-export default function GardenScenePlay({ hour, records, onPlayingChange }: Props) {
+export default function GardenScenePlay({ hour, records, visitors, onPlayingChange }: Props) {
   const [game, setGame] = useState<GardenGameId>(gameForHour(hour));
   const [mode, setMode] = useState<GardenGameMode>("cozy");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -26,6 +26,10 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
   const [jumping, setJumping] = useState(false);
   const [objects, setObjects] = useState<ObjectOnPath[]>([]);
   const [target, setTarget] = useState(1);
+  const [round, setRound] = useState(0);
+  const [sequence, setSequence] = useState<number[]>([0, 1, 2]);
+  const [sequenceStep, setSequenceStep] = useState(0);
+  const [reveal, setReveal] = useState(true);
   const [saveMessage, setSaveMessage] = useState("");
   const phaseRef = useRef<Phase>("idle");
   const scoreRef = useRef(0);
@@ -80,6 +84,10 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
     setObjects([]);
     objectsRef.current = [];
     setTarget(randomLane());
+    setRound(0);
+    setSequence([0, 1, 2].sort(() => Math.random() - 0.5));
+    setSequenceStep(0);
+    setReveal(true);
     setSaveMessage("");
     elapsed.current = 0;
     lastSpawn.current = 0;
@@ -98,6 +106,7 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
     phaseRef.current = "playing";
     setPhase("playing");
     setMenuOpen(false);
+    setReveal(true);
     lastTick.current = performance.now();
   };
 
@@ -126,6 +135,30 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
       else mistake();
       return;
     }
+    if (game === "rooster") {
+      const glow = Math.sin(elapsed.current * 3) > 0.65;
+      if (glow) addScore(); else mistake();
+      return;
+    }
+    if (game === "fox" || game === "duck" || game === "frog") {
+      const lane = Math.min(2, Math.floor(x / 100 * 3));
+      if (game === "fox") {
+        if (reveal) return;
+        if (lane === target) addScore(); else mistake();
+        setTarget(randomLane()); setRound(v => v + 1); setReveal(true);
+        return;
+      }
+      if (game === "duck") {
+        if (lane === target) addScore(); else mistake();
+        setTarget((target + 1 + Math.floor(Math.random() * 2)) % 3);
+        return;
+      }
+      if (lane === sequence[sequenceStep]) {
+        if (sequenceStep === 2) { addScore(); setSequence([0,1,2].sort(() => Math.random() - 0.5)); setSequenceStep(0); }
+        else setSequenceStep(v => v + 1);
+      } else mistake();
+      return;
+    }
     if (game === "butterflies" || game === "fireflies") {
       const tx = LANES[target];
       const ty = game === "butterflies" ? 62 : 40;
@@ -150,6 +183,7 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
         setSeconds(left);
         if (left <= 0) { finish(); return; }
       }
+      if (game === "fox" && elapsed.current > (round + 1) * 2.2) setReveal(false);
       if (game === "bunny" || game === "seeds") {
         const speed = mode === "arcade" ? 37 : 24;
         const updated = objectsRef.current.map(o => ({ ...o, x: o.x + dt * speed }));
@@ -194,6 +228,9 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
   return (
     <div className="absolute inset-0 z-30 overflow-hidden">
       {phase === "idle" && !menuOpen && (
+        <div className="pointer-events-none absolute left-3 top-3 z-20 max-w-[65%] rounded-xl bg-[#fff9e9]/85 px-3 py-2 text-xs font-semibold text-[#34512c]">Tap a visiting animal for its own game, or tap the garden for {gameMeta.name}.</div>
+      )}
+      {phase === "idle" && !menuOpen && (
         <button type="button" onClick={tap}
           className="absolute inset-0 z-10 flex items-end justify-center pb-4 text-center focus-visible:outline-4 focus-visible:outline-yellow-200"
           aria-label={"Tap the garden to play " + gameMeta.name}>
@@ -206,6 +243,8 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
         <>
           <button type="button" onPointerDown={tap} className="absolute inset-0 z-10 cursor-pointer touch-manipulation focus-visible:outline-4 focus-visible:outline-yellow-200"
             aria-label={game === "bunny" ? "Tap to jump over stones" : game === "seeds" ? "Tap the lane to catch seeds" : "Tap the glowing target"}/>
+          {game === "rooster" && <div className={"pointer-events-none absolute left-1/2 top-[30%] z-20 -translate-x-1/2 rounded-full border-8 p-7 text-4xl " + (Math.sin(elapsed.current * 3) > 0.65 ? "border-yellow-300 bg-yellow-100/75" : "border-white/40 bg-white/20")} aria-hidden="true"><Creature kind="rooster"/></div>}
+          {(game === "fox" || game === "duck" || game === "frog") && <div className="pointer-events-none absolute inset-x-2 top-[42%] z-20 grid grid-cols-3 gap-2">{[0,1,2].map(lane => <div key={lane} className={"flex h-20 items-center justify-center rounded-full border-2 border-white/70 bg-[#e2edcb]/80 text-3xl " + (game === "duck" && lane === target ? "ring-4 ring-yellow-300" : "")} aria-hidden="true">{game === "fox" ? (reveal && lane === target ? "🍓" : "🌳") : game === "duck" ? ["🟡","🔵","🟣"][lane] : (sequence[sequenceStep] === lane ? "🌟" : "🍃")}</div>)}</div>}
           {game === "bunny" && <>
             <div className="pointer-events-none absolute bottom-[9%] left-[69%] z-20 w-[78px] transition-transform duration-150" style={{transform: jumping ? "translateY(-72px)" : "translateY(0)"}} aria-hidden="true"><Creature kind="rabbit"/></div>
             {objects.map(o => <span key={o.id} className="pointer-events-none absolute bottom-[9%] z-20 text-3xl" style={{left:o.x + "%"}} aria-hidden="true">{o.kind === "good" ? "🥕" : "🪨"}</span>)}
@@ -217,7 +256,7 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
             {mode === "cozy" && <span>· {COZY_TARGET} to finish</span>}
           </div>
           <div className="pointer-events-none absolute bottom-3 left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#fff9e9]/85 px-3 py-1.5 text-xs font-bold text-[#34512c]">
-            {game === "bunny" ? "Tap anywhere to jump!" : game === "seeds" ? "Tap seeds near the bottom!" : game === "butterflies" ? "Tap the butterfly!" : "Tap the firefly!"}
+            {game === "bunny" ? "Tap anywhere to jump!" : game === "seeds" ? "Tap seeds near the bottom!" : game === "butterflies" ? "Tap the butterfly!" : game === "fireflies" ? "Tap the firefly!" : game === "rooster" ? "Tap when the ring turns gold!" : game === "fox" ? (reveal ? "Remember where the berry is!" : "Which bush hid the berry?") : game === "duck" ? "Tap the highlighted lily pad!" : "Tap the sparkling lily pad!"}
           </div>
         </>
       )}
@@ -232,6 +271,7 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
           </div>
         </div>
       </div>}
+      {phase === "idle" && !menuOpen && <div className="absolute bottom-[18%] left-2 right-2 z-20 flex items-center justify-around gap-2">{visitors.map(visitor => <button type="button" key={visitor.kind} onClick={() => { reset(gameForAnimal(visitor.kind), mode); phaseRef.current = "playing"; setPhase("playing"); }} className="rounded-full border-2 border-white/70 bg-[#fff9e9]/80 px-3 py-2 text-xs font-bold text-[#34512c] shadow-md" aria-label={"Play " + visitor.name + " game"}>{visitor.name} ▶</button>)}</div>}
       {phase !== "playing" && phase !== "finished" && (
         <button type="button" onClick={() => setMenuOpen(value => !value)}
           className="absolute right-3 top-3 z-30 rounded-full bg-[#fff9e9]/90 p-2 text-[#34512c] shadow-md"
@@ -246,7 +286,7 @@ export default function GardenScenePlay({ hour, records, onPlayingChange }: Prop
           <div className="w-full max-w-sm rounded-2xl bg-[#fff9e9] p-4 text-[#34512c] shadow-xl">
             <h2 className="text-lg font-black">Garden games</h2>
             <p className="mb-3 text-xs">Play right here. Tap the garden to begin.</p>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto">
               {GARDEN_GAMES.map(item => <button type="button" key={item.id} onClick={() => reset(item.id, mode)}
                 className={"rounded-xl border p-2 text-left text-sm font-bold " + (game === item.id ? "border-[#45682f] bg-[#e1edcf]" : "border-[#d8e4c8] bg-white")}>
                 <span aria-hidden="true">{item.animal} </span>{item.name}
