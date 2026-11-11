@@ -30,7 +30,7 @@ export default function CareLogForm({ plantId, plantStage, inSoil }: CareLogForm
       <ActionTypeahead
         plantStage={plantStage}
         inSoil={inSoil}
-        defaultValue={selectedActionType}
+        value={selectedActionType}
         onChange={setSelectedActionType}
       />
       {selectedActionType === "repotted" && (
