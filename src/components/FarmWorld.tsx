@@ -14,6 +14,8 @@ type Plant = {
   location: string | null;
   weather_exposed: boolean | null;
   started_at: string | null;
+  in_soil: boolean;
+  container_type: string | null;
 };
 type Care = { plant_id: number; action_date: string; action_type: string; photo_url: string | null };
 type Weather = { weather_date: string; rainfall_mm: number | null; weather_code: number | null };
@@ -158,7 +160,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
                 {matchingPlants.length ? (
                   <div className="grid grid-cols-3 gap-x-2 gap-y-4 sm:grid-cols-5 sm:gap-x-4">
                     {visiblePlants.map((plant, index) => {
-                      const inWater = plant.location?.toLowerCase().includes("water") || ["dormant","cracked","rooting"].includes(plant.stage ?? "");
+                      const inWater = !plant.in_soil && ["water_glass","water_jar","glass_vase"].includes(plant.container_type ?? "");
                       return (
                         <button type="button" key={plant.id} onClick={() => setSelected(plant)}
                           className={"group relative flex min-h-32 min-w-0 flex-col items-center justify-end overflow-hidden rounded-t-[1.4rem] rounded-b-xl border-x-[3px] border-b-[8px] border-[#6e492e] bg-gradient-to-b from-[#8cbd70] via-[#a5c97d] to-[#6e4b30] px-1 pb-2 pt-4 shadow-[0_6px_0_#4f7040] transition focus-visible:outline-4 focus-visible:outline-white sm:min-h-36 " + (plant.plant_status !== "active" ? "opacity-60" : "")}
