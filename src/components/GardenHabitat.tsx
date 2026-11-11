@@ -6,7 +6,6 @@ type Props = { visitors: GardenVisitor[]; time: GardenTime; weather: GardenWeath
 
 function Creature({ kind }: { kind: GardenAnimal }) {
   const ink = "#354c37";
-  const eye = <circle cx="0" cy="0" r="2.2" fill={ink} />;
   switch (kind) {
     case "bird": return <svg viewBox="0 0 100 95" aria-hidden="true"><path d="M14 68 Q8 86 30 80 L43 64" fill="#6a9584"/><ellipse cx="51" cy="56" rx="30" ry="22" fill="#7ca8b0" stroke={ink} strokeWidth="2"/><circle cx="72" cy="38" r="16" fill="#91bbc0" stroke={ink} strokeWidth="2"/><path d="M85 38 L99 43 L85 49Z" fill="#e5aa55"/><ellipse cx="48" cy="58" rx="17" ry="10" fill="#5d8f9d" className="farm-wing"/><circle cx="76" cy="35" r="2.4" fill={ink}/><path d="M46 77 L44 89 M57 77 L57 89 M40 89 L50 89 M53 89 L63 89" stroke="#8d6138" strokeWidth="3" strokeLinecap="round"/></svg>;
     case "butterfly": return <svg viewBox="0 0 100 95" aria-hidden="true"><g className="farm-wings"><path d="M50 45 C20 0 -6 22 13 49 Q24 65 50 51Z" fill="#eaa65c" stroke="#77502c" strokeWidth="2"/><path d="M50 51 Q5 46 21 75 Q39 91 50 57Z" fill="#f7d37e" stroke="#77502c" strokeWidth="2"/><path d="M50 45 C80 0 106 22 87 49 Q76 65 50 51Z" fill="#eaa65c" stroke="#77502c" strokeWidth="2"/><path d="M50 51 Q95 46 79 75 Q61 91 50 57Z" fill="#f7d37e" stroke="#77502c" strokeWidth="2"/></g><path d="M50 35 Q48 20 39 18 M50 35 Q53 20 61 18" fill="none" stroke={ink} strokeWidth="2"/><ellipse cx="50" cy="53" rx="4" ry="22" fill={ink}/></svg>;
