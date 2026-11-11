@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
+import { ArrowLeft, Camera, Flower2, Leaf, Trophy, Gamepad2 } from "lucide-react";
+import GardenGames from "./GardenGames";
+import { GARDEN_GAMES, gameForHour, type GardenGameRecord } from "../lib/garden-games";
 import { gardenAnimals, gardenHour, gardenTime, gardenWeather } from "../lib/farm-scene";
 import GardenHabitat from "./GardenHabitat";
 
@@ -53,13 +55,14 @@ function todayLocal(): string {
 }
 function readable(action: string) { return action.replaceAll("_", " "); }
 
-export default function FarmWorld({ plants, careLogs, recentWeather, currentConditions, dataError, weatherError }: {
+export default function FarmWorld({ plants, careLogs, recentWeather, currentConditions, dataError, weatherError, gameRecords }: {
   accountId: string; plants: Plant[]; careLogs: Care[]; recentWeather: Weather | null;
   currentConditions: CurrentConditions | null;
-  dataError: boolean; weatherError: boolean;
+  dataError: boolean; weatherError: boolean; gameRecords: GardenGameRecord[];
 }) {
   const [now, setNow] = useState<Date | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
+  const [gamesOpen, setGamesOpen] = useState(false);
   const [plantQuery, setPlantQuery] = useState("");
   const [showAllPlants, setShowAllPlants] = useState(false);
   const [selected, setSelected] = useState<Plant | null>(null);
@@ -98,6 +101,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   const timeOfDay = gardenTime(localHour);
   const conditions = gardenWeather(currentConditions?.weatherCode, currentConditions?.recentRainMm);
   const animals = gardenAnimals(timeOfDay, conditions);
+  const featuredGame = GARDEN_GAMES.find(item => item.id === gameForHour(localHour))!;
   const rainy = conditions === "rain" || conditions === "storm";
   const sceneLabel = (timeOfDay === "night" ? "Night" : timeOfDay === "dawn" ? "Morning" : timeOfDay === "dusk" ? "Evening" : "Daytime") +
     (currentConditions ? " · " + (conditions === "storm" ? "Storm" : rainy ? "Rain" : conditions === "clear" ? "Clear skies" : conditions === "cloudy" ? "Cloudy" : conditions === "fog" ? "Fog" : conditions === "snow" ? "Snow" : "Weather unavailable") : " · Weather unavailable");
@@ -117,6 +121,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
         <p className="mt-1 text-sm text-[#5a6b45]">{active.length} growing plants · {sceneLabel}</p>
       </div>
       {dataError && <p role="alert" className="mb-4 rounded-xl bg-rose-100 p-3 text-sm text-rose-800">Garden data could not be fully loaded. Refresh to try again.</p>}
+      {gamesOpen && <GardenGames featuredHour={localHour} records={gameRecords} onClose={() => setGamesOpen(false)} />}
       <div className="space-y-5">
         <div>
           <section className="relative overflow-hidden rounded-[1.7rem] border-[5px] border-[#fff9e8] shadow-lg"
@@ -124,6 +129,12 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
             <div className="relative overflow-hidden bg-[#709a61]">
               <GardenHabitat visitors={animals} time={timeOfDay} weather={conditions}
                 temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName}/>
+              <div className="absolute right-3 top-3 z-30 flex items-center gap-2">
+                <button type="button" onClick={() => setGamesOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-[#fff8df]/95 px-3 py-2 text-xs font-bold text-[#38522f] shadow-md backdrop-blur-sm">
+                  <Gamepad2 size={16} aria-hidden="true" /> Play {featuredGame.name}
+                </button>
+              </div>
               <div className="relative bg-gradient-to-b from-[#7da466] via-[#719a5a] to-[#587d47] px-3 pb-8 pt-5 sm:px-6">
                 <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
