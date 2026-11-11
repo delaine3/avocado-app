@@ -449,8 +449,9 @@ export async function createCareLog(
     const plantUpdatePayload: {
       container_type: string;
       in_soil: boolean;
-      stage?: string;
-      location?: string;
+      weather_exposed: boolean;
+      weather_location_id: null;
+      weather_tracking_started_on: null;
     } = {
       container_type: containerType,
       in_soil: containerIsSoil(containerType),
