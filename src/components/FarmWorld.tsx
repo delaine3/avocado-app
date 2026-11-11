@@ -5,6 +5,8 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
 import { gardenAnimals, gardenHour, gardenTime, gardenWeather } from "../lib/farm-scene";
 import GardenHabitat from "./GardenHabitat";
+import GardenGames from "./GardenGames";
+import type { GameScore } from "../app/actions/garden-game-actions";
 
 type Plant = {
   id: number;
@@ -53,8 +55,8 @@ function todayLocal(): string {
 }
 function readable(action: string) { return action.replaceAll("_", " "); }
 
-export default function FarmWorld({ plants, careLogs, recentWeather, currentConditions, dataError, weatherError }: {
-  accountId: string; plants: Plant[]; careLogs: Care[]; recentWeather: Weather | null;
+export default function FarmWorld({ plants, careLogs, recentWeather, currentConditions, dataError, weatherError, gameScores }: {
+  accountId: string; plants: Plant[]; careLogs: Care[]; recentWeather: Weather | null; gameScores: GameScore[];
   currentConditions: CurrentConditions | null;
   dataError: boolean; weatherError: boolean;
 }) {
@@ -169,6 +171,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
             </div>
           </section>
           <p className="mt-2 text-center text-xs text-[#65734c]">A playful garden based on your saved plants and estimated local weather. Animals are illustrative.</p>
+          <GardenGames initialScores={gameScores} timeOfDay={timeOfDay} />
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <Link href="/" className="rounded-full bg-[#4f742f] px-5 py-3 text-sm font-bold text-white">Open plant dashboard</Link>
             <button type="button" onClick={() => setProgressOpen(value => !value)}
