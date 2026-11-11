@@ -106,7 +106,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   const night = timeOfDay === "night";
   const cloudy = conditions === "cloudy" || conditions === "fog" || rainy;
   const sceneLabel = (timeOfDay === "night" ? "Night" : timeOfDay === "dawn" ? "Morning" : timeOfDay === "dusk" ? "Evening" : "Daytime") +
-    (currentConditions ? " · " + (rainy ? "Rain" : conditions === "clear" ? "Clear skies" : conditions === "cloudy" ? "Cloudy" : conditions === "storm" ? "Storm" : conditions === "fog" ? "Fog" : conditions === "snow" ? "Snow" : "Weather unavailable") : " · Weather unavailable");
+    (currentConditions ? " · " + (conditions === "storm" ? "Storm" : rainy ? "Rain" : conditions === "clear" ? "Clear skies" : conditions === "cloudy" ? "Cloudy" : conditions === "fog" ? "Fog" : conditions === "snow" ? "Snow" : "Weather unavailable") : " · Weather unavailable");
   const lastCare = selected
     ? careLogs.find(c => c.plant_id === selected.id) : null;
 
