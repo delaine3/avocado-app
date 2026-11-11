@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Gamepad2, X, Trophy } from "lucide-react";
+import { Creature } from "./GardenHabitat";
 import { saveGardenGameResult } from "../app/actions/garden-game-actions";
 import { GARDEN_GAMES, gameForHour, type GardenGameId, type GardenGameMode, type GardenGameRecord } from "../lib/garden-games";
 
 type Phase = "idle" | "playing" | "finished";
 type ObjectOnPath = { id: number; x: number; lane: number; kind: "good" | "bad" };
-type Props = { hour: number; records: GardenGameRecord[] };
+type Props = { hour: number; records: GardenGameRecord[]; onPlayingChange?: (playing: boolean) => void };
 const DURATION = 35;
 const COZY_TARGET = 12;
 const LANES = [18, 50, 82];
 const randomLane = () => Math.floor(Math.random() * 3);
 
-export default function GardenScenePlay({ hour, records }: Props) {
+export default function GardenScenePlay({ hour, records, onPlayingChange }: Props) {
   const [game, setGame] = useState<GardenGameId>(gameForHour(hour));
   const [mode, setMode] = useState<GardenGameMode>("cozy");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -40,6 +41,8 @@ export default function GardenScenePlay({ hour, records }: Props) {
   const gameMeta = GARDEN_GAMES.find(item => item.id === game)!;
   const key = game + ":" + mode;
   const storedBest = Math.max(best[key] ?? 0, records.find(r => r.game_id === game && r.mode === mode)?.best_score ?? 0);
+
+  useEffect(() => { onPlayingChange?.(phase === "playing"); return () => onPlayingChange?.(false); }, [phase, onPlayingChange]);
 
   const finish = useCallback(() => {
     if (phaseRef.current !== "playing") return;
@@ -105,7 +108,7 @@ export default function GardenScenePlay({ hour, records }: Props) {
     window.setTimeout(() => { jumpRef.current = false; setJumping(false); }, 650);
   };
 
-  const tap = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const tap = (event: React.MouseEvent<HTMLButtonElement>) => {
     if (phaseRef.current === "idle") { start(); return; }
     if (phaseRef.current !== "playing") return;
     if (game === "bunny") { hop(); return; }
@@ -126,7 +129,7 @@ export default function GardenScenePlay({ hour, records }: Props) {
     if (game === "butterflies" || game === "fireflies") {
       const tx = LANES[target];
       const ty = game === "butterflies" ? 62 : 40;
-      if (Math.abs(x - tx) < 17 && Math.abs(y - ty) < 22) {
+      if (Math.abs(x - tx) < 22 && Math.abs(y - ty) < 28) {
         addScore();
         setTarget(v => (v + 1 + Math.floor(Math.random() * 2)) % 3);
       } else mistake();
@@ -152,9 +155,10 @@ export default function GardenScenePlay({ hour, records }: Props) {
         const updated = objectsRef.current.map(o => ({ ...o, x: o.x + dt * speed }));
         const remaining: ObjectOnPath[] = [];
         for (const object of updated) {
-          if (object.x >= 82 && object.x - dt * speed < 82 && game === "bunny") {
+          if (object.x >= 75 && object.x - dt * speed < 75 && game === "bunny") {
             if (object.kind === "bad" && !jumpRef.current) mistake();
-            else if (object.kind === "good") addScore();
+            else if (object.kind === "bad" && jumpRef.current) addScore();
+            else if (object.kind === "good" && !jumpRef.current) addScore();
           }
           if (object.x > 105) {
             if (game === "seeds" && object.kind === "good") mistake();
@@ -190,7 +194,7 @@ export default function GardenScenePlay({ hour, records }: Props) {
   return (
     <div className="absolute inset-0 z-30 overflow-hidden">
       {phase === "idle" && !menuOpen && (
-        <button type="button" onPointerDown={tap}
+        <button type="button" onClick={tap}
           className="absolute inset-0 z-10 flex items-end justify-center pb-4 text-center focus-visible:outline-4 focus-visible:outline-yellow-200"
           aria-label={"Tap the garden to play " + gameMeta.name}>
           <span className="rounded-full border border-white/60 bg-[#fff9e9]/90 px-4 py-2 text-sm font-bold text-[#34512c] shadow-lg backdrop-blur-sm">
@@ -203,11 +207,11 @@ export default function GardenScenePlay({ hour, records }: Props) {
           <button type="button" onPointerDown={tap} className="absolute inset-0 z-10 cursor-pointer touch-manipulation focus-visible:outline-4 focus-visible:outline-yellow-200"
             aria-label={game === "bunny" ? "Tap to jump over stones" : game === "seeds" ? "Tap the lane to catch seeds" : "Tap the glowing target"}/>
           {game === "bunny" && <>
-            <div className="pointer-events-none absolute bottom-[9%] left-[78%] z-20 text-5xl transition-transform duration-150" style={{transform: jumping ? "translateY(-72px)" : "translateY(0)"}} aria-hidden="true">🐰</div>
+            <div className="pointer-events-none absolute bottom-[9%] left-[69%] z-20 w-[78px] transition-transform duration-150" style={{transform: jumping ? "translateY(-72px)" : "translateY(0)"}} aria-hidden="true"><Creature kind="rabbit"/></div>
             {objects.map(o => <span key={o.id} className="pointer-events-none absolute bottom-[9%] z-20 text-3xl" style={{left:o.x + "%"}} aria-hidden="true">{o.kind === "good" ? "🥕" : "🪨"}</span>)}
           </>}
           {game === "seeds" && objects.map(o => <span key={o.id} className="pointer-events-none absolute z-20 text-3xl" style={{left:LANES[o.lane] + "%",top:o.x + "%"}} aria-hidden="true">{o.kind === "good" ? "🌰" : "🪨"}</span>)}
-          {(game === "butterflies" || game === "fireflies") && <div className="pointer-events-none absolute z-20 text-5xl drop-shadow-lg" style={{left:LANES[target] + "%",top:game === "butterflies" ? "62%" : "40%",transform:"translate(-50%,-50%)"}} aria-hidden="true">{game === "butterflies" ? "🦋" : "✨"}</div>}
+          {(game === "butterflies" || game === "fireflies") && <div className="pointer-events-none absolute z-20 w-14 drop-shadow-lg" style={{left:LANES[target] + "%",top:game === "butterflies" ? "62%" : "40%",transform:"translate(-50%,-50%)"}} aria-hidden="true">{game === "butterflies" ? <Creature kind="butterfly"/> : "✨"}</div>}
           <div className="pointer-events-none absolute left-3 top-3 z-20 flex gap-2 rounded-full bg-[#fff9e9]/90 px-3 py-2 text-xs font-bold text-[#34512c]">
             <span>⭐ {score}</span>{mode === "arcade" && <span>· {seconds}s · {misses}/5 misses</span>}
             {mode === "cozy" && <span>· {COZY_TARGET} to finish</span>}
