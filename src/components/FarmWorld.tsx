@@ -62,6 +62,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
 }) {
   const [now, setNow] = useState<Date | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
+  const [playingGarden, setPlayingGarden] = useState(false);
   const [plantQuery, setPlantQuery] = useState("");
   const [showAllPlants, setShowAllPlants] = useState(false);
   const [selected, setSelected] = useState<Plant | null>(null);
@@ -124,9 +125,11 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
           <section className="relative overflow-hidden rounded-[1.7rem] border-[5px] border-[#fff9e8] shadow-lg"
             aria-label={"Interactive garden scene: " + sceneLabel + ". " + animals.map(a => a.name).join(" and ") + " visiting."}>
             <div className="relative overflow-hidden bg-[#709a61]">
-              <GardenHabitat visitors={animals} time={timeOfDay} weather={conditions}
-                temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName}/>
-              <GardenScenePlay hour={localHour} records={gameRecords} />
+              <div className="relative">
+                <GardenHabitat visitors={playingGarden ? animals.filter(animal => animal.kind !== "rabbit") : animals} time={timeOfDay} weather={conditions}
+                  temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName}/>
+                <GardenScenePlay hour={localHour} records={gameRecords} onPlayingChange={setPlayingGarden} />
+              </div>
               <div className="relative bg-gradient-to-b from-[#7da466] via-[#719a5a] to-[#587d47] px-3 pb-8 pt-5 sm:px-6">
                 <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
