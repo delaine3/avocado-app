@@ -141,63 +141,58 @@ export function getLogTypeMeta(actionType: string) {
       };
   }
 }
-export function getLogTypeOptionsForStage(stage: string | null | undefined) {
-  switch (stage) {
-    case "dormant":
-    case "cracked":
-    case "rooting":
-    case "stem_emerging":
-      return [
-        { value: "water_change", label: "Water Change" },
-        { value: "seed_crack", label: "Seed Crack" },
-        { value: "root_growth", label: "Root Growth" },
-        { value: "stem_growth", label: "Stem Growth" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
-        { value: "moved_location", label: "Moved Location" },
-        { value: "repotted", label: "Repotted" },
-        { value: "general_update", label: "General Update" },
-      ];
+// Care activities are based on how a plant is growing, not restricted by its
+// lifecycle stage. A leafing plant can still be growing roots in a jar.
+export const careLogActions = [
+  { value: "water_change", label: "Water Change" },
+  { value: "watered", label: "Watered" },
+  { value: "seed_crack", label: "Seed Crack" },
+  { value: "root_growth", label: "Root Growth" },
+  { value: "stem_growth", label: "Stem Growth" },
+  { value: "leaf_growth", label: "Leaf Growth" },
+  { value: "repotted", label: "Repotted / Transferred" },
+  { value: "fertilized", label: "Fertilized" },
+  { value: "pruned", label: "Pruned" },
+  { value: "pest_check", label: "Pest Check" },
+  { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
+  { value: "moved_location", label: "Moved Location" },
+  { value: "outdoor_transplant", label: "Outdoor Transplant" },
+  { value: "weather_note", label: "Weather Note" },
+  { value: "mulched", label: "Mulched" },
+  { value: "flowering", label: "Flowering" },
+  { value: "fruiting", label: "Fruiting" },
+  { value: "harvest", label: "Harvest" },
+  { value: "general_update", label: "General Update" },
+] as const;
 
-    case "leafing":
-    case "potted":
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "stem_growth", label: "Stem Growth" },
-        { value: "repotted", label: "Repotted" },
-        { value: "fertilized", label: "Fertilized" },
-        { value: "pruned", label: "Pruned" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "sunlight_adjusted", label: "Sunlight Adjusted" },
-        { value: "moved_location", label: "Moved Location" },
-        { value: "outdoor_transplant", label: "Outdoor Transplant" },
-        { value: "general_update", label: "General Update" },
-      ];
+export type CareLogOption = { value: string; label: string };
 
-    case "outdoor":
-    case "established":
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "fertilized", label: "Fertilized" },
-        { value: "pruned", label: "Pruned" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "weather_note", label: "Weather Note" },
-        { value: "mulched", label: "Mulched" },
-        { value: "flowering", label: "Flowering" },
-        { value: "fruiting", label: "Fruiting" },
-        { value: "harvest", label: "Harvest" },
-        { value: "general_update", label: "General Update" },
-      ];
+// Prefer relevant activities, but never hide growth observations and other
+// records because of a plant's stage.
+export function getLogTypeOptionsForPlant({
+  stage,
+  inSoil,
+}: {
+  stage?: string | null;
+  inSoil: boolean;
+}): { recommended: CareLogOption[]; other: CareLogOption[] } {
+  const early = ["dormant", "cracked", "rooting", "stem_emerging"].includes(stage ?? "");
+  const preferred = inSoil
+    ? early
+      ? ["watered", "root_growth", "stem_growth", "leaf_growth", "general_update"]
+      : ["watered", "leaf_growth", "stem_growth", "pest_check", "pruned", "general_update"]
+    : early
+      ? ["water_change", "seed_crack", "root_growth", "stem_growth", "leaf_growth", "general_update"]
+      : ["water_change", "root_growth", "stem_growth", "leaf_growth", "pest_check", "general_update"];
 
-    default:
-      return [
-        { value: "watered", label: "Watered" },
-        { value: "leaf_growth", label: "Leaf Growth" },
-        { value: "repotted", label: "Repotted" },
-        { value: "pest_check", label: "Pest Check" },
-        { value: "general_update", label: "General Update" },
-      ];
-  }
+  // Watering soil and replacing jar water are different actions.
+  const applicable = careLogActions.filter(
+    (action) => inSoil ? action.value !== "water_change" : action.value !== "watered",
+  );
+  return {
+    recommended: preferred.flatMap((value) =>
+      applicable.filter((action) => action.value === value),
+    ),
+    other: applicable.filter((action) => !preferred.includes(action.value)),
+  };
 }
