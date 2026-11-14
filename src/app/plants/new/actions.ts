@@ -25,13 +25,13 @@ export async function createChildPlant(
   const name = formData.get("name")?.toString().trim();
   const startedAt = formData.get("started_at")?.toString() || null;
   const stage = formData.get("stage")?.toString().trim();
-  const location = formData.get("location")?.toString().trim() || null;
+  const location = formData.get("location")?.toString().trim() || (formData.get("is_outside") === "on" ? "Outside" : null);
   const containerType =
     formData.get("container_type")?.toString().trim() || null;
   const notes = formData.get("notes")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
   const inSoil = formData.get("in_soil") === "on";
-  const weatherExposed = inSoil && formData.get("weather_exposed") === "on";
+  const weatherExposed = inSoil && (formData.get("weather_exposed") === "on" || formData.get("is_outside") === "on");
   const area = await validateWeatherArea(supabase, user.id, weatherExposed, formData.get("weather_location_id"));
   if (area.error) return { ok: false, message: area.error };
 
@@ -97,12 +97,12 @@ export async function createPlant(
   const name = formData.get("name")?.toString().trim();
   const startedAt = formData.get("started_at")?.toString() || null;
   const stage = formData.get("stage")?.toString().trim();
-  const location = formData.get("location")?.toString().trim() || null;
+  const location = formData.get("location")?.toString().trim() || (formData.get("is_outside") === "on" ? "Outside" : null);
   const containerType = formData.get("container_type")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
-  const inSoil = ["pot", "grow_bag", "outdoor_ground"].includes(containerType ?? "")
+  const inSoil = formData.get("is_outside") === "on" || ["pot", "grow_bag", "outdoor_ground"].includes(containerType ?? "")
     ? true : containerType === "water_glass" ? false : formData.get("in_soil") === "on";
-  const weatherExposed = inSoil && formData.get("weather_exposed") === "on";
+  const weatherExposed = inSoil && (formData.get("weather_exposed") === "on" || formData.get("is_outside") === "on");
   const area = await validateWeatherArea(supabase, user.id, weatherExposed, formData.get("weather_location_id"));
   if (area.error) return { ok: false, message: area.error };
   if (!name) return { ok: false, message: "Plant name is required." };
