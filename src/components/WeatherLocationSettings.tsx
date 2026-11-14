@@ -8,6 +8,7 @@ import {
   saveWeatherLocation,
   setWeatherLocationActive,
   removeWeatherLocation,
+  setDefaultWeatherLocation,
 } from "../app/actions/weather-actions";
 import type { WeatherAreaOption } from "./PlantWeatherAreaFields";
 
@@ -119,6 +120,19 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
     }
   }
 
+  async function makeDefault(id: number) {
+    setBusy(true);
+    try {
+      const reply = await setDefaultWeatherLocation(id);
+      setNotice(reply.message);
+      if (reply.ok) router.refresh();
+    } catch {
+      setNotice("Could not set the default weather area.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function deleteArea(id: number, areaName: string) {
     const confirmed = window.confirm(
       "Delete " + areaName + " and its daily weather history? Plants linked to it will stop getting weather updates. Existing rain care logs will remain."
@@ -154,7 +168,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
                 <div className="flex items-start gap-2">
                   <CheckCircle2 size={19} className={area.is_active ? "mt-0.5 text-green-700" : "mt-0.5 text-stone-400"} aria-hidden="true" />
                   <div>
-                    <p className="font-semibold">{area.name}</p>
+                    <p className="font-semibold">{area.name} {area.is_default && <span className="ml-1 rounded bg-[#dfeac5] px-2 py-0.5 text-xs text-[#455411]">Default outside</span>}</p>
                     <p className="text-xs text-stone-600">{area.is_active ? "Recording daily weather" : "Paused, history kept"}</p>
                   </div>
                 </div>
@@ -164,6 +178,12 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
                 </Link>
               </div>
               <div className="mt-3 flex flex-wrap gap-4 text-sm">
+                {!area.is_default && area.is_active && (
+                  <button type="button" disabled={busy} className="font-semibold text-[#455411] underline disabled:opacity-50"
+                    onClick={() => { void makeDefault(area.id); }}>
+                    Set as default outside
+                  </button>
+                )}
                 <button type="button" disabled={busy} className="font-medium text-[#455411] underline disabled:opacity-50"
                   onClick={() => { void changeArea(area.id, !area.is_active); }}>
                   {area.is_active ? "Pause" : "Resume"} updates
@@ -233,6 +253,7 @@ export default function WeatherLocationSettings({ areas }: { areas: WeatherAreaO
         {notice && <p role="status" className="mt-3 rounded-lg bg-[#eff5e3] p-3 text-sm">{notice}</p>}
       </div>
       )}
+      <p className="mt-4 text-xs text-stone-600">The default outside area is assigned automatically when you add an outdoor plant. You can select a different area for individual plants.</p>
       <p className="mt-4 text-xs text-stone-600">
         Recent weather models are estimates, not on-site rain-gauge readings. Conditions may differ between nearby gardens.
         Source: <a href="https://open-meteo.com/" target="_blank" rel="noreferrer" className="underline">Open-Meteo</a>.
