@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { redirect } from "next/navigation";
+import { validateWeatherArea } from "../../lib/validateWeatherArea";
 import { buildPlantOriginNotes, originQuestions } from "../../lib/plant-origin";
 export type ActionResult = {
   ok: boolean;
@@ -223,6 +224,10 @@ export async function updatePlant(
   if (currentError || !current) return { ok: false, message: "Plant not found." };
 
   const keepWeather = inSoil && weatherExposed;
+  const requestedArea = formData.get("weather_location_id");
+  const area = await validateWeatherArea(supabase, user.id, keepWeather,
+    requestedArea ?? (current.weather_location_id === null ? null : String(current.weather_location_id)));
+  if (area.error) return { ok: false, message: area.error };
   const { error } = await supabase
     .from("plants")
     .update({
@@ -235,7 +240,7 @@ export async function updatePlant(
       is_private: isPrivate,
       in_soil: inSoil,
       weather_exposed: keepWeather,
-      weather_location_id: keepWeather ? current.weather_location_id : null,
+      weather_location_id: keepWeather ? area.id : null,
       weather_tracking_started_on: keepWeather
         ? (current.weather_tracking_started_on ?? new Date().toISOString().slice(0, 10))
         : null,
