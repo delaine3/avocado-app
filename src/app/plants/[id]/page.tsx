@@ -150,7 +150,7 @@ export default async function PlantDetailPage({
           .single()
       : Promise.resolve({ data: null, error: null }),
 
-    supabase.from("weather_locations").select("id,name,is_active")
+    supabase.from("weather_locations").select("id,name,is_active,is_default")
       .eq("user_id",user.id).order("name"),
   ]);
 
