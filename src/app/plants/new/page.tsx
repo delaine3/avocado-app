@@ -7,7 +7,7 @@ export default async function NewPlantPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
   const { data: weatherAreas } = await supabase.from("weather_locations")
-    .select("id,name,is_active").eq("user_id",user.id).order("name");
+    .select("id,name,is_active,is_default").eq("user_id",user.id).order("name");
 
   return (
     <main className="min-h-screen bg-stone-50 px-6 py-10 page">
