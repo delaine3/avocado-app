@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import PlantStageTypeahead from "@/src/components/PlantStageTypeahead";
@@ -15,6 +15,7 @@ import { originQuestions } from "@/src/lib/plant-origin";
 export default function NewPlantForm({ weatherAreas }: { weatherAreas: WeatherAreaOption[] }) {
   const [state, formAction] = useActionState(createPlant, null);
   const router = useRouter();
+  const [outside, setOutside] = useState(false);
 
   useEffect(() => {
     if (!state) return;
@@ -38,6 +39,10 @@ export default function NewPlantForm({ weatherAreas }: { weatherAreas: WeatherAr
           className="block w-full min-w-0 max-w-full rounded border px-4 py-3 outline-none" />
       </div>
       <PlantStageTypeahead />
+      <label className="flex items-center gap-3 rounded-lg border border-[#ced9b2] bg-[#f1f6e7] p-3">
+        <input type="checkbox" name="is_outside" checked={outside} onChange={event => setOutside(event.target.checked)} className="h-5 w-5" />
+        <span><strong className="block">Growing outside</strong><span className="block text-xs text-stone-600">Automatically use the default outdoor weather area. For covered plants, leave this off.</span></span>
+      </label>
       <div>
         <label htmlFor="location" className="mb-2 block font-medium">Location</label>
         <input id="location" name="location" type="text"
@@ -49,7 +54,8 @@ export default function NewPlantForm({ weatherAreas }: { weatherAreas: WeatherAr
         <input type="checkbox" name="in_soil" className="h-5 w-5" />
         <span className="font-medium">This plant is in soil</span>
       </label>
-      <PlantWeatherAreaFields areas={weatherAreas} />
+      {!outside && <PlantWeatherAreaFields areas={weatherAreas} />}
+      {outside && <p className="rounded-lg bg-[#edf4e3] p-3 text-sm">🌦️ Outdoor weather tracking will use your default area. Change the area later in Edit Plant if needed.</p>}
       <label className="flex items-center gap-3">
         <input type="checkbox" name="is_private" className="h-5 w-5" />
         <span className="font-medium">Keep this plant private</span>
