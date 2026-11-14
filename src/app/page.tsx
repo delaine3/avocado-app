@@ -82,10 +82,10 @@ export default async function HomePage({
     redirect("/login");
   }
   const { data: weatherAreas, error: weatherAreasError } = await supabase.from("weather_locations")
-    .select("id,name,is_active,latitude,longitude").eq("user_id",user.id).order("name");
+    .select("id,name,is_active,is_default,latitude,longitude").eq("user_id",user.id).order("name");
   // Keep the rounded coordinates on the server. Client controls only need names and IDs.
-  const weatherAreaOptions = (weatherAreas ?? []).map(({ id, name, is_active }) => ({
-    id, name, is_active,
+  const weatherAreaOptions = (weatherAreas ?? []).map(({ id, name, is_active, is_default }) => ({
+    id, name, is_active, is_default,
   }));
   const plantsQuery = buildPlantQuery(supabase, user.id, filters).range(from, to);
   const [

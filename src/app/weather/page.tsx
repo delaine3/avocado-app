@@ -2,13 +2,14 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Link from "next/link";
 import { createSupabaseServerClient } from "../../lib/supabase-server";
-import { describeWeather } from "../../lib/weather";
+import { describeWeather, fetchWeatherReport } from "../../lib/weather";
+import WeatherHistoryCalendar from "../../components/WeatherHistoryCalendar";
 import CurrentWeatherPanel from "../../components/CurrentWeatherPanel";
 
-type WeatherPageProps = { searchParams: Promise<{ location?: string; page?: string }> };
+type WeatherPageProps = { searchParams: Promise<{ location?: string; page?: string; month?: string }> };
 
 export default async function WeatherHistoryPage({ searchParams }: WeatherPageProps) {
-  const { location, page: rawPage } = await searchParams;
+  const { location, page: rawPage, month: requestedMonth } = await searchParams;
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
@@ -17,6 +18,49 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
 
   const locationId = Number(location);
   const selected = (areas ?? []).find(area => area.id === locationId) ?? areas?.[0];
+  // On page visit, recover completed days without relying on the scheduled job.
+  // Never write today's partial total as a completed day.
+  let syncError = false;
+  if (selected?.is_active) {
+    try {
+      const report = await fetchWeatherReport(Number(selected.latitude), Number(selected.longitude));
+      const completed = report.days.filter(day => day.date < report.today);
+      if (completed.length) {
+        const { error } = await supabase.from("weather_location_daily").upsert(
+          completed.map(day => ({
+            location_id: selected.id, user_id: user.id, weather_date: day.date,
+            rainfall_mm: day.rainMm, max_temp_c: day.maxTempC, min_temp_c: day.minTempC,
+            max_wind_gust_kmh: day.maxWindGustKmh, weather_code: day.weatherCode,
+            checked_at: new Date().toISOString(),
+          })), { onConflict: "location_id,weather_date" },
+        );
+        if (error) throw error;
+      }
+    } catch (error) {
+      console.error("Could not sync completed-day weather", error);
+      syncError = true;
+    }
+  }
+  const currentMonth = new Date().toISOString().slice(0, 7);
+  const month = requestedMonth && /^\\d{4}-\\d{2}$/.test(requestedMonth) &&
+    Number(requestedMonth.slice(5)) >= 1 && Number(requestedMonth.slice(5)) <= 12
+    ? requestedMonth : currentMonth;
+  const monthStart = month + "-01";
+  const nextMonth = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 1)).toISOString().slice(0, 10);
+  const { data: calendarDays } = selected
+    ? await supabase.from("weather_location_daily")
+      .select("weather_date,rainfall_mm,max_temp_c,min_temp_c,max_wind_gust_kmh,weather_code")
+      .eq("user_id", user.id).eq("location_id", selected.id)
+      .gte("weather_date", monthStart).lt("weather_date", nextMonth).order("weather_date")
+    : { data: null };
+  const { data: calendarSamples } = selected
+    ? await supabase.from("weather_current_samples")
+      .select("observed_at,temperature_c,feels_like_c,humidity_percent,recent_rain_mm,wind_kmh,weather_code")
+      .eq("user_id", user.id).eq("location_id", selected.id)
+      .gte("observed_at", new Date(Date.parse(monthStart + "T00:00:00Z") - 86400000).toISOString())
+      .lt("observed_at", new Date(Date.parse(nextMonth + "T00:00:00Z") + 86400000).toISOString())
+      .order("observed_at")
+    : { data: null };
   const page = Math.max(1, Math.floor(Number(rawPage)) || 1);
   const pageSize = 30;
   const from = (page - 1) * pageSize;
@@ -75,6 +119,9 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
               </Suspense>
             )}
 
+            {syncError && <p className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The weather provider could not refresh completed days. Showing saved records.</p>}
+            {selected && <WeatherHistoryCalendar month={month} locationId={selected.id}
+              days={calendarDays ?? []} samples={calendarSamples ?? []} />}
             <section className="mt-5 rounded-xl border border-stone-200 bg-white/90 p-5 text-stone-900">
               <h2 className="text-lg font-semibold">Recent current-weather readings</h2>
               <p className="mt-1 text-xs text-stone-600">Saved when you open the dashboard or this page. No hourly reading is claimed for times you did not visit.</p>
@@ -100,8 +147,7 @@ export default async function WeatherHistoryPage({ searchParams }: WeatherPagePr
               {historyError && <p className="mt-3 rounded bg-red-50 p-3 text-red-800">Could not load weather history.</p>}
               {!historyError && !days?.length && (
                 <p className="mt-5 rounded-lg bg-stone-100 p-4 text-sm">
-                  No completed-day weather records yet. AvoLog stores them after its next scheduled daily weather check.
-                  Past days may have gaps if the scheduled check could not run.
+                  No completed-day weather records are available yet. Open this page again to retry the weather provider. Older days may have gaps.
                 </p>
               )}
 

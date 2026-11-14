@@ -30,6 +30,7 @@ export async function saveWeatherLocation(location: WeatherLocationInput): Promi
     latitude: Math.round(latitude * 100) / 100,
     longitude: Math.round(longitude * 100) / 100,
     is_active: true,
+    is_default: (count ?? 0) === 0,
   });
   if (error?.code === "23505") return { ok: false, message: "That area name is already in use. Try another name." };
   if (error) {
@@ -76,4 +77,25 @@ export async function removeWeatherLocation(id: number): Promise<WeatherActionSt
   revalidatePath("/");
   revalidatePath("/weather");
   return { ok: true, message: "Area removed. Its daily weather history was deleted; existing rainfall care logs were kept." };
+}
+
+export async function setDefaultWeatherLocation(id: number): Promise<WeatherActionState> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "Sign in first." };
+  if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, message: "Invalid weather area." };
+  const { data: area, error: lookupError } = await supabase.from("weather_locations")
+    .select("id,name,is_active").eq("id", id).eq("user_id", user.id).maybeSingle();
+  if (lookupError || !area) return { ok: false, message: "Weather area not found." };
+  if (!area.is_active) return { ok: false, message: "Resume monitoring before making this area the default." };
+  const { error: clearError } = await supabase.from("weather_locations")
+    .update({ is_default: false }).eq("user_id", user.id).eq("is_default", true);
+  if (clearError) return { ok: false, message: "Could not update the default area." };
+  const { error } = await supabase.from("weather_locations")
+    .update({ is_default: true }).eq("user_id", user.id).eq("id", id);
+  if (error) return { ok: false, message: "Could not save the default area. Try again." };
+  revalidatePath("/");
+  revalidatePath("/weather");
+  revalidatePath("/plants/new");
+  return { ok: true, message: area.name + " is now the default for outdoor plants." };
 }

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-export type WeatherAreaOption = { id: number; name: string; is_active: boolean };
+export type WeatherAreaOption = { id: number; name: string; is_active: boolean; is_default?: boolean };
 
 export default function PlantWeatherAreaFields({
   areas,
@@ -15,7 +15,7 @@ export default function PlantWeatherAreaFields({
   defaultAreaId?: number | null;
 }) {
   const [exposed, setExposed] = useState(defaultExposed);
-  const selectedDefault = defaultAreaId ?? (areas.length === 1 ? areas[0].id : null);
+  const selectedDefault = defaultAreaId ?? areas.find(area => area.is_default && area.is_active)?.id ?? (areas.length === 1 ? areas[0].id : null);
   return (
     <div className="space-y-3 rounded-xl border border-[#ced9b2] bg-[#f1f6e7] p-4 text-stone-900">
       <label className="flex items-start gap-3">
@@ -48,7 +48,7 @@ export default function PlantWeatherAreaFields({
               <option value="" disabled>Select an area</option>
               {areas.map(area => (
                 <option key={area.id} value={area.id}>
-                  {area.name}{area.is_active ? "" : " (paused)"}
+                  {area.name}{area.is_default ? " (default)" : ""}{area.is_active ? "" : " (paused)"}
                 </option>
               ))}
             </select>
