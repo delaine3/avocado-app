@@ -111,7 +111,6 @@ export default async function HomePage({
         `,
       )
       .eq("user_id", user.id)
-      .is("weather_auto_date", null)
       .order("action_date", { ascending: false })
       .order("created_at", { ascending: false }),
   ]);

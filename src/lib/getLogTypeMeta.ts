@@ -1,5 +1,11 @@
 export function getLogTypeMeta(actionType: string) {
   switch (actionType) {
+    case "plant_updated":
+      return {
+        label: "Plant Updated",
+        className: "bg-[#e7e5e4] text-[#44403c]",
+        icon: "📋",
+      };
     case "water_change":
       return {
         label: "Water Change",

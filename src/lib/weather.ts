@@ -7,7 +7,46 @@ export type WeatherDay = {
   maxWindGustKmh: number | null;
   weatherCode: number | null;
 };
-export type WeatherReport = { today: string; days: WeatherDay[] };
+export type RainEvent = {
+  // An hourly weather-model estimate, not a rain-gauge observation.
+  startAt: string; localDate: string; localTime: string;
+  hours: number; rainMm: number;
+};
+export type WeatherReport = { today: string; days: WeatherDay[]; rainEvents: RainEvent[] };
+
+/** Group consecutive rainy hours into distinct, idempotently identifiable episodes. */
+export function groupRainEvents(
+  hourly: { time: string[]; precipitation: (number | null)[] },
+  utcOffsetSeconds: number,
+  today: string,
+): RainEvent[] {
+  const events: RainEvent[] = [];
+  let lastRainHour: number | null = null;
+  for (let i = 0; i < hourly.time.length; i++) {
+    const time = hourly.time[i];
+    const mm = hourly.precipitation[i];
+    if (typeof time !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(time) ||
+        time.slice(0, 10) >= today || typeof mm !== "number" || !Number.isFinite(mm) || mm < 0.1) {
+      lastRainHour = null;
+      continue;
+    }
+    const localMillis = Date.parse(time + ":00Z");
+    if (!Number.isFinite(localMillis)) { lastRainHour = null; continue; }
+    const previous = events[events.length - 1];
+    if (previous && lastRainHour !== null && localMillis - lastRainHour === 3600000) {
+      previous.hours++;
+      previous.rainMm = Math.round((previous.rainMm + mm) * 1000) / 1000;
+    } else {
+      events.push({
+        startAt: new Date(localMillis - utcOffsetSeconds * 1000).toISOString(),
+        localDate: time.slice(0, 10), localTime: time.slice(11, 16),
+        hours: 1, rainMm: mm,
+      });
+    }
+    lastRainHour = localMillis;
+  }
+  return events;
+}
 
 const numberOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -21,6 +60,7 @@ export async function fetchWeatherReport(latitude: number, longitude: number): P
   url.searchParams.set("latitude", String(latitude));
   url.searchParams.set("longitude", String(longitude));
   url.searchParams.set("daily", "precipitation_sum,temperature_2m_max,temperature_2m_min,wind_gusts_10m_max,weather_code");
+  url.searchParams.set("hourly", "precipitation");
   // Repair gaps after temporary cron or provider outages, while keeping only completed days.
   url.searchParams.set("past_days", "30");
   url.searchParams.set("forecast_days", "3");
@@ -59,7 +99,15 @@ export async function fetchWeatherReport(latitude: number, longitude: number): P
     });
   }
   if (!days.length) throw new Error("Weather provider returned no daily data");
-  return { today, days };
+  const hourly = data.hourly as Record<string, unknown> | undefined;
+  if (!hourly || !Array.isArray(hourly.time) || !Array.isArray(hourly.precipitation)) {
+    throw new Error("Weather provider returned no hourly precipitation");
+  }
+  const rainEvents = groupRainEvents(
+    { time: hourly.time as string[], precipitation: hourly.precipitation as (number | null)[] },
+    offset, today,
+  );
+  return { today, days, rainEvents };
 }
 
 export function describeWeather(code: number | null): string {

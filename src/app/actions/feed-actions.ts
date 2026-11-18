@@ -104,7 +104,7 @@ export async function updateFeedPost(input: {
       action_type: input.action_type,
       is_private: input.is_private,
     })
-    .eq("id", id).eq("user_id", user.id).is("weather_auto_date", null)
+    .eq("id", id).eq("user_id", user.id).is("weather_auto_date", null).neq("action_type", "plant_updated")
     .select("plant_id").maybeSingle();
   if (error || !data) return { ok: false, message: "Couldn't update this post, or it is an automatic weather record." };
   refreshFeed(data.plant_id);

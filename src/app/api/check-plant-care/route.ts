@@ -42,7 +42,7 @@ export async function GET(req: Request) {
     .from("care_logs")
     .select("plant_id, action_date")
     .eq("user_id", user.id)
-    .is("weather_auto_date", null)
+    .neq("action_type", "plant_updated")
     .order("action_date", { ascending: false });
 
   if (logsError) {

@@ -115,6 +115,8 @@ export default async function PlantDetailPage({
     )
     .eq("plant_id", plantId)
     .order("action_date", { ascending: false })
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
     .range(from, to);
 
   if (!isOwner) {
@@ -359,14 +361,15 @@ export default async function PlantDetailPage({
           )}
 
           <div className="flex flex-col rounded border p-4 sm:h-[32rem] sm:p-2">
-            <h2 className="text-lg font-semibold">Care History</h2>
+            <h2 className="text-lg font-semibold">Plant History</h2>
+            <p className="mt-1 text-xs text-stone-600">Care, profile changes, and estimated rain in one timeline.</p>
             {careLogsError && (
               <p className="mt-3 text-red-600">
                 Failed to load care logs: {careLogsError.message}
               </p>
             )}
             {typedCareLogs.length === 0 ? (
-              <p className="mt-3">No care logs yet.</p>
+              <p className="mt-3">No history yet.</p>
             ) : (
               <div className="mt-4 flex-1 overflow-y-auto pr-2">
                 <div className="space-y-3">
@@ -384,7 +387,7 @@ export default async function PlantDetailPage({
                             className={`inline-flex max-w-full items-center gap-1 whitespace-nowrap rounded px-2.5 py-1 text-[10px] font-semibold uppercase tracking-normal sm:px-3 sm:text-xs sm:tracking-wide ${logMeta.className}`}
                           >
                             <span className="leading-none">{log.weather_auto_date ? "🌧️" : logMeta.icon}</span>
-                            {log.weather_auto_date ? "Automatically recorded rain" : logMeta.label}
+                            {log.weather_auto_date ? "Watered by rain (estimated)" : logMeta.label}
                           </span>
 
                           <div
@@ -411,8 +414,8 @@ export default async function PlantDetailPage({
                             />
                           )}
 
-                        {log.weather_auto_date && <p className="text-xs text-stone-700">Regional weather estimate, not a manual watering entry.</p>}
-                        {isOwner && !log.weather_auto_date && (
+                        {log.weather_auto_date && <p className="text-xs text-stone-700">Automatic weather estimate, not a manual watering entry.</p>}
+                        {isOwner && !log.weather_auto_date && log.action_type !== "plant_updated" && (
                           <div className="flex flex-wrap items-center gap-2">
                             <EditCareLogButton
                               action={updateCareLog}
