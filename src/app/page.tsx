@@ -119,7 +119,7 @@ export default async function HomePage({
   const typedCareLogs = (careLogs ?? []) as CareLogForDashboard[];
 
   const plantsWithCareData: PlantWithCareData[] = (
-    (plants as Plant[] | null) ?? []
+    (plants as (Plant & { last_care_date: string | null; last_care_type: string | null })[] | null) ?? []
   ).map((plant) => {
     const plantLogs = typedCareLogs.filter((log) => log.plant_id === plant.id);
 
