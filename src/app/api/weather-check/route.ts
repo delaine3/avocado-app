@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { fetchWeatherReport, weatherRisks, describeWeather, type WeatherDay } from "../../../lib/weather";
+import { fetchWeatherReport, weatherRisks, describeWeather, type RainEvent } from "../../../lib/weather";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -9,12 +9,12 @@ type WeatherArea = { id: number; user_id: string; name: string; latitude: number
 type OutdoorPlant = { id: number; name: string; weather_tracking_started_on: string | null };
 type AlertSummary = { userId: string; today: string; warnings: string[] };
 
-function modeledRainNote(area: string, day: WeatherDay): string {
-  return "Estimated rainfall: " + day.rainMm.toFixed(1) + " mm at " + area + " on " + day.date +
-    ". Weather: " + describeWeather(day.weatherCode) +
-    ", maximum " + day.maxTempC.toFixed(1) + "°C. " +
-    "Automatically recorded from a regional weather model (Open-Meteo). " +
-    "Rain at this location is not confirmed and is NOT a manual watering event. Check the soil before adjusting care.";
+function modeledRainNote(area: string, event: RainEvent): string {
+  return "Estimated rain watering: " + event.rainMm.toFixed(1) + " mm over " +
+    event.hours + " hour(s), beginning " + event.localDate + " at " +
+    event.localTime + " local time near " + area +
+    ". Automatically estimated from Open-Meteo hourly precipitation. " +
+    "Not confirmed at the plant or manually watered. Check soil moisture before additional watering.";
 }
 
 export async function GET(request: Request) {
@@ -73,19 +73,20 @@ export async function GET(request: Request) {
       if (error) throw error;
     }
 
-    // Create one dated, private "weather_note" care log per rainy day per outdoor plant.
-    // A unique (plant_id, weather_auto_date) constraint makes cron retries safe.
-    const rainLogs = outdoor.flatMap(plant => eligibleDays(plant)
-      .filter(day => day.rainMm >= 0.1)
-      .map(day => ({
+    // One private watered entry per distinct rainy episode, never a manual watering claim.
+    // The unique (plant_id, weather_auto_at) key prevents duplicate entries on cron retries.
+    const rainLogs = outdoor.flatMap(plant => report.rainEvents
+      .filter(event => plant.weather_tracking_started_on !== null &&
+        event.localDate >= plant.weather_tracking_started_on)
+      .map(event => ({
         plant_id: plant.id, user_id: area.user_id,
-        weather_auto_date: day.date, action_date: day.date,
-        action_type: "weather_note", notes: modeledRainNote(area.name, day),
-        is_private: true, photo_url: null,
+        weather_auto_at: event.startAt, weather_auto_date: event.localDate,
+        action_date: event.localDate, action_type: "watered",
+        notes: modeledRainNote(area.name, event), is_private: true, photo_url: null,
       })));
     if (rainLogs.length) {
       const { error } = await db.from("care_logs").upsert(rainLogs, {
-        onConflict: "plant_id,weather_auto_date",
+        onConflict: "plant_id,weather_auto_at",
       });
       if (error) throw error;
       stats.rainLogs += rainLogs.length;
@@ -100,7 +101,7 @@ export async function GET(request: Request) {
       const twoDaysAgo = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString().slice(0, 10);
       const { data: manualWatering, error } = await db.from("care_logs")
         .select("plant_id").eq("user_id", area.user_id)
-        .eq("action_type", "watered").is("weather_auto_date", null)
+        .eq("action_type", "watered")
         .gte("action_date", twoDaysAgo);
       if (error) throw error;
       const recentlyWatered = new Set((manualWatering ?? []).map(row => row.plant_id));
