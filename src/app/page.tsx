@@ -137,7 +137,7 @@ export default async function HomePage({
 
     return {
       ...plant,
-      most_recent_action: plant.last_care_type,
+      most_recent_action: plant.last_care_type ?? plant.most_recent_action,
       recent_photo_url: recentPhotoUrl,
     };
   });
