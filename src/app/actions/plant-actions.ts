@@ -25,9 +25,9 @@ export async function deleteCareLog(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please sign in." };
   const { data: existing, error: readError } = await supabase.from("care_logs")
-    .select("weather_auto_date").eq("id", Number(logId)).eq("user_id", user.id).maybeSingle();
+    .select("weather_auto_date,action_type").eq("id", Number(logId)).eq("user_id", user.id).maybeSingle();
   if (readError || !existing) return { ok: false, message: "Care log not found." };
-  if (existing.weather_auto_date) {
+  if (existing.weather_auto_date || existing.action_type === "plant_updated") {
     return { ok: false, message: "Automatic rainfall entries cannot be deleted individually. Edit the weather area's tracking settings instead." };
   }
 
@@ -96,7 +96,7 @@ export async function updateCareLog(
     .select("weather_auto_date").eq("id", Number(logId)).eq("user_id", user.id).maybeSingle();
   if (readError || !existing) return { ok: false, message: "Care log not found." };
   if (existing.weather_auto_date) {
-    return { ok: false, message: "Automatic rainfall notes are read-only because they come from a weather model." };
+    return { ok: false, message: "Automatic rain and plant history entries are read-only." };
   }
 
   let photoUrl: string | null = null;
