@@ -39,6 +39,7 @@ type CareLogForDashboard = {
 
 type PlantWithCareData = Plant & {
   last_care_date: string | null;
+  last_care_type: string | null;
   most_recent_action: string | null;
   recent_photo_url: string | null;
 };
@@ -52,7 +53,7 @@ export default async function HomePage({
     status?: string;
     sort?: string;
     in_soil?: string; q?: string; search_by?: string; stage?: string;
-    visibility?: string; weather?: string; weather_area?: string;
+    visibility?: string; weather?: string; weather_area?: string; care_type?: string;
   }>; // describes the type of the object Next.js will pass in
 }) {
   const params = await searchParams; //get search parameter object
@@ -118,10 +119,10 @@ export default async function HomePage({
   const typedCareLogs = (careLogs ?? []) as CareLogForDashboard[];
 
   const plantsWithCareData: PlantWithCareData[] = (
-    (plants as Plant[] | null) ?? []
+    (plants as (Plant & { last_care_date: string | null; last_care_type: string | null })[] | null) ?? []
   ).map((plant) => {
     const plantLogs = typedCareLogs.filter((log) => log.plant_id === plant.id);
-    const mostRecentCareLog = plantLogs[0];
+
 
     const mostRecentPhotoLog = plantLogs.find(
       (log) =>
@@ -136,15 +137,14 @@ export default async function HomePage({
 
     return {
       ...plant,
-      last_care_date: mostRecentCareLog?.action_date ?? null,
-      most_recent_action: mostRecentCareLog?.action_type ?? null,
+      most_recent_action: plant.last_care_type ?? plant.most_recent_action,
       recent_photo_url: recentPhotoUrl,
     };
   });
 
   const totalPages = Math.ceil((count ?? 0) / pageSize);
   if (totalPages > 0 && page > totalPages) {
-    redirect(`/?page=${totalPages}`);
+    redirect(buildPageHref(totalPages));
   }
 
   const visiblePages = Array.from(
@@ -249,8 +249,8 @@ export default async function HomePage({
 
                 <p>
                   Last care type:{" "}
-                  {plant.most_recent_action
-                    ? toTitleCase(plant.most_recent_action)
+                  {plant.last_care_type
+                    ? toTitleCase(plant.last_care_type)
                     : "No care logs yet"}
                 </p>
                 <p>

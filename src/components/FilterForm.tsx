@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Download, Search, SlidersHorizontal } from "lucide-react";
 import type { PlantFilters } from "../lib/plant-filters";
+import { careLogActions } from "../lib/getLogTypeMeta";
 import type { WeatherAreaOption } from "./PlantWeatherAreaFields";
 
 export default function FilterForm({
@@ -11,6 +12,7 @@ export default function FilterForm({
     q: filters.q, search_by: filters.searchBy, sort: filters.sort,
     health: filters.health, status: filters.status, in_soil: filters.inSoil,
     stage: filters.stage, visibility: filters.visibility, weather: filters.weather,
+    care_type: filters.lastCareType,
     weather_area: filters.weatherArea ? String(filters.weatherArea) : "",
   };
 
@@ -44,6 +46,10 @@ export default function FilterForm({
                 <option value="oldest">Oldest first</option>
                 <option value="name_asc">Name A–Z</option>
                 <option value="name_desc">Name Z–A</option>
+                <option value="care_newest">Last cared: newest first</option>
+                <option value="care_oldest">Last cared: oldest first</option>
+                <option value="care_type_asc">Last care type: A–Z</option>
+                <option value="care_type_desc">Last care type: Z–A</option>
               </select>
             </label>
             <label className="text-sm font-semibold">Health
@@ -54,10 +60,18 @@ export default function FilterForm({
             </label>
             <label className="text-sm font-semibold">Plant status
               <select name="status" className={inputStyle} defaultValue={filters.status}>
-                <option value="">All statuses</option>
+                <option value="">Current (not archived)</option>
+                <option value="all">All statuses (including archived)</option>
                 <option value="active">Active</option>
                 <option value="gifted">Gifted</option>
                 <option value="archived">Archived</option>
+              </select>
+            </label>
+            <label className="text-sm font-semibold">Last care type
+              <select name="care_type" className={inputStyle} defaultValue={filters.lastCareType}>
+                <option value="">Any last care type</option>
+                <option value="none">No care logs yet</option>
+                {careLogActions.map(action => <option key={action.value} value={action.value}>{action.label}</option>)}
               </select>
             </label>
             <label className="text-sm font-semibold">Growth stage
