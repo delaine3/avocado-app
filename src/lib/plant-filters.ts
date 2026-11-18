@@ -1,5 +1,4 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { careLogActions } from "./getLogTypeMeta";
 
 export type PlantFilters = {
   q: string; searchBy: "name" | "location";
@@ -16,7 +15,14 @@ const statusOptions = ["active", "gifted", "archived", "all"];
 const stages = ["dormant", "cracked", "rooting", "stem_emerging", "leafing", "potted", "outdoor", "established"];
 const sorts = ["newest", "oldest", "name_asc", "name_desc", "updated",
   "care_newest", "care_oldest", "care_type_asc", "care_type_desc"] as const;
-const careTypes = new Set<string>(careLogActions.map(action => action.value));
+// Keep these in sync with careLogActions in getLogTypeMeta.ts.
+// No runtime import here: native Node test execution imports this file directly.
+const careTypes = new Set([
+  "water_change", "watered", "seed_crack", "root_growth", "stem_growth",
+  "leaf_growth", "repotted", "fertilized", "pruned", "pest_check",
+  "sunlight_adjusted", "moved_location", "outdoor_transplant", "weather_note",
+  "mulched", "flowering", "fruiting", "harvest", "general_update",
+]);
 
 export function getPlantFilters(input: Record<string, string | undefined>): PlantFilters {
   const valid = (value: string | undefined, options: readonly string[]) =>
@@ -52,13 +58,8 @@ export function buildPlantQuery(supabase: SupabaseClient, userId: string, f: Pla
     query = query.ilike(f.searchBy, pattern);
   }
   if (f.health) query = query.eq("health_status", f.health);
-  if (f.status === "all") {
-    // Explicitly show current and archived plants together.
-  } else if (f.status) {
-    query = query.eq("plant_status", f.status);
-  } else {
-    query = query.neq("plant_status", "archived");
-  }
+  if (f.status && f.status !== "all") query = query.eq("plant_status", f.status);
+  else if (!f.status) query = query.neq("plant_status", "archived");
   if (f.inSoil) query = query.eq("in_soil", f.inSoil === "soil");
   if (f.stage) query = query.eq("stage", f.stage);
   if (f.visibility) query = query.eq("is_private", f.visibility === "private");
