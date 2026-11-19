@@ -84,7 +84,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     if (missedRef.current >= MAX_MISSES) finish();
   }, [finish]);
 
-  const reset = useCallback((nextGame: GardenGameId, nextMode: GardenGameMode) => {
+  const reset = useCallback((nextGame: GardenGameId) => {
     phaseRef.current = "idle";
     setPhase("idle");
     setGame(nextGame);
@@ -118,8 +118,8 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
   useEffect(() => {
     if (hour === previousHour.current) return;
     previousHour.current = hour;
-    if (phaseRef.current === "idle") reset(gameForHour(hour), mode);
-  }, [hour, mode, reset]);
+    if (phaseRef.current === "idle") reset(gameForHour(hour));
+  }, [hour, reset]);
 
   const start = () => {
     if (phaseRef.current !== "idle") return;
@@ -175,6 +175,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
         setTarget((target + 1 + Math.floor(Math.random() * 2)) % 3);
         return;
       }
+      if (elapsed.current < frogShowUntilRef.current) return;
       if (lane === sequence[sequenceStep]) {
         if (sequenceStep === 2) { addScore(); showFeedback("carrot"); setSequence([0,1,2].sort(() => Math.random() - 0.5)); setSequenceStep(0); frogShowUntilRef.current = elapsed.current + 1.5; }
         else setSequenceStep(v => v + 1);
@@ -270,7 +271,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
           {game === "seeds" && objects.map(o => <span key={o.id} className="pointer-events-none absolute z-20 text-3xl" style={{left:LANES[o.lane] + "%",top:o.x + "%"}} aria-hidden="true">{o.kind === "good" ? "🌰" : "🪨"}</span>)}
           {(game === "butterflies" || game === "fireflies") && <div className="pointer-events-none absolute z-20 w-14 drop-shadow-lg" style={{left:LANES[target] + "%",top:game === "butterflies" ? "62%" : "40%",transform:"translate(-50%,-50%)"}} aria-hidden="true">{game === "butterflies" ? <Creature kind="butterfly"/> : "✨"}</div>}
           {game === "duck" && <div className="pointer-events-none absolute left-1/2 top-[28%] z-20 -translate-x-1/2 rounded-full bg-[#fff9e9]/90 px-4 py-2 text-sm font-bold text-[#34512c] shadow-lg">Match: {["🟡 Yellow","🔵 Blue","🟣 Purple"][target]}</div>}
-          {game === "frog" && <div className="pointer-events-none absolute left-1/2 top-[30%] z-20 -translate-x-1/2 rounded-full bg-[#fff9e9]/90 px-3 py-2 text-sm font-bold text-[#34512c]">{elapsed.current < frogShowUntil ? "Remember the order" : `Tap pad ${sequenceStep + 1} of 3`}</div>}
+          {game === "frog" && <div className="pointer-events-none absolute left-1/2 top-[30%] z-20 -translate-x-1/2 rounded-full bg-[#fff9e9]/90 px-3 py-2 text-sm font-bold text-[#34512c]">{elapsed.current < frogShowUntilRef.current ? "Remember the order" : `Tap pad ${sequenceStep + 1} of 3`}</div>}
           {game === "seeds" && <div className="pointer-events-none absolute inset-x-2 bottom-[7%] z-20 grid grid-cols-3 gap-2">{[0,1,2].map(lane => <div key={lane} className="rounded-xl border-2 border-white/70 bg-[#fff9e9]/50 py-2 text-center text-sm font-bold text-[#34512c]">🧺</div>)}</div>}
           {feedback && game !== "bunny" && <div role="status" className="pointer-events-none absolute left-1/2 top-[19%] z-30 -translate-x-1/2 rounded-full bg-[#fff9e9]/90 px-3 py-1.5 text-sm font-extrabold text-[#34512c] shadow-md">{feedback.outcome === "hit" ? "Try again" : "+1 ✓"}</div>}
           <div className="pointer-events-none absolute left-3 top-3 z-20 flex gap-2 rounded-full bg-[#fff9e9]/90 px-3 py-2 text-xs font-bold text-[#34512c]">
@@ -289,7 +290,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
             <p className="mt-3 text-xs">35 seconds · Five mistakes allowed · Beat your best to earn garden XP.</p>
             <div className="mt-4 flex gap-2">
               <button type="button" className="flex-1 rounded-full bg-[#45682f] px-4 py-3 text-sm font-bold text-white" onClick={start}>Start arcade</button>
-              <button type="button" className="rounded-full bg-[#e1edcf] px-4 py-3 text-sm font-bold" onClick={() => reset(game, mode)}>Cancel</button>
+              <button type="button" className="rounded-full bg-[#e1edcf] px-4 py-3 text-sm font-bold" onClick={() => reset(game)}>Cancel</button>
             </div>
           </div>
         </div>
@@ -317,7 +318,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
           };
           const position = locations[visitor.kind];
           return <button type="button" key={visitor.kind} style={position}
-            onClick={() => { reset(gameForAnimal(visitor.kind), mode); phaseRef.current = "ready"; setPhase("ready"); }}
+            onClick={() => { reset(gameForAnimal(visitor.kind)); phaseRef.current = "ready"; setPhase("ready"); }}
             className="pointer-events-auto absolute h-20 w-24 -translate-x-1/2 rounded-full bg-transparent focus-visible:outline-4 focus-visible:outline-yellow-200"
             aria-label={"Play " + visitor.name + " game"} />;
         })}
@@ -337,7 +338,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
             <h2 className="text-lg font-black">Garden games</h2>
             <p className="mb-3 text-xs">Tap an animal or pick a game. Every game starts with a quick how-to.</p>
             <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto">
-              {GARDEN_GAMES.map(item => <button type="button" key={item.id} onClick={() => reset(item.id, mode)}
+              {GARDEN_GAMES.map(item => <button type="button" key={item.id} onClick={() => reset(item.id)}
                 className={"rounded-xl border p-2 text-left text-sm font-bold " + (game === item.id ? "border-[#45682f] bg-[#e1edcf]" : "border-[#d8e4c8] bg-white")}>
                 <span aria-hidden="true">{item.animal} </span>{item.name}
               </button>)}
