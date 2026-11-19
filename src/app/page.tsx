@@ -1,7 +1,7 @@
 import type { Plant } from "../types/plant";
 import { Suspense } from "react";
 import { createSupabaseServerClient } from "../lib/supabase-server";
-import { Trash2 } from "lucide-react";
+import { Trash2, ArrowUpRight, CalendarDays, Droplets, MapPin, Sprout } from "lucide-react";
 import ActionFormButton from "../components/ActionFormButton";
 import { deletePlant, updatePlant } from "./actions/plant-actions";
 import EditPlantButton from "../components/EditPlantButton";
@@ -183,129 +183,113 @@ export default async function HomePage({
             No plants match those filters. <Link href="/" className="font-semibold underline">Clear filters</Link>
           </div>
         )}
-        <section className="mt-5 grid items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <section aria-label="Plant collection" className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {plantsWithCareData.map((plant) => (
-            <div
-              key={plant.id}
-              className="flex h-full min-h-[28rem] flex-col rounded border bg-white p-5 shadow-sm transition hover:shadow-md"
-              style={{
-                background:
-                  "linear-gradient(147deg, #9d772d, #8d6b29, #a78542,#b19257,#9d772d,#5e471b)",
-              }}
-            >
+            <article key={plant.id} className="min-w-0 overflow-hidden rounded-[1.4rem] border border-[#d7dfc6] bg-[#fffdf6] shadow-[0_8px_28px_rgba(47,62,25,0.10)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.16)]">
               <LoadingLink
                 href={`/plants/${plant.id}`}
-                className="block flex-1 text-white"
-                contentClassName="block h-full"
+                className="group relative block overflow-hidden bg-[#e5ead7]"
+                contentClassName="block"
               >
-                {plant.recent_photo_url && (
-                  <img
-                    src={plant.recent_photo_url}
-                    alt={`Most recent care photo for ${plant.name}`}
-                    className="mb-4 h-100 w-full rounded object-cover"
-                  />
+                {plant.recent_photo_url ? (
+                  <img src={plant.recent_photo_url} alt={`Latest photo of ${plant.name}`}
+                    className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.025]" />
+                ) : (
+                  <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[#e8edd9] to-[#c9d8aa] text-[#4d6730]">
+                    <Sprout size={68} strokeWidth={1.2} aria-hidden="true" />
+                  </div>
                 )}
-
-                <h2 className="text-xl font-semibold">{plant.name}</h2>
-
-                <p className="mt-2">Stage: {toTitleCase(plant.stage)}</p>
-
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <span
-                    className={`inline-block rounded px-2 py-1 fs-1 ${
-                      plant.is_private
-                        ? "bg-red-200 text-red-800"
-                        : "bg-green-200 text-green-800"
-                    }`}
-                  >
-                    {plant.is_private ? "🔒 Private" : "🌍 Public"}
-                  </span>
-                  <span className="inline-block rounded bg-white/70 px-2 py-1 text-inline-block rounded px-2 py-1 fs-1 text-[#4a2c14]">
-                    {plant.in_soil ? "🪴 In soil" : "💧 In water"}
-                  </span>
-                  <span
-                    className={`inline-block rounded px-2 py-1 ${
-                      healthStatusStyles[plant.health_status]
-                    }`}
-                  >
-                    {toTitleCase(plant.health_status)}
-                  </span>{" "}
-                  <span
-                    className={`inline-block rounded px-2 py-1 ${
-                      plantStatusStyles[plant.plant_status]
-                    }`}
-                  >
-                    {toTitleCase(plant.plant_status)}
-                  </span>
-                </div>
-
-                <p className="mt-3">
-                  Last cared:{" "}
-                  {plant.last_care_date
-                    ? formatDate(plant.last_care_date)
-                    : "No care logs yet"}
-                </p>
-
-                <p>
-                  Last care type:{" "}
-                  {plant.last_care_type
-                    ? toTitleCase(plant.last_care_type)
-                    : "No care logs yet"}
-                </p>
-                <p>
-                  Start Date:{" "}
-                  {plant.started_at
-                    ? formatDate(plant.started_at)
-                    : "No care logs yet"}
-                </p>
-                <p>Location: {plant.location ?? "Not set"}</p>
-                {plant.in_soil && plant.weather_exposed && <p className="mt-2 rounded bg-white/75 p-2 text-sm text-[#4a2c14]">🌦️ Outdoor weather tracking enabled. Open history for rain and heat estimates.</p>}
-
-                <p>
-                  Container:{" "}
-                  {plant.container_type
-                    ? toTitleCase(plant.container_type)
-                    : "Not set"}
-                </p>
-
-                {plant.notes && (
-                  <p className="mt-3 max-h-20 overflow-hidden">{plant.notes}</p>
-                )}
+                <span className="absolute right-3 top-3 rounded-full bg-[#fffdf6]/95 p-2 text-[#3d5528] shadow-sm" aria-hidden="true">
+                  <ArrowUpRight size={18} />
+                </span>
               </LoadingLink>
 
-              <div className="mt-auto flex flex-wrap items-center gap-4 pt-4">
-                <ActionFormButton
-                  action={deletePlant}
-                  hiddenFields={[{ name: "plant_id", value: plant.id }]}
-                  title={`Delete ${plant.name}?`}
-                  description={
-                    <>
-                      <span className="block">
-                        This will permanently remove:
-                      </span>
+              <div className="space-y-4 p-4 sm:p-5">
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <LoadingLink href={`/plants/${plant.id}`} className="block">
+                        <h2 className="break-words text-2xl font-bold tracking-tight text-[#263b20]">{plant.name}</h2>
+                      </LoadingLink>
+                      <p className="mt-1 text-sm font-medium text-[#69775d]">{toTitleCase(plant.stage)} · {plant.in_soil ? "In soil" : "In water"}</p>
+                    </div>
+                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${healthStatusStyles[plant.health_status]}`}>
+                      {toTitleCase(plant.health_status)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${plantStatusStyles[plant.plant_status]}`}>
+                      {toTitleCase(plant.plant_status)}
+                    </span>
+                    <span className="rounded-full bg-[#eaf0df] px-2.5 py-1 text-xs font-medium text-[#3e5933]">
+                      {plant.is_private ? "Private" : "Public"}
+                    </span>
+                    {plant.weather_exposed && plant.in_soil && (
+                      <span className="rounded-full bg-[#e2f1f2] px-2.5 py-1 text-xs font-medium text-[#285b62]">Outdoor tracking</span>
+                    )}
+                  </div>
+                </div>
 
-                      <span
-                        className="mt-2 block text-lg font-semibold"
-                        style={{ color: "#686e29" }}
-                      >
-                        {plant.name}
-                      </span>
+                <dl className="grid gap-3 rounded-2xl bg-[#f1f3e9] p-4 text-sm text-[#34432b]">
+                  <div className="flex items-start gap-3">
+                    <Droplets size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Last care</dt>
+                      <dd className="mt-0.5 break-words font-semibold">
+                        {plant.last_care_date ? formatDate(plant.last_care_date) : "No care recorded"}
+                        {plant.last_care_type ? ` · ${toTitleCase(plant.last_care_type)}` : ""}
+                      </dd>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-3">
+                    <MapPin size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Location</dt>
+                      <dd className="mt-0.5 break-words font-semibold">{plant.location || "Not set"}{plant.container_type ? ` · ${toTitleCase(plant.container_type)}` : ""}</dd>
+                    </div>
+                  </div>
+                  {plant.started_at && (
+                    <div className="flex items-start gap-3">
+                      <CalendarDays size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                      <div>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Started</dt>
+                        <dd className="mt-0.5 font-semibold">{formatDate(plant.started_at)}</dd>
+                      </div>
+                    </div>
+                  )}
+                </dl>
 
-                      <span className="mt-2 block">
-                        Including all care logs and related history.
-                      </span>
-                    </>
-                  }
-                  redirectTo="/"
-                >
-                  <Trash2 size={16} />
-                </ActionFormButton>
+                {plant.notes && (
+                  <details className="group/notes rounded-2xl border border-[#dce4d0] bg-white px-4 py-3 text-[#33412b]">
+                    <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#6c8653]">
+                      Plant story <span className="ml-1 text-xs font-normal text-[#6c785f] group-open/notes:hidden">(read full notes)</span>
+                    </summary>
+                    <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{plant.notes}</p>
+                  </details>
+                )}
 
-                <EditPlantButton action={updatePlant} plant={plant} weatherAreas={weatherAreaOptions} />
+                <div className="flex items-center justify-between gap-3 border-t border-[#e0e6d7] pt-3">
+                  <LoadingLink href={`/plants/${plant.id}`}
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#3b642c] hover:underline">
+                    View plant <ArrowUpRight size={16} aria-hidden="true" />
+                  </LoadingLink>
+                  <div className="flex items-center gap-2">
+                    <EditPlantButton action={updatePlant} plant={plant} weatherAreas={weatherAreaOptions} />
+                    <ActionFormButton
+                      action={deletePlant}
+                      hiddenFields={[{ name: "plant_id", value: plant.id }]}
+                      title={`Delete ${plant.name}?`}
+                      description={<>This permanently removes <strong>{plant.name}</strong> and all its care logs and history.</>}
+                      redirectTo="/"
+                    >
+                      <Trash2 size={16} />
+                    </ActionFormButton>
+                  </div>
+                </div>
               </div>
-            </div>
+            </article>
           ))}
-        </section>{" "}
+        </section>
         <nav aria-label="Plant pages" className="mt-8 flex flex-wrap items-center justify-center gap-2">
           {page > 1 && (
             <Link
