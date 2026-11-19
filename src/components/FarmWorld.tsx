@@ -118,7 +118,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   return (
     <div className="mx-auto max-w-7xl px-3 pb-16 pt-5 sm:px-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/" className="inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-bold text-[#35531e] shadow-sm hover:bg-white">
+        <Link href="/" className="inline-flex items-center gap-2 glass-panel rounded-full px-4 py-2 text-sm font-bold text-[#35531e] shadow-sm hover:bg-white">
           <ArrowLeft size={16} aria-hidden="true" /> Back to AvoLog
         </Link>
         <span className="glass-panel rounded-full px-4 py-2 text-sm font-extrabold text-[#806022]">Level {level} Gardener · {arcadeXp} arcade XP</span>
@@ -142,7 +142,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
                 <GardenScenePlay hour={localHour} records={arcadeRecords} visitors={animals} onPlayingChange={setPlayingGarden} onScoreSaved={onScoreSaved} />
               </div>
               <div className="relative bg-gradient-to-b from-[#7da466]/95 via-[#719a5a]/90 to-[#587d47]/95 px-3 pb-8 pt-5 sm:px-6">
-                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
+                <div className="mb-4 flex flex-wrap items-center gap-2 glass-panel rounded-xl px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
                   <input id="farm-plant-search" type="search" value={plantQuery}
                     onChange={event => setPlantQuery(event.target.value)} placeholder="Search your garden"
@@ -190,12 +190,12 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
             <Link href="/" className="rounded-full bg-[#4f742f] px-5 py-3 text-sm font-bold text-white">Open plant dashboard</Link>
             <button type="button" onClick={() => setProgressOpen(value => !value)}
               aria-expanded={progressOpen}
-              className="inline-flex items-center gap-2 rounded-full bg-white/90 px-5 py-3 text-sm font-bold text-[#35531e]">
+              className="inline-flex items-center gap-2 glass-panel rounded-full px-5 py-3 text-sm font-bold text-[#35531e]">
               <Trophy size={17} /> {progressOpen ? "Hide progress" : "View progress & achievements"}
             </button>
           </div>
           {progressOpen && (
-            <section className="mt-4 space-y-4 rounded-[1.5rem] bg-white/90 p-5 text-[#35531e]">
+            <section className="mt-4 space-y-4 glass-panel rounded-[1.5rem] p-5 text-[#35531e]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-extrabold">Your progress</h2>
                 <span className="text-sm font-bold">{progress.xp} XP · {nextLevel} to level {level + 1}</span>
@@ -227,7 +227,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
 
       {selected && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#253823]/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="farm-plant-heading" className="w-full max-w-sm rounded-[2rem] bg-[#fffaf0] p-6 text-[#374b2d] shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="farm-plant-heading" className="w-full max-w-sm glass-panel rounded-[2rem] p-6 text-[#374b2d] shadow-2xl">
             <button type="button" onClick={() => setSelected(null)} aria-label="Close plant card" className="float-right rounded-full bg-[#e8eedc] px-3 py-1 font-bold">✕</button>
             <div className="mb-2 text-center text-6xl">{plantEmoji(selected)}</div>
             <h2 id="farm-plant-heading" className="text-center text-2xl font-black">{selected.name}</h2>
