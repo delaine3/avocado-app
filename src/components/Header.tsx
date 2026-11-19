@@ -70,8 +70,7 @@ export default function Header() {
 
   return (
     <header
-      className="sticky top-0 z-40 w-full border-b px-4 py-3 backdrop-blur-md"
-      style={{ background: "#455411" }}
+      className="glass-dark sticky top-0 z-40 w-full px-4 py-3 text-white"
     >
       <div className="mx-auto flex items-center justify-between gap-3">
         <LoadingLink href="/" className="flex items-center gap-2 text-white">
