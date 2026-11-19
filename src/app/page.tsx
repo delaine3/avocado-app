@@ -185,26 +185,26 @@ export default async function HomePage({
         )}
         <section aria-label="Plant collection" className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {plantsWithCareData.map((plant) => (
-            <article key={plant.id} className="min-w-0 overflow-hidden rounded-[1.4rem] border border-[#6a6427] bg-gradient-to-br from-[#c2a35a] via-[#ab863d] to-[#756027] shadow-[0_8px_28px_rgba(47,62,25,0.18)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.16)]">
-              <LoadingLink
-                href={`/plants/${plant.id}`}
-                className="group relative block overflow-hidden bg-[#a5b86a]"
-                contentClassName="block"
-              >
+            <article key={plant.id} className="relative isolate min-w-0 overflow-hidden rounded-[1.4rem] border border-[#e7e2b4]/60 bg-[#7b6834] shadow-[0_8px_28px_rgba(47,62,25,0.18)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.22)]">
+              <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
                 {plant.recent_photo_url ? (
-                  <img src={plant.recent_photo_url} alt={`Latest photo of ${plant.name}`}
-                    className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.025]" />
+                  <img src={plant.recent_photo_url} alt="" className="h-full w-full object-cover" />
                 ) : (
-                  <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[#c4d987] to-[#7f9b44] text-[#314b1b]">
-                    <Sprout size={68} strokeWidth={1.2} aria-hidden="true" />
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#c4d987] to-[#7f9b44] text-[#314b1b]">
+                    <Sprout size={92} strokeWidth={1.2} />
                   </div>
                 )}
-                <span className="absolute right-3 top-3 rounded-full bg-[#f5e6b9]/95 p-2 text-[#3d5528] shadow-sm" aria-hidden="true">
+                <div className="absolute inset-0 bg-gradient-to-b from-[#493919]/10 via-[#5a411d]/35 to-[#38280e]/65" />
+              </div>
+              <LoadingLink href={`/plants/${plant.id}`}
+                className="group relative z-10 block aspect-[4/3] overflow-hidden"
+                contentClassName="block" aria-label={`View ${plant.name}`}>
+                <span className="absolute right-3 top-3 rounded-full border border-white/50 bg-[#f5e6b9]/80 p-2 text-[#3d5528] shadow-sm backdrop-blur-md" aria-hidden="true">
                   <ArrowUpRight size={18} />
                 </span>
               </LoadingLink>
 
-              <div className="space-y-4 p-4 sm:p-5">
+              <div className="relative z-10 space-y-4 border-t border-white/30 bg-gradient-to-br from-[#b18b47]/85 via-[#9e7a35]/84 to-[#756027]/88 p-4 text-[#263819] shadow-[0_-8px_24px_rgba(40,30,12,0.12)] backdrop-blur-md sm:p-5">
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -230,7 +230,7 @@ export default async function HomePage({
                   </div>
                 </div>
 
-                <dl className="grid gap-3 rounded-2xl bg-[#f0e4bd] p-4 text-sm text-[#3d361c]">
+                <dl className="grid gap-3 rounded-2xl border border-white/40 bg-[#f0e4bd]/80 p-4 backdrop-blur-md text-sm text-[#3d361c]">
                   <div className="flex items-start gap-3">
                     <Droplets size={18} className="mt-0.5 shrink-0 text-[#5c742e]" aria-hidden="true" />
                     <div className="min-w-0">
@@ -260,7 +260,7 @@ export default async function HomePage({
                 </dl>
 
                 {plant.notes && (
-                  <details className="group/notes rounded-2xl border border-[#b6a16c] bg-[#fff4d8] px-4 py-3 text-[#40391e]">
+                  <details className="group/notes rounded-2xl border border-[#b6a16c] bg-[#fff4d8]/85 px-4 backdrop-blur-md py-3 text-[#40391e]">
                     <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#647e36]">
                       Plant story <span className="ml-1 text-xs font-normal text-[#6a5b35] group-open/notes:hidden">(read full notes)</span>
                     </summary>
