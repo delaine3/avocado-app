@@ -9,13 +9,13 @@ import { GARDEN_GAMES, gameForAnimal, gameForHour, type GardenGameId, type Garde
 
 type Phase = "idle" | "ready" | "playing" | "finished";
 type ObjectOnPath = { id: number; x: number; lane: number; kind: "good" | "bad" };
-type Props = { hour: number; records: GardenGameRecord[]; visitors: import("../lib/farm-scene").GardenVisitor[]; onPlayingChange?: (playing: boolean) => void };
+type Props = { hour: number; records: GardenGameRecord[]; visitors: import("../lib/farm-scene").GardenVisitor[]; onPlayingChange?: (playing: boolean) => void; onScoreSaved?: (game: GardenGameId, best: number) => void };
 const DURATION = 35;
 const MAX_MISSES = 5;
 const LANES = [18, 50, 82];
 const randomLane = () => Math.floor(Math.random() * 3);
 
-export default function GardenScenePlay({ hour, records, visitors, onPlayingChange }: Props) {
+export default function GardenScenePlay({ hour, records, visitors, onPlayingChange, onScoreSaved }: Props) {
   const [game, setGame] = useState<GardenGameId>(gameForHour(hour));
   const mode: GardenGameMode = "arcade";
   const [phase, setPhase] = useState<Phase>("idle");
@@ -32,12 +32,11 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
   const feedbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [objects, setObjects] = useState<ObjectOnPath[]>([]);
   const [target, setTarget] = useState(1);
-  const [round, setRound] = useState(0);
   const [sequence, setSequence] = useState<number[]>([0, 1, 2]);
   const [sequenceStep, setSequenceStep] = useState(0);
   const [reveal, setReveal] = useState(true);
-  const [foxShowUntil, setFoxShowUntil] = useState(0);
-  const [frogShowUntil, setFrogShowUntil] = useState(0);
+  const foxShowUntilRef = useRef(0);
+  const frogShowUntilRef = useRef(0);
   const [saveMessage, setSaveMessage] = useState("");
   const phaseRef = useRef<Phase>("idle");
   const scoreRef = useRef(0);
@@ -102,12 +101,12 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     setObjects([]);
     objectsRef.current = [];
     setTarget(randomLane());
-    setRound(0);
+   
     setSequence([0, 1, 2].sort(() => Math.random() - 0.5));
     setSequenceStep(0);
     setReveal(true);
-    setFoxShowUntil(0);
-    setFrogShowUntil(0);
+    foxShowUntilRef.current = 0;
+    frogShowUntilRef.current = 0;
     setReward("");
     setSaveMessage("");
     elapsed.current = 0;
@@ -128,8 +127,8 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     setPhase("playing");
     setMenuOpen(false);
     setReveal(true);
-    setFoxShowUntil(1.8);
-    setFrogShowUntil(1.8);
+    foxShowUntilRef.current = 1.8;
+    frogShowUntilRef.current = 1.8;
     lastTick.current = performance.now();
   };
 
@@ -168,7 +167,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
       if (game === "fox") {
         if (reveal) return;
         if (lane === target) { addScore(); showFeedback("carrot"); } else { mistake(); showFeedback("hit"); }
-        setTarget(randomLane()); setRound(v => v + 1); setReveal(true); setFoxShowUntil(elapsed.current + 1.35);
+        setTarget(randomLane()); setReveal(true); foxShowUntilRef.current = elapsed.current + 1.35;
         return;
       }
       if (game === "duck") {
@@ -177,7 +176,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
         return;
       }
       if (lane === sequence[sequenceStep]) {
-        if (sequenceStep === 2) { addScore(); showFeedback("carrot"); setSequence([0,1,2].sort(() => Math.random() - 0.5)); setSequenceStep(0); setFrogShowUntil(elapsed.current + 1.5); }
+        if (sequenceStep === 2) { addScore(); showFeedback("carrot"); setSequence([0,1,2].sort(() => Math.random() - 0.5)); setSequenceStep(0); frogShowUntilRef.current = elapsed.current + 1.5; }
         else setSequenceStep(v => v + 1);
       } else { mistake(); showFeedback("hit"); }
       return;
@@ -205,7 +204,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
       setSeconds(left);
       if (left <= 0) { finish(); return; }
       setLiveGlow(Math.sin(elapsed.current * 3) > 0.65);
-      if (game === "fox" && elapsed.current > foxShowUntil) setReveal(false);
+      if (game === "fox" && elapsed.current > foxShowUntilRef.current) setReveal(false);
       if (game === "bunny" || game === "seeds") {
         const speed = 37;
         const updated = objectsRef.current.map(o => ({ ...o, x: o.x + dt * speed }));
@@ -235,7 +234,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     lastTick.current = performance.now();
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [phase, game, addScore, mistake, finish, showFeedback, foxShowUntil]);
+  }, [phase, game, addScore, mistake, finish, showFeedback]);
 
   useEffect(() => {
     if (phase !== "finished" || saved.current) return;
@@ -245,10 +244,10 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     setSaveMessage("Saving personal best…");
     let cancelled = false;
     void saveGardenGameResult(game, mode, result).then(response => {
-      if (!cancelled) { setSaveMessage(response.ok ? "Personal best saved ✓" : response.message || "Score not saved"); if (response.ok && result > storedBest) setReward("New personal best! Your garden XP increased."); }
+      if (!cancelled) { setSaveMessage(response.ok ? "Personal best saved ✓" : response.message || "Score not saved"); if (response.ok) { onScoreSaved?.(game, response.best ?? result); if (result > storedBest) setReward("New personal best! Your garden XP increased."); } }
     }).catch(() => { if (!cancelled) setSaveMessage("Score not saved. Please try later."); });
     return () => { cancelled = true; };
-  }, [phase, game, mode, key]);
+  }, [phase, game, mode, key, onScoreSaved, storedBest]);
 
   return (
     <div className="absolute inset-0 z-30 overflow-hidden">
@@ -262,7 +261,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
           <button type="button" onClick={tap} className="absolute inset-0 z-10 cursor-pointer touch-manipulation focus-visible:outline-4 focus-visible:outline-yellow-200"
             aria-label={game === "bunny" ? "Tap to jump over stones" : game === "seeds" ? "Tap the lane to catch seeds" : "Tap the glowing target"}/>
           {game === "rooster" && <div className={"pointer-events-none absolute left-1/2 top-[30%] z-20 -translate-x-1/2 rounded-full border-8 p-7 text-4xl transition-colors " + (liveGlow ? "border-yellow-300 bg-yellow-100/75" : "border-white/40 bg-white/20")} aria-hidden="true"><Creature kind="rooster"/></div>}
-          {(game === "fox" || game === "duck" || game === "frog") && <div className="pointer-events-none absolute inset-x-2 top-[42%] z-20 grid grid-cols-3 gap-2">{[0,1,2].map(lane => <div key={lane} className={"flex h-20 items-center justify-center rounded-full border-2 border-white/70 bg-[#e2edcb]/80 text-3xl " + (game === "duck" && lane === target ? "ring-4 ring-yellow-300" : "")} aria-hidden="true">{game === "fox" ? (reveal && lane === target ? "🍓" : "🌳") : game === "duck" ? ["🟡","🔵","🟣"][lane] : (elapsed.current < frogShowUntil ? String(sequence.indexOf(lane) + 1) : "🍃")}</div>)}</div>}
+          {(game === "fox" || game === "duck" || game === "frog") && <div className="pointer-events-none absolute inset-x-2 top-[42%] z-20 grid grid-cols-3 gap-2">{[0,1,2].map(lane => <div key={lane} className={"flex h-20 items-center justify-center rounded-full border-2 border-white/70 bg-[#e2edcb]/80 text-3xl " + (game === "duck" && lane === target ? "ring-4 ring-yellow-300" : "")} aria-hidden="true">{game === "fox" ? (reveal && lane === target ? "🍓" : "🌳") : game === "duck" ? ["🟡","🔵","🟣"][lane] : (elapsed.current < frogShowUntilRef.current ? String(sequence.indexOf(lane) + 1) : "🍃")}</div>)}</div>}
           {game === "bunny" && <>
             {feedback && <span key={feedback.id} role="status" aria-live="polite" className={"garden-game-feedback pointer-events-none absolute bottom-[28%] left-[69%] z-30 -translate-x-1/2 rounded-full px-3 py-1.5 text-sm font-extrabold shadow-md " + (feedback.outcome === "hit" ? "bg-rose-100 text-rose-900" : "bg-[#fff9e9] text-[#35552f]")}>{feedback.outcome === "carrot" ? "🥕 +1" : feedback.outcome === "avoided" ? "✨ +1" : feedback.outcome === "hit" ? "💥 Ouch!" : "↗ Missed"}</span>}
             <div className={"pointer-events-none absolute bottom-[9%] left-[69%] z-20 w-[78px] transition-transform duration-150 " + (feedback?.outcome === "hit" ? "garden-game-hit" : "")} style={{transform: jumping ? "translateY(-72px)" : "translateY(0)"}} aria-hidden="true"><Creature kind="rabbit"/></div>
@@ -296,10 +295,10 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
         </div>
       )}
       {phase === "finished" && <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#193622]/60 p-5 text-center">
-        <div className="w-full max-w-xs rounded-3xl bg-[#fff9e9] p-5 text-[#34512c] shadow-xl">
+        <div className="w-full max-w-xs rounded-3xl border border-white/60 bg-[#fff9e9]/90 p-5 text-[#34512c] shadow-xl backdrop-blur-xl">
           <p className="text-2xl font-extrabold">Round complete!</p>
           <p className="mt-2 text-lg font-bold">{score} points · Best {Math.max(storedBest, score)}</p>
-          <p className="mt-1 text-sm font-semibold">{score >= 12 ? "🥇 Gold" : score >= 7 ? "🥈 Silver" : score >= 3 ? "🥉 Bronze" : "Keep practicing"} · {Math.min(score,25)*4} potential XP from this game</p>
+          <p className="mt-1 text-sm font-semibold">{score >= 12 ? "🥇 Gold" : score >= 7 ? "🥈 Silver" : score >= 3 ? "🥉 Bronze" : "Keep practicing"} · {Math.min(score,25)*4} XP at this score (personal best only)</p>
           {reward && <p className="mt-2 text-sm font-bold text-[#3c672c]">{reward}</p>}
           <p className="mt-1 text-xs" aria-live="polite">{saveMessage}</p>
           <div className="mt-4 flex justify-center gap-2">
@@ -336,7 +335,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#1d3929]/65 p-3">
           <div className="w-full max-w-sm rounded-2xl bg-[#fff9e9] p-4 text-[#34512c] shadow-xl">
             <h2 className="text-lg font-black">Garden games</h2>
-            <p className="mb-3 text-xs">Play right here. Tap the garden to begin.</p>
+            <p className="mb-3 text-xs">Tap an animal or pick a game. Every game starts with a quick how-to.</p>
             <div className="grid max-h-44 grid-cols-2 gap-2 overflow-y-auto">
               {GARDEN_GAMES.map(item => <button type="button" key={item.id} onClick={() => reset(item.id, mode)}
                 className={"rounded-xl border p-2 text-left text-sm font-bold " + (game === item.id ? "border-[#45682f] bg-[#e1edcf]" : "border-[#d8e4c8] bg-white")}>
