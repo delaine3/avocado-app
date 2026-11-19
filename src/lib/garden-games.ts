@@ -2,7 +2,7 @@ import type { GardenAnimal } from "./farm-scene";
 
 export const GARDEN_GAMES = [
   { id: "seeds", kind: "bird", name: "Breakfast Rush", animal: "🐦", time: "dawn", description: "Tap a seed's lane when it reaches the basket zone. Avoid stones.", example: "🌰 → 🧺  +1" },
-  { id: "butterflies", kind: "butterfly", name: "Butterfly Trails", animal: "🦋", time: "day", description: "Tap the butterfly as it visits a flower.", example: "🌸 + 🦋  → tap" },
+  { id: "butterflies", kind: "butterfly", name: "Butterfly Trails", animal: "🦋", time: "day", description: "Tap the butterfly before it moves to another spot.", example: "🦋 → tap" },
   { id: "bunny", kind: "rabbit", name: "Bunny Hop", animal: "🐰", time: "dusk", description: "Tap to jump over rocks. Stay down to collect carrots.", example: "🪨 jump · 🥕 stay down" },
   { id: "fireflies", kind: "owl", name: "Firefly Catch", animal: "🦉", time: "night", description: "Tap the glowing firefly before it moves.", example: "✨ → tap" },
   { id: "rooster", kind: "rooster", name: "Morning Chorus", animal: "🐓", time: "dawn", description: "Tap when the ring around the rooster turns gold.", example: "🟡 ring → tap" },
