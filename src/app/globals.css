@@ -381,3 +381,13 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .glass-panel, .glass-dark { transition: none; }
 }
+
+/* Existing cream and white surfaces throughout plant pages, weather, feed, and forms
+   gain the same translucent treatment without overriding their avocado colors. */
+:where(main, .page, [role="dialog"]) [class*="bg-white/90"],
+:where(main, .page, [role="dialog"]) [class*="bg-white/95"] {
+  border-color: rgba(255,255,240,.56);
+  box-shadow: var(--avo-glass-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+}
