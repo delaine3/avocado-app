@@ -391,3 +391,6 @@ body {
   -webkit-backdrop-filter: blur(12px) saturate(125%);
   backdrop-filter: blur(12px) saturate(125%);
 }
+
+/* Let the soft glass-friendly avocado background show through page wrappers. */
+.page { background-color: transparent; }
