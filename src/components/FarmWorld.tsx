@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
 import GardenScenePlay from "./GardenScenePlay";
-import { type GardenGameRecord } from "../lib/garden-games";
+import { arcadeXpFromRecords, GARDEN_DECORATIONS, type GardenGameId, type GardenGameRecord } from "../lib/garden-games";
 import { gardenAnimals, gardenHour, gardenTime, gardenWeather } from "../lib/farm-scene";
 import GardenHabitat from "./GardenHabitat";
 
@@ -62,6 +62,13 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
 }) {
   const [now, setNow] = useState<Date | null>(null);
   const [progressOpen, setProgressOpen] = useState(false);
+  const [arcadeRecords, setArcadeRecords] = useState(gameRecords);
+  const arcadeXp = arcadeXpFromRecords(arcadeRecords);
+  const onScoreSaved = useCallback((gameId: GardenGameId, best: number) => setArcadeRecords(previous => {
+    const found = previous.find(record => record.game_id === gameId && record.mode === "arcade");
+    if (found) return previous.map(record => record === found ? { ...record, best_score: Math.max(best, record.best_score) } : record);
+    return [...previous, { game_id: gameId, mode: "arcade", best_score: best, daily_best_score: best, daily_date: "", plays: 1 }];
+  }), []);
   const [playingGarden, setPlayingGarden] = useState(false);
   const [plantQuery, setPlantQuery] = useState("");
   const [showAllPlants, setShowAllPlants] = useState(false);
@@ -78,8 +85,9 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
     const xp = active.length * 8 + caredPlantDays.size * 12 + photoDays.size * 5 + actions.size * 15;
     return { xp, caredPlantDays, photoDays, actions };
   }, [active.length, careLogs]);
-  const level = Math.floor(progress.xp / 180) + 1;
-  const inLevel = progress.xp % 180;
+  const totalXp = progress.xp + arcadeXp;
+  const level = Math.floor(totalXp / 180) + 1;
+  const inLevel = totalXp % 180;
   const nextLevel = 180 - inLevel;
   const caredToday = careLogs.some(c => c.action_date === today);
   const photographedToday = careLogs.some(c => c.action_date === today && c.photo_url);
@@ -110,10 +118,10 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   return (
     <div className="mx-auto max-w-7xl px-3 pb-16 pt-5 sm:px-6">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Link href="/" className="inline-flex items-center gap-2 rounded-full bg-white/90 px-4 py-2 text-sm font-bold text-[#35531e] shadow-sm hover:bg-white">
+        <Link href="/" className="inline-flex items-center gap-2 glass-panel rounded-full px-4 py-2 text-sm font-bold text-[#35531e] shadow-sm hover:bg-white">
           <ArrowLeft size={16} aria-hidden="true" /> Back to AvoLog
         </Link>
-        <span className="rounded-full bg-[#fff6d6] px-4 py-2 text-sm font-extrabold text-[#806022] shadow-sm">Level {level} Gardener</span>
+        <span className="glass-panel rounded-full px-4 py-2 text-sm font-extrabold text-[#806022]">Level {level} Gardener · {arcadeXp} arcade XP</span>
       </div>
       <div className="mb-5 rounded-[1.5rem] bg-white/90 px-5 py-4 shadow-sm">
         <h1 className="text-2xl font-black text-[#314a27] sm:text-3xl">My garden</h1>
@@ -126,12 +134,15 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
             aria-label={"Interactive garden scene: " + sceneLabel + ". " + animals.map(a => a.name).join(" and ") + " visiting."}>
             <div className="relative overflow-hidden bg-[#709a61]">
               <div className="relative">
+                {arcadeXp >= 40 && <span aria-label="Unlocked wildflowers" className="pointer-events-none absolute bottom-[6%] left-[5%] z-10 text-2xl drop-shadow-md">🌼🌸</span>}
+                {arcadeXp >= 120 && <span aria-label="Unlocked butterfly corner" className="pointer-events-none absolute right-[12%] top-[25%] z-10 text-2xl drop-shadow-md">🦋</span>}
+                {arcadeXp >= 240 && <span aria-label="Unlocked golden avocado" className="pointer-events-none absolute bottom-[8%] right-[7%] z-10 text-2xl drop-shadow-md">🥑✨</span>}
                 <GardenHabitat visitors={playingGarden ? animals.filter(animal => animal.kind !== "rabbit") : animals} time={timeOfDay} weather={conditions}
                   temperatureC={currentConditions?.temperatureC} areaName={currentConditions?.areaName} playing={playingGarden}/>
-                <GardenScenePlay hour={localHour} records={gameRecords} visitors={animals} onPlayingChange={setPlayingGarden} />
+                <GardenScenePlay hour={localHour} records={arcadeRecords} visitors={animals} onPlayingChange={setPlayingGarden} onScoreSaved={onScoreSaved} />
               </div>
-              <div className="relative bg-gradient-to-b from-[#7da466] via-[#719a5a] to-[#587d47] px-3 pb-8 pt-5 sm:px-6">
-                <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl bg-white/90 px-3 py-3 text-sm font-semibold text-[#35552f]">
+              <div className="relative bg-gradient-to-b from-[#7da466]/95 via-[#719a5a]/90 to-[#587d47]/95 px-3 pb-8 pt-5 sm:px-6">
+                <div className="mb-4 flex flex-wrap items-center gap-2 glass-panel rounded-xl px-3 py-3 text-sm font-semibold text-[#35552f]">
                   <label htmlFor="farm-plant-search">Find a plant</label>
                   <input id="farm-plant-search" type="search" value={plantQuery}
                     onChange={event => setPlantQuery(event.target.value)} placeholder="Search your garden"
@@ -179,12 +190,12 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
             <Link href="/" className="rounded-full bg-[#4f742f] px-5 py-3 text-sm font-bold text-white">Open plant dashboard</Link>
             <button type="button" onClick={() => setProgressOpen(value => !value)}
               aria-expanded={progressOpen}
-              className="inline-flex items-center gap-2 rounded-full bg-white/90 px-5 py-3 text-sm font-bold text-[#35531e]">
+              className="inline-flex items-center gap-2 glass-panel rounded-full px-5 py-3 text-sm font-bold text-[#35531e]">
               <Trophy size={17} /> {progressOpen ? "Hide progress" : "View progress & achievements"}
             </button>
           </div>
           {progressOpen && (
-            <section className="mt-4 space-y-4 rounded-[1.5rem] bg-white/90 p-5 text-[#35531e]">
+            <section className="mt-4 space-y-4 glass-panel rounded-[1.5rem] p-5 text-[#35531e]">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-extrabold">Your progress</h2>
                 <span className="text-sm font-bold">{progress.xp} XP · {nextLevel} to level {level + 1}</span>
@@ -193,7 +204,9 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
                 aria-label="Progress to next level" aria-valuenow={inLevel} aria-valuemin={0} aria-valuemax={180}>
                 <div className="h-full rounded-full bg-[#75a452]" style={{ width: (inLevel / 180 * 100) + "%" }} />
               </div>
-              <p className="text-sm">Earn XP by recording real plant care, photos and different activities.</p>
+              <p className="text-sm">Earn XP through plant care, photos, and improved arcade personal bests. Replaying without beating your best adds no XP.</p>
+              <p className="rounded-xl bg-[#e9edcf]/85 p-3 text-sm font-bold">🌟 {arcadeXp} arcade XP · {totalXp} total XP</p>
+              <div className="grid gap-2 sm:grid-cols-3">{GARDEN_DECORATIONS.map(decoration => <div key={decoration.name} className="rounded-xl border border-white/40 bg-white/50 p-3 text-sm"><strong>{arcadeXp >= decoration.xp ? "✨ " : "🔒 "}{decoration.name}</strong><p className="mt-1 text-xs">{arcadeXp >= decoration.xp ? "Unlocked!" : `${decoration.xp - arcadeXp} arcade XP to unlock`}</p></div>)}</div>
               <div className="grid gap-2 sm:grid-cols-2">
                 {milestones.map(m => (
                   <div key={m.name} className="rounded-xl bg-[#f2f8de] p-3 text-sm">
@@ -214,7 +227,7 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
 
       {selected && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#253823]/60 p-4 backdrop-blur-sm" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="farm-plant-heading" className="w-full max-w-sm rounded-[2rem] bg-[#fffaf0] p-6 text-[#374b2d] shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="farm-plant-heading" className="w-full max-w-sm glass-panel rounded-[2rem] p-6 text-[#374b2d] shadow-2xl">
             <button type="button" onClick={() => setSelected(null)} aria-label="Close plant card" className="float-right rounded-full bg-[#e8eedc] px-3 py-1 font-bold">✕</button>
             <div className="mb-2 text-center text-6xl">{plantEmoji(selected)}</div>
             <h2 id="farm-plant-heading" className="text-center text-2xl font-black">{selected.name}</h2>

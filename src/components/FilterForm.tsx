@@ -7,7 +7,7 @@ import type { WeatherAreaOption } from "./PlantWeatherAreaFields";
 export default function FilterForm({
   filters, weatherAreas,
 }: { filters: PlantFilters; weatherAreas: WeatherAreaOption[] }) {
-  const inputStyle = "mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2.5 text-sm text-stone-900";
+  const inputStyle = "mt-1 w-full rounded-lg border border-white/70 bg-white/80 px-3 py-2.5 text-sm text-stone-900";
   const exportFields: Record<string, string> = {
     q: filters.q, search_by: filters.searchBy, sort: filters.sort,
     health: filters.health, status: filters.status, in_soil: filters.inSoil,
@@ -18,7 +18,7 @@ export default function FilterForm({
 
   return (
     <div className="mt-5 space-y-3">
-      <form action="/" method="GET" className="rounded-2xl border border-[#d5d9c6] bg-white/90 p-4 shadow-sm">
+      <form action="/" method="GET" className="glass-panel rounded-2xl p-4">
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex min-w-0 flex-[2_1_220px] items-center gap-2 rounded-xl border border-stone-300 bg-white px-3 focus-within:border-[#455411]">
             <Search size={18} aria-hidden="true" className="shrink-0 text-[#455411]" />

@@ -343,3 +343,54 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .garden-game-feedback,.garden-game-hit { animation: none !important; }
 }
+
+/* AvoLog avocado glass: warm translucent layers, readable text and light reflections.
+   Avoid applying backdrop blur to the entire scene or game canvas. */
+:root {
+  --avo-glass: rgba(255, 250, 227, 0.77);
+  --avo-glass-border: rgba(255, 255, 239, 0.68);
+  --avo-glass-shadow: 0 12px 32px rgba(43, 58, 19, 0.13), inset 0 1px 0 rgba(255,255,255,.48);
+}
+body {
+  background: radial-gradient(ellipse at 16% 4%, rgba(255,247,195,.62), transparent 43%),
+    radial-gradient(ellipse at 86% 36%, rgba(115,157,57,.22), transparent 47%), #bed582;
+}
+.glass-panel {
+  background: var(--avo-glass);
+  border: 1px solid var(--avo-glass-border);
+  box-shadow: var(--avo-glass-shadow);
+  -webkit-backdrop-filter: blur(13px) saturate(125%);
+  backdrop-filter: blur(13px) saturate(125%);
+}
+.glass-dark {
+  background: rgba(57, 75, 20, .86);
+  border: 1px solid rgba(238,246,207,.23);
+  box-shadow: 0 8px 24px rgba(24, 42, 10, .22), inset 0 1px 0 rgba(255,255,255,.14);
+  -webkit-backdrop-filter: blur(15px) saturate(120%);
+  backdrop-filter: blur(15px) saturate(120%);
+}
+.glass-control {
+  border: 1px solid rgba(255,255,245,.75);
+  background: rgba(255,252,235,.88);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-panel, .glass-control { background: #fff8dc; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass-dark { background: #455411; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-panel, .glass-dark { transition: none; }
+}
+
+/* Existing cream and white surfaces throughout plant pages, weather, feed, and forms
+   gain the same translucent treatment without overriding their avocado colors. */
+:where(main, .page, [role="dialog"]) [class*="bg-white/90"],
+:where(main, .page, [role="dialog"]) [class*="bg-white/95"] {
+  border-color: rgba(255,255,240,.56);
+  box-shadow: var(--avo-glass-shadow);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  backdrop-filter: blur(12px) saturate(125%);
+}
+
+/* Let the soft glass-friendly avocado background show through page wrappers. */
+.page { background-color: transparent; }
