@@ -185,21 +185,21 @@ export default async function HomePage({
         )}
         <section aria-label="Plant collection" className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {plantsWithCareData.map((plant) => (
-            <article key={plant.id} className="min-w-0 overflow-hidden rounded-[1.4rem] border border-[#d7dfc6] bg-[#fffdf6] shadow-[0_8px_28px_rgba(47,62,25,0.10)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.16)]">
+            <article key={plant.id} className="min-w-0 overflow-hidden rounded-[1.4rem] border border-[#6a6427] bg-gradient-to-br from-[#c2a35a] via-[#ab863d] to-[#756027] shadow-[0_8px_28px_rgba(47,62,25,0.18)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.16)]">
               <LoadingLink
                 href={`/plants/${plant.id}`}
-                className="group relative block overflow-hidden bg-[#e5ead7]"
+                className="group relative block overflow-hidden bg-[#a5b86a]"
                 contentClassName="block"
               >
                 {plant.recent_photo_url ? (
                   <img src={plant.recent_photo_url} alt={`Latest photo of ${plant.name}`}
                     className="aspect-[4/3] w-full object-cover transition-transform duration-300 group-hover:scale-[1.025]" />
                 ) : (
-                  <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[#e8edd9] to-[#c9d8aa] text-[#4d6730]">
+                  <div className="flex aspect-[4/3] items-center justify-center bg-gradient-to-br from-[#c4d987] to-[#7f9b44] text-[#314b1b]">
                     <Sprout size={68} strokeWidth={1.2} aria-hidden="true" />
                   </div>
                 )}
-                <span className="absolute right-3 top-3 rounded-full bg-[#fffdf6]/95 p-2 text-[#3d5528] shadow-sm" aria-hidden="true">
+                <span className="absolute right-3 top-3 rounded-full bg-[#f5e6b9]/95 p-2 text-[#3d5528] shadow-sm" aria-hidden="true">
                   <ArrowUpRight size={18} />
                 </span>
               </LoadingLink>
@@ -209,9 +209,9 @@ export default async function HomePage({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <LoadingLink href={`/plants/${plant.id}`} className="block">
-                        <h2 className="break-words text-2xl font-bold tracking-tight text-[#263b20]">{plant.name}</h2>
+                        <h2 className="break-words text-2xl font-bold tracking-tight text-[#263819]">{plant.name}</h2>
                       </LoadingLink>
-                      <p className="mt-1 text-sm font-medium text-[#69775d]">{toTitleCase(plant.stage)} · {plant.in_soil ? "In soil" : "In water"}</p>
+                      <p className="mt-1 text-sm font-medium text-[#40391e]">{toTitleCase(plant.stage)} · {plant.in_soil ? "In soil" : "In water"}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${healthStatusStyles[plant.health_status]}`}>
                       {toTitleCase(plant.health_status)}
@@ -221,7 +221,7 @@ export default async function HomePage({
                     <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${plantStatusStyles[plant.plant_status]}`}>
                       {toTitleCase(plant.plant_status)}
                     </span>
-                    <span className="rounded-full bg-[#eaf0df] px-2.5 py-1 text-xs font-medium text-[#3e5933]">
+                    <span className="rounded-full bg-[#e3eab6] px-2.5 py-1 text-xs font-medium text-[#345321]">
                       {plant.is_private ? "Private" : "Public"}
                     </span>
                     {plant.weather_exposed && plant.in_soil && (
@@ -230,11 +230,11 @@ export default async function HomePage({
                   </div>
                 </div>
 
-                <dl className="grid gap-3 rounded-2xl bg-[#f1f3e9] p-4 text-sm text-[#34432b]">
+                <dl className="grid gap-3 rounded-2xl bg-[#f0e4bd] p-4 text-sm text-[#3d361c]">
                   <div className="flex items-start gap-3">
-                    <Droplets size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                    <Droplets size={18} className="mt-0.5 shrink-0 text-[#5c742e]" aria-hidden="true" />
                     <div className="min-w-0">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Last care</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#6c623b]">Last care</dt>
                       <dd className="mt-0.5 break-words font-semibold">
                         {plant.last_care_date ? formatDate(plant.last_care_date) : "No care recorded"}
                         {plant.last_care_type ? ` · ${toTitleCase(plant.last_care_type)}` : ""}
@@ -242,17 +242,17 @@ export default async function HomePage({
                     </div>
                   </div>
                   <div className="flex items-start gap-3">
-                    <MapPin size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                    <MapPin size={18} className="mt-0.5 shrink-0 text-[#5c742e]" aria-hidden="true" />
                     <div className="min-w-0">
-                      <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Location</dt>
+                      <dt className="text-xs font-medium uppercase tracking-wide text-[#6c623b]">Location</dt>
                       <dd className="mt-0.5 break-words font-semibold">{plant.location || "Not set"}{plant.container_type ? ` · ${toTitleCase(plant.container_type)}` : ""}</dd>
                     </div>
                   </div>
                   {plant.started_at && (
                     <div className="flex items-start gap-3">
-                      <CalendarDays size={18} className="mt-0.5 shrink-0 text-[#64835a]" aria-hidden="true" />
+                      <CalendarDays size={18} className="mt-0.5 shrink-0 text-[#5c742e]" aria-hidden="true" />
                       <div>
-                        <dt className="text-xs font-medium uppercase tracking-wide text-[#687861]">Started</dt>
+                        <dt className="text-xs font-medium uppercase tracking-wide text-[#6c623b]">Started</dt>
                         <dd className="mt-0.5 font-semibold">{formatDate(plant.started_at)}</dd>
                       </div>
                     </div>
@@ -260,17 +260,17 @@ export default async function HomePage({
                 </dl>
 
                 {plant.notes && (
-                  <details className="group/notes rounded-2xl border border-[#dce4d0] bg-white px-4 py-3 text-[#33412b]">
-                    <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#6c8653]">
-                      Plant story <span className="ml-1 text-xs font-normal text-[#6c785f] group-open/notes:hidden">(read full notes)</span>
+                  <details className="group/notes rounded-2xl border border-[#b6a16c] bg-[#fff4d8] px-4 py-3 text-[#40391e]">
+                    <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#647e36]">
+                      Plant story <span className="ml-1 text-xs font-normal text-[#6a5b35] group-open/notes:hidden">(read full notes)</span>
                     </summary>
                     <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6">{plant.notes}</p>
                   </details>
                 )}
 
-                <div className="flex items-center justify-between gap-3 border-t border-[#e0e6d7] pt-3">
+                <div className="flex items-center justify-between gap-3 border-t border-[#7c713c] pt-3">
                   <LoadingLink href={`/plants/${plant.id}`}
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#3b642c] hover:underline">
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#263f1a] hover:underline">
                     View plant <ArrowUpRight size={16} aria-hidden="true" />
                   </LoadingLink>
                   <div className="flex items-center gap-2">
