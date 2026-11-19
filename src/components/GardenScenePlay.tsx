@@ -303,8 +303,8 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
           {reward && <p className="mt-2 text-sm font-bold text-[#3c672c]">{reward}</p>}
           <p className="mt-1 text-xs" aria-live="polite">{saveMessage}</p>
           <div className="mt-4 flex justify-center gap-2">
-            <button type="button" className="rounded-full bg-[#45682f] px-4 py-2 text-sm font-bold text-white" onClick={() => reset(game, mode)}>Play again</button>
-            <button type="button" className="rounded-full bg-[#e7edcf] px-4 py-2 text-sm font-bold" onClick={() => reset(game, mode)}>Back to garden</button>
+            <button type="button" className="rounded-full bg-[#45682f] px-4 py-2 text-sm font-bold text-white" onClick={() => reset(game)}>Play again</button>
+            <button type="button" className="rounded-full bg-[#e7edcf] px-4 py-2 text-sm font-bold" onClick={() => reset(game)}>Back to garden</button>
           </div>
         </div>
       </div>}
@@ -330,7 +330,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
           {menuOpen ? <X size={19}/> : <Gamepad2 size={19}/>}
         </button>
       )}
-      {phase === "playing" && <button type="button" onClick={() => reset(game, mode)}
+      {phase === "playing" && <button type="button" onClick={() => reset(game)}
         className="absolute right-3 top-3 z-30 rounded-full bg-[#fff9e9]/90 px-3 py-2 text-xs font-bold text-[#34512c] shadow-md">Exit</button>}
       {menuOpen && phase === "idle" && (
         <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#1d3929]/65 p-3">
