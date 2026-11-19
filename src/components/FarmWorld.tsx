@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Camera, Flower2, Leaf, Trophy } from "lucide-react";
 import GardenScenePlay from "./GardenScenePlay";
 import { arcadeXpFromRecords, GARDEN_DECORATIONS, type GardenGameId, type GardenGameRecord } from "../lib/garden-games";
@@ -64,11 +64,11 @@ export default function FarmWorld({ plants, careLogs, recentWeather, currentCond
   const [progressOpen, setProgressOpen] = useState(false);
   const [arcadeRecords, setArcadeRecords] = useState(gameRecords);
   const arcadeXp = arcadeXpFromRecords(arcadeRecords);
-  const onScoreSaved = (gameId: GardenGameId, best: number) => setArcadeRecords(previous => {
+  const onScoreSaved = useCallback((gameId: GardenGameId, best: number) => setArcadeRecords(previous => {
     const found = previous.find(record => record.game_id === gameId && record.mode === "arcade");
     if (found) return previous.map(record => record === found ? { ...record, best_score: Math.max(best, record.best_score) } : record);
     return [...previous, { game_id: gameId, mode: "arcade", best_score: best, daily_best_score: best, daily_date: "", plays: 1 }];
-  });
+  }), []);
   const [playingGarden, setPlayingGarden] = useState(false);
   const [plantQuery, setPlantQuery] = useState("");
   const [showAllPlants, setShowAllPlants] = useState(false);
