@@ -51,7 +51,8 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
   const previousHour = useRef(hour);
   const gameMeta = GARDEN_GAMES.find(item => item.id === game)!;
   const key = game + ":" + mode;
-  const storedBest = Math.max(best[key] ?? 0, records.find(r => r.game_id === game && r.mode === mode)?.best_score ?? 0);
+  const record = records.find(r => r.game_id === game && r.mode === mode);
+  const storedBest = Math.max(best[key] ?? 0, record?.best_score ?? 0);
 
   useEffect(() => { onPlayingChange?.(phase === "playing"); return () => onPlayingChange?.(false); }, [phase, onPlayingChange]);
 
@@ -343,7 +344,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
               </button>)}
             </div>
             <p className="mt-3 text-xs">Arcade only · 35 seconds · Five mistakes allowed · No score cap.</p>
-            <p className="mt-2 flex items-center gap-1 text-xs"><Trophy size={14}/> Best: {storedBest}</p>
+            <p className="mt-2 flex items-center gap-1 text-xs"><Trophy size={14}/> Personal best: {storedBest} · Daily best: {record?.daily_best_score ?? 0}</p>
             <button type="button" onClick={() => setMenuOpen(false)} className="mt-3 w-full rounded-full bg-[#45682f] px-4 py-2 text-sm font-bold text-white">Back to garden</button>
           </div>
         </div>
