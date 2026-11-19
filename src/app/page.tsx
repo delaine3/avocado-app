@@ -185,69 +185,63 @@ export default async function HomePage({
         )}
         <section aria-label="Plant collection" className="mt-5 grid items-start gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {plantsWithCareData.map((plant) => (
-            <article key={plant.id} className="relative isolate min-w-0 overflow-hidden rounded-[1.4rem] border border-[#e7e2b4]/60 bg-[#7b6834] shadow-[0_8px_28px_rgba(47,62,25,0.18)] transition-shadow hover:shadow-[0_12px_34px_rgba(47,62,25,0.22)]">
-              {/* A soft full-card photo backdrop gives the brown glass real translucency.
-                  The sharp hero photo is contained separately, so portraits never lose the plant. */}
-              <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-                {plant.recent_photo_url ? (
-                  <img src={plant.recent_photo_url} alt="" className="h-full w-full scale-110 object-cover object-center opacity-75 blur-[12px]" />
-                ) : (
-                  <div className="h-full w-full bg-gradient-to-br from-[#c4d987] to-[#80662f]" />
-                )}
-                <div className="absolute inset-0 bg-gradient-to-b from-[#8e763e]/10 via-[#987338]/30 to-[#755a2c]/55" />
-              </div>
-
+            <article key={plant.id} className="relative isolate min-w-0 overflow-hidden rounded-[17px] border border-[#d2a36a]/70 bg-[#925f31] shadow-[0_8px_28px_rgba(66,40,18,0.18)] transition-shadow hover:shadow-[0_12px_34px_rgba(66,40,18,0.23)]">
+              {/* Keep each plant photograph natural, without duplicating it as a blurred backdrop. */}
               <LoadingLink
                 href={`/plants/${plant.id}`}
-                className="group relative z-10 block aspect-[5/4] overflow-hidden bg-[#aa996f]/40 sm:aspect-[4/3]"
+                className="group relative block aspect-[5/4] overflow-hidden bg-[#926433] sm:aspect-[4/3]"
                 contentClassName="block"
                 aria-label={`View ${plant.name}`}
               >
                 {plant.recent_photo_url ? (
-                  <>
-                    <img src={plant.recent_photo_url} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-50 blur-2xl" aria-hidden="true" />
-                    <img src={plant.recent_photo_url} alt={`Photo of ${plant.name}`} className="absolute inset-0 h-full w-full object-contain object-center" />
-                  </>
+                  <img
+                    src={plant.recent_photo_url}
+                    alt={`Photo of ${plant.name}`}
+                    className="absolute inset-0 h-full w-full object-contain object-center"
+                  />
                 ) : (
-                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#c4d987] to-[#7f9b44] text-[#314b1b]">
+                  <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#c4d987] to-[#8c6633] text-[#314b1b]">
                     <Sprout size={92} strokeWidth={1.2} aria-hidden="true" />
                   </div>
                 )}
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-b from-transparent via-[#ac8850]/20 to-[#ac8850]/60" aria-hidden="true" />
-                <span className="absolute right-3 top-3 z-20 rounded-full border border-white/50 bg-[#f5e6b9]/80 p-2 text-[#3d5528] shadow-sm backdrop-blur-md" aria-hidden="true">
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent via-[#aa7941]/30 to-[#ad7940]"
+                  aria-hidden="true"
+                />
+                <span className="absolute right-3 top-3 z-10 rounded-[12px] border border-white/55 bg-[#f5e6b9]/85 p-2 text-[#3d5528] shadow-sm backdrop-blur-md" aria-hidden="true">
                   <ArrowUpRight size={18} />
                 </span>
               </LoadingLink>
 
-              {/* Overlap the photo: the gradient begins transparent and slowly becomes
-                  avocado-brown glass, rather than drawing a visible separator. */}
-              <div className="relative z-20 -mt-16 space-y-4 bg-gradient-to-b from-[#af8b50]/20 via-[#a17b3f]/58 to-[#7c612f]/76 px-4 pb-4 pt-20 text-[#263819] sm:p-5 sm:pt-20">
+              {/* The overlapping fade joins the photo to a warm avocado-pit brown,
+                  with frosted cream glass panels below. */}
+              <div className="relative -mt-10 space-y-4 bg-gradient-to-b from-[#ad7940]/0 via-[#ad7940] to-[#875125] px-4 pb-4 pt-12 text-[#fff1d5] sm:px-5 sm:pb-5">
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <LoadingLink href={`/plants/${plant.id}`} className="block">
-                        <h2 className="break-words text-2xl font-bold tracking-tight text-[#263819]">{plant.name}</h2>
+                        <h2 className="break-words text-2xl font-bold tracking-tight text-[#fff2d6]">{plant.name}</h2>
                       </LoadingLink>
-                      <p className="mt-1 text-sm font-medium text-[#40391e]">{toTitleCase(plant.stage)} · {plant.in_soil ? "In soil" : "In water"}</p>
+                      <p className="mt-1 text-sm font-medium text-[#f7e5c0]">{toTitleCase(plant.stage)} · {plant.in_soil ? "In soil" : "In water"}</p>
                     </div>
-                    <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${healthStatusStyles[plant.health_status]}`}>
+                    <span className={`shrink-0 rounded-[11px] px-3 py-1 text-xs font-semibold ${healthStatusStyles[plant.health_status]}`}>
                       {toTitleCase(plant.health_status)}
                     </span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${plantStatusStyles[plant.plant_status]}`}>
+                    <span className={`rounded-[10px] px-2.5 py-1 text-xs font-medium ${plantStatusStyles[plant.plant_status]}`}>
                       {toTitleCase(plant.plant_status)}
                     </span>
-                    <span className="rounded-full bg-[#e3eab6] px-2.5 py-1 text-xs font-medium text-[#345321]">
+                    <span className="rounded-[10px] bg-[#e3eab6] px-2.5 py-1 text-xs font-medium text-[#345321]">
                       {plant.is_private ? "Private" : "Public"}
                     </span>
                     {plant.weather_exposed && plant.in_soil && (
-                      <span className="rounded-full bg-[#e2f1f2] px-2.5 py-1 text-xs font-medium text-[#285b62]">Outdoor tracking</span>
+                      <span className="rounded-[10px] bg-[#e2f1f2] px-2.5 py-1 text-xs font-medium text-[#285b62]">Outdoor tracking</span>
                     )}
                   </div>
                 </div>
 
-                <dl className="grid gap-3 rounded-2xl border border-white/40 bg-[#f0e4bd]/80 p-4 backdrop-blur-md text-sm text-[#3d361c]">
+                <dl className="grid gap-3 rounded-[14px] border border-white/45 bg-[#f0e4bd]/88 p-4 backdrop-blur-md text-sm text-[#3d361c]">
                   <div className="flex items-start gap-3">
                     <Droplets size={18} className="mt-0.5 shrink-0 text-[#5c742e]" aria-hidden="true" />
                     <div className="min-w-0">
@@ -277,7 +271,7 @@ export default async function HomePage({
                 </dl>
 
                 {plant.notes && (
-                  <details className="group/notes rounded-2xl border border-[#b6a16c] bg-[#fff4d8]/85 px-4 backdrop-blur-md py-3 text-[#40391e]">
+                  <details className="group/notes rounded-[14px] border border-[#d3b987] bg-[#fff4d8]/88 px-4 backdrop-blur-md py-3 text-[#f7e5c0]">
                     <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#647e36]">
                       Plant story <span className="ml-1 text-xs font-normal text-[#6a5b35] group-open/notes:hidden">(read full notes)</span>
                     </summary>
@@ -285,9 +279,9 @@ export default async function HomePage({
                   </details>
                 )}
 
-                <div className="flex items-center justify-between gap-3 border-t border-[#7c713c] pt-3">
+                <div className="flex items-center justify-between gap-3 border-t border-[#ead4ae]/45 pt-3">
                   <LoadingLink href={`/plants/${plant.id}`}
-                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#263f1a] hover:underline">
+                    className="inline-flex items-center gap-1 text-sm font-semibold text-[#fff2d6] hover:underline">
                     View plant <ArrowUpRight size={16} aria-hidden="true" />
                   </LoadingLink>
                   <div className="flex items-center gap-2">
