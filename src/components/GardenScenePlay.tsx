@@ -122,7 +122,7 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
   }, [hour, reset]);
 
   const start = () => {
-    if (phaseRef.current !== "idle") return;
+    if (phaseRef.current !== "ready" && phaseRef.current !== "idle") return;
     phaseRef.current = "playing";
     setPhase("playing");
     setMenuOpen(false);
@@ -241,11 +241,10 @@ export default function GardenScenePlay({ hour, records, visitors, onPlayingChan
     if (phase !== "finished" || saved.current) return;
     saved.current = true;
     const result = scoreRef.current;
-    setBest(prev => ({ ...prev, [key]: Math.max(prev[key] ?? 0, result) }));
     setSaveMessage("Saving personal best…");
     let cancelled = false;
     void saveGardenGameResult(game, mode, result).then(response => {
-      if (!cancelled) { setSaveMessage(response.ok ? "Personal best saved ✓" : response.message || "Score not saved"); if (response.ok) { onScoreSaved?.(game, response.best ?? result); if (result > storedBest) setReward("New personal best! Your garden XP increased."); } }
+      if (!cancelled) { setSaveMessage(response.ok ? "Personal best saved ✓" : response.message || "Score not saved"); if (response.ok) { setBest(prev => ({ ...prev, [key]: Math.max(prev[key] ?? 0, response.best ?? result) })); onScoreSaved?.(game, response.best ?? result); if (result > storedBest) setReward("New personal best! Your garden XP increased."); } }
     }).catch(() => { if (!cancelled) setSaveMessage("Score not saved. Please try later."); });
     return () => { cancelled = true; };
   }, [phase, game, mode, key, onScoreSaved, storedBest]);
