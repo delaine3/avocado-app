@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
-import { fetchWeatherReport, weatherRisks, describeWeather, type RainEvent } from "../../../lib/weather";
+import { fetchWeatherReport, weatherRisks, type RainEvent } from "../../../lib/weather";
+import { dailyRainCareEvents, rainCareEventKey } from "../../../lib/rain-care";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -10,11 +11,10 @@ type OutdoorPlant = { id: number; name: string; weather_tracking_started_on: str
 type AlertSummary = { userId: string; today: string; warnings: string[] };
 
 function modeledRainNote(area: string, event: RainEvent): string {
-  return "Estimated rain watering: " + event.rainMm.toFixed(1) + " mm over " +
-    event.hours + " hour(s), beginning " + event.localDate + " at " +
-    event.localTime + " local time near " + area +
-    ". Automatically estimated from Open-Meteo hourly precipitation. " +
-    "Not confirmed at the plant or manually watered. Check soil moisture before additional watering.";
+  return "Rain recorded: an estimated " + event.rainMm.toFixed(1) + " mm across " +
+    event.hours + " rainy hour(s) on " + event.localDate +
+    " near " + area + ". Automatically estimated from Open-Meteo hourly precipitation; " +
+    "not a manual watering or an on-site measurement. Check soil moisture before further watering.";
 }
 
 export async function GET(request: Request) {
@@ -73,14 +73,16 @@ export async function GET(request: Request) {
       if (error) throw error;
     }
 
-    // One private watered entry per distinct rainy episode, never a manual watering claim.
-    // The unique (plant_id, weather_auto_at) key prevents duplicate entries on cron retries.
-    const rainLogs = outdoor.flatMap(plant => report.rainEvents
+    // One private rain-watered entry per outdoor plant and local day.
+    // Share the same unique key as the current-weather trigger; when the day finishes,
+    // this job can refresh the estimated total without duplicating the earlier entry.
+    const dailyRain = dailyRainCareEvents(report.rainEvents);
+    const rainLogs = outdoor.flatMap(plant => dailyRain
       .filter(event => plant.weather_tracking_started_on !== null &&
         event.localDate >= plant.weather_tracking_started_on)
       .map(event => ({
         plant_id: plant.id, user_id: area.user_id,
-        weather_auto_at: event.startAt, weather_auto_date: event.localDate,
+        weather_auto_at: rainCareEventKey(event.localDate), weather_auto_date: event.localDate,
         action_date: event.localDate, action_type: "watered",
         notes: modeledRainNote(area.name, event), is_private: true, photo_url: null,
       })));
