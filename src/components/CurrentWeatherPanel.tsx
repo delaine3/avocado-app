@@ -136,6 +136,8 @@ export default async function CurrentWeatherPanel({
         location_id: area.id,
         user_id: user.id,
         observed_at: weather.observedAtUtc,
+        // Open-Meteo supplies this date in the weather area's own timezone.
+        weather_local_date: weather.observedAt.slice(0, 10),
         temperature_c: weather.temperatureC,
         feels_like_c: weather.feelsLikeC,
         humidity_percent: weather.humidityPercent,
