@@ -7,8 +7,8 @@
 <title>Sunpatch Farm · AvoLog</title>
 <style>
 :root{color-scheme:light;--pit:#64432e;--leaf:#375b35;--cream:#fff6df;--gold:#e0a84e}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#9abdb9;color:#2d412b}
-button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:focus-visible{outline:3px solid #f0bf65;outline-offset:2px}#scene{position:absolute;inset:0;touch-action:none}#scene canvas{display:block;width:100%;height:100%}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}::selection{background:transparent}html,body{overscroll-behavior:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5dabe;color:#2d412b}
+button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:focus-visible{outline:3px solid #f0bf65;outline-offset:2px}#scene{position:absolute;inset:0;touch-action:none;overscroll-behavior:none;background:linear-gradient(#f7d7bc,#b5cdaa)}#scene canvas{display:block;width:100%;height:100%}
 .hud{position:absolute;z-index:4;pointer-events:none}.hud>*{pointer-events:auto}
 #top{top:12px;left:12px;right:12px;display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
 .brand,.stats,.card{background:rgba(255,248,228,.92);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 26px #304d3026;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:17px}
@@ -41,14 +41,14 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 <div id="top" class="hud"><div class="brand"><strong>🌻 Sunpatch Farm</strong><small>an AvoLog little world</small></div>
 <div class="stats"><span id="day">☀️ Day 1</span><span id="coins">🪙 120</span><span id="weather">🌤️ Clear</span></div></div>
 <div id="right" class="hud"><button class="pill" id="shopToggle" aria-expanded="false">🧺 Market & seeds</button><button class="pill primary" id="nextDay">🌙 Next morning</button><button class="pill" id="reset" title="Restart the farming simulation; does not touch real AvoLog plants">↻ Restart game</button></div>
-<div id="shop" class="card"><h2>🧺 The farm stand</h2><p>Buy seeds, grow produce, and sell your harvest. These are game coins, not real money.</p>
-<div class="shoprow"><span>🥕 Carrot seeds · 4 coins</span><button data-buy="carrot">Buy 3</button></div>
-<div class="shoprow"><span>🍅 Tomato seeds · 7 coins</span><button data-buy="tomato">Buy 3</button></div>
-<div class="shoprow"><span>🎃 Pumpkin seeds · 11 coins</span><button data-buy="pumpkin">Buy 3</button></div>
+<div id="shop" class="card"><h2>🧺 The farm stand</h2><p>Buy seeds, water crops, then advance to the next morning. Carrots need 2 watered mornings, tomatoes 3, pumpkins 4. Game coins only.</p>
+<div class="shoprow"><span>🥕 Carrots · 2 watered mornings · 4 coins</span><button data-buy="carrot">Buy 3</button></div>
+<div class="shoprow"><span>🍅 Tomatoes · 3 watered mornings · 7 coins</span><button data-buy="tomato">Buy 3</button></div>
+<div class="shoprow"><span>🎃 Pumpkins · 4 watered mornings · 11 coins</span><button data-buy="pumpkin">Buy 3</button></div>
 <div class="shoprow"><span id="inventory">Harvest basket: empty</span></div>
 <button id="sell" class="sell">Sell everything in basket</button></div>
 <div id="tip" role="status" aria-live="polite"></div>
-<div id="prompt">Tap a plot to farm • Drag a finger to walk 🌱</div>
+<div id="prompt">Tap a bed to farm • Drag to walk 🌱</div>
 <div id="bottom" class="hud"><div class="toolbar" id="tools" role="group" aria-label="Farming tools">
 <button class="tool" data-tool="carrot" aria-pressed="true"><span class="emoji">🥕</span><span class="label">Carrot</span><span class="count" id="carrotQty">5 seeds</span></button>
 <button class="tool" data-tool="tomato" aria-pressed="false"><span class="emoji">🍅</span><span class="label">Tomato</span><span class="count" id="tomatoQty">3 seeds</span></button>
@@ -86,6 +86,9 @@ function load(){
  updateAll();
 }
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('selectstart',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
 window.addEventListener('message',e=>{
  if(e.origin!==window.location.origin||e.data?.type!=='AVO_FARM_INIT')return;
  const id=String(e.data.accountId||'').replace(/[^a-zA-Z0-9-]/g,'').slice(0,120);
@@ -94,32 +97,45 @@ window.addEventListener('message',e=>{
  const count=Number.isSafeInteger(e.data.plantCount)?Math.max(0,e.data.plantCount):0;
  $('prompt').textContent='🎋 Your real garden: '+count+' plants • Game crops are just for fun';
 });
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xaed6d3);scene.fog=new THREE.Fog(0xaed6d3,28,74);
-const camera=new THREE.PerspectiveCamera(52,1,.1,120);camera.position.set(11,13,18);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xf3d6b2,32,85);
+const camera=new THREE.PerspectiveCamera(47,1,.1,120);camera.position.set(11,13,18);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));renderer.shadowMap.enabled=true;
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();$('error').style.display='grid';
+ $('error').innerHTML='<h2>🌼 The farm display needs a refresh</h2><p>The 3D graphics paused. Reload this page to return to your saved farm.</p><button id="reloadFarm" style="padding:12px 24px;border-radius:15px;background:#674a32;color:white;font-weight:bold">Reload game</button>';
+ $('reloadFarm').onclick=()=>window.location.reload();
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
 root.appendChild(renderer.domElement);
-const ambient=new THREE.HemisphereLight(0xfff3d4,0x527450,2.0);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xfff1c9,2.25);sun.position.set(-10,22,11);sun.castShadow=true;
+const ambient=new THREE.HemisphereLight(0xffe4c8,0x6b8054,2.25);scene.add(ambient);
+const sun=new THREE.DirectionalLight(0xffdbac,2.1);sun.position.set(-12,23,9);sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-23;sun.shadow.camera.right=23;
 sun.shadow.camera.top=23;sun.shadow.camera.bottom=-23;sun.shadow.normalBias=.018;scene.add(sun);
-const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
-const mats={soil:mat(0x80543b),soilWet:mat(0x534231),bed:mat(0x9f704d),grass:mat(0x87b979),dark:mat(0x437c46),leaf:mat(0x5b9854),wood:mat(0x78553c)};
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
+const mats={soil:mat(0x916347),soilWet:mat(0x594735),bed:mat(0xad8059),grass:mat(0x98c18a),dark:mat(0x548751),leaf:mat(0x79a66a),wood:mat(0x896947)};
 function addMesh(geometry,material,parent=scene,x=0,y=0,z=0){const o=new THREE.Mesh(geometry,material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 function box(w,h,d,m,x,y,z,parent=scene){return addMesh(new THREE.BoxGeometry(w,h,d),m,parent,x,y,z)}
-function orb(rad,m,x,y,z,parent=scene,detail=0){return addMesh(new THREE.IcosahedronGeometry(rad,detail),m,parent,x,y,z)}
-function cone(rad,h,m,x,y,z,parent=scene,faces=7){return addMesh(new THREE.ConeGeometry(rad,h,faces),m,parent,x,y,z)}
-function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=8){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
+function orb(rad,m,x,y,z,parent=scene,detail=0){return addMesh(new THREE.SphereGeometry(rad,detail>=2?18:12,detail>=2?12:9),m,parent,x,y,z)}
+function cone(rad,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.ConeGeometry(rad,h,faces),m,parent,x,y,z)}
+function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
 const ground=addMesh(new THREE.PlaneGeometry(76,76),mats.grass,scene,0,-.13,0);ground.rotation.x=-Math.PI/2;ground.castShadow=false;
-box(28,.12,22,mat(0xa0c989),0,-.07,0);
-const roadMat=mat(0xe6c7a3);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+box(28,.12,22,mat(0xa4c88c),0,-.07,0);
+const roadMat=mat(0xe7c6a0);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+// Gentle organic stepping stones break up the big square paths.
+const stoneMat=mat(0xd8b895);
+for(let i=0;i<13;i++){const x=-5.5+i*1.05;const stone=cylinder(.23,.27,.03,stoneMat,x,.035,6.52+Math.sin(i*2.1)*.18,scene,14);stone.scale.z=.7;}
+for(let i=0;i<12;i++){const z=-8.8+i*1.48;const stone=cylinder(.20,.23,.03,stoneMat,6+Math.sin(i*1.7)*.35,.035,z,scene,14);stone.scale.z=.85;}
 for(let i=0;i<17;i++){let x=-12+i*1.5;for(const z of [-10.6,10.6]){box(.16,1.0,.15,mats.wood,x,.44,z);}}
 for(let i=0;i<16;i++){let z=-10+i*1.33;for(const x of [-12,12]){box(.15,.9,.15,mats.wood,x,.4,z);}}
 for(const z of [-10.6,10.6]){box(24,.13,.15,mats.wood,0,.64,z);box(24,.12,.15,mats.wood,0,.27,z)}
 for(const x of [-12,12]){box(.15,.13,21,mats.wood,x,.64,0);box(.15,.12,21,mats.wood,x,.27,0)}
+const obstacles=[];
+function blockRect(x,z,halfX,halfZ){obstacles.push({kind:'rect',x,z,halfX,halfZ});}
+function blockCircle(x,z,r){obstacles.push({kind:'circle',x,z,r});}
 function tree(x,z,h=1){
+ blockCircle(x,z,.26*h+.30);
  const trunk=mat(0x8a6443),leaf=[mat(0x538c4c),mat(0x659f56),mat(0x4e854b)];
  cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z);
  orb(1.15*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],x,2.1*h,z,scene,1);
@@ -127,24 +143,39 @@ function tree(x,z,h=1){
 }
 for(let i=0;i<9;i++)tree(-10.8+i*2.6,-8.8,i%3===0?1.0:.76);
 for(let i=0;i<5;i++)tree(-10.5+i*2.5,8.8,.8);
+blockRect(8,-4.2,2.45,1.97);
 const hut= new THREE.Group();hut.position.set(8.0,0,-4.2);scene.add(hut);
 box(4.4,2.9,3.5,mat(0xf5e5bd),0,1.45,0,hut);
 const roof=cone(3.55,2.1,mat(0x9a5c42),0,3.7,0,hut,4);roof.rotation.y=Math.PI/4;roof.scale.z=.82;
 box(.85,1.8,.09,mat(0x77513b),.25,.9,1.8,hut);
 for(const x of [-1.4,1.35])box(.75,.7,.09,mat(0x9ec4bd),x,1.75,1.8,hut);
 box(4.0,.15,1.5,mat(0xb98d5c),0,.1,2.35,hut);
+blockRect(8,3.7,1.75,.85);
 const stall=new THREE.Group();stall.position.set(8,0,3.7);scene.add(stall);
 box(3.0,.2,1.4,mat(0xc39260),0,1.1,0,stall);for(const x of [-1.35,1.35])for(const z of [-.58,.58])box(.17,2.3,.17,mats.wood,x,1.15,z,stall);
 const canopy=box(3.35,.22,1.8,mat(0xe6b263),0,2.43,0,stall);canopy.rotation.z=-.05;
 for(let i=0;i<5;i++){orb(.16,mat(i%2?0xe16f4b:0x7ca255),-1.12+i*.55,1.37,.25,stall,1)}
-const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,18),mat(0x80b9b7,.28),scene,9,-.01,8);pond.castShadow=false;
+blockCircle(9,8,2.35);
+const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,9,-.01,8);pond.castShadow=false;
+const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,9,.0,8);pondRim.rotation.x=Math.PI/2;
 for(let i=0;i<5;i++){const a=i*6.28/5;orb(.25,mats.leaf,9+Math.cos(a)*2.15,.08,8+Math.sin(a)*2.15)}
 const flowerMats=[mat(0xf2cd69),mat(0xec8ea3),mat(0xf3e6cb),mat(0xb0a9e9)];
 for(let i=0;i<105;i++){const x=Math.sin(i*51.4)*11,z=Math.cos(i*25.7)*9;if((x>-5&&x<5&&z>-4&&z<4)||(x>5&&z>-5))continue;
  const m=flowerMats[i%4];cylinder(.026,.028,.23,mats.dark,x,.14,z,scene,5);
  orb(.075,m,x,.32,z,scene,0);}
 const clouds=[];
-for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xf5f4e9,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
+for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xffe9d2,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
+function canStand(x,z){
+ if(x < -11.35 || x > 11.35 || z < -9.65 || z > 9.65)return false;
+ return !obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ);
+}
+function slideMove(x,z,stepX,stepZ){
+ const bothX=x+stepX,bothZ=z+stepZ;
+ if(canStand(bothX,bothZ))return [bothX,bothZ];
+ if(canStand(bothX,z))return [bothX,z];
+ if(canStand(x,bothZ))return [x,bothZ];
+ return [x,z];
+}
 const player=new THREE.Group();player.position.set(0,0,6.0);scene.add(player);
 // Our farmer: a stylized Black woman with a visible face and natural hair.
 const boots=mat(0x4a4035),pants=mat(0x69543c),shirt=mat(0x68835f),skin=mat(0x603924),
