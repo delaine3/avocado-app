@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#f4e4c4"/>
+<title>Sunpatch Farm • AvoLog</title>
+<style>
+:root{font-family:ui-rounded,"Trebuchet MS",system-ui,-apple-system,sans-serif;color:#4c351e;--wood:#80522e;--gold:#e8b85a;--cream:#fff5d9;--grass:#8ec260}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#93bc73;overscroll-behavior:none}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #ffcc52;outline-offset:2px}
+#stage{position:absolute;inset:0;overflow:hidden;touch-action:none;background:#9bc979}
+#stage canvas{display:block;touch-action:none}
+.layer{position:absolute;pointer-events:none;z-index:5}
+.layer button,.layer [role=dialog]{pointer-events:auto}
+#header{top:12px;left:12px;right:12px;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.logo{background:linear-gradient(#b88143,#744323);color:#fff4d4;padding:9px 15px;border:3px solid #f2ca80;border-radius:22px;box-shadow:0 5px 0 #5f351e,0 10px 17px #45331c4d;min-width:155px;max-width:44vw}
+.logo strong{font-size:clamp(15px,2vw,23px);text-shadow:1px 2px #563017;letter-spacing:-.04em;display:block}
+.logo small{display:block;color:#ffe6a1;font-size:10px;font-weight:900;letter-spacing:.06em}
+.stats{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:flex-end;max-width:64vw;padding:9px 13px;border-radius:30px;background:#384c2deb;border:2px solid #e6df9d7a;box-shadow:0 4px 13px #35361c38;color:#fff4d7;font-size:clamp(11px,1.5vw,15px);font-weight:900}
+.stats span{white-space:nowrap}
+#status{position:absolute;left:50%;top:76px;transform:translateX(-50%);z-index:5;min-width:170px;max-width:70%;text-align:center;background:#fff2cde8;color:#6a4728;border:2px solid #ecc484;border-radius:999px;padding:7px 13px;font-size:12px;font-weight:900;box-shadow:0 3px 0 #ae8d59ad;pointer-events:none}
+#task{position:absolute;z-index:5;top:128px;left:50%;transform:translateX(-50%);width:max-content;max-width:78%;display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 13px;border:2px solid #fff3bd;border-radius:18px;background:#426a35d9;color:white;box-shadow:0 5px 14px #25482240;font-size:12px;font-weight:800;pointer-events:none}
+#taskEmoji{font-size:21px}
+#side{position:absolute;z-index:6;top:182px;right:12px;display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}
+#side button{pointer-events:auto;background:linear-gradient(#fff7de,#f4d8a8);color:#67462b;border:2px solid #ffe5ac;border-radius:999px;padding:9px 12px;box-shadow:0 3px 0 #bb9865bb;font-size:12px;font-weight:900}
+#side button.green{background:linear-gradient(#b9df60,#7bb234);border-color:#eeffbb;color:#254a1f}
+#side button.muted{font-size:11px;padding:7px 11px}
+#toast{position:absolute;left:50%;top:47%;transform:translate(-50%,-50%);background:#fff4d8f2;color:#5c3a23;border:2px solid #ecb96c;padding:14px 18px;border-radius:22px;font-weight:900;font-size:15px;z-index:16;text-align:center;max-width:80%;box-shadow:0 7px 0 #86582675,0 12px 20px #42371a25;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast.show{opacity:1}
+#bottom{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);z-index:6;width:min(770px,calc(100% - 18px));pointer-events:none}
+.toolbar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;background:linear-gradient(#f6cc91,#dba160);border:4px solid #ffefc1;border-radius:27px;padding:8px;box-shadow:0 6px 0 #955b30,0 14px 22px #3c321e4d;pointer-events:auto}
+.toolbar button{min-width:0;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:1px;min-height:73px;padding:7px 2px;border:2px solid #f7d8a0;border-radius:18px;background:linear-gradient(#fff9e9,#f4daab);color:#694223;box-shadow:0 3px 0 #b9874d;font-size:clamp(10px,1.5vw,13px);font-weight:900}
+.toolbar button.active{background:linear-gradient(#bede68,#86bb3f);border-color:#f2ffa6;color:#294b1b;box-shadow:0 3px 0 #61952d}
+.toolbar button .pic{font-size:clamp(22px,3vw,32px);line-height:1.25}
+.toolbar button .sub{font-size:9px;color:#8b6c47;white-space:nowrap}
+.toolbar button.active .sub{color:#43612e}
+#hint{font-size:11px;color:#fff9db;text-shadow:0 2px 4px #283f26;text-align:center;padding-top:7px;font-weight:850}
+#panel{position:absolute;right:12px;top:125px;z-index:12;width:min(375px,calc(100% - 24px));max-height:calc(100% - 242px);overflow:auto;overscroll-behavior:contain;background:#fff3d5;border:3px solid #f4d18e;border-radius:23px;box-shadow:0 7px 0 #9c7137c5,0 15px 35px #392e1d7a;padding:15px;display:none}
+#panel.open{display:block}
+.panelhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.panelhead h2{font-size:19px;margin:0;color:#664321}
+#closePanel{border:0;background:#eddcbf;color:#6b4b2b;border-radius:12px;padding:8px 11px;font-size:15px;font-weight:900}
+.panel-copy{font-size:12px;color:#765c39;margin:8px 0}
+.market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.market-card{border:2px solid #eac899;border-radius:17px;background:#fff9e8;text-align:center;padding:9px 5px;min-width:0}
+.market-card .crop{font-size:32px;display:block}
+.market-card .qty{font-size:11px;font-weight:800;display:block;margin:4px 0}
+.market-card button{width:100%;display:block;border:0;border-radius:11px;background:#80ad42;color:white;font-weight:900;padding:9px 2px;margin-top:6px;font-size:12px}
+.market-card button.selected{background:#b77e36}
+.market-card button:disabled,.item button:disabled{opacity:.4;cursor:default}
+.sell{display:flex;align-items:center;justify-content:space-between;gap:9px;background:#f7e5bc;border-radius:14px;padding:10px}
+.sell button{flex:1;background:#9d6544;color:white;border:none;border-radius:11px;padding:12px 6px;font-weight:900}
+.item{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #e9cf9a;gap:8px}
+.item strong{font-size:13px;display:block}
+.item small{font-size:11px;display:block;margin-top:3px;color:#806949}
+.item button{border:0;border-radius:10px;background:#81aa45;color:#fff;padding:10px;font-size:12px;font-weight:900;white-space:nowrap}
+#loading,#fatal{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(#f3ddb5,#a9ca80);text-align:center;padding:25px;font-weight:900;color:#604426}
+#fatal{display:none}#fatal strong{font-size:24px}
+#loading p{font-size:13px}
+#restart{font-size:11px!important}
+@media(max-width:700px){#header{top:7px;left:7px;right:7px}.logo{padding:7px 9px;min-width:126px}.stats{gap:6px;padding:7px 8px;font-size:11px}.stats span:nth-child(4){display:none}#status{top:68px;font-size:11px}#task{top:107px;max-width:74%;font-size:10px;padding:6px 8px}#side{top:156px;right:8px;gap:6px}#side button{font-size:10px;padding:7px}#panel{top:117px;max-height:calc(100% - 220px)}.toolbar{padding:5px;gap:3px;border-radius:19px}.toolbar button{min-height:63px;padding:5px 1px;border-radius:13px}.toolbar button .pic{font-size:22px}.toolbar button .sub{font-size:8px}#hint{font-size:9px}#bottom{bottom:5px}}
+</style>
+<script defer src="/games/sunpatch-v2/phaser.min.js"></script>
+<script defer src="/games/sunpatch-v2/core.js"></script>
+<script defer src="/games/sunpatch-v2/game.js"></script>
+</head>
+<body>
+<div id="stage" aria-label="Interactive Sunpatch Farm game"></div>
+<div id="loading">🌻<h2>Growing your new farm…</h2><p>Loading the illustrated world</p></div>
+<div id="fatal"><strong>🌻 The farm needs a reload</strong><p id="fatalInfo">Game graphics failed to load.</p><button type="button" onclick="location.reload()">Try again</button></div>
+<div id="header" class="layer">
+ <div class="logo"><strong>🌻 Sunpatch Farm</strong><small>GROW · SELL · EXPAND</small></div>
+ <div class="stats"><span id="coins">🪙 120</span><span id="day">☀️ Day 1</span><span id="timer">⏳ 40s</span><span id="weather">🌤️ Sunny</span></div>
+</div>
+<div id="status">🌱 Plant carrot · 5 seeds</div>
+<div id="task"><span id="taskEmoji">🌱</span><span id="taskMessage">Tap an empty garden bed to plant</span></div>
+<div id="side">
+ <button id="nextDay" class="green">🌅 Next morning</button>
+ <button id="upgradeBtn">🛠️ Tool shop</button>
+ <button id="helpBtn" class="muted">❔ How to play</button>
+ <button id="restart" class="muted">↻ Restart</button>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="panel" role="dialog" aria-modal="false" aria-labelledby="panelTitle">
+ <div class="panelhead"><h2 id="panelTitle">🏪 Market</h2><button id="closePanel" aria-label="Close shop">✕</button></div>
+ <p class="panel-copy" id="panelCopy"></p><div id="panelBody"></div>
+</div>
+<div id="bottom">
+ <div class="toolbar">
+  <button type="button" data-tool="plant" class="active"><span class="pic">🌱</span>Plant<span id="seedDetail" class="sub">🥕 5 seeds</span></button>
+  <button type="button" data-tool="water"><span class="pic">💧</span>Water<span class="sub">Crops</span></button>
+  <button type="button" data-tool="harvest"><span class="pic">🧺</span>Harvest<span class="sub">Pick crops</span></button>
+  <button type="button" data-panel="market"><span class="pic">🏪</span>Market<span class="sub">Buy · sell</span></button>
+  <button type="button" data-panel="staff"><span class="pic">👩🏾‍🌾</span>Hire<span class="sub">Workers</span></button>
+  <button type="button" data-panel="land"><span class="pic">🌳</span>Expand<span class="sub">+4 beds</span></button>
+ </div>
+ <div id="hint">Drag your finger to walk · Tap a bed to walk there and farm · Tap the stand to shop</div>
+</div>
+</body>
+</html>
