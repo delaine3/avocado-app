@@ -460,10 +460,99 @@ function setTool(name){
  selectedTool=name;document.querySelectorAll('[data-tool]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.tool===name)));
 }
 document.querySelectorAll('[data-tool]').forEach(btn=>btn.addEventListener('click',()=>{setTool(btn.dataset.tool);toast(btn.dataset.tool==='water'?'Tap a planted bed to water it.':btn.dataset.tool==='harvest'?'Tap a ripe crop to harvest it.':'Tap an empty bed to plant '+btn.dataset.tool+'.')}));
+// A lightweight grid route helps tapped destinations go around solid structures.
+const cell=0.65,minX=-11.05,minZ=-9.4,cols=35,rows=30;
+function gridPoint(ix,iz){return {x:minX+ix*cell,z:minZ+iz*cell};}
+function gridIndex(ix,iz){return iz*cols+ix;}
+function closestCell(x,z){
+ const ix=THREE.MathUtils.clamp(Math.round((x-minX)/cell),0,cols-1);
+ const iz=THREE.MathUtils.clamp(Math.round((z-minZ)/cell),0,rows-1);
+ let best=null,bestScore=Infinity;
+ for(let ring=0;ring<=8;ring++){
+  for(let dz=-ring;dz<=ring;dz++)for(let dx=-ring;dx<=ring;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dz))!==ring)continue;
+   const nx=ix+dx,nz=iz+dz;
+   if(nx<0||nx>=cols||nz<0||nz>=rows)continue;
+   const p=gridPoint(nx,nz);
+   if(!canStand(p.x,p.z))continue;
+   const score=Math.hypot(p.x-x,p.z-z);
+   if(score<bestScore){best={ix:nx,iz:nz,p};bestScore=score}
+  }
+  if(best)return best;
+ }
+ return null;
+}
+function clearLine(a,b){
+ const distance=Math.hypot(b.x-a.x,b.z-a.z);
+ for(let n=1;n<=Math.ceil(distance/.2);n++){
+  const t=n/Math.max(1,Math.ceil(distance/.2));
+  if(!canStand(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false;
+ }
+ return true;
+}
+function routeTo(x,z){
+ const start=closestCell(player.position.x,player.position.z),end=closestCell(x,z);
+ if(!start||!end)return null;
+ const total=cols*rows;
+ const origin=gridIndex(start.ix,start.iz),target=gridIndex(end.ix,end.iz);
+ const costs=new Float64Array(total).fill(Infinity);
+ const from=new Int32Array(total).fill(-1);
+ const closed=new Uint8Array(total),open=[origin],present=new Uint8Array(total);
+ costs[origin]=0;present[origin]=1;
+ const heuristic=idx=>Math.hypot((idx%cols)-end.ix,Math.floor(idx/cols)-end.iz);
+ const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+ let found=false;
+ for(let checks=0;open.length && checks<total*4;checks++){
+  open.sort((a,b)=>(costs[a]+heuristic(a))-(costs[b]+heuristic(b)));
+  const cur=open.shift();present[cur]=0;if(closed[cur])continue;
+  if(cur===target){found=true;break}
+  closed[cur]=1;
+  const cx=cur%cols,cz=Math.floor(cur/cols);
+  for(const [dx,dz] of directions){
+   const nx=cx+dx,nz=cz+dz;
+   if(nx<0||nx>=cols||nz<0||nz>=rows)continue;
+   const idx=gridIndex(nx,nz);
+   if(closed[idx])continue;
+   const next=gridPoint(nx,nz);
+   if(!canStand(next.x,next.z))continue;
+   if(dx&&dz &&(!canStand(gridPoint(cx+dx,cz).x,gridPoint(cx+dx,cz).z)
+            ||!canStand(gridPoint(cx,cz+dz).x,gridPoint(cx,cz+dz).z)))continue;
+   const tentative=costs[cur]+(dx&&dz?1.42:1);
+   if(tentative<costs[idx]){
+    costs[idx]=tentative;from[idx]=cur;
+    if(!present[idx]){open.push(idx);present[idx]=1}
+   }
+  }
+ }
+ if(!found)return null;
+ const path=[];let cursor=target;
+ while(cursor!==origin && cursor>=0){
+  const p=gridPoint(cursor%cols,Math.floor(cursor/cols));path.push(p);cursor=from[cursor];
+ }
+ path.reverse();
+ const startPos={x:player.position.x,z:player.position.z};
+ const intended={x,z};
+ if(canStand(x,z)&&clearLine(path.length?path[path.length-1]:startPos,intended))path.push(intended);
+ if(path.length===0)path.push(end.p);
+ // Remove needless grid zigzags without crossing tree trunks or buildings.
+ const smooth=[],points=[startPos,...path];
+ let i=0;while(i<points.length-1){
+  let far=i+1;
+  for(let j=points.length-1;j>i+1;j--)if(clearLine(points[i],points[j])){far=j;break;}
+  smooth.push(points[far]);i=far;
+ }
+ return smooth;
+}
+function queueRoute(x,z,plot=null){
+ const route=routeTo(x,z);
+ if(!route){toast('No clear path there. Try tapping closer.');return;}
+ queued={plot,path:route,index:0,blocked:0};
+}
 const keys=new Set();
 function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
 window.addEventListener('keydown',e=>{
  const k=keyName(e.key);
+ if(e.target instanceof Element && e.target.closest('button,input,textarea,select'))return;
  if(['w','a','s','d',' '].includes(k)){
   e.preventDefault();keys.add(k);
   if(k===' '){
@@ -504,14 +593,14 @@ function tapScene(x,y){
   // Selecting a plot always completes the action once the character has walked close enough.
   const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);
   if(d<=1.65){interact(plot);queued=null}
-  else{queued={x:plot.x,z:plot.z,plot};toast('Walking to the highlighted plot...');}
+  else{queueRoute(plot.x,plot.z,plot);if(queued)toast('Walking to the highlighted plot...');}
   return;
  }
  const groundHits=ray.intersectObject(ground,false);
  if(groundHits.length){
   const pos=groundHits[0].point;
   focusPlot(-1);
-  queued={x:THREE.MathUtils.clamp(pos.x,-11,11),z:THREE.MathUtils.clamp(pos.z,-9,9),plot:null};
+  queueRoute(THREE.MathUtils.clamp(pos.x,-11,11),THREE.MathUtils.clamp(pos.z,-9.4,9.4));
  }
 }
 canvas.addEventListener('pointerup',e=>{
@@ -525,50 +614,72 @@ canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture.id){ge
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
 window.addEventListener('resize',resize);resize();
 const clock=new THREE.Clock(),look=new THREE.Vector3(),camTarget=new THREE.Vector3();
+let walkBlend=0;
 function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.05);
  let dx=Number(keys.has('d'))-Number(keys.has('a'));
  let dz=Number(keys.has('s'))-Number(keys.has('w'));
- let moveStrength=1;
- if(dx||dz){queued=null}
- else if(gesture.id!==null && gesture.dragging){
-  // Finger movement is relative to the screen, independent of camera rotation.
+ let moveStrength=1,autoMove=false;
+ if(dx||dz)queued=null;
+ else if(gesture.id!==null&&gesture.dragging){
   const sx=gesture.axisX,sy=gesture.axisY,d=Math.hypot(sx,sy);
   const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
-  const screenRight=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
+  const right=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
   if(d>6){
-   dx=(screenRight.x*sx+towardCamera.x*sy)/d;
-   dz=(screenRight.z*sx+towardCamera.z*sy)/d;
-   moveStrength=THREE.MathUtils.clamp((d-10)/70,.25,1);
-  }else{dx=dz=0;}
+   dx=(right.x*sx+towardCamera.x*sy)/d;
+   dz=(right.z*sx+towardCamera.z*sy)/d;
+   moveStrength=THREE.MathUtils.clamp((d-10)/65,.27,1);
+  }else{dx=dz=0}
   queued=null;
  }else if(queued){
-  const vx=queued.x-player.position.x,vz=queued.z-player.position.z,d=Math.hypot(vx,vz);
-  const arrival=queued.plot?1.25:.14;
-  if(d<=arrival){
-   const p=queued.plot;queued=null;if(p)interact(p);
-  }else{dx=vx/d;dz=vz/d;moveStrength=THREE.MathUtils.clamp((d-arrival)/1.4,.32,1);}
+  autoMove=true;
+  const waypoint=queued.path[queued.index];
+  if(!waypoint){queued=null;}
+  else{
+   const vx=waypoint.x-player.position.x,vz=waypoint.z-player.position.z,d=Math.hypot(vx,vz);
+   const last=queued.index===queued.path.length-1,arrival=last?(queued.plot?1.27:.18):.24;
+   if(d<=arrival){
+    if(!last){queued.index++}
+    else{
+     const plot=queued.plot;queued=null;
+     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.75)interact(plot);
+     else if(plot)toast('Move a little closer to that bed.');
+    }
+   }else{dx=vx/d;dz=vz/d;moveStrength=last?THREE.MathUtils.clamp((d-arrival)/1.35,.38,1):1}
+  }
  }
- const mag=Math.hypot(dx,dz);
- walking=mag>.01;
- if(walking){
-  const speed=2.55,dist=speed*moveStrength*delta;
-  player.position.x=THREE.MathUtils.clamp(player.position.x+dx/mag*dist,-11,11);
-  player.position.z=THREE.MathUtils.clamp(player.position.z+dz/mag*dist,-9,9);
-  player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(dx,dz),Math.min(1,delta*8));
-  walkClock+=delta*6.3;
+ const mag=Math.hypot(dx,dz),speed=autoMove?4.15:3.75;
+ let moved=0;
+ if(mag>.001){
+  const oldX=player.position.x,oldZ=player.position.z;
+  const distance=speed*moveStrength*delta;
+  const [nx,nz]=slideMove(oldX,oldZ,dx/mag*distance,dz/mag*distance);
+  player.position.x=nx;player.position.z=nz;
+  moved=Math.hypot(nx-oldX,nz-oldZ);
+  if(moved>.0001){
+   const actualDx=nx-oldX,actualDz=nz-oldZ;
+   player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(actualDx,actualDz),Math.min(1,delta*10));
+  }
+  if(queued){
+   queued.blocked=moved<.001?queued.blocked+delta:0;
+   if(queued.blocked>.8){queued=null;toast('A tree or building is in the way. Try another spot.')}
+  }
  }
- const bounce=walking?Math.sin(walkClock*2)*.018:0;
- legL.rotation.x=walking?Math.sin(walkClock)*.27:0;legR.rotation.x=-legL.rotation.x;
- armL.rotation.x=-legL.rotation.x*.4;armR.rotation.x=legL.rotation.x*.4;
- player.position.y=bounce;
+ walking=moved>.0001;
+ // The stride is based on actual travel, so limbs stop when a collision stops her.
+ walkBlend=THREE.MathUtils.lerp(walkBlend,walking?Math.min(1,moved/(delta*3.5)):0,Math.min(1,delta*13));
+ if(walking)walkClock+=moved*6.8;
+ const stride=Math.sin(walkClock)*.58*walkBlend;
+ legL.rotation.x=stride;legR.rotation.x=-stride;
+ armL.rotation.x=-stride*.52;armR.rotation.x=stride*.52;
+ player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
  look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+10.0,12.4,player.position.z+16.7);
- camera.position.lerp(camTarget,Math.min(1,delta*3));
- camera.lookAt(look.x,1,look.z);
- clouds.forEach((g,i)=>{g.position.x+=delta*(.07+i*.012);if(g.position.x>21)g.position.x=-24});
+ camTarget.set(player.position.x+9.2,11.3,player.position.z+15.2);
+ camera.position.lerp(camTarget,Math.min(1,delta*3.5));
+ camera.lookAt(look.x,1.0,look.z);
+ clouds.forEach((g,i)=>{g.position.x+=delta*(.065+i*.01);if(g.position.x>21)g.position.x=-24});
  renderer.render(scene,camera);
 }
 load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
