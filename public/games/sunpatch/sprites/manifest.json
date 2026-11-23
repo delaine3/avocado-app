@@ -1,0 +1,74 @@
+{
+  "name": "Sunpatch Farm Illustrated Atlas v1",
+  "file": "sunpatch_sprite_atlas.webp",
+  "size": [
+    768,
+    1024
+  ],
+  "grid": {
+    "columns": 3,
+    "rows": 4,
+    "cell": [
+      256,
+      256
+    ]
+  },
+  "coordinates": "[column,row], starting top-left",
+  "sprites": {
+    "farmhouse": [
+      0,
+      0
+    ],
+    "market_stand": [
+      1,
+      0
+    ],
+    "rounded_tree": [
+      2,
+      0
+    ],
+    "farmer_idle": [
+      0,
+      1
+    ],
+    "farmer_walk": [
+      1,
+      1
+    ],
+    "farmer_water": [
+      2,
+      1
+    ],
+    "carrots_mature": [
+      0,
+      2
+    ],
+    "tomatoes_mature": [
+      1,
+      2
+    ],
+    "pumpkins_mature": [
+      2,
+      2
+    ],
+    "lily_pond": [
+      0,
+      3
+    ],
+    "water_barrel": [
+      1,
+      3
+    ],
+    "hay_and_crates": [
+      2,
+      3
+    ]
+  },
+  "notes": [
+    "Illustrated 2.5D art, not 3D mesh assets.",
+    "Art crops show mature stages only; younger crops currently retain animated 3D fallback geometry.",
+    "Existing 3D scene and game systems remain intact.",
+    "On missing texture, render the original primitive geometry.",
+    "Image pixels and materials may differ from the original full-scene mockup; this is a first replacement step."
+  ]
+}
