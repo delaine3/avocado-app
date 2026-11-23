@@ -382,7 +382,9 @@ const clouds=[];
 for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xffe9d2,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
 function canStand(x,z){
  if(x < -11.35 || x > 11.35 || z < -9.65 || z > 9.65)return false;
- return !obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ);
+ if(obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ))return false;
+ if(typeof plots!=='undefined'&&plots.some(p=>p.i<plotLimit()&&Math.abs(x-p.x)<.62&&Math.abs(z-p.z)<.68))return false;
+ return true;
 }
 function slideMove(x,z,stepX,stepZ){
  const bothX=x+stepX,bothZ=z+stepZ;
@@ -1149,8 +1151,46 @@ function routeTo(x,z){
 }
 function queueRoute(x,z,plot=null){
  const route=routeTo(x,z);
- if(!route){toast('No clear path there. Try tapping closer.');return;}
- queued={plot,path:route,index:0,blocked:0};
+ if(!route){toast('No clear path there. Try tapping closer.');return false;}
+ queued={plot,path:route,index:0,blocked:0,arrival:.18};
+ return true;
+}
+function routeToBed(plot){
+ const spots=[
+  {x:plot.x,z:plot.z+1.23},{x:plot.x-1.22,z:plot.z},
+  {x:plot.x+1.22,z:plot.z},{x:plot.x,z:plot.z-1.23},
+  {x:plot.x-1.13,z:plot.z+1.13},{x:plot.x+1.13,z:plot.z+1.13},
+  {x:plot.x-1.13,z:plot.z-1.13},{x:plot.x+1.13,z:plot.z-1.13}
+ ];
+ let best=null,shortest=Infinity;
+ for(const target of spots){
+  if(!canStand(target.x,target.z))continue;
+  const path=routeTo(target.x,target.z);
+  if(!path?.length)continue;
+  const last=path[path.length-1];
+  if(Math.hypot(last.x-plot.x,last.z-plot.z)>1.68)continue;
+  let length=0,previous=player.position;
+  for(const point of path){length+=Math.hypot(point.x-previous.x,point.z-previous.z);previous=point}
+  if(length<shortest){shortest=length;best={plot,path,index:0,blocked:0,arrival:.18}}
+ }
+ if(best){queued=best;return true}
+ return false;
+}
+function beginFarmAction(plot){
+ if(!plot||plot.i>=plotLimit())return;
+ const crop=state.plots[plot.i];
+ if(selectedTool==='water'&&(!crop||crop.watered)){toast(!crop?'Plant here first 🌱':'Already watered 💧');return}
+ if(selectedTool==='harvest'&&(!crop||crop.growth<CROPS[crop.type].days)){
+  toast(!crop?'This bed is empty':'Not ripe: '+crop.growth+'/'+CROPS[crop.type].days+' mornings');return;
+ }
+ if(CROPS[selectedTool]){
+  if(crop){toast('This bed is occupied. Water or harvest it.');return}
+  if(!state.seeds[selectedTool]){showPanelOnly('market');toast('Buy seeds at the farm stand 🌱');return}
+ }
+ focusPlot(plot.i);
+ if(Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.55){interact(plot);return}
+ if(routeToBed(plot))toast('🚶🏾‍♀️ Walking to the '+(crop?crop.type:'empty')+' bed…');
+ else toast('No safe walking route. Try another nearby bed.');
 }
 const keys=new Set();
 function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
@@ -1194,12 +1234,7 @@ function tapScene(x,y){
   const plot=plots[plotMap.get(hits[0].object)];
   if(!plot)return;
   focusPlot(plot.i);
-  // Selecting a plot always completes the action once the character has walked close enough.
-  const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);
-  // Tapping a bed is the primary control; planting does not require pathfinding.
-  // Movement is visual feedback, never a blocker to planting.
-  interact(plot);queued=null;
-  queueRoute(plot.x,plot.z,null);
+  beginFarmAction(plot);
   return;
  }
  // Tapping the physical farm stand opens the same market as the toolbar.
@@ -1248,12 +1283,12 @@ function animate(){
   if(!waypoint){queued=null;}
   else{
    const vx=waypoint.x-player.position.x,vz=waypoint.z-player.position.z,d=Math.hypot(vx,vz);
-   const last=queued.index===queued.path.length-1,arrival=last?(queued.plot?1.27:.18):.24;
+   const last=queued.index===queued.path.length-1,arrival=last?(queued.arrival??.18):.24;
    if(d<=arrival){
     if(!last){queued.index++}
     else{
      const plot=queued.plot;queued=null;
-     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.75)interact(plot);
+     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.70)interact(plot);
      else if(plot)toast('Move a little closer to that bed.');
     }
    }else{dx=vx/d;dz=vz/d;moveStrength=last?THREE.MathUtils.clamp((d-arrival)/1.35,.38,1):1}
