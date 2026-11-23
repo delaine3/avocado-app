@@ -742,14 +742,26 @@ function updateGuide(){
 }
 function refreshPlotHint(){
  if(focusedPlot>=plotLimit())focusedPlot=-1;
- if(focusedPlot<0){$('prompt').textContent='🌱 Tap a brown bed to plant • drag to walk';return;}
- const crop=state.plots[focusedPlot];
- if(!crop){$('prompt').textContent='🌱 Empty bed • tap to plant '+titleCase(CROPS[selectedTool]?selectedTool:'carrot');return;}
- const total=CROPS[crop.type].days;
- const progress=Math.min(total,crop.growth);
- $('prompt').textContent=progress===total
-   ? crop.type[0].toUpperCase()+crop.type.slice(1)+' ready! Choose Harvest 🧺'
-   : crop.type[0].toUpperCase()+crop.type.slice(1)+' • '+progress+'/'+total+' watered mornings'+(crop.watered?' • watered 💧':' • needs water 💧');
+ let message='';
+ if(focusedPlot<0){
+  if(selectedTool==='water')message='💧 Tap a planted bed. She walks there and waters it.';
+  else if(selectedTool==='harvest')message='🧺 Tap a ripe crop. She walks there to harvest.';
+  else if(!state.seeds[selectedTool])message='🏪 Out of seeds • buy one at Market.';
+  else message='🌱 Tap a brown bed • she walks over and plants';
+ }else{
+  const crop=state.plots[focusedPlot];
+  if(!crop){
+   message=selectedTool==='water'||selectedTool==='harvest'
+     ?'This bed is empty • select Plant first'
+     : '🌱 Empty bed • tap to plant '+titleCase(selectedTool);
+  }else{
+   const ready=crop.growth>=CROPS[crop.type].days;
+   message=ready?'🧺 '+titleCase(crop.type)+' ready • choose Harvest':
+    titleCase(crop.type)+' · '+crop.growth+'/'+CROPS[crop.type].days+
+    ' mornings'+(crop.watered?' · watered ✅':' · needs water 💧');
+  }
+ }
+ $('prompt').textContent=message;
 }
 function focusPlot(index){
  focusedPlot=index;
@@ -936,7 +948,9 @@ function buySeeds(kind,amount=1){
  const cost=buyCost(kind,amount);
  if(!isBuyable(cost)){toast('Not enough coins. Harvest and sell something first.');return}
  state.coins-=cost;state.seeds[kind]+=amount;
- toast('🌱 Bought '+amount+' '+kind+' seed'+(amount>1?'s':''));
+ selectedTool=kind;
+ if(amount===1)closePanel();
+ toast('🌱 '+(amount===1?'Seed ready! Tap a brown bed to walk and plant.':'Bought '+amount+' '+kind+' seeds.'));
  updateAll();save();
 }
 function hireWorker(kind){
@@ -1002,13 +1016,13 @@ function updateAll(){
  updateGuide();
  if(activePanel)panelView();
 }
-function interact(plot){
+function interact(plot,tool=selectedTool){
  if(!plot)return;
  if(plot.i>=plotLimit()){showPanelOnly('land');return}
  focusPlot(plot.i);
  const crop=state.plots[plot.i];
  let action=null;
- if(selectedTool==='water'){
+ if(tool==='water'){
   if(!crop)return toast('Plant some seeds in this bed first 🌱');
   if(crop.watered)return toast('This bed is already watered 💧');
   const maxCount=[0,1,3,6][state.upgrades.water];
@@ -1020,15 +1034,15 @@ function interact(plot){
    if(state.plots[p.i]&&!state.plots[p.i].watered){state.plots[p.i].watered=true;waterCount++}
   }
   action='water';toast('Watered '+waterCount+' bed'+(waterCount===1?'':'s')+' 💧');
- }else if(selectedTool==='harvest'){
+ }else if(tool==='harvest'){
   if(!crop)return toast('That bed is empty');
   if(crop.growth<CROPS[crop.type].days)return toast('Growing: '+crop.growth+'/'+CROPS[crop.type].days+' watered mornings 🌱');
   state.basket[crop.type]++;state.plots[plot.i]=null;action='harvest';toast('Harvested '+crop.type+'! Visit the farm stand 🧺');
  }else{
   if(crop)return toast('There is already a plant here. Select Water or Harvest.');
-  if(state.seeds[selectedTool]<1){showPanelOnly('market');toast('Buy a seed at the Market first 🌱');return}
-  state.seeds[selectedTool]--;state.plots[plot.i]={type:selectedTool,growth:0,watered:state.rain};
-  action='plant';toast('Planted '+selectedTool+' 🌱');
+  if(state.seeds[tool]<1){showPanelOnly('market');toast('Buy a seed at the Market first 🌱');return}
+  state.seeds[tool]--;state.plots[plot.i]={type:tool,growth:0,watered:state.rain};
+  action='plant';toast('Planted '+tool+' 🌱');
  }
  playAction(action,plot);updateAll();save();
 }
@@ -1208,7 +1222,7 @@ function routeToBed(plot){
   if(Math.hypot(last.x-plot.x,last.z-plot.z)>1.68)continue;
   let length=0,previous=player.position;
   for(const point of path){length+=Math.hypot(point.x-previous.x,point.z-previous.z);previous=point}
-  if(length<shortest){shortest=length;best={plot,path,index:0,blocked:0,arrival:.18}}
+  if(length<shortest){shortest=length;best={plot,path,index:0,blocked:0,arrival:.18,tool:selectedTool}}
  }
  if(best){queued=best;return true}
  return false;
@@ -1327,8 +1341,8 @@ function animate(){
    if(d<=arrival){
     if(!last){queued.index++}
     else{
-     const plot=queued.plot;queued=null;
-     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.70)interact(plot);
+     const plot=queued.plot,tool=queued.tool;queued=null;
+     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.70)interact(plot,tool);
      else if(plot)toast('Move a little closer to that bed.');
     }
    }else{dx=vx/d;dz=vz/d;moveStrength=last?THREE.MathUtils.clamp((d-arrival)/1.35,.38,1):1}
