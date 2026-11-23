@@ -30,13 +30,10 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 .shoprow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #dcd5bb;font-size:12px;font-weight:700}
 .shoprow button,.sell{background:#567847;color:white;border-radius:9px;padding:9px 10px;font-size:12px;font-weight:900}
 .sell{width:100%;background:var(--pit);margin-top:10px;padding:12px}
-#touch{position:absolute;z-index:6;left:14px;bottom:112px;display:grid;grid-template-columns:repeat(3,44px);grid-template-rows:repeat(2,44px);gap:3px;touch-action:none}
-#touch button{border-radius:13px;background:#fff9e7bf;color:#543b2c;font-weight:900;font-size:22px;border:1px solid #fffaf0a6;box-shadow:0 2px 7px #28431f30;user-select:none;-webkit-user-select:none}
-#touch button:active{background:#f1b75d}#touch .up{grid-column:2}#touch .left{grid-column:1;grid-row:2}#touch .down{grid-column:2;grid-row:2}#touch .right{grid-column:3;grid-row:2}
-#prompt{position:absolute;z-index:5;left:50%;bottom:115px;transform:translateX(-50%);background:#fff7e9e8;color:#59442f;font-size:12px;font-weight:850;border-radius:999px;padding:8px 12px;text-align:center;white-space:nowrap;pointer-events:none}
+#prompt{position:absolute;z-index:5;left:50%;bottom:110px;transform:translateX(-50%);background:#fff7e9e8;color:#59442f;font-size:12px;font-weight:850;border-radius:999px;padding:8px 12px;text-align:center;white-space:nowrap;pointer-events:none}
 #error{display:none;position:absolute;z-index:20;inset:0;background:#f7eed9;padding:40px 25px;text-align:center;color:#634832;align-content:center;font-weight:700}
 #error h2{font-size:23px}
-@media(max-width:600px){#top{top:8px;left:8px;right:8px}.brand{padding:7px 9px}.brand strong{font-size:14px}.stats{padding:8px 9px;gap:8px;font-size:11px}#right{top:65px;right:8px}.pill{font-size:11px;padding:8px 10px}#shop{top:106px;right:8px}#touch{bottom:103px;left:8px;grid-template-columns:repeat(3,39px);grid-template-rows:repeat(2,39px)}.tool{flex-basis:65px;padding:7px 5px;min-height:60px}.tool .emoji{font-size:20px}.tool .label{font-size:10px}#prompt{bottom:100px;font-size:10px;left:auto;right:8px;transform:none}#bottom{bottom:5px}}
+@media(max-width:600px){#top{top:8px;left:8px;right:8px}.brand{padding:7px 9px}.brand strong{font-size:14px}.stats{padding:8px 9px;gap:8px;font-size:11px}#right{top:65px;right:8px}.pill{font-size:11px;padding:8px 10px}#shop{top:106px;right:8px}.tool{flex-basis:65px;padding:7px 5px;min-height:60px}.tool .emoji{font-size:20px}.tool .label{font-size:10px}#prompt{bottom:100px;font-size:10px;left:auto;right:8px;transform:none}#bottom{bottom:5px}}
 </style>
 </head>
 <body>
@@ -51,15 +48,14 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 <div class="shoprow"><span id="inventory">Harvest basket: empty</span></div>
 <button id="sell" class="sell">Sell everything in basket</button></div>
 <div id="tip" role="status" aria-live="polite"></div>
-<div id="prompt">Tap a soil bed to play 🌱</div>
-<div id="touch"><button data-move="up" class="up" aria-label="Move away">↑</button><button data-move="left" class="left" aria-label="Move left">←</button><button data-move="down" class="down" aria-label="Move toward">↓</button><button data-move="right" class="right" aria-label="Move right">→</button></div>
+<div id="prompt">Tap a plot to farm • Drag a finger to walk 🌱</div>
 <div id="bottom" class="hud"><div class="toolbar" id="tools" role="group" aria-label="Farming tools">
 <button class="tool" data-tool="carrot" aria-pressed="true"><span class="emoji">🥕</span><span class="label">Carrot</span><span class="count" id="carrotQty">5 seeds</span></button>
 <button class="tool" data-tool="tomato" aria-pressed="false"><span class="emoji">🍅</span><span class="label">Tomato</span><span class="count" id="tomatoQty">3 seeds</span></button>
 <button class="tool" data-tool="pumpkin" aria-pressed="false"><span class="emoji">🎃</span><span class="label">Pumpkin</span><span class="count" id="pumpkinQty">2 seeds</span></button>
 <button class="tool" data-tool="water" aria-pressed="false"><span class="emoji">💧</span><span class="label">Water</span><span class="count">help it grow</span></button>
 <button class="tool" data-tool="harvest" aria-pressed="false"><span class="emoji">🧺</span><span class="label">Harvest</span><span class="count">pick ripe crops</span></button>
-</div><div id="instructions">Tap a plot to walk over and use your selected tool • WASD / arrows to walk • Space to use tool</div></div>
+</div><div id="instructions">Tap a plot to farm automatically • Drag anywhere in the scene to walk • WASD / arrows work on desktop</div></div>
 <div id="error"><h2>🌻 We couldn't start the 3D farm</h2><p>Check your internet connection and make sure your browser supports WebGL. Your AvoLog plant records are safe.</p></div>
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js";
@@ -150,12 +146,95 @@ for(let i=0;i<105;i++){const x=Math.sin(i*51.4)*11,z=Math.cos(i*25.7)*9;if((x>-5
 const clouds=[];
 for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xf5f4e9,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
 const player=new THREE.Group();player.position.set(0,0,6.0);scene.add(player);
-const boots=mat(0x4c4d3a),pants=mat(0x536f7c),shirt=mat(0xf5d9a1),skin=mat(0xbc885c),hat=mat(0xb38555);
-const legL=box(.25,.62,.28,pants,-.2,.38,0,player),legR=box(.25,.62,.28,pants,.2,.38,0,player);
-cylinder(.48,.36,.9,shirt,0,1.12,0,player,8);orb(.32,skin,0,1.9,0,player,1);
-cylinder(.53,.51,.12,hat,0,2.17,0,player,10);cylinder(.35,.42,.34,hat,0,2.35,0,player,9);
-box(.31,.15,.35,boots,-.2,.12,.08,player);box(.31,.15,.35,boots,.2,.12,.08,player);
-const armL=box(.19,.69,.24,skin,-.53,1.07,0,player),armR=box(.19,.69,.24,skin,.53,1.07,0,player);
+// Our farmer: a stylized Black woman with a visible face and natural hair.
+const boots=mat(0x4a4035),pants=mat(0x69543c),shirt=mat(0x68835f),skin=mat(0x603924),
+      skinShade=mat(0x4b2c22),hair=mat(0x201a1a),eyeWhite=mat(0xfff5de),eyes=mat(0x211718),
+      lips=mat(0x8d5146),apron=mat(0xc5a477),scarf=mat(0xe1bc68);
+const legL=box(.28,.69,.30,pants,-.18,.38,0,player),legR=box(.28,.69,.30,pants,.18,.38,0,player);
+box(.34,.20,.48,boots,-.18,.11,.12,player);box(.34,.20,.48,boots,.18,.11,.12,player);
+// Slight waist and fuller hips communicate the silhouette without exaggerated anatomy.
+const hips=orb(.44,pants,0,.83,0,player,1);hips.scale.set(1.16,.75,.85);
+const torso=cylinder(.39,.33,.91,shirt,0,1.22,0,player,9);torso.scale.z=.87;
+box(.56,.57,.065,apron,0,1.03,.35,player);
+box(.12,.66,.11,apron,-.25,1.48,.32,player);
+box(.12,.66,.11,apron,.25,1.48,.32,player);
+const neck=cylinder(.15,.15,.20,skin,0,1.77,.015,player);
+const head=orb(.34,skin,0,2.04,.025,player,2);head.scale.set(.93,1.12,.94);
+for(const side of [-1,1])orb(.087,skin,side*.32,2.01,.035,player,1);
+// The face is oriented toward +Z, facing the camera when the farmer is idle.
+for(const side of [-1,1]){
+ orb(.069,eyeWhite,side*.132,2.092,.319,player,1).scale.set(.91,.68,.36);
+ orb(.042,eyes,side*.132,2.085,.355,player,1).scale.set(.9,.86,.5);
+ const brow=box(.135,.026,.027,hair,side*.13,2.18,.323,player);
+ brow.rotation.z=side*.07;
+}
+const nose=orb(.072,skinShade,0,1.986,.345,player,1);nose.scale.set(.64,.72,.57);
+const smileCurve=new THREE.CatmullRomCurve3([
+ new THREE.Vector3(-.112,1.905,.327),new THREE.Vector3(0,1.873,.367),new THREE.Vector3(.112,1.905,.327)
+]);
+addMesh(new THREE.TubeGeometry(smileCurve,12,.013,5,false),lips,player);
+const hairCap=orb(.332,hair,0,2.27,-.02,player,1);hairCap.scale.set(1.04,.77,1.01);
+for(const h of [[-.25,2.34,-.13],[.25,2.34,-.13],[-.17,2.52,-.12],[.15,2.52,-.12],[0,2.59,-.22]]){
+ orb(.18,hair,h[0],h[1],h[2],player,1);
+}
+orb(.26,hair,0,2.46,-.30,player,1); // tied-back natural puff
+const headband=box(.56,.065,.06,scarf,0,2.36,.215,player);
+const armL=box(.21,.68,.24,skin,-.52,1.24,0,player),
+      armR=box(.21,.68,.24,skin,.52,1.24,0,player);
+// A little bag or watering can appears in her hand during the corresponding action.
+let actionFX=null;
+function clearAction(){
+ if(!actionFX)return;
+ for(const group of [actionFX.hand,actionFX.particles]){
+  group.traverse(object=>{if(object.isMesh)object.geometry.dispose()});
+  group.parent?.remove(group);
+ }
+ actionFX=null;
+}
+function playAction(kind,plot){
+ clearAction();
+ const hand=new THREE.Group();
+ hand.position.set(.79,1.12,.38);
+ player.add(hand);
+ if(kind==='plant'){
+  cylinder(.18,.145,.30,mat(0xd6ad77),0,0,0,hand,9);
+  cylinder(.155,.17,.07,mat(0xeed3a3),0,.16,0,hand,9);
+  box(.22,.12,.035,mat(0x6e8f4a),0,.02,.16,hand);
+  orb(.045,mat(0xf6df9c),0,.03,.191,hand,1);
+ }else if(kind==='water'){
+  cylinder(.20,.23,.31,mat(0x78a7b1),0,0,0,hand,11);
+  const spout=box(.10,.085,.51,mat(0x78a7b1),0,.085,.25,hand);
+  spout.rotation.x=-.28;
+  const handle=addMesh(new THREE.TorusGeometry(.18,.035,7,12,Math.PI*1.7),mat(0x537e85),hand,.20,.06,-.05);
+  handle.rotation.y=Math.PI/2;
+ }else{
+  box(.34,.25,.27,mat(0xa17a54),0,-.03,0,hand);
+  box(.24,.09,.07,mat(0xeacb8b),0,.13,.06,hand);
+ }
+ const particles=new THREE.Group();scene.add(particles);
+ for(let j=0;j<13;j++){
+  const k=kind==='water'?mat(0x8ed3ef):kind==='plant'?mat(0xc39354):mat(0xf5d26b);
+  const droplet=orb(kind==='water'?.045:.052,k,
+     plot.x+(Math.sin(j*2.4)*.36),1.0+.07*j,plot.z+Math.cos(j*2.4)*.28,particles,1);
+  droplet.castShadow=false;
+ }
+ actionFX={kind,hand,particles,age:0,duration:.95,plotX:plot.x,plotZ:plot.z};
+}
+function animateAction(delta){
+ if(!actionFX)return;
+ const fx=actionFX;
+ fx.age+=delta;
+ const t=Math.min(1,fx.age/fx.duration);
+ fx.hand.rotation.x=-.35-Math.sin(t*Math.PI)*.72;
+ fx.hand.rotation.z=-Math.sin(t*Math.PI)*.2;
+ armR.rotation.x=-.55-Math.sin(t*Math.PI)*.6;
+ fx.particles.children.forEach((item,j)=>{
+   item.position.y=.36+Math.max(0,1-t)*(.55+j*.025);
+   item.position.x=fx.plotX+Math.sin(j*2.4+t*3)*(.14+.18*t);
+   item.scale.setScalar(Math.max(.01,1-t*.75));
+ });
+ if(t>=1)clearAction();
+}
 const plots=[],plotMap=new Map();
 function cropMesh(plot){
  if(plot.visual){plot.group.remove(plot.visual);plot.visual.traverse(o=>{if(o.geometry)o.geometry.dispose()});}
@@ -181,8 +260,23 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  box(1.84,.32,1.95,mats.bed,0,.07,0,group);
  const soil=box(1.66,.08,1.75,mats.soil,0,.28,0,group);
  for(const dx of [-.5,.5]){const line=box(.05,.015,1.58,mat(0x967055),dx,.333,0,group);line.castShadow=false}
- const i=plots.length;plots.push({x,z,i,group,soil,visual:null});
- plotMap.set(soil,i);
+ const highlight=new THREE.Group();group.add(highlight);
+ const outlineMat=new THREE.MeshBasicMaterial({color:0xffd174,transparent:true,opacity:.94,depthWrite:false});
+ box(2.01,.06,.075,outlineMat,0,.39,-1.01,highlight);
+ box(2.01,.06,.075,outlineMat,0,.39,1.01,highlight);
+ box(.075,.06,1.99,outlineMat,-1.00,.39,0,highlight);
+ box(.075,.06,1.99,outlineMat,1.00,.39,0,highlight);
+ highlight.visible=false;
+ // Larger invisible touch target makes planting easy even when crops cover the soil.
+ const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,.38,0,group);
+ touchTarget.castShadow=false;touchTarget.receiveShadow=false;
+ const i=plots.length;plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight});
+ plotMap.set(touchTarget,i);
+}
+let focusedPlot=-1;
+function focusPlot(index){
+ focusedPlot=index;
+ plots.forEach(plot=>{plot.highlight.visible=plot.i===index});
 }
 let walking=false, walkClock=0;
 function updateAll(){
@@ -195,20 +289,26 @@ function updateAll(){
  for(const plot of plots)cropMesh(plot);
 }
 function interact(plot){
+ if(!plot)return;
+ focusPlot(plot.i);
  const crop=state.plots[plot.i];
+ let action=null;
  if(selectedTool==='water'){
   if(!crop)return toast('Plant some seeds in this bed first 🌱');
   if(crop.watered)return toast('Already watered today 💦');
-  crop.watered=true;toast('A little drink for your '+crop.type+' 💧');
+  crop.watered=true;action='water';toast('Watered your '+crop.type+' 💧');
  }else if(selectedTool==='harvest'){
   if(!crop)return toast('This bed is empty. Try planting seeds.');
   if(crop.growth<CROPS[crop.type].days)return toast('Not quite ripe. Water it and try the next day.');
-  state.basket[crop.type]++;state.plots[plot.i]=null;toast('Fresh '+crop.type+' added to your basket! 🧺');
+  state.basket[crop.type]++;state.plots[plot.i]=null;action='harvest';
+  toast('Fresh '+crop.type+' added to your basket! 🧺');
  }else{
-  if(crop)return toast('There is already something growing here.');
+  if(crop)return toast('There is already something growing here. Use Water or Harvest.');
   if(state.seeds[selectedTool]<1)return toast('Out of '+selectedTool+' seeds! Visit the market.');
-  state.seeds[selectedTool]--;state.plots[plot.i]={type:selectedTool,growth:0,watered:state.rain};toast('Planted '+selectedTool+'! Water it before morning.');
+  state.seeds[selectedTool]--;state.plots[plot.i]={type:selectedTool,growth:0,watered:state.rain};action='plant';
+  toast('Planted '+selectedTool+'! Water it before morning 🌱');
  }
+ playAction(action,plot);
  updateAll();save();
 }
 function nextMorning(){
@@ -239,61 +339,118 @@ function setTool(name){
  selectedTool=name;document.querySelectorAll('[data-tool]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.tool===name)));
 }
 document.querySelectorAll('[data-tool]').forEach(btn=>btn.addEventListener('click',()=>{setTool(btn.dataset.tool);toast(btn.dataset.tool==='water'?'Tap a planted bed to water it.':btn.dataset.tool==='harvest'?'Tap a ripe crop to harvest it.':'Tap an empty bed to plant '+btn.dataset.tool+'.')}));
-const keys=new Set();function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
+const keys=new Set();
+function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
 window.addEventListener('keydown',e=>{
- const k=keyName(e.key);if(['w','a','s','d',' '].includes(k)){e.preventDefault();keys.add(k);if(k===' '){
-  let best=null,dist=3.15;for(const plot of plots){const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);if(d<dist){dist=d;best=plot}}
-  if(best)interact(best);else toast('Step a little closer to a garden bed.');
- }}
+ const k=keyName(e.key);
+ if(['w','a','s','d',' '].includes(k)){
+  e.preventDefault();keys.add(k);
+  if(k===' '){
+   let best=null,dist=2.4;
+   for(const plot of plots){const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);if(d<dist){dist=d;best=plot}}
+   if(best)interact(best);else toast('Step closer to a garden bed.');
+  }
+ }
 });
 window.addEventListener('keyup',e=>keys.delete(keyName(e.key)));
-window.addEventListener('blur',()=>keys.clear());
-document.querySelectorAll('[data-move]').forEach(btn=>{
- const mapping={up:'w',down:'s',left:'a',right:'d'},k=mapping[btn.dataset.move];
- btn.addEventListener('pointerdown',e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);keys.add(k);queued=null});
- for(const type of ['pointerup','pointercancel','lostpointercapture'])btn.addEventListener(type,()=>keys.delete(k));
-});
+window.addEventListener('blur',()=>{keys.clear();gesture.id=null;gesture.dragging=false});
+// Drag directly on the farm to steer; a short touch is a tap, not an accidental walk.
+const gesture={id:null,startX:0,startY:0,axisX:0,axisY:0,dragging:false};
 const ray=new THREE.Raycaster(),pointer=new THREE.Vector2();
-renderer.domElement.addEventListener('pointerup',e=>{
- if(e.target!==renderer.domElement)return;
- const rect=renderer.domElement.getBoundingClientRect();pointer.x=2*(e.clientX-rect.left)/rect.width-1;pointer.y=1-2*(e.clientY-rect.top)/rect.height;
+const canvas=renderer.domElement;
+canvas.addEventListener('pointerdown',e=>{
+ if(gesture.id!==null)return;
+ gesture.id=e.pointerId;gesture.startX=e.clientX;gesture.startY=e.clientY;
+ gesture.axisX=gesture.axisY=0;gesture.dragging=false;
+ canvas.setPointerCapture?.(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+ if(e.pointerId!==gesture.id)return;
+ const dx=e.clientX-gesture.startX,dy=e.clientY-gesture.startY;
+ if(Math.hypot(dx,dy)>14)gesture.dragging=true;
+ if(gesture.dragging){queued=null;gesture.axisX=dx;gesture.axisY=dy;}
+});
+function tapScene(x,y){
+ const rect=canvas.getBoundingClientRect();
+ pointer.x=2*(x-rect.left)/rect.width-1;
+ pointer.y=1-2*(y-rect.top)/rect.height;
  ray.setFromCamera(pointer,camera);
- const soilMeshes=plots.map(p=>p.soil);
- const hits=ray.intersectObjects(soilMeshes,false);
- if(!hits.length){const groundHits=ray.intersectObject(ground,false);
-  if(groundHits.length){const pos=groundHits[0].point;queued={x:THREE.MathUtils.clamp(pos.x,-11,11),z:THREE.MathUtils.clamp(pos.z,-9.5,9.5),plot:null};}
+ const hits=ray.intersectObjects(plots.map(p=>p.touchTarget),false);
+ if(hits.length){
+  const plot=plots[plotMap.get(hits[0].object)];
+  if(!plot)return;
+  focusPlot(plot.i);
+  // Selecting a plot always completes the action once the character has walked close enough.
+  const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);
+  if(d<=1.65){interact(plot);queued=null}
+  else{queued={x:plot.x,z:plot.z,plot};toast('Walking to the highlighted plot...');}
   return;
  }
- const plot=plots[plotMap.get(hits[0].object)];if(!plot)return;
- const dx=plot.x-player.position.x,dz=plot.z-player.position.z,dist=Math.hypot(dx,dz);
- if(dist<=2.45)interact(plot);
- else queued={x:plot.x,z:plot.z,plot};
+ const groundHits=ray.intersectObject(ground,false);
+ if(groundHits.length){
+  const pos=groundHits[0].point;
+  focusPlot(-1);
+  queued={x:THREE.MathUtils.clamp(pos.x,-11,11),z:THREE.MathUtils.clamp(pos.z,-9,9),plot:null};
+ }
+}
+canvas.addEventListener('pointerup',e=>{
+ if(e.pointerId!==gesture.id)return;
+ const dragged=gesture.dragging;
+ gesture.id=null;gesture.dragging=false;gesture.axisX=gesture.axisY=0;
+ if(!dragged)tapScene(e.clientX,e.clientY);
 });
+canvas.addEventListener('pointercancel',e=>{if(e.pointerId===gesture.id){gesture.id=null;gesture.dragging=false;gesture.axisX=gesture.axisY=0;}});
+canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture.id){gesture.id=null;gesture.dragging=false;gesture.axisX=gesture.axisY=0;}});
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
 window.addEventListener('resize',resize);resize();
 const clock=new THREE.Clock(),look=new THREE.Vector3(),camTarget=new THREE.Vector3();
 function animate(){
- requestAnimationFrame(animate);const delta=Math.min(clock.getDelta(),.05);
- let dx=Number(keys.has('d'))-Number(keys.has('a')),dz=Number(keys.has('s'))-Number(keys.has('w'));
- if(dx||dz)queued=null;
- else if(queued){const vx=queued.x-player.position.x,vz=queued.z-player.position.z,d=Math.hypot(vx,vz);if(d<=(queued.plot?2.15:.15)){const p=queued.plot;queued=null;if(p)interact(p)}else{dx=vx/d;dz=vz/d;}}
- const mag=Math.hypot(dx,dz);walking=mag>.01;if(walking){
-  const speed=4.4,dist=speed*delta;
+ requestAnimationFrame(animate);
+ const delta=Math.min(clock.getDelta(),.05);
+ let dx=Number(keys.has('d'))-Number(keys.has('a'));
+ let dz=Number(keys.has('s'))-Number(keys.has('w'));
+ let moveStrength=1;
+ if(dx||dz){queued=null}
+ else if(gesture.id!==null && gesture.dragging){
+  // Finger movement is relative to the screen, independent of camera rotation.
+  const sx=gesture.axisX,sy=gesture.axisY,d=Math.hypot(sx,sy);
+  const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
+  const screenRight=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
+  if(d>6){
+   dx=(screenRight.x*sx+towardCamera.x*sy)/d;
+   dz=(screenRight.z*sx+towardCamera.z*sy)/d;
+   moveStrength=THREE.MathUtils.clamp((d-10)/70,.25,1);
+  }else{dx=dz=0;}
+  queued=null;
+ }else if(queued){
+  const vx=queued.x-player.position.x,vz=queued.z-player.position.z,d=Math.hypot(vx,vz);
+  const arrival=queued.plot?1.25:.14;
+  if(d<=arrival){
+   const p=queued.plot;queued=null;if(p)interact(p);
+  }else{dx=vx/d;dz=vz/d;moveStrength=THREE.MathUtils.clamp((d-arrival)/1.4,.32,1);}
+ }
+ const mag=Math.hypot(dx,dz);
+ walking=mag>.01;
+ if(walking){
+  const speed=2.55,dist=speed*moveStrength*delta;
   player.position.x=THREE.MathUtils.clamp(player.position.x+dx/mag*dist,-11,11);
   player.position.z=THREE.MathUtils.clamp(player.position.z+dz/mag*dist,-9,9);
-  player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(dx,dz),.13);
-  walkClock+=delta*10;
+  player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(dx,dz),Math.min(1,delta*8));
+  walkClock+=delta*6.3;
  }
- const bounce=walking?Math.sin(walkClock*2)*.035:0;legL.rotation.x=walking?Math.sin(walkClock)*.4:0;legR.rotation.x=-legL.rotation.x;
- armL.rotation.x=-legL.rotation.x*.55;armR.rotation.x=legL.rotation.x*.55;
+ const bounce=walking?Math.sin(walkClock*2)*.018:0;
+ legL.rotation.x=walking?Math.sin(walkClock)*.27:0;legR.rotation.x=-legL.rotation.x;
+ armL.rotation.x=-legL.rotation.x*.4;armR.rotation.x=legL.rotation.x*.4;
  player.position.y=bounce;
+ animateAction(delta);
  look.set(player.position.x,0,player.position.z);
  camTarget.set(player.position.x+10.0,12.4,player.position.z+16.7);
- camera.position.lerp(camTarget,Math.min(1,delta*2.1));camera.lookAt(look.x,1,look.z);
+ camera.position.lerp(camTarget,Math.min(1,delta*3));
+ camera.lookAt(look.x,1,look.z);
  clouds.forEach((g,i)=>{g.position.x+=delta*(.07+i*.012);if(g.position.x>21)g.position.x=-24});
  renderer.render(scene,camera);
 }
-load();animate();toast('Welcome! Select seeds, then tap an empty plot 🌱');
+load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
 </script>
 <script>
 window.addEventListener('error',function(e){if(String(e.message).includes('module')||String(e.message).includes('WebGL'))document.getElementById('error').style.display='grid'});
