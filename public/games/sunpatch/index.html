@@ -26,7 +26,21 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 .tool .emoji{display:block;font-size:23px;line-height:27px}.tool .label{display:block;font-size:11px;font-weight:800;white-space:nowrap}.tool .count{font-size:10px;opacity:.84}
 #instructions{font-size:11px;text-align:center;color:#fffdf1;text-shadow:0 1px 5px #355038,0 1px 7px #355038;font-weight:800;padding:5px}
 #shop{position:absolute;z-index:8;right:12px;top:120px;max-width:300px;width:min(320px,calc(100% - 24px));padding:16px;display:none}
-#shop.open{display:block}#shop h2{font-size:17px;margin:0 0 4px;color:var(--pit)}#shop p{font-size:12px;line-height:1.4;margin:3px 0 12px;color:#6b6655}
+#shop.open{display:block}
+/* Compact, picture-first market; accessible text remains in aria-labels. */
+.market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:10px 0}
+.market-crop{border:2px solid #d7bc8a;border-radius:15px;background:#fff7e3;padding:10px 5px;text-align:center;min-width:0}
+.market-crop .crop-picture{display:block;font-size:32px;line-height:1.25}
+.market-crop .crop-quantity{font-size:11px;font-weight:800;color:#6d5638}
+.market-crop button{display:block;width:100%;padding:9px 4px;margin-top:8px;background:#688d40;border-radius:10px;color:white;font-weight:850;font-size:13px}
+.market-crop button:disabled{opacity:.4}
+.market-crop button.is-selected{background:#c98539;color:#fff}
+.market-total{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 0}
+.market-total .sell{margin:0;flex:1}
+#shop.market-open{width:min(350px,calc(100% - 24px));max-width:350px}
+#shop.market-open #panelSubtitle{display:none}
+#shop.market-open .panel-head h2{font-size:18px}
+#shop h2{font-size:17px;margin:0 0 4px;color:var(--pit)}#shop p{font-size:12px;line-height:1.4;margin:3px 0 12px;color:#6b6655}
 .shoprow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #dcd5bb;font-size:12px;font-weight:700}
 .shoprow button,.sell{background:#567847;color:white;border-radius:9px;padding:9px 10px;font-size:12px;font-weight:900}
 .sell{width:100%;background:var(--pit);margin-top:10px;padding:12px}
@@ -180,8 +194,8 @@ window.addEventListener('message',e=>{
  const count=Number.isSafeInteger(e.data.plantCount)?Math.max(0,e.data.plantCount):0;
  toast('Your real garden has '+count+' plants. Game crops are separate 🌱');
 });
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xf3d6b2,32,85);
-const camera=new THREE.PerspectiveCamera(39,1,.1,120);camera.position.set(9,16,20);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xe4d5a7,35,90);
+const camera=new THREE.PerspectiveCamera(43,1,.1,120);camera.position.set(7.5,12.8,16.4);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
 renderer.domElement.addEventListener('webglcontextlost',e=>{
  e.preventDefault();$('error').style.display='grid';
@@ -190,10 +204,10 @@ renderer.domElement.addEventListener('webglcontextlost',e=>{
 });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=.88;
 root.appendChild(renderer.domElement);
-const ambient=new THREE.HemisphereLight(0xffe4c8,0x6b8054,2.25);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xffdbac,2.1);sun.position.set(-12,23,9);sun.castShadow=true;
+const ambient=new THREE.HemisphereLight(0xffe4c8,0x6b8054,1.30);scene.add(ambient);
+const sun=new THREE.DirectionalLight(0xffdbac,1.45);sun.position.set(-12,23,9);sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-23;sun.shadow.camera.right=23;
 sun.shadow.camera.top=23;sun.shadow.camera.bottom=-23;sun.shadow.normalBias=.018;scene.add(sun);
 const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
@@ -238,6 +252,8 @@ function loadIllustratedArt(){
   artReady=true;
   for(const b of spriteBindings){b.sprite.material.dispose();b.sprite.material=atlasMaterial(b.kind);b.sprite.visible=b.autoShow}
   primitiveFallbacks.forEach(obj=>{obj.visible=false});
+  // Older 3D action props and label geometry must not hover over the 2D avatar.
+  if(typeof clearAction==='function')clearAction();
   updateAll();
  },undefined,()=>toast('Illustrated artwork unavailable, so the farm is using simple 3D graphics.'));
 }
@@ -313,6 +329,22 @@ for(let i=0;i<4;i++){
 primitiveFallbacks.push(hut,stall);
 const houseIllustration=illustratedSprite('farmhouse',scene,-8,0,-4.2,5.8,5.2);
 const standIllustration=illustratedSprite('market_stand',scene,8,0,-3.45,5.2,4.8);
+// Farm-stand proprietor: a separate East Asian-coded character with her own
+// straw hat, green apron and waving arm, positioned in front of the stall.
+const vendor=new THREE.Group();vendor.position.set(8.35,0,-1.95);scene.add(vendor);
+const vendorSkin=mat(0xe5b08a),vendorHair=mat(0x30251d),vendorApron=mat(0x558d53),vendorShirt=mat(0xffe9d0);
+const vendorBody=cylinder(.31,.30,.85,vendorApron,0,.95,0,vendor,14);
+orb(.27,vendorSkin,0,1.64,.07,vendor,2).scale.set(.93,1.05,.91);
+const vendorCap=orb(.29,vendorHair,0,1.85,.005,vendor,2);vendorCap.scale.y=.53;
+const vendorHat=cylinder(.42,.48,.08,mat(0xd8ac59),0,1.98,0,vendor,22);
+const vendorHatTop=cylinder(.22,.25,.22,mat(0xe7c276),0,2.10,0,vendor,20);
+for(const side of [-1,1])orb(.025,vendorHair,side*.102,1.68,.31,vendor,2);
+const vendorSmile=new THREE.Mesh(new THREE.TorusGeometry(.075,.012,5,12,Math.PI),
+ new THREE.MeshBasicMaterial({color:0x9b5a4c}));vendorSmile.position.set(0,1.57,.312);vendorSmile.rotation.z=Math.PI;vendor.add(vendorSmile);
+const vendorArm=cylinder(.075,.085,.55,vendorSkin,.39,1.29,.04,vendor,12);vendorArm.rotation.z=-.65;
+const vendorPalm=orb(.09,vendorSkin,.61,1.52,.05,vendor,2);
+const vendorShadow=orb(.24,mat(0x735d37),0,.16,0,vendor,2);vendorShadow.scale.y=.15;
+vendor.userData.role='market-vendor';
 blockCircle(-9,5.5,2.35);
 const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,-9,-.01,5.5);pond.castShadow=false;
 const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,-9,.0,5.5);pondRim.rotation.x=Math.PI/2;
@@ -403,11 +435,16 @@ farmerShadow.rotation.x=-Math.PI/2;farmerShadow.position.y=.02;farmerShadow.visi
 function updateIllustratedFarmer(){
  if(!artReady)return;
  const pose=actionFX?.kind==='water'?'farmer_water':walking?'farmer_walk':'farmer_idle';
+ // The atlas faces right. Flip the walk pose when travelling toward screen-left.
+ const screenRight=new THREE.Vector3(camera.position.z-player.position.z,0,-(camera.position.x-player.position.x)).normalize();
+ const travel=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
+ const facing=travel.dot(screenRight)>=0?1:-1;
  for(const [kind,sprite] of Object.entries(farmerIllustrations)){
   sprite.visible=kind===pose;
   sprite.position.x=player.position.x;
   sprite.position.z=player.position.z;
   sprite.position.y=walking?.025*Math.sin(walkClock*2):0;
+  sprite.scale.x=Math.abs(sprite.scale.x)*facing;
  }
  farmerShadow.visible=true;farmerShadow.position.x=player.position.x;farmerShadow.position.z=player.position.z;
 }
@@ -431,6 +468,7 @@ function playAction(kind,plot){
  const hand=new THREE.Group();
  hand.position.set(.16,-.58,.27);
  armR.add(hand);
+ hand.visible=!artReady;
  if(kind==='plant'){
   cylinder(.18,.145,.30,mat(0xd6ad77),0,0,0,hand,9);
   cylinder(.155,.17,.07,mat(0xeed3a3),0,.16,0,hand,9);
@@ -501,10 +539,16 @@ function cropMesh(plot){
  if(plot.ripeIllustration)plot.ripeIllustration.visible=false;
  if(!crop)return;
  const p=plot.visual,kind=CROPS[crop.type],ready=crop.growth>=kind.days;
- if(ready&&artReady&&plot.ripeIllustration){
+ if(artReady&&plot.ripeIllustration){
   const key={carrot:'carrots_mature',tomato:'tomatoes_mature',pumpkin:'pumpkins_mature'}[crop.type];
   plot.ripeIllustration.material=atlasMaterial(key);
   plot.ripeIllustration.visible=true;
+  // Use the illustrated crop silhouette at every stage rather than mixed
+  // primitive stalks that looked like floating shapes above the beds.
+  const stage=Math.max(0,Math.min(1,crop.growth/kind.days));
+  const scale=.43+.57*stage;
+  plot.ripeIllustration.scale.set(2.20*scale,1.72*scale,1);
+  plot.ripeIllustration.position.y=.28;
   p.visible=false;
   return;
  }
@@ -561,7 +605,7 @@ function cropMesh(plot){
   }
  }
  const tag=new THREE.Mesh(new THREE.PlaneGeometry(.87,.25),labelMaterial(crop.type));
- tag.position.set(0,.68,.96);tag.rotation.x=-.25;tag.castShadow=false;p.add(tag);
+ tag.position.set(0,.68,.96);tag.rotation.x=-.25;tag.castShadow=false;tag.visible=!artReady;p.add(tag);
  if(ready){
   const readyGlow=orb(.115,cropPaint.gold,0,1.82,0,p,2);readyGlow.castShadow=false;
  }
@@ -714,21 +758,21 @@ function panelView(){
  const body=$('panelBody'),heading=$('panelTitle'),sub=$('panelSubtitle');
  if(!activePanel)return;
  if(activePanel==='market'){
-  heading.textContent='🧺 The farm stand';
-  sub.textContent='Sell crops, buy seeds and pick what to plant next.';
-  let html='';
+  heading.textContent='🏪 Farm stand';
+  sub.textContent='';
+  const emojis={carrot:'🥕',tomato:'🍅',pumpkin:'🎃'};
+  let html='<div class="market-grid">';
   for(const kind of Object.keys(CROPS)){
-   const crop=CROPS[kind],emoji={carrot:'🥕',tomato:'🍅',pumpkin:'🎃'}[kind];
-   html+=panelRow(emoji+' '+titleCase(kind)+' seeds',
-    crop.days+' watered mornings • '+state.seeds[kind]+' in bag • '+crop.value+' coins per crop',
-    'Buy 3 · 🪙 '+buyCost(kind),'buy:'+kind,state.coins<buyCost(kind));
-   html+=panelRow('Plant '+titleCase(kind),selectedTool===kind?'Currently selected seed':'Tap to use this seed on the next bed',
-    selectedTool===kind?'Selected ✓':'Select','select:'+kind);
+   const selected=selectedTool===kind;
+   html+='<div class="market-crop"><span class="crop-picture" aria-hidden="true">'+emojis[kind]+'</span>'+
+    '<span class="crop-quantity">🌱 '+state.seeds[kind]+' · '+CROPS[kind].days+' ☀️</span>'+
+    '<button type="button" data-act="buy:'+kind+'" aria-label="Buy three '+kind+' seeds for '+buyCost(kind)+' coins"'+(state.coins<buyCost(kind)?' disabled':'')+'>+3 🪙 '+buyCost(kind)+'</button>'+
+    '<button type="button" class="'+(selected?'is-selected':'')+'" data-act="select:'+kind+'" aria-label="Plant '+kind+'">'+(selected?'✓':'🌱')+'</button></div>';
   }
   const basketTotal=Object.entries(state.basket).reduce((n,[k,q])=>n+q*CROPS[k].value,0);
   const saleTotal=Math.round(basketTotal*(1+(state.upgrades.basket-1)*.25));
-  html+='<p>🧺 Basket: '+Object.entries(state.basket).filter(([,q])=>q).map(([k,q])=>q+' '+k).join(' • ').replace(/^$/,'Empty')+'</p>';
-  html+='<button type="button" data-act="sell" class="sell"'+(saleTotal?'':' disabled')+'>Sell all produce · 🪙 '+saleTotal+'</button>';
+  html+='</div><div class="market-total"><span>🧺 '+Object.values(state.basket).reduce((a,b)=>a+b,0)+'</span>'+
+   '<button type="button" data-act="sell" class="sell" aria-label="Sell all harvested produce for '+saleTotal+' coins"'+(saleTotal?'':' disabled')+'>🪙 +'+saleTotal+' · Sell</button></div>';
   body.innerHTML=html;
  }else if(activePanel==='staff'){
   heading.textContent='👩🏾‍🌾 Hire farm helpers';
@@ -761,11 +805,12 @@ function panelView(){
 function showPanel(which){
  activePanel=activePanel===which?null:which;
  $('shop').classList.toggle('open',!!activePanel);
+ $('shop').classList.toggle('market-open',activePanel==='market');
  if(activePanel)panelView();
  clockHUD();
 }
-function showPanelOnly(which){activePanel=which;$('shop').classList.add('open');panelView();clockHUD();}
-function closePanel(){activePanel=null;$('shop').classList.remove('open');clockHUD()}
+function showPanelOnly(which){activePanel=which;$('shop').classList.add('open');$('shop').classList.toggle('market-open',which==='market');panelView();clockHUD();}
+function closePanel(){activePanel=null;$('shop').classList.remove('open','market-open');clockHUD()}
 function isBuyable(amount){return state.coins>=amount}
 function sellBasket(){
  const base=Object.entries(state.basket).reduce((sum,[k,q])=>sum+q*CROPS[k].value,0);
@@ -1083,7 +1128,7 @@ function tapScene(x,y){
   return;
  }
  // Tapping the physical farm stand opens the same market as the toolbar.
- if(ray.intersectObject(standIllustration,true).length||ray.intersectObjects(stall.children,true).length){showPanelOnly('market');return}
+ if(ray.intersectObject(standIllustration,true).length||ray.intersectObjects(vendor.children,true).length||ray.intersectObjects(stall.children,true).length){showPanelOnly('market');return}
  const groundHits=ray.intersectObject(ground,false);
  if(groundHits.length){
   const pos=groundHits[0].point;
@@ -1168,10 +1213,11 @@ function animate(){
  player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
  look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+10.3,15.6,player.position.z+18.4);
+ camTarget.set(player.position.x+7.9,12.7,player.position.z+14.1);
  camera.position.lerp(camTarget,Math.min(1,delta*3.5));
- camera.lookAt(look.x,1.0,look.z);
+ camera.lookAt(look.x,1.05,look.z);
  swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
+ vendorArm.rotation.z=-.65+Math.sin(sceneTime*2.2)*.15;
  plots.forEach(plot=>{if(plot.visual && state.plots[plot.i]){
    plot.visual.rotation.z=Math.sin(sceneTime*1.2+plot.i*.72)*.018;
    plot.visual.rotation.x=Math.cos(sceneTime*.9+plot.i*.53)*.012;
