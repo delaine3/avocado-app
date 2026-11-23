@@ -75,7 +75,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 <div id="top" class="hud">
  <div class="brand"><strong>🌻 Sunpatch Farm</strong><small>GROW • SELL • EXPAND</small>
  <span id="dayProgress" aria-label="Time until morning"><span id="dayProgressFill"></span></span></div>
- <div class="stats"><span id="coins">🪙 120</span><span id="day">☀️ Day 1</span><span id="timeRemaining">⏳ 0:48</span><span id="weather">🌤️ Clear</span></div>
+ <div class="stats"><span id="coins">🪙 120</span><span id="day">☀️ Day 1</span><span id="timeRemaining">⏳ 40s</span><span id="weather">🌤️ Clear</span></div>
 </div>
 <div id="right" class="hud">
  <button class="pill tiny" id="staffToggle">👩🏾‍🌾 Hire staff</button>
@@ -111,7 +111,7 @@ const CROPS = {
  tomato:{name:'tomato', days:3, price:7, value:23, color:0xd74e38},
  pumpkin:{name:'pumpkin', days:4, price:11, value:38, color:0xdf913c}
 };
-const DAY_SECONDS=48,INITIAL_PLOTS=12,MAX_EXPANSION=3,MAX_PLOTS=24;
+const DAY_SECONDS=40,INITIAL_PLOTS=12,MAX_EXPANSION=3,MAX_PLOTS=24;
 const EXPAND_COSTS=[170,420,840];
 const HIRE_INFO={
  water:{name:'Ivy · Watering',fee:145,wage:5,description:'Waters growing crops'},
@@ -526,6 +526,85 @@ function focusPlot(index){
  plots.forEach(plot=>{plot.highlight.visible=plot.i===index});
  refreshPlotHint();
 }
+// Farm workers have visible roles; the actual crop work is applied in nextMorning().
+const workerVisuals=[];
+function makeWorker(kind,index){
+ const colors={water:0x65a7b4,harvest:0xd18c54,plant:0x8f9e67};
+ const tones=[0x97684d,0x6c4433,0xac7655];
+ const group=new THREE.Group();group.position.set(-2+index*2,0,5.8);group.scale.setScalar(.88);scene.add(group);
+ const shirt=mat(colors[kind]),skin=mat(tones[index]),hair=mat(0x29231f),pants=mat(0x605849);
+ cylinder(.27,.24,.83,shirt,0,1.05,0,group,14);
+ const legs=[];
+ for(const x of [-.15,.15]){
+  const leg=new THREE.Group();leg.position.set(x,.66,0);group.add(leg);
+  cylinder(.11,.095,.55,pants,0,-.25,0,leg,12);
+  const boot=orb(.14,mat(0x65513e),0,-.54,.085,leg,2);boot.scale.set(1,0.65,1.35);
+  legs.push(leg);
+ }
+ for(const x of [-.32,.32])cylinder(.085,.07,.60,skin,x,1.02,0,group,10);
+ const head=orb(.245,skin,0,1.74,.01,group,2);head.scale.set(.95,1.13,.92);
+ const cap=orb(.25,hair,0,1.94,-.045,group,2);cap.scale.set(1,.58,1);
+ const puff=orb(.18,hair,.04,2.08,-.18,group,2);
+ for(const x of [-.09,.09])orb(.023,mat(0x201a18),x,1.80,.231,group,2);
+ const prop=new THREE.Group();prop.position.set(.4,1.1,.24);group.add(prop);
+ if(kind==='water'){
+  cylinder(.14,.15,.25,mat(0x87b5c6),0,0,0,prop,12);
+  const spout=box(.07,.07,.26,mat(0x87b5c6),0,.04,.15,prop);
+ }else if(kind==='harvest'){
+  const basket=cylinder(.22,.14,.25,mat(0xb88851),0,0,0,prop,12);
+  for(let j=0;j<3;j++)orb(.095,mat(j%2?0xf39c43:0xe95f49),Math.sin(j*3)*.12,.13,Math.cos(j*2)*.09,prop,2);
+ }else{
+  box(.24,.28,.15,mat(0xd3b688),0,0,0,prop);
+  orb(.07,mat(0x6ba663),0,.07,.1,prop,2);
+ }
+ const bubbleCanvas=document.createElement('canvas');bubbleCanvas.width=128;bubbleCanvas.height=128;
+ const ctx=bubbleCanvas.getContext('2d');ctx.font='72px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText({water:'💧',harvest:'🧺',plant:'🌱'}[kind],64,66);
+ const texture=new THREE.CanvasTexture(bubbleCanvas);
+ const badge=new THREE.Mesh(new THREE.PlaneGeometry(.67,.67),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
+ badge.position.set(0,2.65,0);badge.rotation.x=-.55;group.add(badge);
+ const worker={kind,group,legs,index,target:{x:-2+index*2,z:5.8},timer:2+index*1.8,bob:0,
+  pickTarget(){
+   const unlocked=plots.filter(plot=>plot.i<plotLimit());
+   const list=unlocked.filter(p=>this.kind==='water'?!!state.plots[p.i]:this.kind==='harvest'
+      ?!!state.plots[p.i]:!state.plots[p.i]);
+   const pool=list.length?list:unlocked;
+   const plot=pool[Math.floor(Math.random()*pool.length)];
+   if(!plot)return;
+   this.target={x:plot.x,z:Math.min(8.9,plot.z+1.25)};
+   this.timer=4+Math.random()*4;
+  }
+ };
+ workerVisuals.push(worker);
+}
+['water','harvest','plant'].forEach(makeWorker);
+function animateWorkers(dt){
+ for(const w of workerVisuals){
+  if(!w.group.visible)continue;
+  w.timer-=dt;
+  const vx=w.target.x-w.group.position.x,vz=w.target.z-w.group.position.z,d=Math.hypot(vx,vz);
+  if(d<.12){
+   if(w.timer<=0)w.pickTarget();
+   w.legs.forEach(leg=>leg.rotation.x*=Math.max(0,1-dt*9));
+  }else{
+   const step=Math.min(d,2.1*dt);
+   w.group.position.x+=vx/d*step;
+   w.group.position.z+=vz/d*step;
+   w.group.rotation.y=Math.atan2(vx,vz);
+   w.bob+=dt*12;
+   w.legs[0].rotation.x=Math.sin(w.bob)*.44;
+   w.legs[1].rotation.x=-w.legs[0].rotation.x;
+  }
+ }
+}
+function tickFarm(dt){
+ if(document.hidden||activePanel)return;
+ state.secondsLeft-=dt;
+ gameSaveClock+=dt;
+ if(state.secondsLeft<=0){nextMorning('timer');gameSaveClock=0}
+ else if(gameSaveClock>=9){gameSaveClock=0;save()}
+ clockHUD();
+}
 let walking=false,walkClock=0,activePanel=null,gameSaveClock=0;
 const number=n=>n.toLocaleString();
 const titleCase=s=>s[0].toUpperCase()+s.slice(1);
@@ -621,6 +700,7 @@ function hireWorker(kind){
  const info=HIRE_INFO[kind];
  if(!info||state.hires[kind]||!isBuyable(info.fee)){toast('Not enough coins, or already hired');return}
  state.coins-=info.fee;state.hires[kind]=true;
+ workerVisuals.find(w=>w.kind===kind)?.pickTarget();
  toast(info.name.split(' · ')[0]+' joined your farm!');
  updateAll();save();
 }
@@ -931,6 +1011,7 @@ function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.05);
  sceneTime+=delta;
+ tickFarm(delta);
  let dx=Number(keys.has('d'))-Number(keys.has('a'));
  let dz=Number(keys.has('s'))-Number(keys.has('w'));
  let moveStrength=1,autoMove=false;
@@ -1000,6 +1081,7 @@ function animate(){
    plot.visual.rotation.x=Math.cos(sceneTime*.9+plot.i*.53)*.012;
  }});
  clouds.forEach((g,i)=>{g.position.x+=delta*(.065+i*.01);if(g.position.x>21)g.position.x=-24});
+ animateWorkers(delta);
  renderer.render(scene,camera);
 }
 load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
