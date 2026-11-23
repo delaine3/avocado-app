@@ -87,6 +87,7 @@ function plotAction(s,i,now=Date.now()){
 function nextCost(s){return s.unlocked<TOTAL?UNLOCK_PRICES[s.unlocked-1]:null;}
 function unlock(s,index){
  if(index!==s.unlocked||s.unlocked>=TOTAL)return {ok:false,message:"Unlock the next plot in order."};
+ if(s.harvests<s.unlocked)return {ok:false,message:"🧺"};
  const price=nextCost(s);
  const active=s.plots.slice(0,s.unlocked).some(p=>p.phase!=="empty");
  // Preserve enough coins to plant the next crop when all beds are empty.
@@ -104,7 +105,8 @@ function guide(s,now=Date.now()){
  if(needsWater>=0)return {icon:"💧",index:needsWater};
  const price=nextCost(s);
  const active=plants.some(p=>p.phase!=="empty");
- if(price!==null&&s.coins>=price+(!active&&s.seeds===0?SEED_COST:0))
+ if(price!==null&&s.harvests>=s.unlocked&&
+   s.coins>=price+(!active&&s.seeds===0?SEED_COST:0))
   return {icon:"➕",index:s.unlocked};
  const growing=plants.findIndex(p=>p.phase==="growing");
  if(growing>=0)return {icon:"⏳",index:growing,
