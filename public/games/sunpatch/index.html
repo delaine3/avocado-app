@@ -387,6 +387,31 @@ const bun=orb(.205,hair,0,2.40,-.235,player,2);bun.scale.set(1.16,.95,.85);
 for(const curl of [[-.15,2.48,-.28],[.09,2.53,-.24],[.19,2.37,-.29],[-.13,2.30,-.32]])
   orb(.075,hair,...curl,player,2);
 const headband=box(.38,.038,.028,scarf,0,2.356,.177,player);
+// The illustrated avatar is rendered in screen-facing 2.5D while the player
+// transform, collision, pathfinding and gameplay remain unchanged.
+primitiveFallbacks.push(...player.children);
+const farmerIllustrations={
+ farmer_idle:illustratedSprite('farmer_idle',scene,0,0,6,1.75,2.68,false),
+ farmer_walk:illustratedSprite('farmer_walk',scene,0,0,6,1.95,2.77,false),
+ farmer_water:illustratedSprite('farmer_water',scene,0,0,6,2.04,2.72,false)
+};
+const farmerShadow=new THREE.Mesh(
+ new THREE.CircleGeometry(.43,24),
+ new THREE.MeshBasicMaterial({color:0x503e23,transparent:true,opacity:.17,depthWrite:false})
+);
+farmerShadow.rotation.x=-Math.PI/2;farmerShadow.position.y=.02;farmerShadow.visible=false;scene.add(farmerShadow);
+function updateIllustratedFarmer(){
+ if(!artReady)return;
+ const pose=actionFX?.kind==='water'?'farmer_water':walking?'farmer_walk':'farmer_idle';
+ for(const [kind,sprite] of Object.entries(farmerIllustrations)){
+  sprite.visible=kind===pose;
+  sprite.position.x=player.position.x;
+  sprite.position.z=player.position.z;
+  sprite.position.y=walking?.025*Math.sin(walkClock*2):0;
+ }
+ farmerShadow.visible=true;farmerShadow.position.x=player.position.x;farmerShadow.position.z=player.position.z;
+}
+
 let actionFX=null;
 function clearAction(){
  if(!actionFX)return;
@@ -473,8 +498,16 @@ function cropMesh(plot){
  if(plot.visual){plot.group.remove(plot.visual);plot.visual.traverse(o=>{if(o.geometry)o.geometry.dispose()});}
  plot.visual=new THREE.Group();plot.group.add(plot.visual);
  const crop=state.plots[plot.i];plot.soil.material=crop?.watered?mats.soilWet:mats.soil;
+ if(plot.ripeIllustration)plot.ripeIllustration.visible=false;
  if(!crop)return;
  const p=plot.visual,kind=CROPS[crop.type],ready=crop.growth>=kind.days;
+ if(ready&&artReady&&plot.ripeIllustration){
+  const key={carrot:'carrots_mature',tomato:'tomatoes_mature',pumpkin:'pumpkins_mature'}[crop.type];
+  plot.ripeIllustration.material=atlasMaterial(key);
+  plot.ripeIllustration.visible=true;
+  p.visible=false;
+  return;
+ }
  const growth=Math.min(1,(crop.growth+.55)/kind.days);
  // Each species has its own seedlings and mature silhouette, not a shared cone.
  if(crop.type==='carrot'){
@@ -553,7 +586,9 @@ for(const [x,z] of plotCoordinates){
  // Larger invisible touch target makes planting easy even when crops cover the soil.
  const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,.38,0,group);
  touchTarget.castShadow=false;touchTarget.receiveShadow=false;
- const i=plots.length;plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight});
+ const i=plots.length;
+ const ripeIllustration=illustratedSprite('carrots_mature',group,0,.25,0,2.20,1.72,false);
+ plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight,ripeIllustration});
  if(i>=INITIAL_PLOTS){
   const phase=Math.floor((i-INITIAL_PLOTS)/4);
   const base=box(2.10,.035,2.22,LAND_COLORS[phase],0,-.095,0,group);base.castShadow=false;
@@ -1143,6 +1178,7 @@ function animate(){
  }});
  clouds.forEach((g,i)=>{g.position.x+=delta*(.065+i*.01);if(g.position.x>21)g.position.x=-24});
  animateWorkers(delta);
+ updateIllustratedFarmer();
  renderer.render(scene,camera);
 }
 loadIllustratedArt();load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
