@@ -267,8 +267,11 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  box(.075,.06,1.99,outlineMat,-1.00,.39,0,highlight);
  box(.075,.06,1.99,outlineMat,1.00,.39,0,highlight);
  highlight.visible=false;
- const i=plots.length;plots.push({x,z,i,group,soil,visual:null,highlight});
- plotMap.set(soil,i);
+ // Larger invisible touch target makes planting easy even when crops cover the soil.
+ const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({visible:false}),0,.38,0,group);
+ touchTarget.castShadow=false;touchTarget.receiveShadow=false;
+ const i=plots.length;plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight});
+ plotMap.set(touchTarget,i);
 }
 let focusedPlot=-1;
 function focusPlot(index){
@@ -372,7 +375,7 @@ function tapScene(x,y){
  pointer.x=2*(x-rect.left)/rect.width-1;
  pointer.y=1-2*(y-rect.top)/rect.height;
  ray.setFromCamera(pointer,camera);
- const hits=ray.intersectObjects(plots.map(p=>p.soil),false);
+ const hits=ray.intersectObjects(plots.map(p=>p.touchTarget),false);
  if(hits.length){
   const plot=plots[plotMap.get(hits[0].object)];
   if(!plot)return;
