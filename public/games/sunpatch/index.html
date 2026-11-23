@@ -268,7 +268,7 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  box(.075,.06,1.99,outlineMat,1.00,.39,0,highlight);
  highlight.visible=false;
  // Larger invisible touch target makes planting easy even when crops cover the soil.
- const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({visible:false}),0,.38,0,group);
+ const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,.38,0,group);
  touchTarget.castShadow=false;touchTarget.receiveShadow=false;
  const i=plots.length;plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight});
  plotMap.set(touchTarget,i);
@@ -416,9 +416,11 @@ function animate(){
   const sx=gesture.axisX,sy=gesture.axisY,d=Math.hypot(sx,sy);
   const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
   const screenRight=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
-  dx=(screenRight.x*sx+towardCamera.x*sy)/d;
-  dz=(screenRight.z*sx+towardCamera.z*sy)/d;
-  moveStrength=THREE.MathUtils.clamp((d-10)/70,.25,1);
+  if(d>6){
+   dx=(screenRight.x*sx+towardCamera.x*sy)/d;
+   dz=(screenRight.z*sx+towardCamera.z*sy)/d;
+   moveStrength=THREE.MathUtils.clamp((d-10)/70,.25,1);
+  }else{dx=dz=0;}
   queued=null;
  }else if(queued){
   const vx=queued.x-player.position.x,vz=queued.z-player.position.z,d=Math.hypot(vx,vz);
