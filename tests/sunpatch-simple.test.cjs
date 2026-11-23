@@ -9,27 +9,26 @@ test("start with one bed, 12 coins, and no free seeds",()=>{
  assert.equal(farm.guide(s,1000).icon,"🌱");
  assert.equal(farm.unlock(s,1).ok,false);
 });
-test("each seed costs 2 coins and harvesting pays 12 but never creates seeds",()=>{
+test("seed costs 2 coins, harvest enters inventory and market pays 12 per carrot",()=>{
  const s=farm.initial();
  assert.equal(farm.plotAction(s,0,1000).spent,2);
  assert.equal(s.coins,10);assert.equal(s.seeds,0);
  assert.equal(farm.plotAction(s,0,2000).action,"water");
  assert.equal(farm.plotAction(s,0,6500).ok,false);
  assert.equal(farm.plotAction(s,0,8600).action,"harvest");
- assert.equal(s.coins,10);assert.equal(s.carried,1);assert.equal(s.seeds,0);
+ assert.equal(s.coins,10);assert.equal(s.carried,1);
+ assert.equal(farm.plotAction(s,0,9000).action,"full");
  assert.equal(farm.sell(s).earned,12);
- assert.equal(farm.plotAction(s,0,9000).spent,2);
- assert.equal(s.coins,20);
+ assert.equal(s.coins,22);
 });
-test("first harvest enables next bed unlock and preserves seed money",()=>{
+test("a completed harvest enables plot expansion and preserves seed money",()=>{
  const s=farm.initial();
  assert.equal(farm.unlock(s,1).ok,false);
- farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);farm.plotAction(s,0,9000);
- assert.equal(farm.sell(s).earned,12);
- assert.equal(farm.unlock(s,1).ok,true);
- assert.equal(s.coins,14);assert.equal(s.unlocked,2);
- assert.equal(farm.plotAction(s,1,10000).ok,true);
- assert.equal(s.coins,12);
+ farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
+ for(let i=0;i<3;i++){assert.equal(farm.plotAction(s,0,9000+i*1000).ok,true);farm.sell(s);}
+ assert.equal(s.harvests,1);assert.equal(s.coins,46);
+ assert.equal(farm.unlock(s,1).ok,true);assert.equal(s.coins,38);
+ assert.equal(s.unlocked,2);assert.equal(farm.plotAction(s,1,15000).ok,true);
 });
 test("expansion cannot spend the last coins needed to plant",()=>{
  const s=farm.initial();s.harvests=1;
@@ -55,13 +54,18 @@ test("one-time emergency recovery is cash rather than free seeds",()=>{
  assert.equal(farm.rescue(s),true);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  s.coins=0;assert.equal(farm.rescue(s),false);
 });
-test("only action icons are used in the gameplay guide",()=>{
+test("icons guide planting, watering, harvesting, selling and expanding",()=>{
  const s=farm.initial();
  assert.equal(farm.guide(s,1000).icon,"🌱");
  farm.plotAction(s,0,1000);assert.equal(farm.guide(s,1500).icon,"💧");
  farm.plotAction(s,0,2000);assert.equal(farm.guide(s,3000).icon,"⏳");
  farm.update(s,9000);assert.equal(farm.guide(s,9000).icon,"🧺");
- farm.plotAction(s,0,10000);assert.equal(farm.guide(s,10000).icon,"➕");
+ for(let i=0;i<3;i++){
+  farm.plotAction(s,0,10000+i*1000);
+  assert.equal(farm.guide(s,10000+i*1000).icon,"🏪");
+  farm.sell(s);
+ }
+ assert.equal(farm.guide(s,15000).icon,"➕");
 });
 test("unlock sequence requires harvesting and keeps expenses finite",()=>{
  const s=farm.initial();s.coins=200;s.harvests=20;
@@ -128,14 +132,14 @@ test("insufficient coins cannot buy upgrades",()=>{
  const s=farm.initial();assert.equal(farm.upgrade(s).ok,false);
  assert.equal(s.carrier,0);assert.equal(s.coins,12);
 });
-test("full carrier prevents harvesting more produce until market sale",()=>{
- const s=farm.initial();s.coins=20;s.unlocked=2;s.harvests=2;
- for(let i=0;i<2;i++){farm.plotAction(s,i,1000);farm.plotAction(s,i,2000);}
- assert.equal(farm.plotAction(s,0,9000).ok,true);
- assert.equal(farm.plotAction(s,1,9000).action,"full");
- assert.equal(s.plots[1].phase,"ready");assert.equal(s.carried,1);
- farm.sell(s);
- assert.equal(farm.plotAction(s,1,10000).ok,true);
+test("full carrier leaves unpicked carrots in a ready bed",()=>{
+ const s=farm.initial();s.coins=20;
+ farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
+ assert.equal(farm.plotAction(s,0,9000).picked,1);
+ assert.equal(farm.plotAction(s,0,9100).action,"full");
+ assert.equal(s.plots[0].phase,"ready");assert.equal(s.plots[0].remaining,2);
+ farm.sell(s);assert.equal(farm.plotAction(s,0,10000).picked,1);
+ assert.equal(s.plots[0].remaining,1);
 });
 test("legacy saves are not paid twice for harvests already sold",()=>{
  const s=farm.normalize({version:2,coins:41,harvests:9,unlocked:3,plots:[]});
