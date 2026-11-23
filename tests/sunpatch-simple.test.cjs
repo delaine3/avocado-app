@@ -146,3 +146,27 @@ test("legacy saves are not paid twice for harvests already sold",()=>{
  assert.equal(s.coins,41);assert.equal(s.harvests,9);
  assert.equal(s.carried,0);assert.equal(s.carrier,0);
 });
+
+test("visible carrot quantity shrinks from three to two to one as farmer collects",()=>{
+ const s=farm.initial();
+ farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
+ farm.update(s,9000);
+ assert.equal(s.plots[0].remaining,3);
+ for(const count of [2,1,0]){
+  assert.equal(farm.plotAction(s,0,10000).picked,1);
+  assert.equal(s.plots[0].remaining,count);
+  if(count>0)assert.equal(s.plots[0].phase,"ready");
+  else assert.equal(s.plots[0].phase,"empty");
+  farm.sell(s);
+ }
+ assert.equal(s.harvests,1);
+});
+test("basket upgrade collects three carrots in one trip and sells once",()=>{
+ const s=farm.initial();s.coins=40;
+ assert.equal(farm.upgrade(s).ok,true);
+ assert.equal(s.coins,20);assert.equal(farm.capacity(s),3);
+ farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
+ assert.equal(farm.plotAction(s,0,9000).picked,3);
+ assert.equal(s.carried,3);assert.equal(s.plots[0].phase,"empty");
+ assert.equal(farm.sell(s).earned,36);assert.equal(s.carried,0);
+});

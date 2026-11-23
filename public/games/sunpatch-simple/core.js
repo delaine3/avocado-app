@@ -79,7 +79,7 @@ function plotAction(s,i,now=Date.now()){
   if(s.seeds>0)s.seeds--;
   else {
    if(s.coins<SEED_COST)rescue(s);
-   if(s.coins<SEED_COST)return {ok:false,message:"🪙"};
+   if(s.coins<SEED_COST)return {ok:false,message:"🟡"};
    s.coins-=SEED_COST;price=SEED_COST;
   }
   p.phase="planted";p.wateredAt=0;p.remaining=0;
@@ -106,12 +106,12 @@ function sell(s){
  if(!s.carried)return {ok:false,message:"🧺 0"};
  const count=s.carried,earned=count*HARVEST_VALUE;
  s.coins+=earned;s.carried=0;
- return {ok:true,action:"sell",count,earned,message:"🪙 +"+earned};
+ return {ok:true,action:"sell",count,earned,message:"🟡 +"+earned};
 }
 function upgrade(s){
  const next=CARRIERS[s.carrier+1];
  if(!next)return {ok:false,message:"MAX"};
- if(s.coins<next.price)return {ok:false,message:"🪙 "+next.price};
+ if(s.coins<next.price)return {ok:false,message:"🟡 "+next.price};
  s.coins-=next.price;s.carrier++;
  return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,message:"🧺 "+next.capacity};
 }
@@ -123,7 +123,7 @@ function unlock(s,index){
  const active=s.plots.slice(0,s.unlocked).some(p=>p.phase!=="empty");
  // Preserve enough coins to plant the next crop when all beds are empty.
  if(s.coins<price+(!active&&s.seeds===0?SEED_COST:0))
-   return {ok:false,message:"🪙 "+price+" · 🌱 "+SEED_COST};
+   return {ok:false,message:"🟡 "+price+" · 🌱 "+SEED_COST};
  s.coins-=price;s.unlocked++;
  return {ok:true,action:"unlock",message:"➕"};
 }
@@ -144,7 +144,7 @@ function guide(s,now=Date.now()){
  if(growing>=0)return {icon:"⏳",index:growing,
     remaining:Math.max(1,Math.ceil((GROW_MS-(now-plants[growing].wateredAt))/1000))};
  const empty=plants.findIndex(p=>p.phase==="empty");
- return {icon:s.coins>=SEED_COST||s.seeds>0?"🌱":"🪙",index:empty>=0?empty:0};
+ return {icon:s.coins>=SEED_COST||s.seeds>0?"🌱":"🟡",index:empty>=0?empty:0};
 }
 function facing(dx,dy,old="front"){
  if(Math.abs(dx)+Math.abs(dy)<.01)return old;
