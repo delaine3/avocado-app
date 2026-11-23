@@ -49,7 +49,7 @@ class LittleFarm extends Phaser.Scene{
  constructor(){
   super({key:"LittleFarm"});
   this.heroX=540;this.heroY=958;
-  this.facing="front";this.isWalking=false;this.walkCycle=0;
+  this.facing="front";this.sideFlipped=false;this.isWalking=false;this.walkCycle=0;
   this.route=[];this.destination=null;this.pointerDrag=null;
   this.nodes=[];this.highlight=null;this.hero=null;this.shadow=null;
   this.actionPoseUntil=0;this.tintClock=0;
@@ -151,7 +151,10 @@ class LittleFarm extends Phaser.Scene{
    .setDisplaySize(352,340).setDepth(500);
  }
  drawBeds(){
-  for(const o of this.nodes)o.destroy();
+  for(const o of this.nodes){
+   this.tweens.killTweensOf(o);
+   o.destroy();
+  }
   this.nodes=[];
   const now=Date.now();
   const guide=rules.guide(state,now);
@@ -249,6 +252,16 @@ class LittleFarm extends Phaser.Scene{
   for(const p of S)if(Math.abs(x-p.x)<81&&Math.abs(y-p.y)<41)return true;
   return false;
  }
+ // Check the full segment so a large frame step cannot jump through a bed.
+ canStep(x,y){
+  const distance=Math.hypot(x-this.heroX,y-this.heroY);
+  const count=Math.max(1,Math.ceil(distance/3));
+  for(let i=1;i<=count;i++){
+   const t=i/count;
+   if(this.blocked(this.heroX+(x-this.heroX)*t,this.heroY+(y-this.heroY)*t))return false;
+  }
+  return true;
+ }
  cancelWalk(){this.destination=null;this.route=[];this.isWalking=false;}
  onTap(x,y){
   // Favor garden beds over the scenery if a crop sprite extends past its tile.
@@ -319,13 +332,15 @@ class LittleFarm extends Phaser.Scene{
   }else feedback(result.message);
  }
  drawHeroPose(dx=0,dy=0){
-  if(Math.abs(dx)+Math.abs(dy)>.05)
+  if(Math.abs(dx)+Math.abs(dy)>.05){
    this.facing=rules.facing(dx,dy,this.facing);
+   if(this.facing==="side")this.sideFlipped=dx<0;
+  }
   const step=Math.floor(this.walkCycle/180)%2===0;
   let texture="farmArt",frame=3,flip=false;
   if(this.actionPoseUntil>this.time.now){frame=5;}
   else if(this.facing==="back"){texture="farmPeople";frame=this.isWalking&&step?3:2;}
-  else if(this.facing==="side"){frame=this.isWalking&&step?4:3;flip=dx<-.01;}
+  else if(this.facing==="side"){frame=this.isWalking&&step?4:3;flip=this.sideFlipped;}
   else{frame=this.isWalking&&step?4:3;}
   if(this.hero.texture.key!==texture||String(this.hero.frame.name)!==String(frame))
     this.hero.setTexture(texture,frame);
@@ -370,11 +385,11 @@ class LittleFarm extends Phaser.Scene{
    const step=Math.min(free?99e5:length,speed*dt/1000);
    vx=dx/length*step;vy=dy/length*step;
    const nx=this.heroX+vx,ny=this.heroY+vy;
-   if(!this.blocked(nx,ny)){
+   if(this.canStep(nx,ny)){
     this.heroX=nx;this.heroY=ny;
    }else if(free){
-    if(!this.blocked(nx,this.heroY))this.heroX=nx;
-    else if(!this.blocked(this.heroX,ny))this.heroY=ny;
+    if(this.canStep(nx,this.heroY))this.heroX=nx;
+    else if(this.canStep(this.heroX,ny))this.heroY=ny;
    }
    const movedX=this.heroX-(nx-vx),movedY=this.heroY-(ny-vy);
    if(Math.hypot(movedX,movedY)>.01){
