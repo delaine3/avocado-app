@@ -1,13 +1,21 @@
-/* Sunpatch Simple: one-plot farming loop, no weather, staff, shops or upgrades. */
+/* Sunpatch: paid seeds, physical harvest hauling, market selling and carrying upgrades. */
 (function(root){
 "use strict";
 const TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2, START_COINS=12, START_SEEDS=0;
 const UNLOCK_PRICES=[8,14,22,32,45];
+const CARRIERS=[
+ {name:"Hands",capacity:1,price:0,icon:"🤲"},
+ {name:"Small basket",capacity:3,price:20,icon:"🧺"},
+ {name:"Large basket",capacity:6,price:45,icon:"🧺"},
+ {name:"Wheelbarrow",capacity:12,price:100,icon:"🛒"},
+ {name:"Reinforced barrow",capacity:20,price:190,icon:"🛒"},
+ {name:"Farm cart",capacity:36,price:340,icon:"🚜"}
+];
 const PLOTS=Array.from({length:TOTAL},(_,i)=>({
  x:620+(i%3)*190,y:670+Math.floor(i/3)*160
 }));
 function initial(){
- return {version:2,coins:START_COINS,seeds:START_SEEDS,unlocked:1,
+ return {version:3,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,carried:0,
  rescueUsed:false,
  plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0})),
  harvests:0};
@@ -16,7 +24,7 @@ function normalize(raw){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const finite=(n,min,max,otherwise)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
- const previousVersion=finite(raw.version,1,2,1);
+ const previousVersion=finite(raw.version,1,3,1);
  s.coins=finite(raw.coins,0,1e8,START_COINS);
  // Legacy free seeds become their coin equivalent. No seeds are granted by the
  // new economy and each newly planted carrot costs 2 coins.
@@ -26,6 +34,8 @@ function normalize(raw){
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
  s.unlocked=finite(raw.unlocked,1,TOTAL,1);
  s.harvests=finite(raw.harvests,0,1e8,0);
+ s.carrier=finite(raw.carrier,0,CARRIERS.length-1,0);
+ s.carried=finite(raw.carried,0,CARRIERS[s.carrier].capacity,0);
  if(Array.isArray(raw.plots)){
   for(let i=0;i<Math.min(raw.plots.length,TOTAL);i++){
    const p=raw.plots[i];
@@ -38,11 +48,14 @@ function normalize(raw){
  // Do not hide any plot that is already growing in an existing simple save.
  const last=s.plots.findLastIndex(p=>p.phase!=="empty");
  if(last>=s.unlocked)s.unlocked=Math.min(TOTAL,last+1);
+ // Existing saves keep their earnings and growing beds. The new carrying
+ // system starts empty, so previously collected harvests aren't double-paid.
+ if(previousVersion<3){s.carrier=0;s.carried=0;}
  rescue(s);
  return s;
 }
 function rescue(s){
- if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||
+ if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||s.carried>0||
     s.plots.some(p=>p.phase!=="empty"))return false;
  // One-time monetary recovery for bankrupt old saves; planting still costs coins.
  s.coins=START_COINS;s.rescueUsed=true;return true;
@@ -79,10 +92,26 @@ function plotAction(s,i,now=Date.now()){
  if(p.phase==="growing"){
   return {ok:false,action:"growing",message:"⏳"};
  }
- s.coins+=HARVEST_VALUE;s.harvests++;
+ if(s.carried>=CARRIERS[s.carrier].capacity)
+  return {ok:false,action:"full",message:"🧺 → 🏪"};
+ s.carried++;s.harvests++;
  p.phase="empty";p.wateredAt=0;
- return {ok:true,action:"harvest",earned:HARVEST_VALUE,
- message:"🪙 +12"};
+ return {ok:true,action:"harvest",carried:s.carried,
+ message:"🥕 +1"};
+}
+function capacity(s){return CARRIERS[s.carrier].capacity;}
+function sell(s){
+ if(!s.carried)return {ok:false,message:"🧺 0"};
+ const count=s.carried,earned=count*HARVEST_VALUE;
+ s.coins+=earned;s.carried=0;
+ return {ok:true,action:"sell",count,earned,message:"🪙 +"+earned};
+}
+function upgrade(s){
+ const next=CARRIERS[s.carrier+1];
+ if(!next)return {ok:false,message:"MAX"};
+ if(s.coins<next.price)return {ok:false,message:"🪙 "+next.price};
+ s.coins-=next.price;s.carrier++;
+ return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,message:"🧺 "+next.capacity};
 }
 function nextCost(s){return s.unlocked<TOTAL?UNLOCK_PRICES[s.unlocked-1]:null;}
 function unlock(s,index){
@@ -100,6 +129,7 @@ function guide(s,now=Date.now()){
  update(s,now);
  const plants=s.plots.slice(0,s.unlocked);
  const ready=plants.findIndex(p=>p.phase==="ready");
+ if(s.carried>=capacity(s))return {icon:"🏪",index:-1};
  if(ready>=0)return {icon:"🧺",index:ready};
  const needsWater=plants.findIndex(p=>p.phase==="planted");
  if(needsWater>=0)return {icon:"💧",index:needsWater};
@@ -188,7 +218,7 @@ function facing(dx,dy,old="front"){
   }
 
 const api={TOTAL,PLOTS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
- initial,normalize,rescue,update,plotAction,nextCost,unlock,guide,facing,searchPath};
+ CARRIERS,capacity,sell,upgrade,initial,normalize,rescue,update,plotAction,nextCost,unlock,guide,facing,searchPath};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);
