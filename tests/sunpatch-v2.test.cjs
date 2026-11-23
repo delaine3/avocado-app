@@ -111,3 +111,36 @@ test("navigation finds a walkable approach to all 24 beds",()=>{
    assert.equal(reachable,true,"Unreachable bed "+(i+1));
  }
 });
+
+
+test("path smoothing never clips the edge of a farm bed",()=>{
+ const coords=[];
+ for(let row=0;row<3;row++)for(let col=0;col<4;col++)coords.push({x:399+col*190,y:507+row*142});
+ for(let col=0;col<4;col++)coords.push({x:399+col*190,y:363});
+ for(let col=0;col<4;col++)coords.push({x:399+col*190,y:936});
+ for(let row=0;row<4;row++)coords.push({x:1180,y:498+row*139});
+ const trees=[[85,250,.92],[210,190,1.1],[470,200,1],[607,190,1.05],
+ [772,182,1.15],[905,188,1.05],[1050,145,1.16],[1290,230,1.05],
+ [100,940,1.12],[220,1025,1.08],[1310,980,.98],[1320,700,1.05]]
+ .map(([x,y,s])=>({x,y,r:24*s}));
+ const blocked=(x,y)=>x<32||x>1368||y<82||y>1050||
+   coords.some(p=>Math.abs(x-p.x)<67&&Math.abs(y-p.y)<35)||
+   (x>145&&x<425&&y>316&&y<397)||
+   (x>990&&x<1258&&y>333&&y<428)||
+   Math.hypot(x-160,(y-727)*1.1)<102||
+   trees.some(t=>Math.hypot(x-t.x,y-t.y)<t.r);
+ const start={x:1180,y:575},target={x:694,y:875};
+ const path=farm.searchPath(start,target,blocked,{step:26,width:1400,height:1090});
+ assert.equal(!!path,true);
+ let previous=start;
+ for(const point of path){
+   const steps=Math.max(1,Math.ceil(Math.hypot(point.x-previous.x,point.y-previous.y)/2));
+   for(let i=0;i<=steps;i++){
+     const t=i/steps;
+     assert.equal(blocked(previous.x+(point.x-previous.x)*t,
+       previous.y+(point.y-previous.y)*t),false,"Walking through a bed or obstacle");
+   }
+   previous=point;
+ }
+ assert.equal(Math.hypot(previous.x-target.x,previous.y-target.y)<2,true);
+});
