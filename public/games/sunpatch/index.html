@@ -7,8 +7,8 @@
 <title>Sunpatch Farm · AvoLog</title>
 <style>
 :root{color-scheme:light;--pit:#64432e;--leaf:#375b35;--cream:#fff6df;--gold:#e0a84e}
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#9abdb9;color:#2d412b}
-button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:focus-visible{outline:3px solid #f0bf65;outline-offset:2px}#scene{position:absolute;inset:0;touch-action:none}#scene canvas{display:block;width:100%;height:100%}
+*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}::selection{background:transparent}html,body{overscroll-behavior:none}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:ui-rounded,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5dabe;color:#2d412b}
+button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:focus-visible{outline:3px solid #f0bf65;outline-offset:2px}#scene{position:absolute;inset:0;touch-action:none;overscroll-behavior:none;background:linear-gradient(#f7d7bc,#b5cdaa)}#scene canvas{display:block;width:100%;height:100%}
 .hud{position:absolute;z-index:4;pointer-events:none}.hud>*{pointer-events:auto}
 #top{top:12px;left:12px;right:12px;display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
 .brand,.stats,.card{background:rgba(255,248,228,.92);border:1px solid rgba(255,255,255,.85);box-shadow:0 8px 26px #304d3026;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:17px}
@@ -41,14 +41,14 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 <div id="top" class="hud"><div class="brand"><strong>🌻 Sunpatch Farm</strong><small>an AvoLog little world</small></div>
 <div class="stats"><span id="day">☀️ Day 1</span><span id="coins">🪙 120</span><span id="weather">🌤️ Clear</span></div></div>
 <div id="right" class="hud"><button class="pill" id="shopToggle" aria-expanded="false">🧺 Market & seeds</button><button class="pill primary" id="nextDay">🌙 Next morning</button><button class="pill" id="reset" title="Restart the farming simulation; does not touch real AvoLog plants">↻ Restart game</button></div>
-<div id="shop" class="card"><h2>🧺 The farm stand</h2><p>Buy seeds, grow produce, and sell your harvest. These are game coins, not real money.</p>
-<div class="shoprow"><span>🥕 Carrot seeds · 4 coins</span><button data-buy="carrot">Buy 3</button></div>
-<div class="shoprow"><span>🍅 Tomato seeds · 7 coins</span><button data-buy="tomato">Buy 3</button></div>
-<div class="shoprow"><span>🎃 Pumpkin seeds · 11 coins</span><button data-buy="pumpkin">Buy 3</button></div>
+<div id="shop" class="card"><h2>🧺 The farm stand</h2><p>Buy seeds, water crops, then advance to the next morning. Carrots need 2 watered mornings, tomatoes 3, pumpkins 4. Game coins only.</p>
+<div class="shoprow"><span>🥕 Carrots · 2 watered mornings · 4 coins</span><button data-buy="carrot">Buy 3</button></div>
+<div class="shoprow"><span>🍅 Tomatoes · 3 watered mornings · 7 coins</span><button data-buy="tomato">Buy 3</button></div>
+<div class="shoprow"><span>🎃 Pumpkins · 4 watered mornings · 11 coins</span><button data-buy="pumpkin">Buy 3</button></div>
 <div class="shoprow"><span id="inventory">Harvest basket: empty</span></div>
 <button id="sell" class="sell">Sell everything in basket</button></div>
 <div id="tip" role="status" aria-live="polite"></div>
-<div id="prompt">Tap a plot to farm • Drag a finger to walk 🌱</div>
+<div id="prompt">Tap a bed to farm • Drag to walk 🌱</div>
 <div id="bottom" class="hud"><div class="toolbar" id="tools" role="group" aria-label="Farming tools">
 <button class="tool" data-tool="carrot" aria-pressed="true"><span class="emoji">🥕</span><span class="label">Carrot</span><span class="count" id="carrotQty">5 seeds</span></button>
 <button class="tool" data-tool="tomato" aria-pressed="false"><span class="emoji">🍅</span><span class="label">Tomato</span><span class="count" id="tomatoQty">3 seeds</span></button>
@@ -86,107 +86,158 @@ function load(){
  updateAll();
 }
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('selectstart',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
 window.addEventListener('message',e=>{
  if(e.origin!==window.location.origin||e.data?.type!=='AVO_FARM_INIT')return;
  const id=String(e.data.accountId||'').replace(/[^a-zA-Z0-9-]/g,'').slice(0,120);
  if(!id)return;
  storageKey='avolog-sunpatch-'+id+'-v1';load();
  const count=Number.isSafeInteger(e.data.plantCount)?Math.max(0,e.data.plantCount):0;
- $('prompt').textContent='🎋 Your real garden: '+count+' plants • Game crops are just for fun';
+ toast('Your real garden has '+count+' plants. Game crops are separate 🌱');
 });
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xaed6d3);scene.fog=new THREE.Fog(0xaed6d3,28,74);
-const camera=new THREE.PerspectiveCamera(52,1,.1,120);camera.position.set(11,13,18);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xf3d6b2,32,85);
+const camera=new THREE.PerspectiveCamera(47,1,.1,120);camera.position.set(11,13,18);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.7));renderer.shadowMap.enabled=true;
+renderer.domElement.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();$('error').style.display='grid';
+ $('error').innerHTML='<h2>🌼 The farm display needs a refresh</h2><p>The 3D graphics paused. Reload this page to return to your saved farm.</p><button id="reloadFarm" style="padding:12px 24px;border-radius:15px;background:#674a32;color:white;font-weight:bold">Reload game</button>';
+ $('reloadFarm').onclick=()=>window.location.reload();
+});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.6));renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.35;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.20;
 root.appendChild(renderer.domElement);
-const ambient=new THREE.HemisphereLight(0xfff3d4,0x527450,2.0);scene.add(ambient);
-const sun=new THREE.DirectionalLight(0xfff1c9,2.25);sun.position.set(-10,22,11);sun.castShadow=true;
+const ambient=new THREE.HemisphereLight(0xffe4c8,0x6b8054,2.25);scene.add(ambient);
+const sun=new THREE.DirectionalLight(0xffdbac,2.1);sun.position.set(-12,23,9);sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-23;sun.shadow.camera.right=23;
 sun.shadow.camera.top=23;sun.shadow.camera.bottom=-23;sun.shadow.normalBias=.018;scene.add(sun);
-const mat=(c,r=1)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
-const mats={soil:mat(0x80543b),soilWet:mat(0x534231),bed:mat(0x9f704d),grass:mat(0x87b979),dark:mat(0x437c46),leaf:mat(0x5b9854),wood:mat(0x78553c)};
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:0});
+const mats={soil:mat(0x916347),soilWet:mat(0x594735),bed:mat(0xad8059),grass:mat(0x98c18a),dark:mat(0x548751),leaf:mat(0x79a66a),wood:mat(0x896947)};
 function addMesh(geometry,material,parent=scene,x=0,y=0,z=0){const o=new THREE.Mesh(geometry,material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o;}
 function box(w,h,d,m,x,y,z,parent=scene){return addMesh(new THREE.BoxGeometry(w,h,d),m,parent,x,y,z)}
-function orb(rad,m,x,y,z,parent=scene,detail=0){return addMesh(new THREE.IcosahedronGeometry(rad,detail),m,parent,x,y,z)}
-function cone(rad,h,m,x,y,z,parent=scene,faces=7){return addMesh(new THREE.ConeGeometry(rad,h,faces),m,parent,x,y,z)}
-function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=8){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
+function orb(rad,m,x,y,z,parent=scene,detail=0){return addMesh(new THREE.SphereGeometry(rad,detail>=2?18:12,detail>=2?12:9),m,parent,x,y,z)}
+function cone(rad,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.ConeGeometry(rad,h,faces),m,parent,x,y,z)}
+function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
 const ground=addMesh(new THREE.PlaneGeometry(76,76),mats.grass,scene,0,-.13,0);ground.rotation.x=-Math.PI/2;ground.castShadow=false;
-box(28,.12,22,mat(0xa0c989),0,-.07,0);
-const roadMat=mat(0xe6c7a3);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+box(28,.12,22,mat(0xa4c88c),0,-.07,0);
+const roadMat=mat(0xe7c6a0);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+// Gentle organic stepping stones break up the big square paths.
+const stoneMat=mat(0xd8b895);
+for(let i=0;i<13;i++){const x=-5.5+i*1.05;const stone=cylinder(.23,.27,.03,stoneMat,x,.035,6.52+Math.sin(i*2.1)*.18,scene,14);stone.scale.z=.7;}
+for(let i=0;i<12;i++){const z=-8.8+i*1.48;const stone=cylinder(.20,.23,.03,stoneMat,6+Math.sin(i*1.7)*.35,.035,z,scene,14);stone.scale.z=.85;}
 for(let i=0;i<17;i++){let x=-12+i*1.5;for(const z of [-10.6,10.6]){box(.16,1.0,.15,mats.wood,x,.44,z);}}
 for(let i=0;i<16;i++){let z=-10+i*1.33;for(const x of [-12,12]){box(.15,.9,.15,mats.wood,x,.4,z);}}
 for(const z of [-10.6,10.6]){box(24,.13,.15,mats.wood,0,.64,z);box(24,.12,.15,mats.wood,0,.27,z)}
 for(const x of [-12,12]){box(.15,.13,21,mats.wood,x,.64,0);box(.15,.12,21,mats.wood,x,.27,0)}
+const obstacles=[];
+function blockRect(x,z,halfX,halfZ){obstacles.push({kind:'rect',x,z,halfX,halfZ});}
+function blockCircle(x,z,r){obstacles.push({kind:'circle',x,z,r});}
+const swayingTrees=[];
 function tree(x,z,h=1){
- const trunk=mat(0x8a6443),leaf=[mat(0x538c4c),mat(0x659f56),mat(0x4e854b)];
- cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z);
- orb(1.15*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],x,2.1*h,z,scene,1);
- orb(.8*h,leaf[1],x-.4*h,2.45*h,z+.15*h,scene,1);
+ blockCircle(x,z,.26*h+.30);
+ const trunk=mat(0x937151),leaf=[mat(0x638e56),mat(0x83a96a),mat(0x58824c)];
+ cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z,scene,16);
+ const crown=new THREE.Group();crown.position.set(x,1.7*h,z);scene.add(crown);
+ orb(1.12*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],0,.43*h,0,crown,2);
+ orb(.82*h,leaf[1],-.40*h,.73*h,.18*h,crown,2);
+ orb(.65*h,leaf[2],.39*h,.73*h,-.20*h,crown,2);
+ swayingTrees.push({crown,phase:x*.7+z*.4});
 }
 for(let i=0;i<9;i++)tree(-10.8+i*2.6,-8.8,i%3===0?1.0:.76);
 for(let i=0;i<5;i++)tree(-10.5+i*2.5,8.8,.8);
+blockRect(8,-4.2,2.45,1.97);
 const hut= new THREE.Group();hut.position.set(8.0,0,-4.2);scene.add(hut);
 box(4.4,2.9,3.5,mat(0xf5e5bd),0,1.45,0,hut);
 const roof=cone(3.55,2.1,mat(0x9a5c42),0,3.7,0,hut,4);roof.rotation.y=Math.PI/4;roof.scale.z=.82;
 box(.85,1.8,.09,mat(0x77513b),.25,.9,1.8,hut);
 for(const x of [-1.4,1.35])box(.75,.7,.09,mat(0x9ec4bd),x,1.75,1.8,hut);
 box(4.0,.15,1.5,mat(0xb98d5c),0,.1,2.35,hut);
+blockRect(8,3.7,1.75,.85);
 const stall=new THREE.Group();stall.position.set(8,0,3.7);scene.add(stall);
 box(3.0,.2,1.4,mat(0xc39260),0,1.1,0,stall);for(const x of [-1.35,1.35])for(const z of [-.58,.58])box(.17,2.3,.17,mats.wood,x,1.15,z,stall);
 const canopy=box(3.35,.22,1.8,mat(0xe6b263),0,2.43,0,stall);canopy.rotation.z=-.05;
 for(let i=0;i<5;i++){orb(.16,mat(i%2?0xe16f4b:0x7ca255),-1.12+i*.55,1.37,.25,stall,1)}
-const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,18),mat(0x80b9b7,.28),scene,9,-.01,8);pond.castShadow=false;
+blockCircle(9,8,2.35);
+const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,9,-.01,8);pond.castShadow=false;
+const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,9,.0,8);pondRim.rotation.x=Math.PI/2;
 for(let i=0;i<5;i++){const a=i*6.28/5;orb(.25,mats.leaf,9+Math.cos(a)*2.15,.08,8+Math.sin(a)*2.15)}
 const flowerMats=[mat(0xf2cd69),mat(0xec8ea3),mat(0xf3e6cb),mat(0xb0a9e9)];
 for(let i=0;i<105;i++){const x=Math.sin(i*51.4)*11,z=Math.cos(i*25.7)*9;if((x>-5&&x<5&&z>-4&&z<4)||(x>5&&z>-5))continue;
  const m=flowerMats[i%4];cylinder(.026,.028,.23,mats.dark,x,.14,z,scene,5);
  orb(.075,m,x,.32,z,scene,0);}
 const clouds=[];
-for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xf5f4e9,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
+for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xffe9d2,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
+function canStand(x,z){
+ if(x < -11.35 || x > 11.35 || z < -9.65 || z > 9.65)return false;
+ return !obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ);
+}
+function slideMove(x,z,stepX,stepZ){
+ const bothX=x+stepX,bothZ=z+stepZ;
+ if(canStand(bothX,bothZ))return [bothX,bothZ];
+ if(canStand(bothX,z))return [bothX,z];
+ if(canStand(x,bothZ))return [x,bothZ];
+ return [x,z];
+}
 const player=new THREE.Group();player.position.set(0,0,6.0);scene.add(player);
-// Our farmer: a stylized Black woman with a visible face and natural hair.
-const boots=mat(0x4a4035),pants=mat(0x69543c),shirt=mat(0x68835f),skin=mat(0x603924),
-      skinShade=mat(0x4b2c22),hair=mat(0x201a1a),eyeWhite=mat(0xfff5de),eyes=mat(0x211718),
-      lips=mat(0x8d5146),apron=mat(0xc5a477),scarf=mat(0xe1bc68);
-const legL=box(.28,.69,.30,pants,-.18,.38,0,player),legR=box(.28,.69,.30,pants,.18,.38,0,player);
-box(.34,.20,.48,boots,-.18,.11,.12,player);box(.34,.20,.48,boots,.18,.11,.12,player);
-// Slight waist and fuller hips communicate the silhouette without exaggerated anatomy.
-const hips=orb(.44,pants,0,.83,0,player,1);hips.scale.set(1.16,.75,.85);
-const torso=cylinder(.39,.33,.91,shirt,0,1.22,0,player,9);torso.scale.z=.87;
-box(.56,.57,.065,apron,0,1.03,.35,player);
-box(.12,.66,.11,apron,-.25,1.48,.32,player);
-box(.12,.66,.11,apron,.25,1.48,.32,player);
-const neck=cylinder(.15,.15,.20,skin,0,1.77,.015,player);
-const head=orb(.34,skin,0,2.04,.025,player,2);head.scale.set(.93,1.12,.94);
-for(const side of [-1,1])orb(.087,skin,side*.32,2.01,.035,player,1);
-// The face is oriented toward +Z, facing the camera when the farmer is idle.
+// Softly modeled Black female farmer with restrained, human facial proportions.
+const boots=mat(0x55483e),pants=mat(0x5c6c58),shirt=mat(0xd3a184),skin=mat(0x936449),
+      skinShade=mat(0x80553f),hair=mat(0x28211f),eyeWhite=mat(0xf1e0c6),eyes=mat(0x302521),
+      lips=mat(0x925e50),apron=mat(0xe4cda8),scarf=mat(0xdbb86e);
+const hips=orb(.34,pants,0,.86,0,player,2);hips.scale.set(1.15,.77,.82);
+const torso=cylinder(.32,.33,.87,shirt,0,1.28,0,player,16);torso.scale.z=.89;
+const apronFront=box(.54,.62,.07,apron,0,1.04,.32,player);
+apronFront.rotation.x=.06;
+for(const x of [-.19,.19])box(.075,.54,.065,apron,x,1.50,.29,player);
+box(.33,.18,.08,mat(0xc49c6c),0,.94,.36,player);
+// Group pivots placed at hips / shoulders so limbs bend naturally when walking.
+function makeLeg(x){
+ const pivot=new THREE.Group();pivot.position.set(x,.83,0);player.add(pivot);
+ const thigh=orb(.155,pants,0,-.19,0,pivot,2);thigh.scale.y=1.85;
+ const shin=cylinder(.115,.12,.38,pants,0,-.49,.01,pivot,12);
+ const foot=orb(.17,boots,0,-.70,.10,pivot,2);foot.scale.set(1.05,.66,1.55);
+ return pivot;
+}
+const legL=makeLeg(-.175),legR=makeLeg(.175);
+function makeArm(x){
+ const pivot=new THREE.Group();pivot.position.set(x,1.59,0);player.add(pivot);
+ const sleeve=orb(.175,shirt,0,-.11,0,pivot,2);sleeve.scale.set(.95,1.05,.92);
+ const arm=cylinder(.095,.09,.48,skin,0,-.40,0,pivot,12);
+ const palm=orb(.105,skin,0,-.66,.025,pivot,2);palm.scale.set(.9,1.13,.82);
+ return pivot;
+}
+const armL=makeArm(-.43),armR=makeArm(.43);
+cylinder(.13,.135,.17,skin,0,1.81,.02,player,14);
+const head=orb(.275,skin,0,2.09,.02,player,2);head.scale.set(.91,1.09,.89);
+for(const side of [-1,1])orb(.053,skin,side*.256,2.06,.015,player,2);
+// Subtle eyes, eyebrows, nose and smile: neither oversized nor featureless.
 for(const side of [-1,1]){
- orb(.069,eyeWhite,side*.132,2.092,.319,player,1).scale.set(.91,.68,.36);
- orb(.042,eyes,side*.132,2.085,.355,player,1).scale.set(.9,.86,.5);
- const brow=box(.135,.026,.027,hair,side*.13,2.18,.323,player);
- brow.rotation.z=side*.07;
+ const white=orb(.030,eyeWhite,side*.106,2.116,.260,player,2);white.scale.set(1,.64,.44);
+ orb(.020,eyes,side*.103,2.113,.274,player,2);
+ const brow=box(.087,.016,.017,hair,side*.105,2.185,.256,player);brow.rotation.z=side*.08;
 }
-const nose=orb(.072,skinShade,0,1.986,.345,player,1);nose.scale.set(.64,.72,.57);
+const nose=orb(.047,skinShade,0,2.026,.278,player,2);nose.scale.set(.71,.73,.58);
 const smileCurve=new THREE.CatmullRomCurve3([
- new THREE.Vector3(-.112,1.905,.327),new THREE.Vector3(0,1.873,.367),new THREE.Vector3(.112,1.905,.327)
+ new THREE.Vector3(-.079,1.966,.248),new THREE.Vector3(0,1.946,.282),new THREE.Vector3(.079,1.966,.248)
 ]);
-addMesh(new THREE.TubeGeometry(smileCurve,12,.013,5,false),lips,player);
-const hairCap=orb(.332,hair,0,2.27,-.02,player,1);hairCap.scale.set(1.04,.77,1.01);
-for(const h of [[-.25,2.34,-.13],[.25,2.34,-.13],[-.17,2.52,-.12],[.15,2.52,-.12],[0,2.59,-.22]]){
- orb(.18,hair,h[0],h[1],h[2],player,1);
-}
-orb(.26,hair,0,2.46,-.30,player,1); // tied-back natural puff
-const headband=box(.56,.065,.06,scarf,0,2.36,.215,player);
-const armL=box(.21,.68,.24,skin,-.52,1.24,0,player),
-      armR=box(.21,.68,.24,skin,.52,1.24,0,player);
-// A little bag or watering can appears in her hand during the corresponding action.
+addMesh(new THREE.TubeGeometry(smileCurve,12,.009,5,false),lips,player);
+const hairCap=orb(.29,hair,0,2.30,-.045,player,2);hairCap.scale.set(.99,.68,.93);
+const part=orb(.095,hair,-.13,2.34,.166,player,2);
+const bun=orb(.205,hair,0,2.40,-.235,player,2);bun.scale.set(1.16,.95,.85);
+for(const curl of [[-.15,2.48,-.28],[.09,2.53,-.24],[.19,2.37,-.29],[-.13,2.30,-.32]])
+  orb(.075,hair,...curl,player,2);
+const headband=box(.38,.038,.028,scarf,0,2.356,.177,player);
 let actionFX=null;
 function clearAction(){
  if(!actionFX)return;
  for(const group of [actionFX.hand,actionFX.particles]){
-  group.traverse(object=>{if(object.isMesh)object.geometry.dispose()});
+  group.traverse(object=>{
+   if(!object.isMesh)return;
+   object.geometry.dispose();
+   const materials=Array.isArray(object.material)?object.material:[object.material];
+   materials.forEach(material=>material?.dispose());
+  });
   group.parent?.remove(group);
  }
  actionFX=null;
@@ -194,8 +245,8 @@ function clearAction(){
 function playAction(kind,plot){
  clearAction();
  const hand=new THREE.Group();
- hand.position.set(.79,1.12,.38);
- player.add(hand);
+ hand.position.set(.16,-.58,.27);
+ armR.add(hand);
  if(kind==='plant'){
   cylinder(.18,.145,.30,mat(0xd6ad77),0,0,0,hand,9);
   cylinder(.155,.17,.07,mat(0xeed3a3),0,.16,0,hand,9);
@@ -236,24 +287,91 @@ function animateAction(delta){
  if(t>=1)clearAction();
 }
 const plots=[],plotMap=new Map();
+const cropPaint={
+ stem:mat(0x57844a),fern:mat(0x4c8b48),tomatoLeaf:mat(0x609b52),
+ pumpkinLeaf:mat(0x7ba75e),carrot:mat(0xee9650),unripe:mat(0x96af64),
+ tomato:mat(0xe7664f),pumpkin:mat(0xe8a048),gold:mat(0xffde87)
+};
+const cropNameLabels={};
+function labelMaterial(kind){
+ if(cropNameLabels[kind])return cropNameLabels[kind];
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=74;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#fff3d9';ctx.beginPath();ctx.roundRect(5,5,246,64,18);ctx.fill();
+ ctx.fillStyle='#65472d';ctx.font='bold 37px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(kind[0].toUpperCase()+kind.slice(1),128,38);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ return cropNameLabels[kind]=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide});
+}
+function leafShape(parent,x,y,z,width,length,material,tilt=0){
+ const leaf=orb(1,material,x,y,z,parent,2);
+ leaf.scale.set(width,length,.075);
+ leaf.rotation.z=tilt;
+ return leaf;
+}
 function cropMesh(plot){
  if(plot.visual){plot.group.remove(plot.visual);plot.visual.traverse(o=>{if(o.geometry)o.geometry.dispose()});}
  plot.visual=new THREE.Group();plot.group.add(plot.visual);
  const crop=state.plots[plot.i];plot.soil.material=crop?.watered?mats.soilWet:mats.soil;
  if(!crop)return;
- const p=plot.visual; const kind=CROPS[crop.type]; const ready=crop.growth>=kind.days;const stage=Math.min(1,(crop.growth+.45)/kind.days);
- const stem=mat(0x487b42),leaves=mat(0x5e994f);
- for(const dx of [-.32,0,.32]){
-  cylinder(.042,.052,(.25+.95*stage),stem,dx,.18+(.25+.95*stage)/2,0,p,6);
-  const h=.35+1.1*stage;
-  cone(.22+.2*stage,.4+.55*stage,leaves,dx,h,0,p,6);
-  if(crop.type==='tomato' && stage>.40){
-    for(let j=0;j<(ready?3:1);j++){orb(.12+.12*stage,mat(ready?0xd9513c:0x72ab55),dx+.17*Math.sin(j*2.2),.4+j*.23,.15*Math.cos(j*2.2),p,1)}
+ const p=plot.visual,kind=CROPS[crop.type],ready=crop.growth>=kind.days;
+ const growth=Math.min(1,(crop.growth+.55)/kind.days);
+ // Each species has its own seedlings and mature silhouette, not a shared cone.
+ if(crop.type==='carrot'){
+  for(let i=0;i<3;i++){
+   const x=(i-1)*.38,h=.28+growth*.66;
+   cylinder(.035,.047,h,cropPaint.stem,x,.35+h/2,0,p,8);
+   for(let side of [-1,1])for(let j=0;j<3;j++){
+    const y=.43+j*h*.27,angle=side*(.38+j*.14);
+    leafShape(p,x+side*(.095+j*.012),y,0,.07+growth*.035,.17+growth*.09,cropPaint.fern,angle);
+   }
+   if(ready){
+    const root=cone(.18,.44,cropPaint.carrot,x,.35,.05,p,12);root.rotation.z=Math.PI;
+    orb(.12,cropPaint.carrot,x,.44,.05,p,2);
+   }
   }
-  if(crop.type==='carrot' && ready){cone(.18,.44,mat(0xe78746),dx,.18,.0,p,7).rotation.z=Math.PI}
-  if(crop.type==='pumpkin' && ready){const pumpkin=orb(.35,mat(0xe69b3f),dx,.32,.16,p,1);pumpkin.scale.set(1.25,.72,1.05)}
+ }else if(crop.type==='tomato'){
+  for(let i=0;i<2;i++){
+   const x=(i-.5)*.68,h=.40+growth*.98;
+   cylinder(.05,.068,h,cropPaint.stem,x,.34+h/2,0,p,11);
+   for(let side of [-1,1])for(let j=0;j<2+(growth>.65?1:0);j++){
+    const y=.57+j*h*.31,reach=.15+growth*.14;
+    const stem=box(.025,.022,reach*.85,cropPaint.stem,x+side*reach*.5,y,0,p);
+    stem.rotation.z=side*.12;
+    leafShape(p,x+side*reach,y,.015,.15+growth*.06,.08+growth*.03,cropPaint.tomatoLeaf,side*-.25);
+   }
+   if(growth>.40)for(let j=0;j<3;j++){
+    const fruit=orb(.105+growth*.07,ready?cropPaint.tomato:cropPaint.unripe,x+Math.sin(j*2.3)*(.16+growth*.11),.59+j*.22,.15,p,2);
+    fruit.scale.y=.92;
+    cone(.07,.07,cropPaint.stem,fruit.position.x,fruit.position.y+fruit.geometry.parameters.radius*.9,.15,p,6);
+   }
+  }
+ }else if(crop.type==='pumpkin'){
+  for(let i=0;i<3;i++){
+   const x=(i-1)*.43,z=Math.sin(i*2.3)*.22;
+   const vineLength=.42+growth*.58,side=i===1?1:i===0?-1:1;
+   const curve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(x,.36,z),
+    new THREE.Vector3(x+side*vineLength*.45,.43,z+.16),
+    new THREE.Vector3(x+side*vineLength,.37,z+.3)
+   ]);
+   addMesh(new THREE.TubeGeometry(curve,10,.043,6,false),cropPaint.stem,p);
+   const leaf=leafShape(p,x+side*vineLength*.46,.54+growth*.21,z+.14,.27+growth*.19,.10+growth*.04,cropPaint.pumpkinLeaf,side*.27);
+   leaf.rotation.x=-.28;
+   const extra=leafShape(p,x+side*vineLength*.82,.54+growth*.18,z+.3,.18+growth*.14,.09,cropPaint.pumpkinLeaf,-side*.5);
+   extra.rotation.x=.2;
+   if(growth>.33){
+    const fruit=orb(.16+growth*.23,ready?cropPaint.pumpkin:cropPaint.unripe,x+side*vineLength*.95,.47+growth*.11,z+.29,p,2);
+    fruit.scale.set(1.1,.75,1);
+    cylinder(.06,.055,.11,cropPaint.stem,fruit.position.x,fruit.position.y+.21,z+.29,p,8);
+   }
+  }
  }
- if(ready){const star=orb(.16,mat(0xf5d66e),0,1.8,0,p,0);star.castShadow=false}
+ const tag=new THREE.Mesh(new THREE.PlaneGeometry(.87,.25),labelMaterial(crop.type));
+ tag.position.set(0,.68,.96);tag.rotation.x=-.25;tag.castShadow=false;p.add(tag);
+ if(ready){
+  const readyGlow=orb(.115,cropPaint.gold,0,1.82,0,p,2);readyGlow.castShadow=false;
+ }
 }
 for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  const x=-4.3+col*2.18,z=-3.1+row*2.36,group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
@@ -274,9 +392,20 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  plotMap.set(touchTarget,i);
 }
 let focusedPlot=-1;
+function refreshPlotHint(){
+ if(focusedPlot<0){$('prompt').textContent='Tap a bed to farm • Drag to walk 🌱';return;}
+ const crop=state.plots[focusedPlot];
+ if(!crop){$('prompt').textContent='Empty bed • select seeds to plant 🌱';return;}
+ const total=CROPS[crop.type].days;
+ const progress=Math.min(total,crop.growth);
+ $('prompt').textContent=progress===total
+   ? crop.type[0].toUpperCase()+crop.type.slice(1)+' ready! Choose Harvest 🧺'
+   : crop.type[0].toUpperCase()+crop.type.slice(1)+' • '+progress+'/'+total+' watered mornings'+(crop.watered?' • watered 💧':' • needs water 💧');
+}
 function focusPlot(index){
  focusedPlot=index;
  plots.forEach(plot=>{plot.highlight.visible=plot.i===index});
+ refreshPlotHint();
 }
 let walking=false, walkClock=0;
 function updateAll(){
@@ -287,6 +416,7 @@ function updateAll(){
  const total=Object.values(state.basket).reduce((a,b)=>a+b,0);
  $('inventory').textContent=total?'Basket: '+Object.entries(state.basket).filter(([,n])=>n).map(([k,n])=>n+' '+k).join(', '):'Basket: empty';
  for(const plot of plots)cropMesh(plot);
+ refreshPlotHint();
 }
 function interact(plot){
  if(!plot)return;
@@ -339,10 +469,99 @@ function setTool(name){
  selectedTool=name;document.querySelectorAll('[data-tool]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.tool===name)));
 }
 document.querySelectorAll('[data-tool]').forEach(btn=>btn.addEventListener('click',()=>{setTool(btn.dataset.tool);toast(btn.dataset.tool==='water'?'Tap a planted bed to water it.':btn.dataset.tool==='harvest'?'Tap a ripe crop to harvest it.':'Tap an empty bed to plant '+btn.dataset.tool+'.')}));
+// A lightweight grid route helps tapped destinations go around solid structures.
+const cell=0.65,minX=-11.05,minZ=-9.4,cols=35,rows=30;
+function gridPoint(ix,iz){return {x:minX+ix*cell,z:minZ+iz*cell};}
+function gridIndex(ix,iz){return iz*cols+ix;}
+function closestCell(x,z){
+ const ix=THREE.MathUtils.clamp(Math.round((x-minX)/cell),0,cols-1);
+ const iz=THREE.MathUtils.clamp(Math.round((z-minZ)/cell),0,rows-1);
+ let best=null,bestScore=Infinity;
+ for(let ring=0;ring<=8;ring++){
+  for(let dz=-ring;dz<=ring;dz++)for(let dx=-ring;dx<=ring;dx++){
+   if(Math.max(Math.abs(dx),Math.abs(dz))!==ring)continue;
+   const nx=ix+dx,nz=iz+dz;
+   if(nx<0||nx>=cols||nz<0||nz>=rows)continue;
+   const p=gridPoint(nx,nz);
+   if(!canStand(p.x,p.z))continue;
+   const score=Math.hypot(p.x-x,p.z-z);
+   if(score<bestScore){best={ix:nx,iz:nz,p};bestScore=score}
+  }
+  if(best)return best;
+ }
+ return null;
+}
+function clearLine(a,b){
+ const distance=Math.hypot(b.x-a.x,b.z-a.z);
+ for(let n=1;n<=Math.ceil(distance/.2);n++){
+  const t=n/Math.max(1,Math.ceil(distance/.2));
+  if(!canStand(a.x+(b.x-a.x)*t,a.z+(b.z-a.z)*t))return false;
+ }
+ return true;
+}
+function routeTo(x,z){
+ const start=closestCell(player.position.x,player.position.z),end=closestCell(x,z);
+ if(!start||!end)return null;
+ const total=cols*rows;
+ const origin=gridIndex(start.ix,start.iz),target=gridIndex(end.ix,end.iz);
+ const costs=new Float64Array(total).fill(Infinity);
+ const from=new Int32Array(total).fill(-1);
+ const closed=new Uint8Array(total),open=[origin],present=new Uint8Array(total);
+ costs[origin]=0;present[origin]=1;
+ const heuristic=idx=>Math.hypot((idx%cols)-end.ix,Math.floor(idx/cols)-end.iz);
+ const directions=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+ let found=false;
+ for(let checks=0;open.length && checks<total*4;checks++){
+  open.sort((a,b)=>(costs[a]+heuristic(a))-(costs[b]+heuristic(b)));
+  const cur=open.shift();present[cur]=0;if(closed[cur])continue;
+  if(cur===target){found=true;break}
+  closed[cur]=1;
+  const cx=cur%cols,cz=Math.floor(cur/cols);
+  for(const [dx,dz] of directions){
+   const nx=cx+dx,nz=cz+dz;
+   if(nx<0||nx>=cols||nz<0||nz>=rows)continue;
+   const idx=gridIndex(nx,nz);
+   if(closed[idx])continue;
+   const next=gridPoint(nx,nz);
+   if(!canStand(next.x,next.z))continue;
+   if(dx&&dz &&(!canStand(gridPoint(cx+dx,cz).x,gridPoint(cx+dx,cz).z)
+            ||!canStand(gridPoint(cx,cz+dz).x,gridPoint(cx,cz+dz).z)))continue;
+   const tentative=costs[cur]+(dx&&dz?1.42:1);
+   if(tentative<costs[idx]){
+    costs[idx]=tentative;from[idx]=cur;
+    if(!present[idx]){open.push(idx);present[idx]=1}
+   }
+  }
+ }
+ if(!found)return null;
+ const path=[];let cursor=target;
+ while(cursor!==origin && cursor>=0){
+  const p=gridPoint(cursor%cols,Math.floor(cursor/cols));path.push(p);cursor=from[cursor];
+ }
+ path.reverse();
+ const startPos={x:player.position.x,z:player.position.z};
+ const intended={x,z};
+ if(canStand(x,z)&&clearLine(path.length?path[path.length-1]:startPos,intended))path.push(intended);
+ if(path.length===0)path.push(end.p);
+ // Remove needless grid zigzags without crossing tree trunks or buildings.
+ const smooth=[],points=[startPos,...path];
+ let i=0;while(i<points.length-1){
+  let far=i+1;
+  for(let j=points.length-1;j>i+1;j--)if(clearLine(points[i],points[j])){far=j;break;}
+  smooth.push(points[far]);i=far;
+ }
+ return smooth;
+}
+function queueRoute(x,z,plot=null){
+ const route=routeTo(x,z);
+ if(!route){toast('No clear path there. Try tapping closer.');return;}
+ queued={plot,path:route,index:0,blocked:0};
+}
 const keys=new Set();
 function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
 window.addEventListener('keydown',e=>{
  const k=keyName(e.key);
+ if(e.target instanceof Element && e.target.closest('button,input,textarea,select'))return;
  if(['w','a','s','d',' '].includes(k)){
   e.preventDefault();keys.add(k);
   if(k===' '){
@@ -383,14 +602,14 @@ function tapScene(x,y){
   // Selecting a plot always completes the action once the character has walked close enough.
   const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);
   if(d<=1.65){interact(plot);queued=null}
-  else{queued={x:plot.x,z:plot.z,plot};toast('Walking to the highlighted plot...');}
+  else{queueRoute(plot.x,plot.z,plot);if(queued)toast('Walking to the highlighted plot...');}
   return;
  }
  const groundHits=ray.intersectObject(ground,false);
  if(groundHits.length){
   const pos=groundHits[0].point;
   focusPlot(-1);
-  queued={x:THREE.MathUtils.clamp(pos.x,-11,11),z:THREE.MathUtils.clamp(pos.z,-9,9),plot:null};
+  queueRoute(THREE.MathUtils.clamp(pos.x,-11,11),THREE.MathUtils.clamp(pos.z,-9.4,9.4));
  }
 }
 canvas.addEventListener('pointerup',e=>{
@@ -404,55 +623,92 @@ canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture.id){ge
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
 window.addEventListener('resize',resize);resize();
 const clock=new THREE.Clock(),look=new THREE.Vector3(),camTarget=new THREE.Vector3();
+let walkBlend=0,sceneTime=0;
 function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.05);
+ sceneTime+=delta;
  let dx=Number(keys.has('d'))-Number(keys.has('a'));
  let dz=Number(keys.has('s'))-Number(keys.has('w'));
- let moveStrength=1;
- if(dx||dz){queued=null}
- else if(gesture.id!==null && gesture.dragging){
-  // Finger movement is relative to the screen, independent of camera rotation.
+ let moveStrength=1,autoMove=false;
+ if(dx||dz)queued=null;
+ else if(gesture.id!==null&&gesture.dragging){
   const sx=gesture.axisX,sy=gesture.axisY,d=Math.hypot(sx,sy);
   const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
-  const screenRight=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
+  const right=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
   if(d>6){
-   dx=(screenRight.x*sx+towardCamera.x*sy)/d;
-   dz=(screenRight.z*sx+towardCamera.z*sy)/d;
-   moveStrength=THREE.MathUtils.clamp((d-10)/70,.25,1);
-  }else{dx=dz=0;}
+   dx=(right.x*sx+towardCamera.x*sy)/d;
+   dz=(right.z*sx+towardCamera.z*sy)/d;
+   moveStrength=THREE.MathUtils.clamp((d-10)/65,.27,1);
+  }else{dx=dz=0}
   queued=null;
  }else if(queued){
-  const vx=queued.x-player.position.x,vz=queued.z-player.position.z,d=Math.hypot(vx,vz);
-  const arrival=queued.plot?1.25:.14;
-  if(d<=arrival){
-   const p=queued.plot;queued=null;if(p)interact(p);
-  }else{dx=vx/d;dz=vz/d;moveStrength=THREE.MathUtils.clamp((d-arrival)/1.4,.32,1);}
+  autoMove=true;
+  const waypoint=queued.path[queued.index];
+  if(!waypoint){queued=null;}
+  else{
+   const vx=waypoint.x-player.position.x,vz=waypoint.z-player.position.z,d=Math.hypot(vx,vz);
+   const last=queued.index===queued.path.length-1,arrival=last?(queued.plot?1.27:.18):.24;
+   if(d<=arrival){
+    if(!last){queued.index++}
+    else{
+     const plot=queued.plot;queued=null;
+     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.75)interact(plot);
+     else if(plot)toast('Move a little closer to that bed.');
+    }
+   }else{dx=vx/d;dz=vz/d;moveStrength=last?THREE.MathUtils.clamp((d-arrival)/1.35,.38,1):1}
+  }
  }
- const mag=Math.hypot(dx,dz);
- walking=mag>.01;
- if(walking){
-  const speed=2.55,dist=speed*moveStrength*delta;
-  player.position.x=THREE.MathUtils.clamp(player.position.x+dx/mag*dist,-11,11);
-  player.position.z=THREE.MathUtils.clamp(player.position.z+dz/mag*dist,-9,9);
-  player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(dx,dz),Math.min(1,delta*8));
-  walkClock+=delta*6.3;
+ const mag=Math.hypot(dx,dz),speed=autoMove?4.15:3.75;
+ let moved=0;
+ if(mag>.001){
+  const oldX=player.position.x,oldZ=player.position.z;
+  const distance=speed*moveStrength*delta;
+  const [nx,nz]=slideMove(oldX,oldZ,dx/mag*distance,dz/mag*distance);
+  player.position.x=nx;player.position.z=nz;
+  moved=Math.hypot(nx-oldX,nz-oldZ);
+  if(moved>.0001){
+   const actualDx=nx-oldX,actualDz=nz-oldZ;
+   const targetAngle=Math.atan2(actualDx,actualDz);
+   const turn=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));
+   player.rotation.y+=turn*Math.min(1,delta*10);
+  }
+  if(queued){
+   queued.blocked=moved<.001?queued.blocked+delta:0;
+   if(queued.blocked>.8){queued=null;toast('A tree or building is in the way. Try another spot.')}
+  }
  }
- const bounce=walking?Math.sin(walkClock*2)*.018:0;
- legL.rotation.x=walking?Math.sin(walkClock)*.27:0;legR.rotation.x=-legL.rotation.x;
- armL.rotation.x=-legL.rotation.x*.4;armR.rotation.x=legL.rotation.x*.4;
- player.position.y=bounce;
+ walking=moved>.0001;
+ // The stride is based on actual travel, so limbs stop when a collision stops her.
+ walkBlend=THREE.MathUtils.lerp(walkBlend,walking?Math.min(1,moved/(delta*3.5)):0,Math.min(1,delta*13));
+ if(walking)walkClock+=moved*6.8;
+ const stride=Math.sin(walkClock)*.58*walkBlend;
+ legL.rotation.x=stride;legR.rotation.x=-stride;
+ armL.rotation.x=-stride*.52;armR.rotation.x=stride*.52;
+ player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
  look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+10.0,12.4,player.position.z+16.7);
- camera.position.lerp(camTarget,Math.min(1,delta*3));
- camera.lookAt(look.x,1,look.z);
- clouds.forEach((g,i)=>{g.position.x+=delta*(.07+i*.012);if(g.position.x>21)g.position.x=-24});
+ camTarget.set(player.position.x+9.2,11.3,player.position.z+15.2);
+ camera.position.lerp(camTarget,Math.min(1,delta*3.5));
+ camera.lookAt(look.x,1.0,look.z);
+ swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
+ plots.forEach(plot=>{if(plot.visual && state.plots[plot.i]){
+   plot.visual.rotation.z=Math.sin(sceneTime*1.2+plot.i*.72)*.018;
+   plot.visual.rotation.x=Math.cos(sceneTime*.9+plot.i*.53)*.012;
+ }});
+ clouds.forEach((g,i)=>{g.position.x+=delta*(.065+i*.01);if(g.position.x>21)g.position.x=-24});
  renderer.render(scene,camera);
 }
 load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
 </script>
 <script>
-window.addEventListener('error',function(e){if(String(e.message).includes('module')||String(e.message).includes('WebGL'))document.getElementById('error').style.display='grid'});
+window.addEventListener('error',function(e){
+ const message=String(e.message||'');
+ if(/module|WebGL|three|render/i.test(message))document.getElementById('error').style.display='grid';
+});
+window.addEventListener('unhandledrejection',function(e){
+ const message=String(e.reason||'');
+ if(/module|WebGL|three|fetch/i.test(message))document.getElementById('error').style.display='grid';
+});
 </script>
 </body></html>
