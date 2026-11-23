@@ -394,7 +394,9 @@ class LittleFarm extends Phaser.Scene{
    // Only brief, visual feedback for farming actions.
    if(result.action==="harvest"){
     feedback("🥕 "+state.carried+" / "+rules.capacity(state));
-    if(state.carried>=rules.capacity(state))this.time.delayedCall(450,()=>this.goToMarket());
+    if(state.carried>=rules.capacity(state))this.time.delayedCall(450,()=>{
+     if(!this.pointerDrag?.moved&&!this.destination)this.goToMarket();
+    });
    }
    else if(result.action==="unlock")feedback("➕");
    const p=S[index],marker=result.action==="harvest"?"🥕 +1":
@@ -431,7 +433,7 @@ class LittleFarm extends Phaser.Scene{
     .setPosition(this.heroX+31,this.heroY-70+(this.isWalking?Math.sin(this.walkCycle*.023)*3:0))
     .setDepth(this.heroY+16);
    const frame=state.carrier>=3?11:state.carrier>=2?8:7;
-   if(this.carrySprite.frame.name!==frame)this.carrySprite.setFrame(frame);
+   if(Number(this.carrySprite.frame.name)!==frame)this.carrySprite.setFrame(frame);
    this.carrySprite.setDisplaySize(state.carrier>=3?81:state.carrier>=2?67:53,state.carrier>=3?64:state.carrier>=2?57:47);
   }
  }
