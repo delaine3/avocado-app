@@ -17,7 +17,7 @@ const PLOTS=Array.from({length:TOTAL},(_,i)=>({
 function initial(){
  return {version:3,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,carried:0,
  rescueUsed:false,
- plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0})),
+ plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0,remaining:0})),
  harvests:0};
 }
 function normalize(raw){
@@ -40,7 +40,7 @@ function normalize(raw){
   for(let i=0;i<Math.min(raw.plots.length,TOTAL);i++){
    const p=raw.plots[i];
    if(!p||!["empty","planted","growing","ready"].includes(p.phase))continue;
-   s.plots[i]={phase:p.phase,wateredAt:
+   s.plots[i]={phase:p.phase,remaining:p.phase==="ready"?finite(p.remaining,1,12,Math.min(12,2+s.unlocked)):0,wateredAt:
     p.phase==="growing"&&Number.isFinite(p.wateredAt)&&p.wateredAt>0
     ?Math.floor(p.wateredAt):0};
   }
@@ -65,7 +65,7 @@ function update(s,now=Date.now()){
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i];
   if(p.phase==="growing"&&now-p.wateredAt>=GROW_MS){
-   p.phase="ready";changed=true;
+   p.phase="ready";p.remaining=Math.min(12,2+s.unlocked);changed=true;
   }
  }
  return changed;
@@ -82,7 +82,7 @@ function plotAction(s,i,now=Date.now()){
    if(s.coins<SEED_COST)return {ok:false,message:"🪙"};
    s.coins-=SEED_COST;price=SEED_COST;
   }
-  p.phase="planted";p.wateredAt=0;
+  p.phase="planted";p.wateredAt=0;p.remaining=0;
   return {ok:true,action:"plant",spent:price,message:"🌱"};
  }
  if(p.phase==="planted"){
@@ -94,10 +94,12 @@ function plotAction(s,i,now=Date.now()){
  }
  if(s.carried>=CARRIERS[s.carrier].capacity)
   return {ok:false,action:"full",message:"🧺 → 🏪"};
- s.carried++;s.harvests++;
- p.phase="empty";p.wateredAt=0;
- return {ok:true,action:"harvest",carried:s.carried,
- message:"🥕 +1"};
+ const available=Math.max(1,p.remaining||Math.min(12,2+s.unlocked));
+ const picked=Math.min(available,CARRIERS[s.carrier].capacity-s.carried);
+ s.carried+=picked;p.remaining=available-picked;
+ if(p.remaining===0){s.harvests++;p.phase="empty";p.wateredAt=0;}
+ return {ok:true,action:"harvest",picked,carried:s.carried,
+ message:"🥕 +"+picked};
 }
 function capacity(s){return CARRIERS[s.carrier].capacity;}
 function sell(s){
