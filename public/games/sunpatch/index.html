@@ -451,50 +451,67 @@ const farmerIllustrations={
  farmer_walk:illustratedSprite('farmer_walk',scene,0,0,6,1.95,2.77,false),
  farmer_water:illustratedSprite('farmer_water',scene,0,0,6,2.04,2.72,false)
 };
-// Dedicated back-view illustrations for walking toward the top of the farm.
-const backLoader=new THREE.TextureLoader();
-for(const [key,path] of Object.entries({
- farmer_back_idle:'/games/sunpatch/sprites/farmer_back.svg',
- farmer_back_walk:'/games/sunpatch/sprites/farmer_back.svg'
-})){
- backLoader.load(path,texture=>{
-  texture.colorSpace=THREE.SRGBColorSpace;
-  const sprite=farmerIllustrations[key];
-  sprite.material.dispose();
-  sprite.material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
-  sprite.userData.backReady=true;
- },undefined,()=>{farmerIllustrations[key].userData.backReady=false});
-}
+// Every directional pose and the vendor now come from one consistent image pack.
 const vendorIllustration=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,opacity:0,depthWrite:false}));
-vendorIllustration.center.set(.5,0);vendorIllustration.position.set(8.35,0,-1.8);vendorIllustration.scale.set(1.9,2.9,1);
+vendorIllustration.center.set(.5,0);
+vendorIllustration.position.set(8.35,0,-1.8);
+vendorIllustration.scale.set(1.75,2.62,1);
+vendorIllustration.visible=false;
 scene.add(vendorIllustration);
-new THREE.TextureLoader().load('/games/sunpatch/sprites/vendor.svg',texture=>{
- texture.colorSpace=THREE.SRGBColorSpace;
- vendorIllustration.material.dispose();
- vendorIllustration.material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
- vendor.visible=false;
-},undefined,()=>{vendorIllustration.visible=false;vendor.visible=true});
+const characterAtlasMap={vendor_front:[0,0],vendor_back:[1,0],
+ farmer_back_idle:[0,1],farmer_back_walk:[1,1]};
+function loadCharacterAtlas(){
+ new THREE.TextureLoader().load('/games/sunpatch/sprites/sunpatch_characters.webp', texture=>{
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.magFilter=THREE.LinearFilter;
+  for(const [key,[column,row]] of Object.entries(characterAtlasMap)){
+   const tile=texture.clone();
+   tile.repeat.set(.5,.5);tile.offset.set(column*.5,1-(row+1)*.5);tile.needsUpdate=true;
+   const sprite=key==='vendor_front'?vendorIllustration:farmerIllustrations[key];
+   if(!sprite)continue;
+   sprite.material.dispose();
+   sprite.material=new THREE.SpriteMaterial({
+    map:tile,transparent:true,alphaTest:.09,depthWrite:false,depthTest:true
+   });
+   sprite.userData.backReady=true;
+  }
+  vendorIllustration.visible=true;vendor.visible=false;
+ },undefined,()=>{
+  vendorIllustration.visible=false;vendor.visible=true;
+  toast('Some character artwork failed to load. Reload to try again.');
+ });
+}
 const farmerShadow=new THREE.Mesh(
  new THREE.CircleGeometry(.43,24),
  new THREE.MeshBasicMaterial({color:0x503e23,transparent:true,opacity:.17,depthWrite:false})
 );
 farmerShadow.rotation.x=-Math.PI/2;farmerShadow.position.y=.02;farmerShadow.visible=false;scene.add(farmerShadow);
+let lastFarmerFacingAway=false;
 function updateIllustratedFarmer(){
  if(!artReady)return;
- const front=actionFX?.kind==='water'?'farmer_water':walking?'farmer_walk':'farmer_idle';
- const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
+ const cameraTowards=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
  const travel=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
- const away=walking && travel.dot(towardCamera)<-.36;
- const back=walking?'farmer_back_walk':'farmer_back_idle';
- const pose=away&&farmerIllustrations[back].userData.backReady?back:front;
- const right=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
- const facing=travel.dot(right)>=0?1:-1;
- for(const [kind,sprite] of Object.entries(farmerIllustrations)){
-  sprite.visible=kind===pose;
-  sprite.position.set(player.position.x,walking?.025*Math.sin(walkClock*2):0,player.position.z);
-  sprite.scale.x=Math.abs(sprite.scale.x)*((kind.startsWith('farmer_back'))?1:facing);
+ if(walking){
+  const dot=travel.dot(cameraTowards);
+  if(dot<-.28)lastFarmerFacingAway=true;
+  else if(dot>.28)lastFarmerFacingAway=false;
  }
- farmerShadow.visible=true;farmerShadow.position.x=player.position.x;farmerShadow.position.z=player.position.z;
+ const useBack=lastFarmerFacingAway &&
+   farmerIllustrations.farmer_back_idle.userData.backReady &&
+   farmerIllustrations.farmer_back_walk.userData.backReady;
+ const walkingFrame=Math.floor(walkClock*1.15)%2===0;
+ let pose=useBack?(walking&&!walkingFrame?'farmer_back_walk':'farmer_back_idle'):
+  actionFX?.kind==='water'?'farmer_water':
+  walking&&walkingFrame?'farmer_walk':'farmer_idle';
+ const cameraRight=new THREE.Vector3(cameraTowards.z,0,-cameraTowards.x);
+ const flip=travel.dot(cameraRight)<0?-1:1;
+ for(const [name,sprite] of Object.entries(farmerIllustrations)){
+  sprite.visible=name===pose;
+  sprite.position.set(player.position.x,walking?.025*Math.sin(walkClock*2):0,player.position.z);
+  sprite.scale.x=Math.abs(sprite.scale.x)*(useBack?1:flip);
+ }
+ farmerShadow.visible=true;
+ farmerShadow.position.set(player.position.x,.02,player.position.z);
 }
 
 let actionFX=null;
@@ -1337,7 +1354,7 @@ function animate(){
  updateIllustratedFarmer();
  renderer.render(scene,camera);
 }
-loadIllustratedArt();load();animate();if(tutorialComplete)toast('🌱 Tap an empty brown bed to plant!');
+loadIllustratedArt();loadCharacterAtlas();load();animate();if(tutorialComplete)toast('🌱 Tap an empty brown bed to plant!');
 </script>
 <script>
 window.addEventListener('error',function(e){
