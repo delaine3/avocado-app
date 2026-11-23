@@ -95,7 +95,7 @@ window.addEventListener('message',e=>{
  const id=String(e.data.accountId||'').replace(/[^a-zA-Z0-9-]/g,'').slice(0,120);
  if(!id)return;
  storageKey='avolog-sunpatch-'+id+'-v1';load();
- const count=Array.isArray(e.data.plants)?e.data.plants.length:0;
+ const count=Number.isSafeInteger(e.data.plantCount)?Math.max(0,e.data.plantCount):0;
  $('prompt').textContent='🎋 Your real garden: '+count+' plants • Game crops are just for fun';
 });
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xaed6d3);scene.fog=new THREE.Fog(0xaed6d3,28,74);
