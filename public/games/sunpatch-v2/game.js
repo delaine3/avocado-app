@@ -526,13 +526,8 @@
       }
     }
     refreshPose(dx=0,dy=0){
-      let facing=this.facing;
-      if(Math.abs(dx)+Math.abs(dy)>.1){
-        if(dy<-Math.abs(dx)*.55)facing="back";
-        else if(dy>Math.abs(dx)*.55)facing="front";
-        else facing="side";
-        this.facing=facing;
-      }
+      let facing=rules.facing(dx,dy,this.facing);
+      this.facing=facing;
       const waterPose=this.actionUntil>this.time.now&&this.actionKind==="water";
       const activeFrame=Math.floor(this.walkTime/160)%2===0;
       let texture="world",frame=3;
