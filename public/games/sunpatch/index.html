@@ -28,6 +28,17 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 #shop{position:absolute;z-index:8;right:12px;top:120px;max-width:300px;width:min(320px,calc(100% - 24px));padding:16px;display:none}
 #shop.open{display:block}
 #tutorial[hidden]{display:none}
+#guide{position:absolute;z-index:7;left:50%;top:83px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:9px;padding:9px 13px;max-width:min(360px,66vw);
+  background:#fff1d3f5;border:2px solid #e6bf79;border-radius:16px;
+  box-shadow:0 5px 0 #ad865a77,0 8px 20px #65482330;color:#684426;
+  font-size:12px;line-height:1.3;font-weight:850;pointer-events:none}
+#guideIcon{font-size:25px;flex-shrink:0}
+#guideText{max-width:280px}
+.tool.guide-target{outline:3px solid #e9cb58;outline-offset:2px;animation:guidePulse 1.4s ease-in-out infinite}
+@keyframes guidePulse{0%,100%{box-shadow:0 0 0 0 #fbc76177}50%{box-shadow:0 0 0 7px #fbc76122}}
+@media(max-width:600px){#guide{top:78px;max-width:62vw;font-size:11px;padding:6px 8px}#guideIcon{font-size:19px}}
+
 #tutorial{position:absolute;z-index:13;top:50%;left:50%;transform:translate(-50%,-50%);width:min(310px,calc(100% - 30px));border:4px solid #f4c987;border-radius:26px;background:linear-gradient(#fff6d9,#f5e0af);box-shadow:0 12px 0 #a97539,0 22px 50px #382b1999;text-align:center;padding:22px 20px;color:#593b25}
 #tutorialIcon{font-size:52px}
 #tutorialTitle{display:block;font-size:21px;margin:8px 0}
@@ -102,6 +113,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
  <button class="pill tiny" id="staffToggle">👩🏾‍🌾 Hire staff</button>
  <button class="pill tiny" id="toolsToggle">🛠️ Upgrade tools</button>
  <button class="pill primary" id="nextDay">🌅 Next morning</button>
+ <button class="pill tiny" id="help" aria-label="How to play">❔ How to play</button>
  <button class="pill tiny" id="reset" title="Restart game only">↻ Restart</button>
 </div>
 <div id="shop" class="card" role="dialog" aria-modal="false" aria-labelledby="panelTitle">
@@ -110,7 +122,8 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
  <div id="panelBody"></div>
 </div>
 <div id="tip" role="status" aria-live="polite"></div>
-<div id="prompt">🌱 Tap an empty brown bed to plant</div>
+<div id="prompt">🌱 Tap a brown bed • the farmer walks there</div>
+<div id="guide" role="status" aria-live="polite"><span id="guideIcon">🌱</span><span id="guideText">Tap a brown bed to plant. She walks there first.</span></div>
 <div id="tutorial" role="dialog" aria-label="How to play Sunpatch Farm" hidden>
  <div id="tutorialIcon" aria-hidden="true">🌱</div>
  <strong id="tutorialTitle">Plant your first carrot</strong>
@@ -155,7 +168,7 @@ const DEFAULT = () => ({
  basket:{carrot:0,tomato:0,pumpkin:0},plots:Array.from({length:MAX_PLOTS},()=>null),
  rain:false,expansion:0,hires:{water:false,harvest:false,plant:false},
  staffPaused:{water:false,harvest:false,plant:false},
- upgrades:{water:1,basket:1,boots:1},secondsLeft:DAY_SECONDS
+ upgrades:{water:1,basket:1,boots:1},rescueUsed:false,secondsLeft:DAY_SECONDS
 });
 let state=DEFAULT(),storageKey='avolog-sunpatch-guest-v1',
  selectedTool='carrot',queued=null,toastTimeout=0,workerElapsed=0;
@@ -186,21 +199,25 @@ function validateSave(data){
  return {
   day:data.day,coins:data.coins,seeds:{...data.seeds},basket:{...data.basket},
   plots:[...data.plots,...Array.from({length:MAX_PLOTS-data.plots.length},()=>null)],
-  rain:!!data.rain,expansion,hires,staffPaused,upgrades,
+  rain:!!data.rain,expansion,hires,staffPaused,upgrades,rescueUsed:!!data.rescueUsed,
   secondsLeft:typeof data.secondsLeft==='number'&&Number.isFinite(data.secondsLeft)
    ?Math.max(1,Math.min(DAY_SECONDS,data.secondsLeft)):DAY_SECONDS
  };
 }
+// A one-time starter rescue prevents an empty farm and zero coins from trapping players.
+function maybeRescueFarm(){
+ const hasSeed=Object.values(state.seeds).some(n=>n>0);
+ const hasCrops=state.plots.some(Boolean);
+ const hasHarvest=Object.values(state.basket).some(n=>n>0);
+ if(state.rescueUsed||hasSeed||hasCrops||hasHarvest||state.coins>=CROPS.carrot.price)return false;
+ state.seeds.carrot+=3;state.rescueUsed=true;selectedTool='carrot';
+ toast('🌱 Three free starter seeds! Plant, water, harvest, then sell.');
+ save();
+ return true;
+}
 function load(){
  try{state=validateSave(JSON.parse(localStorage.getItem(storageKey)))||DEFAULT();}catch{state=DEFAULT();}
- // One-time recovery for saves created before the first playable tutorial.
- // Do not reset the user's crops, purchases, or farm expansion.
- if(state.coins<4 && Object.values(state.seeds).every(n=>n===0) &&
-    state.plots.every(p=>!p) && Object.values(state.basket).every(n=>n===0)){
-   state.seeds.carrot=3;state.coins=12;save();
-   toast('🌱 Starter seeds and coins restored! Tap an empty bed to plant.');
- }
- updateAll();
+ maybeRescueFarm();updateAll();
 }
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));}catch{}}
 document.addEventListener('contextmenu',e=>e.preventDefault());
@@ -382,7 +399,9 @@ const clouds=[];
 for(let i=0;i<5;i++){const g=new THREE.Group();g.position.set((i-2)*8,12+i%2, -13-i*2);for(let j=0;j<4;j++){const cloud=orb(1.3,mat(0xffe9d2,.99),(j-1.5)*1.2,j%2*.35,0,g,1);cloud.castShadow=false;}scene.add(g);clouds.push(g)}
 function canStand(x,z){
  if(x < -11.35 || x > 11.35 || z < -9.65 || z > 9.65)return false;
- return !obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ);
+ if(obstacles.some(o => o.kind==='circle' ? Math.hypot(x-o.x,z-o.z)<o.r : Math.abs(x-o.x)<o.halfX && Math.abs(z-o.z)<o.halfZ))return false;
+ if(typeof plots!=='undefined'&&plots.some(p=>p.i<plotLimit()&&Math.abs(x-p.x)<.62&&Math.abs(z-p.z)<.68))return false;
+ return true;
 }
 function slideMove(x,z,stepX,stepZ){
  const bothX=x+stepX,bothZ=z+stepZ;
@@ -449,50 +468,67 @@ const farmerIllustrations={
  farmer_walk:illustratedSprite('farmer_walk',scene,0,0,6,1.95,2.77,false),
  farmer_water:illustratedSprite('farmer_water',scene,0,0,6,2.04,2.72,false)
 };
-// Dedicated back-view illustrations for walking toward the top of the farm.
-const backLoader=new THREE.TextureLoader();
-for(const [key,path] of Object.entries({
- farmer_back_idle:'/games/sunpatch/sprites/farmer_back.svg',
- farmer_back_walk:'/games/sunpatch/sprites/farmer_back.svg'
-})){
- backLoader.load(path,texture=>{
-  texture.colorSpace=THREE.SRGBColorSpace;
-  const sprite=farmerIllustrations[key];
-  sprite.material.dispose();
-  sprite.material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
-  sprite.userData.backReady=true;
- },undefined,()=>{farmerIllustrations[key].userData.backReady=false});
-}
+// Every directional pose and the vendor now come from one consistent image pack.
 const vendorIllustration=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,opacity:0,depthWrite:false}));
-vendorIllustration.center.set(.5,0);vendorIllustration.position.set(8.35,0,-1.8);vendorIllustration.scale.set(1.9,2.9,1);
+vendorIllustration.center.set(.5,0);
+vendorIllustration.position.set(8.35,0,-1.8);
+vendorIllustration.scale.set(1.75,2.62,1);
+vendorIllustration.visible=false;
 scene.add(vendorIllustration);
-new THREE.TextureLoader().load('/games/sunpatch/sprites/vendor.svg',texture=>{
- texture.colorSpace=THREE.SRGBColorSpace;
- vendorIllustration.material.dispose();
- vendorIllustration.material=new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false});
- vendor.visible=false;
-},undefined,()=>{vendorIllustration.visible=false;vendor.visible=true});
+const characterAtlasMap={vendor_front:[0,0],vendor_back:[1,0],
+ farmer_back_idle:[0,1],farmer_back_walk:[1,1]};
+function loadCharacterAtlas(){
+ new THREE.TextureLoader().load('/games/sunpatch/sprites/sunpatch_characters.webp', texture=>{
+  texture.colorSpace=THREE.SRGBColorSpace;
+  texture.magFilter=THREE.LinearFilter;
+  for(const [key,[column,row]] of Object.entries(characterAtlasMap)){
+   const tile=texture.clone();
+   tile.repeat.set(.5,.5);tile.offset.set(column*.5,1-(row+1)*.5);tile.needsUpdate=true;
+   const sprite=key==='vendor_front'?vendorIllustration:farmerIllustrations[key];
+   if(!sprite)continue;
+   sprite.material.dispose();
+   sprite.material=new THREE.SpriteMaterial({
+    map:tile,transparent:true,alphaTest:.09,depthWrite:false,depthTest:true
+   });
+   sprite.userData.backReady=true;
+  }
+  vendorIllustration.visible=true;vendor.visible=false;
+ },undefined,()=>{
+  vendorIllustration.visible=false;vendor.visible=true;
+  toast('Some character artwork failed to load. Reload to try again.');
+ });
+}
 const farmerShadow=new THREE.Mesh(
  new THREE.CircleGeometry(.43,24),
  new THREE.MeshBasicMaterial({color:0x503e23,transparent:true,opacity:.17,depthWrite:false})
 );
 farmerShadow.rotation.x=-Math.PI/2;farmerShadow.position.y=.02;farmerShadow.visible=false;scene.add(farmerShadow);
+let lastFarmerFacingAway=false;
 function updateIllustratedFarmer(){
  if(!artReady)return;
- const front=actionFX?.kind==='water'?'farmer_water':walking?'farmer_walk':'farmer_idle';
- const towardCamera=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
+ const cameraTowards=new THREE.Vector3(camera.position.x-player.position.x,0,camera.position.z-player.position.z).normalize();
  const travel=new THREE.Vector3(Math.sin(player.rotation.y),0,Math.cos(player.rotation.y));
- const away=walking && travel.dot(towardCamera)<-.36;
- const back=walking?'farmer_back_walk':'farmer_back_idle';
- const pose=away&&farmerIllustrations[back].userData.backReady?back:front;
- const right=new THREE.Vector3(towardCamera.z,0,-towardCamera.x);
- const facing=travel.dot(right)>=0?1:-1;
- for(const [kind,sprite] of Object.entries(farmerIllustrations)){
-  sprite.visible=kind===pose;
-  sprite.position.set(player.position.x,walking?.025*Math.sin(walkClock*2):0,player.position.z);
-  sprite.scale.x=Math.abs(sprite.scale.x)*((kind.startsWith('farmer_back'))?1:facing);
+ if(walking){
+  const dot=travel.dot(cameraTowards);
+  if(dot<-.28)lastFarmerFacingAway=true;
+  else if(dot>.28)lastFarmerFacingAway=false;
  }
- farmerShadow.visible=true;farmerShadow.position.x=player.position.x;farmerShadow.position.z=player.position.z;
+ const useBack=lastFarmerFacingAway &&
+   farmerIllustrations.farmer_back_idle.userData.backReady &&
+   farmerIllustrations.farmer_back_walk.userData.backReady;
+ const walkingFrame=Math.floor(walkClock*1.15)%2===0;
+ let pose=useBack?(walking&&!walkingFrame?'farmer_back_walk':'farmer_back_idle'):
+  actionFX?.kind==='water'?'farmer_water':
+  walking&&walkingFrame?'farmer_walk':'farmer_idle';
+ const cameraRight=new THREE.Vector3(cameraTowards.z,0,-cameraTowards.x);
+ const flip=travel.dot(cameraRight)<0?-1:1;
+ for(const [name,sprite] of Object.entries(farmerIllustrations)){
+  sprite.visible=name===pose;
+  sprite.position.set(player.position.x,walking?.025*Math.sin(walkClock*2):0,player.position.z);
+  sprite.scale.x=Math.abs(sprite.scale.x)*(useBack?1:flip);
+ }
+ farmerShadow.visible=true;
+ farmerShadow.position.set(player.position.x,.02,player.position.z);
 }
 
 let actionFX=null;
@@ -687,16 +723,45 @@ for(const [x,z] of plotCoordinates){
  plotMap.set(touchTarget,i);
 }
 let focusedPlot=-1;
+function updateGuide(){
+ const unlocked=state.plots.slice(0,plotLimit());
+ const hasBasket=Object.values(state.basket).some(v=>v>0);
+ const ripe=unlocked.some(p=>p&&p.growth>=CROPS[p.type].days);
+ const needsWater=unlocked.some(p=>p&&!p.watered&&p.growth<CROPS[p.type].days);
+ const growing=unlocked.some(p=>p&&p.growth<CROPS[p.type].days);
+ const hasSeeds=Object.values(state.seeds).some(n=>n>0);
+ let icon='🌱',message='Tap a brown bed. Your farmer walks there and plants.',target='plant';
+ if(hasBasket){icon='🏪';message='Your basket has produce! Tap Market → Sell for coins.';target='market'}
+ else if(ripe){icon='🧺';message='Crops are ripe! Tap Harvest, then tap the ready bed.';target='harvest'}
+ else if(needsWater){icon='💧';message='Crops need a drink. Tap Water, then tap a planted bed.';target='water'}
+ else if(growing){icon='☀️';message='Watered! Tap Next morning to grow your crops.';target=''}
+ else if(!hasSeeds){icon='🪙';message='Buy a carrot seed at Market for 4 coins, then plant it.';target='market'}
+ $('guideIcon').textContent=icon;$('guideText').textContent=message;
+ for(const button of document.querySelectorAll('.tool'))button.classList.toggle('guide-target',
+  button.dataset.tool===target||button.dataset.panel===target);
+}
 function refreshPlotHint(){
  if(focusedPlot>=plotLimit())focusedPlot=-1;
- if(focusedPlot<0){$('prompt').textContent='🌱 Tap a brown bed to plant • drag to walk';return;}
- const crop=state.plots[focusedPlot];
- if(!crop){$('prompt').textContent='🌱 Empty bed • tap to plant '+titleCase(CROPS[selectedTool]?selectedTool:'carrot');return;}
- const total=CROPS[crop.type].days;
- const progress=Math.min(total,crop.growth);
- $('prompt').textContent=progress===total
-   ? crop.type[0].toUpperCase()+crop.type.slice(1)+' ready! Choose Harvest 🧺'
-   : crop.type[0].toUpperCase()+crop.type.slice(1)+' • '+progress+'/'+total+' watered mornings'+(crop.watered?' • watered 💧':' • needs water 💧');
+ let message='';
+ if(focusedPlot<0){
+  if(selectedTool==='water')message='💧 Tap a planted bed. She walks there and waters it.';
+  else if(selectedTool==='harvest')message='🧺 Tap a ripe crop. She walks there to harvest.';
+  else if(!state.seeds[selectedTool])message='🏪 Out of seeds • buy one at Market.';
+  else message='🌱 Tap a brown bed • she walks over and plants';
+ }else{
+  const crop=state.plots[focusedPlot];
+  if(!crop){
+   message=selectedTool==='water'||selectedTool==='harvest'
+     ?'This bed is empty • select Plant first'
+     : '🌱 Empty bed • tap to plant '+titleCase(selectedTool);
+  }else{
+   const ready=crop.growth>=CROPS[crop.type].days;
+   message=ready?'🧺 '+titleCase(crop.type)+' ready • choose Harvest':
+    titleCase(crop.type)+' · '+crop.growth+'/'+CROPS[crop.type].days+
+    ' mornings'+(crop.watered?' · watered ✅':' · needs water 💧');
+  }
+ }
+ $('prompt').textContent=message;
 }
 function focusPlot(index){
  focusedPlot=index;
@@ -740,7 +805,12 @@ function makeWorker(kind,index){
  const texture=new THREE.CanvasTexture(bubbleCanvas);
  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.67,.67),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
  badge.position.set(0,2.65,0);badge.rotation.x=-.55;group.add(badge);
- const worker={kind,group,legs,index,target:{x:-2+index*2,z:5.8},timer:2+index*1.8,bob:0,
+ const artKind={water:'farmer_water',harvest:'farmer_idle',plant:'farmer_walk'}[kind];
+ const sprite=illustratedSprite(artKind,scene,group.position.x,0,group.position.z,1.42,2.10,false);
+ const roleIcon=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+ roleIcon.center.set(.5,0);roleIcon.position.set(group.position.x,2.20,group.position.z);
+ roleIcon.scale.set(.5,.5,1);roleIcon.visible=false;scene.add(roleIcon);
+ const worker={kind,group,legs,sprite,roleIcon,index,target:{x:-2+index*2,z:5.8},timer:2+index*1.8,bob:0,
   pickTarget(){
    const unlocked=plots.filter(plot=>plot.i<plotLimit());
    const list=unlocked.filter(p=>this.kind==='water'?!!state.plots[p.i]:this.kind==='harvest'
@@ -757,7 +827,7 @@ function makeWorker(kind,index){
 ['water','harvest','plant'].forEach(makeWorker);
 function animateWorkers(dt){
  for(const w of workerVisuals){
-  if(!w.group.visible)continue;
+  if(!w.group.visible&&!w.sprite.visible)continue;
   w.timer-=dt;
   const vx=w.target.x-w.group.position.x,vz=w.target.z-w.group.position.z,d=Math.hypot(vx,vz);
   if(d<.12){
@@ -772,10 +842,15 @@ function animateWorkers(dt){
    w.legs[0].rotation.x=Math.sin(w.bob)*.44;
    w.legs[1].rotation.x=-w.legs[0].rotation.x;
   }
+  if(artReady&&w.sprite.visible){
+   w.sprite.position.set(w.group.position.x,.02+Math.sin(w.bob)*.02,w.group.position.z);
+   w.sprite.scale.x=Math.abs(w.sprite.scale.x)*(vx<-.01?-1:1);
+   w.roleIcon.position.set(w.group.position.x,2.18,w.group.position.z);
+  }
  }
 }
 function tickFarm(dt){
- if(document.hidden||activePanel||!tutorialComplete)return;
+ if(document.hidden||activePanel||!tutorial.hidden)return;
  state.secondsLeft-=dt;
  gameSaveClock+=dt;
  if(state.secondsLeft<=0){nextMorning('timer');gameSaveClock=0}
@@ -783,31 +858,21 @@ function tickFarm(dt){
  clockHUD();
 }
 let walking=false,walkClock=0,activePanel=null,gameSaveClock=0;
-let tutorialComplete=localStorage.getItem('sunpatch-tutorial-v2')==='done';
-function setTutorial(step){
- const el=$('tutorial');
- if(!el)return;
- const copy=[
-  ['🌱','Plant your first carrot','Tap an empty brown garden bed. Your farmer walks there and plants automatically.','Got it'],
-  ['💧','Water your crops','Tap the blue watering can below, then tap the planted bed.','Next'],
-  ['☀️','Let your farm grow','Tap Next morning or wait for the short day to end. Crops grow after watered mornings.','Next'],
-  ['🧺','Harvest and sell','Tap the basket, then a ripe bed. Tap the farm stand to sell produce and buy seeds.','Start farming']
- ];
- if(step>=copy.length){tutorialComplete=true;localStorage.setItem('sunpatch-tutorial-v2','done');el.hidden=true;return}
- const [emoji,title,description,button]=copy[step];
- $('tutorialIcon').textContent=emoji;$('tutorialTitle').textContent=title;
- $('tutorialText').textContent=description;$('tutorialNext').textContent=button;
- el.hidden=false;el.dataset.step=String(step);
-}
-$('tutorialNext').addEventListener('click',()=>{
- const step=Number($('tutorial').dataset.step||0);
- setTutorial(step+1);
+// A brief optional help card, not a gate that prevents the player from starting.
+let tutorialComplete=true;
+const tutorial=$('tutorial');
+$('help').addEventListener('click',()=>{
+ $('tutorialIcon').textContent='🎮';
+ $('tutorialTitle').textContent='Play Sunpatch Farm';
+ $('tutorialText').textContent='🌱 Plant: tap a brown bed. Your farmer walks there and plants. 💧 Water: select the watering can and tap the crop. ☀️ Advance a day, then repeat until ripe. 🧺 Harvest, then 🏪 Market to sell. Drag your finger anywhere to walk.';
+ $('tutorialNext').textContent='Back to game';
+ tutorial.hidden=false;clockHUD();
 });
-if(!tutorialComplete)setTutorial(0);
+$('tutorialNext').addEventListener('click',()=>{tutorial.hidden=true;clockHUD()});
 const number=n=>n.toLocaleString();
 const titleCase=s=>s[0].toUpperCase()+s.slice(1);
 function clockHUD(){
- $('timeRemaining').textContent=activePanel?'⏸ Paused':'⏳ '+Math.max(0,Math.ceil(state.secondsLeft))+'s';
+ $('timeRemaining').textContent=activePanel||!tutorial.hidden?'⏸ Paused':'⏳ '+Math.max(0,Math.ceil(state.secondsLeft))+'s';
  $('dayProgressFill').style.width=(100*Math.max(0,state.secondsLeft)/DAY_SECONDS)+'%';
 }
 function toolbarStatus(){
@@ -816,7 +881,7 @@ function toolbarStatus(){
  });
  $('seedType').textContent=CROPS[selectedTool]?({carrot:'🥕',tomato:'🍅',pumpkin:'🎃'}[selectedTool])+' '+titleCase(selectedTool):'Pick seed';
 }
-function buyCost(kind){return CROPS[kind].price*3;}
+function buyCost(kind,amount=1){return CROPS[kind].price*amount;}
 function panelRow(title,description,buttonLabel,action,disabled=false){
  return '<div class="shoprow"><div><strong>'+title+'</strong><div class="desc">'+description+'</div></div>'+
   '<button type="button" data-act="'+action+'"'+(disabled?' disabled':'')+'>'+buttonLabel+'</button></div>';
@@ -833,7 +898,7 @@ function panelView(){
    const selected=selectedTool===kind;
    html+='<div class="market-crop"><span class="crop-picture" aria-hidden="true">'+emojis[kind]+'</span>'+
     '<span class="crop-quantity">🌱 '+state.seeds[kind]+' · '+CROPS[kind].days+' ☀️</span>'+
-    '<button type="button" data-act="buy:'+kind+'" aria-label="Buy three '+kind+' seeds for '+buyCost(kind)+' coins"'+(state.coins<buyCost(kind)?' disabled':'')+'>+3 🪙 '+buyCost(kind)+'</button>'+
+    '<button type="button" data-act="buy1:'+kind+'" aria-label="Buy one '+kind+' seed for '+buyCost(kind)+' coins"'+(state.coins<buyCost(kind)?' disabled':'')+'>+1 🌱 🪙 '+buyCost(kind)+'</button>'+
     '<button type="button" class="'+(selected?'is-selected':'')+'" data-act="select:'+kind+'" aria-label="Plant '+kind+'">'+(selected?'✓':'🌱')+'</button></div>';
   }
   const basketTotal=Object.entries(state.basket).reduce((n,[k,q])=>n+q*CROPS[k].value,0);
@@ -888,12 +953,14 @@ function sellBasket(){
  toast('Sold your harvest for '+number(earnings)+' coins! 🪙');
  updateAll();save();
 }
-function buySeeds(kind){
+function buySeeds(kind,amount=1){
  if(!CROPS[kind])return;
- const cost=buyCost(kind);
- if(!isBuyable(cost)){toast('Not enough coins for seeds');return}
- state.coins-=cost;state.seeds[kind]+=3;
- toast('Bought three '+kind+' seeds 🌱');
+ const cost=buyCost(kind,amount);
+ if(!isBuyable(cost)){toast('Not enough coins. Harvest and sell something first.');return}
+ state.coins-=cost;state.seeds[kind]+=amount;
+ selectedTool=kind;
+ if(amount===1)closePanel();
+ toast('🌱 '+(amount===1?'Seed ready! Tap a brown bed to walk and plant.':'Bought '+amount+' '+kind+' seeds.'));
  updateAll();save();
 }
 function hireWorker(kind){
@@ -935,7 +1002,8 @@ $('panelBody').addEventListener('click',event=>{
  const button=event.target.closest('button[data-act]');
  if(!button||button.disabled)return;
  const [action,arg]=button.dataset.act.split(':');
- if(action==='buy')buySeeds(arg);
+ if(action==='buy1')buySeeds(arg,1);
+ else if(action==='buy')buySeeds(arg,3);
  else if(action==='select'){
   selectedTool=arg;toolbarStatus();closePanel();toast('Selected '+arg+' seeds 🌱');
  }else if(action==='sell')sellBasket();
@@ -953,17 +1021,23 @@ function updateAll(){
   const unlocked=plot.i<plotLimit();plot.group.visible=unlocked;
   if(unlocked)cropMesh(plot);
  }
- workerVisuals.forEach(worker=>{worker.group.visible=state.hires[worker.kind]&&!state.staffPaused[worker.kind]});
+ workerVisuals.forEach(worker=>{
+  const active=state.hires[worker.kind]&&!state.staffPaused[worker.kind];
+  worker.group.visible=active&&!artReady;
+  worker.sprite.visible=active&&artReady;
+  worker.roleIcon.visible=active&&artReady;
+});
  refreshPlotHint();
+ updateGuide();
  if(activePanel)panelView();
 }
-function interact(plot){
+function interact(plot,tool=selectedTool){
  if(!plot)return;
  if(plot.i>=plotLimit()){showPanelOnly('land');return}
  focusPlot(plot.i);
  const crop=state.plots[plot.i];
  let action=null;
- if(selectedTool==='water'){
+ if(tool==='water'){
   if(!crop)return toast('Plant some seeds in this bed first 🌱');
   if(crop.watered)return toast('This bed is already watered 💧');
   const maxCount=[0,1,3,6][state.upgrades.water];
@@ -975,21 +1049,15 @@ function interact(plot){
    if(state.plots[p.i]&&!state.plots[p.i].watered){state.plots[p.i].watered=true;waterCount++}
   }
   action='water';toast('Watered '+waterCount+' bed'+(waterCount===1?'':'s')+' 💧');
- }else if(selectedTool==='harvest'){
+ }else if(tool==='harvest'){
   if(!crop)return toast('That bed is empty');
   if(crop.growth<CROPS[crop.type].days)return toast('Growing: '+crop.growth+'/'+CROPS[crop.type].days+' watered mornings 🌱');
   state.basket[crop.type]++;state.plots[plot.i]=null;action='harvest';toast('Harvested '+crop.type+'! Visit the farm stand 🧺');
  }else{
   if(crop)return toast('There is already a plant here. Select Water or Harvest.');
-  if(state.seeds[selectedTool]<1){
-   if(state.coins<buyCost(selectedTool)&&Object.values(state.seeds).every(n=>n===0)){
-    state.seeds.carrot+=3;state.coins+=12;
-    toast('🌱 Free starter carrots added so you can keep farming!');
-    selectedTool='carrot';updateAll();save();
-   }else{showPanelOnly('market');return toast('Out of seeds! Buy more at the stand.')}
- }
-  state.seeds[selectedTool]--;state.plots[plot.i]={type:selectedTool,growth:0,watered:state.rain};
-  action='plant';toast('Planted '+selectedTool+' 🌱');
+  if(state.seeds[tool]<1){showPanelOnly('market');toast('Buy a seed at the Market first 🌱');return}
+  state.seeds[tool]--;state.plots[plot.i]={type:tool,growth:0,watered:state.rain};
+  action='plant';toast('Planted '+tool+' 🌱');
  }
  playAction(action,plot);updateAll();save();
 }
@@ -1057,7 +1125,7 @@ $('reset').addEventListener('click',()=>{
 });
 function setTool(name){
  selectedTool=name==='plant'?(CROPS[selectedTool]?selectedTool:'carrot'):name;
- toolbarStatus();
+ toolbarStatus();updateGuide();refreshPlotHint();
  toast(name==='water'?'Tap a planted bed to water it.':name==='harvest'?'Tap ripe crops to harvest them.':
    'Planting '+selectedTool+' • select another seed at the market.');
 }
@@ -1149,8 +1217,49 @@ function routeTo(x,z){
 }
 function queueRoute(x,z,plot=null){
  const route=routeTo(x,z);
- if(!route){toast('No clear path there. Try tapping closer.');return;}
- queued={plot,path:route,index:0,blocked:0};
+ if(!route){toast('No clear path there. Try tapping closer.');return false;}
+ queued={plot,path:route,index:0,blocked:0,arrival:.18};
+ return true;
+}
+function routeToBed(plot){
+ const spots=[
+  {x:plot.x,z:plot.z+1.23},{x:plot.x-1.22,z:plot.z},
+  {x:plot.x+1.22,z:plot.z},{x:plot.x,z:plot.z-1.23},
+  {x:plot.x-1.13,z:plot.z+1.13},{x:plot.x+1.13,z:plot.z+1.13},
+  {x:plot.x-1.13,z:plot.z-1.13},{x:plot.x+1.13,z:plot.z-1.13}
+ ];
+ let best=null,shortest=Infinity;
+ for(const target of spots){
+  if(!canStand(target.x,target.z))continue;
+  const path=routeTo(target.x,target.z);
+  if(!path?.length)continue;
+  const last=path[path.length-1];
+  if(Math.hypot(last.x-plot.x,last.z-plot.z)>1.68)continue;
+  let length=0,previous=player.position;
+  for(const point of path){length+=Math.hypot(point.x-previous.x,point.z-previous.z);previous=point}
+  if(length<shortest){shortest=length;best={plot,path,index:0,blocked:0,arrival:.18,tool:selectedTool}}
+ }
+ if(best){queued=best;return true}
+ return false;
+}
+function beginFarmAction(plot){
+ if(!plot||plot.i>=plotLimit())return;
+ const crop=state.plots[plot.i];
+ if(selectedTool==='water'&&(!crop||crop.watered)){toast(!crop?'Plant here first 🌱':'Already watered 💧');return}
+ if(selectedTool==='harvest'&&(!crop||crop.growth<CROPS[crop.type].days)){
+  toast(!crop?'This bed is empty':'Not ripe: '+crop.growth+'/'+CROPS[crop.type].days+' mornings');return;
+ }
+ if(CROPS[selectedTool]){
+  if(crop){toast('This bed is occupied. Water or harvest it.');return}
+  if(!state.seeds[selectedTool]){
+   maybeRescueFarm();
+   if(!state.seeds[selectedTool]){showPanelOnly('market');toast('Tap +1 under a seed to buy it 🌱');return}
+  }
+ }
+ focusPlot(plot.i);
+ if(Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.55){interact(plot);return}
+ if(routeToBed(plot))toast('🚶🏾‍♀️ Walking to the '+(crop?crop.type:'empty')+' bed…');
+ else toast('No safe walking route. Try another nearby bed.');
 }
 const keys=new Set();
 function keyName(k){return k==='ArrowUp'?'w':k==='ArrowDown'?'s':k==='ArrowLeft'?'a':k==='ArrowRight'?'d':k.toLowerCase();}
@@ -1194,12 +1303,7 @@ function tapScene(x,y){
   const plot=plots[plotMap.get(hits[0].object)];
   if(!plot)return;
   focusPlot(plot.i);
-  // Selecting a plot always completes the action once the character has walked close enough.
-  const d=Math.hypot(plot.x-player.position.x,plot.z-player.position.z);
-  // Tapping a bed is the primary control; planting does not require pathfinding.
-  // Movement is visual feedback, never a blocker to planting.
-  interact(plot);queued=null;
-  queueRoute(plot.x,plot.z,null);
+  beginFarmAction(plot);
   return;
  }
  // Tapping the physical farm stand opens the same market as the toolbar.
@@ -1248,12 +1352,12 @@ function animate(){
   if(!waypoint){queued=null;}
   else{
    const vx=waypoint.x-player.position.x,vz=waypoint.z-player.position.z,d=Math.hypot(vx,vz);
-   const last=queued.index===queued.path.length-1,arrival=last?(queued.plot?1.27:.18):.24;
+   const last=queued.index===queued.path.length-1,arrival=last?(queued.arrival??.18):.24;
    if(d<=arrival){
     if(!last){queued.index++}
     else{
-     const plot=queued.plot;queued=null;
-     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.75)interact(plot);
+     const plot=queued.plot,tool=queued.tool;queued=null;
+     if(plot&&Math.hypot(plot.x-player.position.x,plot.z-player.position.z)<=1.70)interact(plot,tool);
      else if(plot)toast('Move a little closer to that bed.');
     }
    }else{dx=vx/d;dz=vz/d;moveStrength=last?THREE.MathUtils.clamp((d-arrival)/1.35,.38,1):1}
@@ -1287,9 +1391,11 @@ function animate(){
  armL.rotation.x=-stride*.52;armR.rotation.x=stride*.52;
  player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
- look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+7.9,12.7,player.position.z+14.1);
- camera.position.lerp(camTarget,Math.min(1,delta*3.5));
+ // The camera follows gently while keeping the farm beds visible.
+ look.set(THREE.MathUtils.clamp(player.position.x*.48,-4.5,4.5),0,
+          THREE.MathUtils.clamp(player.position.z*.43,-3.5,3.5));
+ camTarget.set(look.x+8.4,13.3,look.z+15.2);
+ camera.position.lerp(camTarget,Math.min(1,delta*2.6));
  camera.lookAt(look.x,1.05,look.z);
  swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
  vendorArm.rotation.z=-.65+Math.sin(sceneTime*2.2)*.15;
@@ -1302,7 +1408,7 @@ function animate(){
  updateIllustratedFarmer();
  renderer.render(scene,camera);
 }
-loadIllustratedArt();load();animate();if(tutorialComplete)toast('🌱 Tap an empty brown bed to plant!');
+loadIllustratedArt();loadCharacterAtlas();load();animate();if(tutorialComplete)toast('🌱 Tap an empty brown bed to plant!');
 </script>
 <script>
 window.addEventListener('error',function(e){
