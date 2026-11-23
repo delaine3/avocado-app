@@ -30,7 +30,20 @@ function feedback(text){
 function renderHUD(){
  $("coin").textContent="🪙 "+state.coins;
  $("beds").textContent="🌿 "+state.unlocked+" / "+rules.TOTAL;
+ $("carry").textContent="🥕 "+state.carried+" / "+rules.capacity(state);
+ const next=rules.CARRIERS[state.carrier+1];
+ $("upgradeBtn").textContent=next?"⬆️ "+next.icon+" "+next.capacity+" · 🪙"+next.price:"⭐ MAX";
+ $("upgradeBtn").disabled=!next||state.coins<next.price;
+ $("sellBtn").textContent="🏪 Sell "+state.carried+" · 🪙"+(state.carried*rules.HARVEST_VALUE);
+ $("sellBtn").disabled=!state.carried;
 }
+$("upgradeBtn").addEventListener("click",()=>{
+ if(!scene)return;
+ const result=rules.upgrade(state);
+ if(result.ok){save();scene.renderHUD();scene.drawBeds();}
+ feedback(result.message);
+});
+$("sellBtn").addEventListener("click",()=>{if(scene)scene.goToMarket();});
 $("helpBtn").addEventListener("click",()=>{$("guide").hidden=false;if(scene)scene.cancelWalk();});
 $("closeGuide").addEventListener("click",()=>{$("guide").hidden=true;});
 window.addEventListener("message",e=>{
@@ -49,7 +62,7 @@ class LittleFarm extends Phaser.Scene{
   this.facing="front";this.sideFlipped=false;this.isWalking=false;this.walkCycle=0;
   this.route=[];this.destination=null;this.pointerDrag=null;
   this.nodes=[];this.highlight=null;this.hero=null;this.shadow=null;
-  this.actionPoseUntil=0;this.tintClock=0;this.stuckTime=0;
+  this.actionPoseUntil=0;this.tintClock=0;this.stuckTime=0;this.carrySprite=null;
   this.trees=[[90,220,1.05],[280,180,1.04],[455,185,1.10],
    [655,170,1.12],[830,175,1.05],[1040,150,1.10],[1310,200,1.04],
    [145,955,1.16],[1325,905,1.03]];
@@ -70,6 +83,8 @@ class LittleFarm extends Phaser.Scene{
    .setOrigin(.5,1).setDisplaySize(105,154).setDepth(1250);
   this.vendor=this.add.image(1201,532,"farmPeopleClean",5)
    .setOrigin(.5,1).setDisplaySize(103,157).setDepth(540);
+  this.carrySprite=this.add.image(this.heroX,this.heroY-92,"farmArt",7)
+   .setDisplaySize(53,47).setDepth(1260).setVisible(false);
   this.input.on("pointerdown",pointer=>{
    if(!$("guide").hidden)return;
    this.pointerDrag={id:pointer.id,x:pointer.x,y:pointer.y,
@@ -202,7 +217,7 @@ class LittleFarm extends Phaser.Scene{
    // The bed itself carries its next action; no instruction paragraphs.
    const actionIcon={
     empty:state.coins>=rules.SEED_COST||state.seeds>0?"🌱":"🪙",
-    planted:"💧",growing:"⏳",ready:"🧺"
+    planted:"💧",growing:"⏳",ready:state.carried>=rules.capacity(state)?"🏪":"🥕"
    }[crop.phase];
    const showIcon=crop.phase!=="empty"||active;
    if(showIcon){
@@ -268,7 +283,7 @@ class LittleFarm extends Phaser.Scene{
     this.goToBed(i,"farm");return;
    }
   }
-  if(x>1020&&x<1325&&y>260&&y<530)return;
+  if(x>1020&&x<1325&&y>260&&y<590){this.goToMarket();return;}
   this.goToGround(x,y);
  }
  safePath(point){
@@ -302,6 +317,14 @@ class LittleFarm extends Phaser.Scene{
   }
   return best;
  }
+ goToMarket(){
+  const point={x:1072,y:567};
+  const route=this.safePath(point);
+  if(!route){feedback("⛔");return;}
+  this.route=route;
+  this.destination={kind:"market",point,attempts:0,excluded:[]};
+  this.stuckTime=0;
+ }
  goToBed(index,kind){
   const next=rules.nextCost(state);
   const active=state.plots.slice(0,state.unlocked).some(p=>p.phase!=="empty");
@@ -331,10 +354,12 @@ class LittleFarm extends Phaser.Scene{
   const intent=this.destination;
   if(intent.attempts>=3){this.cancelWalk();feedback("⛔");return;}
   intent.attempts++;
-  const next=this.approachFor(intent.index,intent.excluded);
+  const next=intent.kind==="market"?
+   (this.safePath({x:1094,y:592})?{route:this.safePath({x:1094,y:592}),point:{x:1094,y:592}}:null):
+   this.approachFor(intent.index,intent.excluded);
   if(!next){
    // Radius-based interaction prevents a failed grid endpoint from blocking farming.
-   const p=S[intent.index];
+   const p=intent.kind==="market"?{x:1072,y:567}:S[intent.index];
    if(Math.hypot(p.x-this.heroX,p.y-this.heroY)<=173){
     this.finishWalk();return;
    }
@@ -351,15 +376,28 @@ class LittleFarm extends Phaser.Scene{
  finishWalk(){
   const intent=this.destination;this.cancelWalk();
   if(!intent||intent.kind==="walk")return;
+  if(intent.kind==="market"){
+   const sale=rules.sell(state);
+   if(sale.ok){save();this.renderHUD();this.drawBeds();}
+   feedback(sale.message);
+   if(sale.ok){
+    const fx=this.add.text(1100,475,"🪙 +"+sale.earned,{fontSize:"35px",fontStyle:"bold",color:"#fff4b7",stroke:"#74491e",strokeThickness:5}).setOrigin(.5).setDepth(2000);
+    this.tweens.add({targets:fx,y:fx.y-60,alpha:0,duration:1100,onComplete:()=>fx.destroy()});
+   }
+   return;
+  }
   const index=intent.index;
   const result=intent.kind==="unlock"?rules.unlock(state,index):
    rules.plotAction(state,index,Date.now());
   if(result.ok){
    save();this.drawBeds();renderHUD();
    // Only brief, visual feedback for farming actions.
-   if(result.action==="harvest")feedback("🪙 +"+result.earned);
+   if(result.action==="harvest"){
+    feedback("🥕 "+state.carried+" / "+rules.capacity(state));
+    if(state.carried>=rules.capacity(state))this.time.delayedCall(450,()=>this.goToMarket());
+   }
    else if(result.action==="unlock")feedback("➕");
-   const p=S[index],marker=result.action==="harvest"?"🪙 +12":
+   const p=S[index],marker=result.action==="harvest"?"🥕 +1":
     result.action==="water"?"💦":result.action==="unlock"?"✨ ➕":"🌱";
    const fx=this.add.text(p.x,p.y-66,marker,{
     fontFamily:"Trebuchet MS,system-ui",fontSize:"35px",fontStyle:"bold",
@@ -388,6 +426,14 @@ class LittleFarm extends Phaser.Scene{
   this.hero.setPosition(this.heroX,this.heroY+(this.isWalking?Math.sin(this.walkCycle*.023)*3:0))
    .setDepth(this.heroY+9);
   this.shadow.setPosition(this.heroX,this.heroY-3).setDepth(this.heroY-5);
+  if(this.carrySprite){
+   this.carrySprite.setVisible(state.carried>0)
+    .setPosition(this.heroX+31,this.heroY-70+(this.isWalking?Math.sin(this.walkCycle*.023)*3:0))
+    .setDepth(this.heroY+16);
+   const frame=state.carrier>=3?11:state.carrier>=2?8:7;
+   if(this.carrySprite.frame.name!==frame)this.carrySprite.setFrame(frame);
+   this.carrySprite.setDisplaySize(state.carrier>=3?81:state.carrier>=2?67:53,state.carrier>=3?64:state.carrier>=2?57:47);
+  }
  }
  update(t,delta){
   const dt=Math.min(50,delta);
