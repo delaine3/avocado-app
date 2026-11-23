@@ -33,30 +33,74 @@ button{font:inherit;cursor:pointer;touch-action:manipulation;border:0}button:foc
 #prompt{position:absolute;z-index:5;left:50%;bottom:110px;transform:translateX(-50%);background:#fff7e9e8;color:#59442f;font-size:12px;font-weight:850;border-radius:999px;padding:8px 12px;text-align:center;white-space:nowrap;pointer-events:none}
 #error{display:none;position:absolute;z-index:20;inset:0;background:#f7eed9;padding:40px 25px;text-align:center;color:#634832;align-content:center;font-weight:700}
 #error h2{font-size:23px}
+#top{align-items:flex-start}
+.brand{padding:7px 16px 9px;background:linear-gradient(145deg,#b17a43,#714321);border:3px solid #eebd78;border-radius:19px;box-shadow:0 4px 0 #58321d,0 9px 22px #3d301c50}
+.brand strong{font-size:22px;line-height:1.15;color:#fff6d8;text-shadow:1px 2px #57371f;letter-spacing:-.04em}
+.brand small{color:#ffda8e;font-size:11px}
+.stats{background:#3e4729df;border:2px solid #eff1c46b;border-radius:21px;color:#ffedc3;font-size:14px}
+#top .stats{flex-wrap:wrap;justify-content:center}
+#right{top:82px;gap:6px}
+.pill{background:#fff1d2;border:2px solid #f2d39a;color:#64401e;box-shadow:0 4px 0 #b99464aa,0 8px 15px #30421f26}
+.pill.primary{background:linear-gradient(#9cce4e,#6ba72e);border-color:#e8f6a6;color:#243f22}
+.pill.tiny{padding:7px 10px;font-size:11px}
+.toolbar{background:linear-gradient(165deg,#edb974,#eecb8f);border:4px solid #ffedb7;border-radius:24px;padding:7px 9px;box-shadow:0 5px 0 #aa6f35,0 12px 20px #3a342d40}
+.tool{background:linear-gradient(#fffdf1,#f7e0ac);border:2px solid #f7d99b;border-radius:19px;color:#6b3f23;box-shadow:0 3px 0 #c59257;min-height:73px}
+.tool[aria-pressed=true]{background:linear-gradient(#b9dd5c,#8cbe36);border-color:#fff49b;color:#315124;box-shadow:0 4px 0 #658e23}
+.tool .emoji{font-size:26px;line-height:30px}
+.tool .label{font-size:12px}
+#shop{top:94px;max-width:370px;width:min(380px,calc(100% - 18px));max-height:calc(100dvh - 205px);overflow:auto;overscroll-behavior:contain;background:#fff4dcf7;border:3px solid #f2d6a3;border-radius:21px}
+#shop h2{font-size:21px}
+#shop p{font-size:12px}
+.panel-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#panelClose{border-radius:10px;background:#ebdfc7;color:#654425;padding:6px 11px;font-weight:900}
+.shoprow{align-items:flex-start;font-size:12px;gap:8px}
+.shoprow button{background:#81ae43;border:1px solid #e4f2b5;white-space:nowrap}
+.shoprow .desc{font-size:11px;opacity:.74;font-weight:500;margin-top:3px;max-width:220px}
+.shoprow button:disabled{background:#bdb59d;color:#575548;cursor:default}
+.sell{background:#ad6744;border:2px solid #efb880}
+#panelBody{display:grid;gap:4px}
+#panelBody strong{font-size:13px}
+#dayProgress{display:block;height:5px;overflow:hidden;margin-top:7px;border-radius:9px;background:#dfcda5}
+#dayProgressFill{display:block;height:100%;width:100%;background:linear-gradient(90deg,#f7b955,#95c64f);transition:width .25s linear}
+#timeRemaining{display:inline-block;font-size:12px;min-width:40px}
+#prompt{background:#fff6dff0;border:2px solid #e7bf71;color:#694622;font-weight:800;max-width:90vw;white-space:normal;box-shadow:0 3px 0 #b99859}
+#instructions{color:#fffbe5}
+@media(max-width:600px){.brand strong{font-size:15px}.brand{padding:7px 10px}.stats{font-size:11px;padding:7px}.pill{font-size:11px;padding:7px 8px}#right{top:72px}#shop{top:92px;max-height:calc(100dvh - 175px)}.tool{min-height:65px;flex-basis:60px}.tool .emoji{font-size:23px}.tool .label{font-size:10px}#top .stats{gap:6px}#prompt{right:6px;bottom:96px;font-size:11px;width:max-content;max-width:58vw}}
+
 @media(max-width:600px){#top{top:8px;left:8px;right:8px}.brand{padding:7px 9px}.brand strong{font-size:14px}.stats{padding:8px 9px;gap:8px;font-size:11px}#right{top:65px;right:8px}.pill{font-size:11px;padding:8px 10px}#shop{top:106px;right:8px}.tool{flex-basis:65px;padding:7px 5px;min-height:60px}.tool .emoji{font-size:20px}.tool .label{font-size:10px}#prompt{bottom:100px;font-size:10px;left:auto;right:8px;transform:none}#bottom{bottom:5px}}
 </style>
 </head>
 <body>
 <div id="scene" aria-label="Interactive three-dimensional farm"></div>
-<div id="top" class="hud"><div class="brand"><strong>🌻 Sunpatch Farm</strong><small>an AvoLog little world</small></div>
-<div class="stats"><span id="day">☀️ Day 1</span><span id="coins">🪙 120</span><span id="weather">🌤️ Clear</span></div></div>
-<div id="right" class="hud"><button class="pill" id="shopToggle" aria-expanded="false">🧺 Market & seeds</button><button class="pill primary" id="nextDay">🌙 Next morning</button><button class="pill" id="reset" title="Restart the farming simulation; does not touch real AvoLog plants">↻ Restart game</button></div>
-<div id="shop" class="card"><h2>🧺 The farm stand</h2><p>Buy seeds, water crops, then advance to the next morning. Carrots need 2 watered mornings, tomatoes 3, pumpkins 4. Game coins only.</p>
-<div class="shoprow"><span>🥕 Carrots · 2 watered mornings · 4 coins</span><button data-buy="carrot">Buy 3</button></div>
-<div class="shoprow"><span>🍅 Tomatoes · 3 watered mornings · 7 coins</span><button data-buy="tomato">Buy 3</button></div>
-<div class="shoprow"><span>🎃 Pumpkins · 4 watered mornings · 11 coins</span><button data-buy="pumpkin">Buy 3</button></div>
-<div class="shoprow"><span id="inventory">Harvest basket: empty</span></div>
-<button id="sell" class="sell">Sell everything in basket</button></div>
+<div id="top" class="hud">
+ <div class="brand"><strong>🌻 Sunpatch Farm</strong><small>GROW • SELL • EXPAND</small>
+ <span id="dayProgress" aria-label="Time until morning"><span id="dayProgressFill"></span></span></div>
+ <div class="stats"><span id="coins">🪙 120</span><span id="day">☀️ Day 1</span><span id="timeRemaining">⏳ 0:48</span><span id="weather">🌤️ Clear</span></div>
+</div>
+<div id="right" class="hud">
+ <button class="pill tiny" id="staffToggle">👩🏾‍🌾 Hire staff</button>
+ <button class="pill tiny" id="toolsToggle">🛠️ Upgrade tools</button>
+ <button class="pill primary" id="nextDay">🌅 Next morning</button>
+ <button class="pill tiny" id="reset" title="Restart game only">↻ Restart</button>
+</div>
+<div id="shop" class="card" role="dialog" aria-modal="false" aria-labelledby="panelTitle">
+ <div class="panel-head"><h2 id="panelTitle">🧺 Farm stand</h2><button id="panelClose" aria-label="Close shop">✕</button></div>
+ <p id="panelSubtitle">Sell your harvest and buy seeds.</p>
+ <div id="panelBody"></div>
+</div>
 <div id="tip" role="status" aria-live="polite"></div>
-<div id="prompt">Tap a bed to farm • Drag to walk 🌱</div>
-<div id="bottom" class="hud"><div class="toolbar" id="tools" role="group" aria-label="Farming tools">
-<button class="tool" data-tool="carrot" aria-pressed="true"><span class="emoji">🥕</span><span class="label">Carrot</span><span class="count" id="carrotQty">5 seeds</span></button>
-<button class="tool" data-tool="tomato" aria-pressed="false"><span class="emoji">🍅</span><span class="label">Tomato</span><span class="count" id="tomatoQty">3 seeds</span></button>
-<button class="tool" data-tool="pumpkin" aria-pressed="false"><span class="emoji">🎃</span><span class="label">Pumpkin</span><span class="count" id="pumpkinQty">2 seeds</span></button>
-<button class="tool" data-tool="water" aria-pressed="false"><span class="emoji">💧</span><span class="label">Water</span><span class="count">help it grow</span></button>
-<button class="tool" data-tool="harvest" aria-pressed="false"><span class="emoji">🧺</span><span class="label">Harvest</span><span class="count">pick ripe crops</span></button>
-</div><div id="instructions">Tap a plot to farm automatically • Drag anywhere in the scene to walk • WASD / arrows work on desktop</div></div>
-<div id="error"><h2>🌻 We couldn't start the 3D farm</h2><p>Check your internet connection and make sure your browser supports WebGL. Your AvoLog plant records are safe.</p></div>
+<div id="prompt">Tap a crop bed to plant • Drag to move 🌱</div>
+<div id="bottom" class="hud">
+ <div class="toolbar" id="tools" role="group" aria-label="Farming and farm management tools">
+  <button class="tool" data-tool="plant" aria-pressed="true"><span class="emoji">🌱</span><span class="label">Plant</span><span class="count" id="seedType">🥕 Carrot</span></button>
+  <button class="tool" data-tool="water" aria-pressed="false"><span class="emoji">💧</span><span class="label">Water</span><span class="count">Growing crops</span></button>
+  <button class="tool" data-tool="harvest" aria-pressed="false"><span class="emoji">🧺</span><span class="label">Harvest</span><span class="count">Pick & sell</span></button>
+  <button class="tool" data-panel="market" aria-pressed="false"><span class="emoji">🏪</span><span class="label">Market</span><span class="count">Seeds & sale</span></button>
+  <button class="tool" data-panel="land" aria-pressed="false"><span class="emoji">🌳</span><span class="label">Expand</span><span class="count">+4 plots</span></button>
+ </div>
+ <div id="instructions">Finger-drag to walk • Tap a crop bed to farm • Game automatically moves to the bed</div>
+</div>
+<div id="error"><h2>🌻 The farm could not load</h2><p>Check internet and WebGL support, then reload. Your AvoLog plants are safe.</p></div>
 <script type="module">
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js";
 
@@ -107,7 +151,7 @@ function validateSave(data){
   if(p&&(!CROPS[p.type]||!Number.isSafeInteger(p.growth)||p.growth<0||p.growth>100||typeof p.watered!=='boolean'))return null;
  }
  const oldExpansion=Math.max(0,Math.ceil((data.plots.length-INITIAL_PLOTS)/4));
- const expansion=safeInt(data.expansion,oldExpansion,MAX_EXPANSION,oldExpansion);
+ const expansion=safeInt(data.expansion,0,MAX_EXPANSION,oldExpansion);
  const hires=Object.fromEntries(Object.keys(HIRE_INFO).map(kind=>[kind,data.hires?.[kind]===true]));
  const upgrades=Object.fromEntries(Object.keys(UPGRADE_INFO).map(kind=>[kind,safeInt(data.upgrades?.[kind],1,3,1)]));
  return {
