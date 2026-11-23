@@ -210,7 +210,7 @@ function maybeRescueFarm(){
  const hasCrops=state.plots.some(Boolean);
  const hasHarvest=Object.values(state.basket).some(n=>n>0);
  if(state.rescueUsed||hasSeed||hasCrops||hasHarvest||state.coins>=CROPS.carrot.price)return false;
- state.seeds.carrot+=3;state.rescueUsed=true;
+ state.seeds.carrot+=3;state.rescueUsed=true;selectedTool='carrot';
  toast('🌱 Three free starter seeds! Plant, water, harvest, then sell.');
  save();
  return true;
@@ -805,7 +805,12 @@ function makeWorker(kind,index){
  const texture=new THREE.CanvasTexture(bubbleCanvas);
  const badge=new THREE.Mesh(new THREE.PlaneGeometry(.67,.67),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
  badge.position.set(0,2.65,0);badge.rotation.x=-.55;group.add(badge);
- const worker={kind,group,legs,index,target:{x:-2+index*2,z:5.8},timer:2+index*1.8,bob:0,
+ const artKind={water:'farmer_water',harvest:'farmer_idle',plant:'farmer_walk'}[kind];
+ const sprite=illustratedSprite(artKind,scene,group.position.x,0,group.position.z,1.42,2.10,false);
+ const roleIcon=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+ roleIcon.center.set(.5,0);roleIcon.position.set(group.position.x,2.20,group.position.z);
+ roleIcon.scale.set(.5,.5,1);roleIcon.visible=false;scene.add(roleIcon);
+ const worker={kind,group,legs,sprite,roleIcon,index,target:{x:-2+index*2,z:5.8},timer:2+index*1.8,bob:0,
   pickTarget(){
    const unlocked=plots.filter(plot=>plot.i<plotLimit());
    const list=unlocked.filter(p=>this.kind==='water'?!!state.plots[p.i]:this.kind==='harvest'
@@ -822,7 +827,7 @@ function makeWorker(kind,index){
 ['water','harvest','plant'].forEach(makeWorker);
 function animateWorkers(dt){
  for(const w of workerVisuals){
-  if(!w.group.visible)continue;
+  if(!w.group.visible&&!w.sprite.visible)continue;
   w.timer-=dt;
   const vx=w.target.x-w.group.position.x,vz=w.target.z-w.group.position.z,d=Math.hypot(vx,vz);
   if(d<.12){
@@ -836,6 +841,11 @@ function animateWorkers(dt){
    w.bob+=dt*12;
    w.legs[0].rotation.x=Math.sin(w.bob)*.44;
    w.legs[1].rotation.x=-w.legs[0].rotation.x;
+  }
+  if(artReady&&w.sprite.visible){
+   w.sprite.position.set(w.group.position.x,.02+Math.sin(w.bob)*.02,w.group.position.z);
+   w.sprite.scale.x=Math.abs(w.sprite.scale.x)*(vx<-.01?-1:1);
+   w.roleIcon.position.set(w.group.position.x,2.18,w.group.position.z);
   }
  }
 }
@@ -1011,7 +1021,12 @@ function updateAll(){
   const unlocked=plot.i<plotLimit();plot.group.visible=unlocked;
   if(unlocked)cropMesh(plot);
  }
- workerVisuals.forEach(worker=>{worker.group.visible=state.hires[worker.kind]&&!state.staffPaused[worker.kind]});
+ workerVisuals.forEach(worker=>{
+  const active=state.hires[worker.kind]&&!state.staffPaused[worker.kind];
+  worker.group.visible=active&&!artReady;
+  worker.sprite.visible=active&&artReady;
+  worker.roleIcon.visible=active&&artReady;
+});
  refreshPlotHint();
  updateGuide();
  if(activePanel)panelView();
@@ -1376,9 +1391,11 @@ function animate(){
  armL.rotation.x=-stride*.52;armR.rotation.x=stride*.52;
  player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
- look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+7.9,12.7,player.position.z+14.1);
- camera.position.lerp(camTarget,Math.min(1,delta*3.5));
+ // The camera follows gently while keeping the farm beds visible.
+ look.set(THREE.MathUtils.clamp(player.position.x*.48,-4.5,4.5),0,
+          THREE.MathUtils.clamp(player.position.z*.43,-3.5,3.5));
+ camTarget.set(look.x+8.4,13.3,look.z+15.2);
+ camera.position.lerp(camTarget,Math.min(1,delta*2.6));
  camera.lookAt(look.x,1.05,look.z);
  swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
  vendorArm.rotation.z=-.65+Math.sin(sceneTime*2.2)*.15;
