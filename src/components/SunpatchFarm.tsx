@@ -87,7 +87,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
       <iframe
         ref={frame}
         title="Sunpatch Farm: interactive illustrated farming game"
-        src="/games/sunpatch-v2/index.html"
+        src="/games/sunpatch-simple/index.html"
         onLoad={initialize}
         allow="fullscreen"
         allowFullScreen
