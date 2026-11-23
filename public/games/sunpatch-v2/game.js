@@ -51,7 +51,7 @@
     toastTimer=setTimeout(()=>$("toast").classList.remove("show"),2800);
   }
   function commit(message,redo=true){
-    persist();if(redo&&sceneRef)sceneRef.drawBeds();refresh();if(message)notice(message);
+    persist();if(redo&&sceneRef)sceneRef.drawBeds();refresh();if(panel)renderPanel();if(message)notice(message);
   }
   function selectedLabel(){
     return tool==="water"?"💧 Water":tool==="harvest"?"🧺 Harvest":cropEmoji[tool]+" Plant "+tool;
@@ -81,7 +81,6 @@
       icon="🏪";message="Visit Market for seeds. Carrots cost 4 coins.";
     }
     $("taskEmoji").textContent=icon;$("taskMessage").textContent=message;
-    if(panel)renderPanel();
   }
   function rulesHasBasket(){return Object.values(saveState.basket).some(x=>x>0)}
   function setTool(newTool){
@@ -540,7 +539,7 @@
       if(waterPose){frame=5;facing="front";}
       else if(facing==="back"){texture="actors";frame=this.walking&&activeFrame?3:2;}
       else if(this.walking){frame=activeFrame?4:3;}
-      if(this.hero.texture.key!==texture||this.hero.frame.name!==frame)this.hero.setTexture(texture,frame);
+      if(this.hero.texture.key!==texture||String(this.hero.frame.name)!==String(frame))this.hero.setTexture(texture,frame);
       this.hero.setFlipX(facing==="side"&&dx<0);
       const bob=this.walking?Math.sin(this.walkTime*.025)*2:0;
       this.hero.setPosition(this.heroX,this.heroY+bob).setDepth(this.heroY+5);
