@@ -67,19 +67,56 @@ const CROPS = {
  tomato:{name:'tomato', days:3, price:7, value:23, color:0xd74e38},
  pumpkin:{name:'pumpkin', days:4, price:11, value:38, color:0xdf913c}
 };
-const DEFAULT = () => ({day:1,coins:120,seeds:{carrot:5,tomato:3,pumpkin:2},basket:{carrot:0,tomato:0,pumpkin:0},plots:Array.from({length:12},()=>null),rain:false});
-let state = DEFAULT(), storageKey = 'avolog-sunpatch-guest-v1', selectedTool = 'carrot', queued = null, toastTimeout = 0;
+const DAY_SECONDS=48,INITIAL_PLOTS=12,MAX_EXPANSION=3,MAX_PLOTS=24;
+const EXPAND_COSTS=[170,420,840];
+const HIRE_INFO={
+ water:{name:'Ivy · Watering',fee:145,wage:5,description:'Waters growing crops'},
+ harvest:{name:'Mara · Harvesting',fee:285,wage:8,description:'Collects ripe crops'},
+ plant:{name:'Jo · Planting',fee:365,wage:9,description:'Uses your seeds to fill empty beds'}
+};
+const UPGRADE_INFO={
+ water:{name:'Better watering can',costs:[110,275],description:'Water nearby beds together'},
+ basket:{name:'Market basket',costs:[155,355],description:'Earn 20% more per upgrade when selling'},
+ boots:{name:'Faster boots',costs:[125,310],description:'Move 18% faster per upgrade'}
+};
+const DEFAULT = () => ({
+ day:1,coins:120,seeds:{carrot:5,tomato:3,pumpkin:2},
+ basket:{carrot:0,tomato:0,pumpkin:0},plots:Array.from({length:MAX_PLOTS},()=>null),
+ rain:false,expansion:0,hires:{water:false,harvest:false,plant:false},
+ upgrades:{water:1,basket:1,boots:1},secondsLeft:DAY_SECONDS
+});
+let state=DEFAULT(),storageKey='avolog-sunpatch-guest-v1',
+ selectedTool='carrot',queued=null,toastTimeout=0,workerElapsed=0;
+const plotLimit=()=>INITIAL_PLOTS+state.expansion*4;
 function toast(message){
  $('tip').textContent=message;$('tip').classList.add('show');
- clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('tip').classList.remove('show'),2500);
+ clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('tip').classList.remove('show'),2600);
+}
+function safeInt(v,min,max,fallback){
+ return Number.isSafeInteger(v)&&v>=min&&v<=max?v:fallback;
 }
 function validateSave(data){
  if(!data||!Number.isSafeInteger(data.day)||data.day<1||data.day>50000)return null;
- if(!Number.isFinite(data.coins)||data.coins<0||data.coins>1e9)return null;
- for(const type of Object.keys(CROPS))if(!Number.isSafeInteger(data.seeds?.[type])||data.seeds[type]<0||data.seeds[type]>1e6||!Number.isSafeInteger(data.basket?.[type])||data.basket[type]<0||data.basket[type]>1e6)return null;
- if(!Array.isArray(data.plots)||data.plots.length!==12)return null;
- for(const p of data.plots)if(p&&(!CROPS[p.type]||!Number.isSafeInteger(p.growth)||p.growth<0||p.growth>100||typeof p.watered!=='boolean'))return null;
- return {day:data.day,coins:data.coins,seeds:data.seeds,basket:data.basket,plots:data.plots,rain:!!data.rain};
+ if(!Number.isSafeInteger(data.coins)||data.coins<0||data.coins>1e9)return null;
+ for(const type of Object.keys(CROPS)){
+  if(!Number.isSafeInteger(data.seeds?.[type])||data.seeds[type]<0||data.seeds[type]>1e6 ||
+     !Number.isSafeInteger(data.basket?.[type])||data.basket[type]<0||data.basket[type]>1e6)return null;
+ }
+ if(!Array.isArray(data.plots)||data.plots.length<INITIAL_PLOTS||data.plots.length>MAX_PLOTS)return null;
+ for(const p of data.plots){
+  if(p&&(!CROPS[p.type]||!Number.isSafeInteger(p.growth)||p.growth<0||p.growth>100||typeof p.watered!=='boolean'))return null;
+ }
+ const oldExpansion=Math.max(0,Math.ceil((data.plots.length-INITIAL_PLOTS)/4));
+ const expansion=safeInt(data.expansion,oldExpansion,MAX_EXPANSION,oldExpansion);
+ const hires=Object.fromEntries(Object.keys(HIRE_INFO).map(kind=>[kind,data.hires?.[kind]===true]));
+ const upgrades=Object.fromEntries(Object.keys(UPGRADE_INFO).map(kind=>[kind,safeInt(data.upgrades?.[kind],1,3,1)]));
+ return {
+  day:data.day,coins:data.coins,seeds:{...data.seeds},basket:{...data.basket},
+  plots:[...data.plots,...Array.from({length:MAX_PLOTS-data.plots.length},()=>null)],
+  rain:!!data.rain,expansion,hires,upgrades,
+  secondsLeft:typeof data.secondsLeft==='number'&&Number.isFinite(data.secondsLeft)
+   ?Math.max(1,Math.min(DAY_SECONDS,data.secondsLeft)):DAY_SECONDS
+ };
 }
 function load(){
  try{state=validateSave(JSON.parse(localStorage.getItem(storageKey)))||DEFAULT();}catch{state=DEFAULT();}
