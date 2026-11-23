@@ -208,6 +208,13 @@
   }
   // Obstacle-aware A* used by pointer-based walking. Coordinates are screen-plane
   // world positions (not 3D camera angles), so character direction is deterministic.
+  function facing(dx,dy,previous="front") {
+    if(Math.abs(dx)+Math.abs(dy)<.1)return previous;
+    if(dy<-Math.abs(dx)*.55)return "back";
+    if(dy>Math.abs(dx)*.55)return "front";
+    return "side";
+  }
+  // Fixed-angle 2D game: movement direction never depends on camera or rotation.
   function searchPath(start,goal,blocked,options={}) {
     const step=options.step||32;
     const width=options.width||1400,height=options.height||1050;
@@ -273,7 +280,7 @@
   }
   const exported={CROPS,HIRES,UPGRADES,EXPAND_COSTS,DAY_SECONDS,TOTAL_PLOTS,
     initialState,normalize,limit,grantEmergencySeeds,action,buySeed,sell,expand,
-    upgrade,hire,toggleWorker,nextDay,searchPath};
+    upgrade,hire,toggleWorker,nextDay,searchPath,facing};
   if(typeof module==="object" && module.exports)module.exports=exported;
   root.SunpatchCore=exported;
 })(typeof window!=="undefined"?window:globalThis);
