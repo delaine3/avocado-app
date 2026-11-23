@@ -359,6 +359,7 @@ class LittleFarm extends Phaser.Scene{
   this.route=route;
   this.destination={kind:"upgrade",point,attempts:0,excluded:[]};
   this.stuckTime=0;
+  if(!route.length||Math.hypot(this.heroX-point.x,this.heroY-point.y)<16)this.finishWalk();
  }
  goToMarket(){
   const point={x:1072,y:567};
@@ -367,6 +368,7 @@ class LittleFarm extends Phaser.Scene{
   this.route=route;
   this.destination={kind:"market",point,attempts:0,excluded:[]};
   this.stuckTime=0;
+  if(!route.length||Math.hypot(this.heroX-point.x,this.heroY-point.y)<16)this.finishWalk();
  }
  goToBed(index,kind){
   const next=rules.nextCost(state);
