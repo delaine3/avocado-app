@@ -512,6 +512,7 @@ for(const [x,z] of plotCoordinates){
 }
 let focusedPlot=-1;
 function refreshPlotHint(){
+ if(focusedPlot>=plotLimit())focusedPlot=-1;
  if(focusedPlot<0){$('prompt').textContent='Tap a bed to farm • Drag to walk 🌱';return;}
  const crop=state.plots[focusedPlot];
  if(!crop){$('prompt').textContent='Empty bed • select seeds to plant 🌱';return;}
@@ -616,7 +617,7 @@ function toolbarStatus(){
  document.querySelectorAll('[data-tool]').forEach(button=>{
   button.setAttribute('aria-pressed',String(button.dataset.tool===(CROPS[selectedTool]?'plant':selectedTool)));
  });
- $('seedType').textContent=CROPS[selectedTool]?'🥕🍅🎃'[['carrot','tomato','pumpkin'].indexOf(selectedTool)]+' '+titleCase(selectedTool):'Pick seed';
+ $('seedType').textContent=CROPS[selectedTool]?({carrot:'🥕',tomato:'🍅',pumpkin:'🎃'}[selectedTool])+' '+titleCase(selectedTool):'Pick seed';
 }
 function buyCost(kind){return CROPS[kind].price*3;}
 function panelRow(title,description,buttonLabel,action,disabled=false){
@@ -812,9 +813,8 @@ function nextMorning(source='manual'){
   const types=Object.keys(CROPS);
   for(let i=0;i<plotLimit()&&planted<4;i++){
    if(state.plots[i])continue;
-   const type=types.find((_,j)=>state.seeds[types[(j+i)%types.length]]>0);
-   if(type===undefined)continue;
-   const pick=types[(types.indexOf(type)+i)%types.length];
+   const pick=types.map((_,j)=>types[(j+i)%types.length]).find(type=>state.seeds[type]>0);
+   if(!pick)continue;
    if(!state.seeds[pick])continue;
    state.seeds[pick]--;state.plots[i]={type:pick,growth:0,watered:state.rain};planted++;
   }
@@ -977,7 +977,7 @@ function tapScene(x,y){
  pointer.x=2*(x-rect.left)/rect.width-1;
  pointer.y=1-2*(y-rect.top)/rect.height;
  ray.setFromCamera(pointer,camera);
- const hits=ray.intersectObjects(plots.map(p=>p.touchTarget),false);
+ const hits=ray.intersectObjects(plots.filter(p=>p.i<plotLimit()).map(p=>p.touchTarget),false);
  if(hits.length){
   const plot=plots[plotMap.get(hits[0].object)];
   if(!plot)return;
@@ -988,6 +988,8 @@ function tapScene(x,y){
   else{queueRoute(plot.x,plot.z,plot);if(queued)toast('Walking to the highlighted plot...');}
   return;
  }
+ // Tapping the physical farm stand opens the same market as the toolbar.
+ if(ray.intersectObjects(stall.children,true).length){showPanelOnly('market');return}
  const groundHits=ray.intersectObject(ground,false);
  if(groundHits.length){
   const pos=groundHits[0].point;
