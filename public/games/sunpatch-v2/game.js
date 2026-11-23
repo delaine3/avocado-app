@@ -99,6 +99,7 @@
       '<button type="button" data-action="'+escape(act)+'" '+(disabled?"disabled":"")+'>'+escape(label)+'</button></div>';
   }
   function openPanel(name){
+    if(sceneRef)sceneRef.abortMove();
     panel=name;$("panel").classList.add("open");renderPanel();refresh();
   }
   function closePanel(){panel=null;$("panel").classList.remove("open");refresh();}
@@ -533,7 +534,7 @@
       let texture="world",frame=3;
       if(waterPose){frame=5;facing="front";}
       else if(facing==="back"){texture="actors";frame=this.walking&&activeFrame?3:2;}
-      else if(this.walking){frame=activeFrame?4:3;}
+      else if(this.walking){frame=facing==="front"?3:(activeFrame?4:3);}
       if(this.hero.texture.key!==texture||String(this.hero.frame.name)!==String(frame))this.hero.setTexture(texture,frame);
       this.hero.setFlipX(facing==="side"&&dx<0);
       const bob=this.walking?Math.sin(this.walkTime*.025)*2:0;
