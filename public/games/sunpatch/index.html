@@ -95,7 +95,7 @@ window.addEventListener('message',e=>{
  if(!id)return;
  storageKey='avolog-sunpatch-'+id+'-v1';load();
  const count=Number.isSafeInteger(e.data.plantCount)?Math.max(0,e.data.plantCount):0;
- $('prompt').textContent='🎋 Your real garden: '+count+' plants • Game crops are just for fun';
+ toast('Your real garden has '+count+' plants. Game crops are separate 🌱');
 });
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xf3d6b2,32,85);
 const camera=new THREE.PerspectiveCamera(47,1,.1,120);camera.position.set(11,13,18);
@@ -278,24 +278,91 @@ function animateAction(delta){
  if(t>=1)clearAction();
 }
 const plots=[],plotMap=new Map();
+const cropPaint={
+ stem:mat(0x57844a),fern:mat(0x4c8b48),tomatoLeaf:mat(0x609b52),
+ pumpkinLeaf:mat(0x7ba75e),carrot:mat(0xee9650),unripe:mat(0x96af64),
+ tomato:mat(0xe7664f),pumpkin:mat(0xe8a048),gold:mat(0xffde87)
+};
+const cropNameLabels={};
+function labelMaterial(kind){
+ if(cropNameLabels[kind])return cropNameLabels[kind];
+ const canvas=document.createElement('canvas');canvas.width=256;canvas.height=74;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle='#fff3d9';ctx.beginPath();ctx.roundRect(5,5,246,64,18);ctx.fill();
+ ctx.fillStyle='#65472d';ctx.font='bold 37px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';
+ ctx.fillText(kind[0].toUpperCase()+kind.slice(1),128,38);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ return cropNameLabels[kind]=new THREE.MeshBasicMaterial({map:texture,transparent:true,side:THREE.DoubleSide});
+}
+function leafShape(parent,x,y,z,width,length,material,tilt=0){
+ const leaf=orb(1,material,x,y,z,parent,2);
+ leaf.scale.set(width,length,.075);
+ leaf.rotation.z=tilt;
+ return leaf;
+}
 function cropMesh(plot){
  if(plot.visual){plot.group.remove(plot.visual);plot.visual.traverse(o=>{if(o.geometry)o.geometry.dispose()});}
  plot.visual=new THREE.Group();plot.group.add(plot.visual);
  const crop=state.plots[plot.i];plot.soil.material=crop?.watered?mats.soilWet:mats.soil;
  if(!crop)return;
- const p=plot.visual; const kind=CROPS[crop.type]; const ready=crop.growth>=kind.days;const stage=Math.min(1,(crop.growth+.45)/kind.days);
- const stem=mat(0x487b42),leaves=mat(0x5e994f);
- for(const dx of [-.32,0,.32]){
-  cylinder(.042,.052,(.25+.95*stage),stem,dx,.18+(.25+.95*stage)/2,0,p,6);
-  const h=.35+1.1*stage;
-  cone(.22+.2*stage,.4+.55*stage,leaves,dx,h,0,p,6);
-  if(crop.type==='tomato' && stage>.40){
-    for(let j=0;j<(ready?3:1);j++){orb(.12+.12*stage,mat(ready?0xd9513c:0x72ab55),dx+.17*Math.sin(j*2.2),.4+j*.23,.15*Math.cos(j*2.2),p,1)}
+ const p=plot.visual,kind=CROPS[crop.type],ready=crop.growth>=kind.days;
+ const growth=Math.min(1,(crop.growth+.55)/kind.days);
+ // Each species has its own seedlings and mature silhouette, not a shared cone.
+ if(crop.type==='carrot'){
+  for(let i=0;i<3;i++){
+   const x=(i-1)*.38,h=.28+growth*.66;
+   cylinder(.035,.047,h,cropPaint.stem,x,.35+h/2,0,p,8);
+   for(let side of [-1,1])for(let j=0;j<3;j++){
+    const y=.43+j*h*.27,angle=side*(.38+j*.14);
+    leafShape(p,x+side*(.095+j*.012),y,0,.07+growth*.035,.17+growth*.09,cropPaint.fern,angle);
+   }
+   if(ready){
+    const root=cone(.18,.44,cropPaint.carrot,x,.35,.05,p,12);root.rotation.z=Math.PI;
+    orb(.12,cropPaint.carrot,x,.44,.05,p,2);
+   }
   }
-  if(crop.type==='carrot' && ready){cone(.18,.44,mat(0xe78746),dx,.18,.0,p,7).rotation.z=Math.PI}
-  if(crop.type==='pumpkin' && ready){const pumpkin=orb(.35,mat(0xe69b3f),dx,.32,.16,p,1);pumpkin.scale.set(1.25,.72,1.05)}
+ }else if(crop.type==='tomato'){
+  for(let i=0;i<2;i++){
+   const x=(i-.5)*.68,h=.40+growth*.98;
+   cylinder(.05,.068,h,cropPaint.stem,x,.34+h/2,0,p,11);
+   for(let side of [-1,1])for(let j=0;j<2+(growth>.65?1:0);j++){
+    const y=.57+j*h*.31,reach=.15+growth*.14;
+    const stem=box(.025,.022,reach*.85,cropPaint.stem,x+side*reach*.5,y,0,p);
+    stem.rotation.z=side*.12;
+    leafShape(p,x+side*reach,y,.015,.15+growth*.06,.08+growth*.03,cropPaint.tomatoLeaf,side*-.25);
+   }
+   if(growth>.40)for(let j=0;j<3;j++){
+    const fruit=orb(.105+growth*.07,ready?cropPaint.tomato:cropPaint.unripe,x+Math.sin(j*2.3)*(.16+growth*.11),.59+j*.22,.15,p,2);
+    fruit.scale.y=.92;
+    cone(.07,.07,cropPaint.stem,fruit.position.x,fruit.position.y+fruit.geometry.parameters.radius*.9,.15,p,6);
+   }
+  }
+ }else if(crop.type==='pumpkin'){
+  for(let i=0;i<3;i++){
+   const x=(i-1)*.43,z=Math.sin(i*2.3)*.22;
+   const vineLength=.42+growth*.58,side=i===1?1:i===0?-1:1;
+   const curve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(x,.36,z),
+    new THREE.Vector3(x+side*vineLength*.45,.43,z+.16),
+    new THREE.Vector3(x+side*vineLength,.37,z+.3)
+   ]);
+   addMesh(new THREE.TubeGeometry(curve,10,.043,6,false),cropPaint.stem,p);
+   const leaf=leafShape(p,x+side*vineLength*.46,.54+growth*.21,z+.14,.27+growth*.19,.10+growth*.04,cropPaint.pumpkinLeaf,side*.27);
+   leaf.rotation.x=-.28;
+   const extra=leafShape(p,x+side*vineLength*.82,.54+growth*.18,z+.3,.18+growth*.14,.09,cropPaint.pumpkinLeaf,-side*.5);
+   extra.rotation.x=.2;
+   if(growth>.33){
+    const fruit=orb(.16+growth*.23,ready?cropPaint.pumpkin:cropPaint.unripe,x+side*vineLength*.95,.47+growth*.11,z+.29,p,2);
+    fruit.scale.set(1.1,.75,1);
+    cylinder(.06,.055,.11,cropPaint.stem,fruit.position.x,fruit.position.y+.21,z+.29,p,8);
+   }
+  }
  }
- if(ready){const star=orb(.16,mat(0xf5d66e),0,1.8,0,p,0);star.castShadow=false}
+ const tag=new THREE.Mesh(new THREE.PlaneGeometry(.87,.25),labelMaterial(crop.type));
+ tag.position.set(0,.68,.96);tag.rotation.x=-.25;tag.castShadow=false;p.add(tag);
+ if(ready){
+  const readyGlow=orb(.115,cropPaint.gold,0,1.82,0,p,2);readyGlow.castShadow=false;
+ }
 }
 for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  const x=-4.3+col*2.18,z=-3.1+row*2.36,group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
@@ -316,9 +383,20 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  plotMap.set(touchTarget,i);
 }
 let focusedPlot=-1;
+function refreshPlotHint(){
+ if(focusedPlot<0){$('prompt').textContent='Tap a bed to farm • Drag to walk 🌱';return;}
+ const crop=state.plots[focusedPlot];
+ if(!crop){$('prompt').textContent='Empty bed • select seeds to plant 🌱';return;}
+ const total=CROPS[crop.type].days;
+ const progress=Math.min(total,crop.growth);
+ $('prompt').textContent=progress===total
+   ? crop.type[0].toUpperCase()+crop.type.slice(1)+' ready! Choose Harvest 🧺'
+   : crop.type[0].toUpperCase()+crop.type.slice(1)+' • '+progress+'/'+total+' watered mornings'+(crop.watered?' • watered 💧':' • needs water 💧');
+}
 function focusPlot(index){
  focusedPlot=index;
  plots.forEach(plot=>{plot.highlight.visible=plot.i===index});
+ refreshPlotHint();
 }
 let walking=false, walkClock=0;
 function updateAll(){
@@ -329,6 +407,7 @@ function updateAll(){
  const total=Object.values(state.basket).reduce((a,b)=>a+b,0);
  $('inventory').textContent=total?'Basket: '+Object.entries(state.basket).filter(([,n])=>n).map(([k,n])=>n+' '+k).join(', '):'Basket: empty';
  for(const plot of plots)cropMesh(plot);
+ refreshPlotHint();
 }
 function interact(plot){
  if(!plot)return;
