@@ -245,6 +245,9 @@
         const nx=x+dx,ny=y+dy,id=code(nx,ny);
         if(pointBlocked(nx,ny)||done.has(id))continue;
         if(dx&&dy && (pointBlocked(x+dx,y)||pointBlocked(x,y+dy)))continue;
+        // Check the full segment, not just endpoints. A character cannot cut through
+        // a bed corner between two legal grid nodes.
+        if(!clearLine(pt(x,y),pt(nx,ny)))continue;
         const next=cost.get(current)+(dx&&dy?1.41421356237:1);
         if(next < (cost.get(id)??Infinity)){
           cost.set(id,next);parent.set(id,current);opened.add(id);
@@ -261,7 +264,7 @@
     path.reverse();
     // LOS smoothing; never cut corners through a bed or a wall.
     function clearLine(from,to){
-      const n=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/12));
+      const n=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/2));
       for(let i=1;i<=n;i++){
         const t=i/n;
         if(blocked(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t))return false;
