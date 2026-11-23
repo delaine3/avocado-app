@@ -177,42 +177,53 @@ function slideMove(x,z,stepX,stepZ){
  return [x,z];
 }
 const player=new THREE.Group();player.position.set(0,0,6.0);scene.add(player);
-// Our farmer: a stylized Black woman with a visible face and natural hair.
-const boots=mat(0x4a4035),pants=mat(0x69543c),shirt=mat(0x68835f),skin=mat(0x603924),
-      skinShade=mat(0x4b2c22),hair=mat(0x201a1a),eyeWhite=mat(0xfff5de),eyes=mat(0x211718),
-      lips=mat(0x8d5146),apron=mat(0xc5a477),scarf=mat(0xe1bc68);
-const legL=box(.28,.69,.30,pants,-.18,.38,0,player),legR=box(.28,.69,.30,pants,.18,.38,0,player);
-box(.34,.20,.48,boots,-.18,.11,.12,player);box(.34,.20,.48,boots,.18,.11,.12,player);
-// Slight waist and fuller hips communicate the silhouette without exaggerated anatomy.
-const hips=orb(.44,pants,0,.83,0,player,1);hips.scale.set(1.16,.75,.85);
-const torso=cylinder(.39,.33,.91,shirt,0,1.22,0,player,9);torso.scale.z=.87;
-box(.56,.57,.065,apron,0,1.03,.35,player);
-box(.12,.66,.11,apron,-.25,1.48,.32,player);
-box(.12,.66,.11,apron,.25,1.48,.32,player);
-const neck=cylinder(.15,.15,.20,skin,0,1.77,.015,player);
-const head=orb(.34,skin,0,2.04,.025,player,2);head.scale.set(.93,1.12,.94);
-for(const side of [-1,1])orb(.087,skin,side*.32,2.01,.035,player,1);
-// The face is oriented toward +Z, facing the camera when the farmer is idle.
+// Softly modeled Black female farmer with restrained, human facial proportions.
+const boots=mat(0x55483e),pants=mat(0x5c6c58),shirt=mat(0xd3a184),skin=mat(0x936449),
+      skinShade=mat(0x80553f),hair=mat(0x28211f),eyeWhite=mat(0xf1e0c6),eyes=mat(0x302521),
+      lips=mat(0x925e50),apron=mat(0xe4cda8),scarf=mat(0xdbb86e);
+const hips=orb(.34,pants,0,.86,0,player,2);hips.scale.set(1.15,.77,.82);
+const torso=cylinder(.32,.33,.87,shirt,0,1.28,0,player,16);torso.scale.z=.89;
+const apronFront=box(.54,.62,.07,apron,0,1.04,.32,player);
+apronFront.rotation.x=.06;
+for(const x of [-.19,.19])box(.075,.54,.065,apron,x,1.50,.29,player);
+box(.33,.18,.08,mat(0xc49c6c),0,.94,.36,player);
+// Group pivots placed at hips / shoulders so limbs bend naturally when walking.
+function makeLeg(x){
+ const pivot=new THREE.Group();pivot.position.set(x,.83,0);player.add(pivot);
+ const thigh=orb(.155,pants,0,-.19,0,pivot,2);thigh.scale.y=1.85;
+ const shin=cylinder(.115,.12,.38,pants,0,-.49,.01,pivot,12);
+ const foot=orb(.17,boots,0,-.70,.10,pivot,2);foot.scale.set(1.05,.66,1.55);
+ return pivot;
+}
+const legL=makeLeg(-.175),legR=makeLeg(.175);
+function makeArm(x){
+ const pivot=new THREE.Group();pivot.position.set(x,1.59,0);player.add(pivot);
+ const sleeve=orb(.175,shirt,0,-.11,0,pivot,2);sleeve.scale.set(.95,1.05,.92);
+ const arm=cylinder(.095,.09,.48,skin,0,-.40,0,pivot,12);
+ const palm=orb(.105,skin,0,-.66,.025,pivot,2);palm.scale.set(.9,1.13,.82);
+ return pivot;
+}
+const armL=makeArm(-.43),armR=makeArm(.43);
+cylinder(.13,.135,.17,skin,0,1.81,.02,player,14);
+const head=orb(.275,skin,0,2.09,.02,player,2);head.scale.set(.91,1.09,.89);
+for(const side of [-1,1])orb(.053,skin,side*.256,2.06,.015,player,2);
+// Subtle eyes, eyebrows, nose and smile: neither oversized nor featureless.
 for(const side of [-1,1]){
- orb(.069,eyeWhite,side*.132,2.092,.319,player,1).scale.set(.91,.68,.36);
- orb(.042,eyes,side*.132,2.085,.355,player,1).scale.set(.9,.86,.5);
- const brow=box(.135,.026,.027,hair,side*.13,2.18,.323,player);
- brow.rotation.z=side*.07;
+ const white=orb(.030,eyeWhite,side*.106,2.116,.260,player,2);white.scale.set(1,.64,.44);
+ orb(.020,eyes,side*.103,2.113,.274,player,2);
+ const brow=box(.087,.016,.017,hair,side*.105,2.185,.256,player);brow.rotation.z=side*.08;
 }
-const nose=orb(.072,skinShade,0,1.986,.345,player,1);nose.scale.set(.64,.72,.57);
+const nose=orb(.047,skinShade,0,2.026,.278,player,2);nose.scale.set(.71,.73,.58);
 const smileCurve=new THREE.CatmullRomCurve3([
- new THREE.Vector3(-.112,1.905,.327),new THREE.Vector3(0,1.873,.367),new THREE.Vector3(.112,1.905,.327)
+ new THREE.Vector3(-.079,1.966,.248),new THREE.Vector3(0,1.946,.282),new THREE.Vector3(.079,1.966,.248)
 ]);
-addMesh(new THREE.TubeGeometry(smileCurve,12,.013,5,false),lips,player);
-const hairCap=orb(.332,hair,0,2.27,-.02,player,1);hairCap.scale.set(1.04,.77,1.01);
-for(const h of [[-.25,2.34,-.13],[.25,2.34,-.13],[-.17,2.52,-.12],[.15,2.52,-.12],[0,2.59,-.22]]){
- orb(.18,hair,h[0],h[1],h[2],player,1);
-}
-orb(.26,hair,0,2.46,-.30,player,1); // tied-back natural puff
-const headband=box(.56,.065,.06,scarf,0,2.36,.215,player);
-const armL=box(.21,.68,.24,skin,-.52,1.24,0,player),
-      armR=box(.21,.68,.24,skin,.52,1.24,0,player);
-// A little bag or watering can appears in her hand during the corresponding action.
+addMesh(new THREE.TubeGeometry(smileCurve,12,.009,5,false),lips,player);
+const hairCap=orb(.29,hair,0,2.30,-.045,player,2);hairCap.scale.set(.99,.68,.93);
+const part=orb(.095,hair,-.13,2.34,.166,player,2);
+const bun=orb(.205,hair,0,2.40,-.235,player,2);bun.scale.set(1.16,.95,.85);
+for(const curl of [[-.15,2.48,-.28],[.09,2.53,-.24],[.19,2.37,-.29],[-.13,2.30,-.32]])
+  orb(.075,hair,...curl,player,2);
+const headband=box(.38,.038,.028,scarf,0,2.356,.177,player);
 let actionFX=null;
 function clearAction(){
  if(!actionFX)return;
@@ -225,8 +236,8 @@ function clearAction(){
 function playAction(kind,plot){
  clearAction();
  const hand=new THREE.Group();
- hand.position.set(.79,1.12,.38);
- player.add(hand);
+ hand.position.set(.16,-.58,.27);
+ armR.add(hand);
  if(kind==='plant'){
   cylinder(.18,.145,.30,mat(0xd6ad77),0,0,0,hand,9);
   cylinder(.155,.17,.07,mat(0xeed3a3),0,.16,0,hand,9);
