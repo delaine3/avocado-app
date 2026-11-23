@@ -179,7 +179,7 @@ window.addEventListener('message',e=>{
  toast('Your real garden has '+count+' plants. Game crops are separate 🌱');
 });
 const scene=new THREE.Scene();scene.background=new THREE.Color(0xf3d6b2);scene.fog=new THREE.Fog(0xf3d6b2,32,85);
-const camera=new THREE.PerspectiveCamera(47,1,.1,120);camera.position.set(11,13,18);
+const camera=new THREE.PerspectiveCamera(39,1,.1,120);camera.position.set(9,16,20);
 const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'default'});
 renderer.domElement.addEventListener('webglcontextlost',e=>{
  e.preventDefault();$('error').style.display='grid';
@@ -203,7 +203,12 @@ function cone(rad,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.Cone
 function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
 const ground=addMesh(new THREE.PlaneGeometry(76,76),mats.grass,scene,0,-.13,0);ground.rotation.x=-Math.PI/2;ground.castShadow=false;
 box(28,.12,22,mat(0xa4c88c),0,-.07,0);
-const roadMat=mat(0xe7c6a0);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+const roadMat=mat(0xe9bb83);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
+const entrance=mat(0xc9a06e);
+for(let i=0;i<13;i++){
+ const z=-6.8+i*1.0;const tile=orb(.27,entrance,-5.8+Math.sin(i*2)*.15,.02,z,scene,2);
+ tile.scale.set(1.25,.14,.88);
+}
 // Gentle organic stepping stones break up the big square paths.
 const stoneMat=mat(0xd8b895);
 for(let i=0;i<13;i++){const x=-5.5+i*1.05;const stone=cylinder(.23,.27,.03,stoneMat,x,.035,6.52+Math.sin(i*2.1)*.18,scene,14);stone.scale.z=.7;}
@@ -228,22 +233,44 @@ function tree(x,z,h=1){
 }
 for(let i=0;i<9;i++)tree(-10.8+i*2.6,-8.8,i%3===0?1.0:.76);
 for(let i=0;i<5;i++)tree(-10.5+i*2.5,8.8,.8);
-blockRect(8,-4.2,2.45,1.97);
-const hut= new THREE.Group();hut.position.set(8.0,0,-4.2);scene.add(hut);
+blockRect(-8,-4.2,2.45,1.97);
+const hut= new THREE.Group();hut.position.set(-8.0,0,-4.2);scene.add(hut);
 box(4.4,2.9,3.5,mat(0xf5e5bd),0,1.45,0,hut);
 const roof=cone(3.55,2.1,mat(0x9a5c42),0,3.7,0,hut,4);roof.rotation.y=Math.PI/4;roof.scale.z=.82;
 box(.85,1.8,.09,mat(0x77513b),.25,.9,1.8,hut);
 for(const x of [-1.4,1.35])box(.75,.7,.09,mat(0x9ec4bd),x,1.75,1.8,hut);
 box(4.0,.15,1.5,mat(0xb98d5c),0,.1,2.35,hut);
-blockRect(8,3.7,1.75,.85);
-const stall=new THREE.Group();stall.position.set(8,0,3.7);scene.add(stall);
+blockRect(8,-3.45,1.75,.85);
+const stall=new THREE.Group();stall.position.set(8,0,-3.45);scene.add(stall);
 box(3.0,.2,1.4,mat(0xc39260),0,1.1,0,stall);for(const x of [-1.35,1.35])for(const z of [-.58,.58])box(.17,2.3,.17,mats.wood,x,1.15,z,stall);
-const canopy=box(3.35,.22,1.8,mat(0xe6b263),0,2.43,0,stall);canopy.rotation.z=-.05;
-for(let i=0;i<5;i++){orb(.16,mat(i%2?0xe16f4b:0x7ca255),-1.12+i*.55,1.37,.25,stall,1)}
-blockCircle(9,8,2.35);
-const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,9,-.01,8);pond.castShadow=false;
-const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,9,.0,8);pondRim.rotation.x=Math.PI/2;
-for(let i=0;i<5;i++){const a=i*6.28/5;orb(.25,mats.leaf,9+Math.cos(a)*2.15,.08,8+Math.sin(a)*2.15)}
+const coral=mat(0xee8165),ivory=mat(0xffead0),produceGreen=mat(0x7fab56),produceOrange=mat(0xf4aa51),produceRed=mat(0xeb5d47);
+for(let strip=0;strip<6;strip++){
+ const x=-1.4+strip*.55,awning=box(.54,.13,2.05,strip%2?ivory:coral,x,2.43,.24,stall);
+ awning.rotation.x=-.12;
+ const scallop=cylinder(.14,.14,.54,strip%2?ivory:coral,x,2.32,1.24,stall,12);scallop.rotation.z=Math.PI/2;
+}
+box(3.25,.22,1.30,mat(0xbd8350),0,.95,.48,stall);
+for(const x of [-.93,.06,1.02]){
+ const crate=box(.96,.29,.93,mat(0x9e6a3a),x,1.25,.33,stall);
+ for(let j=0;j<9;j++){
+  const fruitMat=x<-.3?produceRed:x<.5?produceGreen:produceOrange;
+  orb(.13,fruitMat,x+(j%3-1)*.24,1.5+Math.sin(j*3)*.03,.13+Math.floor(j/3)*.23,stall,2);
+ }
+}
+const sign=box(2.5,.45,.16,mat(0xa97442),0,2.98,-.63,stall);
+const signCanvas=document.createElement('canvas');signCanvas.width=512;signCanvas.height=120;
+const sc=signCanvas.getContext('2d');sc.fillStyle='#fff0cf';sc.font='bold 55px system-ui';sc.textAlign='center';sc.fillText('FARM STAND',256,78);
+const signTexture=new THREE.CanvasTexture(signCanvas);signTexture.colorSpace=THREE.SRGBColorSpace;
+const signFace=new THREE.Mesh(new THREE.PlaneGeometry(2.25,.42),new THREE.MeshBasicMaterial({map:signTexture,transparent:true}));
+signFace.position.set(0,2.98,-.535);stall.add(signFace);
+for(let i=0;i<4;i++){
+ const sack=orb(.29,mat(0xd9b48c),-1.2+i*.73,.31,1.06,stall,2);
+ sack.scale.set(.8,1.3,.67);
+}
+blockCircle(-9,5.5,2.35);
+const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,-9,-.01,5.5);pond.castShadow=false;
+const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,-9,.0,5.5);pondRim.rotation.x=Math.PI/2;
+for(let i=0;i<5;i++){const a=i*6.28/5;orb(.25,mats.leaf,-9+Math.cos(a)*2.15,.08,5.5+Math.sin(a)*2.15)}
 const flowerMats=[mat(0xf2cd69),mat(0xec8ea3),mat(0xf3e6cb),mat(0xb0a9e9)];
 for(let i=0;i<105;i++){const x=Math.sin(i*51.4)*11,z=Math.cos(i*25.7)*9;if((x>-5&&x<5&&z>-4&&z<4)||(x>5&&z>-5))continue;
  const m=flowerMats[i%4];cylinder(.026,.028,.23,mats.dark,x,.14,z,scene,5);
@@ -368,6 +395,7 @@ function animateAction(delta){
  if(t>=1)clearAction();
 }
 const plots=[],plotMap=new Map();
+const LAND_COLORS=[mat(0xe5c58f),mat(0xf7d49a),mat(0xddb57e)];
 const cropPaint={
  stem:mat(0x57844a),fern:mat(0x4c8b48),tomatoLeaf:mat(0x609b52),
  pumpkinLeaf:mat(0x7ba75e),carrot:mat(0xee9650),unripe:mat(0x96af64),
@@ -454,8 +482,13 @@ function cropMesh(plot){
   const readyGlow=orb(.115,cropPaint.gold,0,1.82,0,p,2);readyGlow.castShadow=false;
  }
 }
-for(let row=0;row<3;row++)for(let col=0;col<4;col++){
- const x=-4.3+col*2.18,z=-3.1+row*2.36,group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
+const plotCoordinates=[];
+for(let row=0;row<3;row++)for(let col=0;col<4;col++)plotCoordinates.push([-4.3+col*2.18,-3.1+row*2.36]);
+for(let col=0;col<4;col++)plotCoordinates.push([-4.3+col*2.18,3.98]);
+for(let col=0;col<4;col++)plotCoordinates.push([-4.3+col*2.18,-5.46]);
+for(let row=0;row<4;row++)plotCoordinates.push([4.42,3.98-row*2.36]);
+for(const [x,z] of plotCoordinates){
+ const group=new THREE.Group();group.position.set(x,0,z);scene.add(group);
  box(1.84,.32,1.95,mats.bed,0,.07,0,group);
  const soil=box(1.66,.08,1.75,mats.soil,0,.28,0,group);
  for(const dx of [-.5,.5]){const line=box(.05,.015,1.58,mat(0x967055),dx,.333,0,group);line.castShadow=false}
@@ -470,6 +503,11 @@ for(let row=0;row<3;row++)for(let col=0;col<4;col++){
  const touchTarget=box(2.0,.12,2.12,new THREE.MeshBasicMaterial({transparent:true,opacity:0,depthWrite:false}),0,.38,0,group);
  touchTarget.castShadow=false;touchTarget.receiveShadow=false;
  const i=plots.length;plots.push({x,z,i,group,soil,touchTarget,visual:null,highlight});
+ if(i>=INITIAL_PLOTS){
+  const phase=Math.floor((i-INITIAL_PLOTS)/4);
+  const base=box(2.10,.035,2.22,LAND_COLORS[phase],0,-.095,0,group);base.castShadow=false;
+  group.visible=false;
+ }
  plotMap.set(touchTarget,i);
 }
 let focusedPlot=-1;
@@ -769,7 +807,7 @@ function animate(){
  player.position.y=walkBlend*Math.sin(walkClock*2)*.025;
  animateAction(delta);
  look.set(player.position.x,0,player.position.z);
- camTarget.set(player.position.x+9.2,11.3,player.position.z+15.2);
+ camTarget.set(player.position.x+10.3,15.6,player.position.z+18.4);
  camera.position.lerp(camTarget,Math.min(1,delta*3.5));
  camera.lookAt(look.x,1.0,look.z);
  swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
