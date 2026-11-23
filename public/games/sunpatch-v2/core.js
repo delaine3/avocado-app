@@ -264,7 +264,7 @@
     path.reverse();
     // LOS smoothing; never cut corners through a bed or a wall.
     function clearLine(from,to){
-      const n=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/4));
+      const n=Math.max(1,Math.ceil(Math.hypot(to.x-from.x,to.y-from.y)/2));
       for(let i=1;i<=n;i++){
         const t=i/n;
         if(blocked(from.x+(to.x-from.x)*t,from.y+(to.y-from.y)*t))return false;
