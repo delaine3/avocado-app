@@ -14,15 +14,12 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 .logo small{display:block;font-size:10px;color:#ffe3a2;font-weight:900;letter-spacing:.08em;margin-top:5px}
 .money{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#405b32ee;color:#fff7da;font-size:clamp(13px,1.8vw,18px);font-weight:900;border:2px solid #f0e6b082;border-radius:28px;box-shadow:0 4px 18px #243b253b;white-space:nowrap}
 .money .sep{opacity:.35}
+.money img{width:29px;height:29px;object-fit:contain;filter:drop-shadow(0 2px 2px #57371a80)}
 
 
 #feedback{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:10;max-width:75%;text-align:center;background:#fff1caf4;border:2px solid #ebc179;border-radius:18px;padding:12px 15px;box-shadow:0 6px 0 #927044a1;color:#674626;font-weight:900;opacity:0;transition:opacity .2s;pointer-events:none}
 #feedback.show{opacity:1}
 #footer{position:absolute;left:50%;bottom:max(11px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;pointer-events:none;max-width:95%;text-align:center}
-#actions{position:absolute;right:12px;bottom:78px;z-index:8;display:flex;flex-direction:column;align-items:flex-end;gap:9px}
-#actions button{border:3px solid #fff1c8;border-radius:18px;background:linear-gradient(#fff6d7,#e8bd7e);padding:11px 16px;box-shadow:0 4px 0 #987047;color:#613e23;font-weight:900;font-size:15px}
-#actions button:disabled{opacity:.55}
-#actions #sellBtn:not(:disabled){background:linear-gradient(#d8f28c,#94c44d);border-color:#f2ffd3}
 #footer .status{display:flex;align-items:center;justify-content:center;gap:13px;background:linear-gradient(#f8d69b,#e3b16f);border:3px solid #fff1c6;box-shadow:0 4px 0 #a27439a8;border-radius:19px;padding:7px 17px;font-weight:900;font-size:13px;color:#653e21}
 
 #menu{position:absolute;right:12px;top:78px;z-index:8;pointer-events:auto}
@@ -33,7 +30,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 .sheet h2{margin:0 0 10px;font-size:23px}.sheet p{font-size:15px;line-height:1.55;text-align:left;margin:10px 0}.sheet button{padding:12px 25px;background:#8fc044;border:2px solid #c9e587;border-radius:15px;color:#254418;font-weight:1000;font-size:16px;margin-top:10px}
 #loading,#fatal{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(#f4deb6,#a7c880);padding:25px;text-align:center;color:#65442b;font-weight:850}
 #fatal{display:none}
-@media(max-width:650px){#top{top:8px;left:8px;right:8px}.logo{padding:8px 10px}.logo strong{font-size:15px}.logo small{font-size:8px}.money{gap:6px;padding:7px 9px;font-size:12px}#menu{top:122px;right:8px}#actions{right:8px;bottom:72px}#actions button{font-size:12px;padding:9px 11px}#footer .status{font-size:12px;padding:7px 10px;gap:8px}}
+@media(max-width:650px){#top{top:8px;left:8px;right:8px}.logo{padding:8px 10px}.logo strong{font-size:15px}.logo small{font-size:8px}.money{gap:6px;padding:7px 9px;font-size:12px}#menu{top:122px;right:8px}#footer .status{font-size:12px;padding:7px 10px;gap:8px}}
 </style>
 <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
 <script defer src="/games/sunpatch-simple/core.js"></script>
@@ -42,11 +39,10 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 <div id="stage" aria-label="Sunpatch Farm: walk to your carrot bed, grow crops and unlock more land"></div>
 <div id="loading"><span style="font-size:48px">🌻</span><h2>Sunpatch Farm</h2><p>Growing your little farm…</p></div>
 <div id="fatal"><h2>🌻 The game needs a reload</h2><p id="fatalText">Your farm artwork could not load.</p><button onclick="location.reload()">Try again</button></div>
-<header id="top"><div class="logo"><strong>🌻 Sunpatch Farm</strong><small>START SMALL · GROW BIG</small></div><div class="money"><span id="coin">🪙 12</span></div></header>
+<header id="top"><div class="logo"><strong>🌻 Sunpatch Farm</strong><small>START SMALL · GROW BIG</small></div><div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold coins"><span id="coin">12</span></div></header>
 
 <div id="feedback" role="status" aria-live="polite"></div>
 <div id="menu"><button id="helpBtn" title="How to play" aria-label="How to play">?</button></div>
-<div id="actions"><button id="sellBtn" title="Walk to the farm stand and sell your harvest">🏪 Sell 0</button><button id="upgradeBtn" title="Upgrade how much produce you can carry">⬆️ 🧺 3 · 🪙20</button></div>
-<div id="footer"><div class="status"><span id="beds">🌿 1 / 6</span><span id="carry">🥕 0 / 1</span><span>🌱 🪙2</span></div></div>
-<div id="guide" hidden><div class="sheet"><h2>🌻 Sunpatch</h2><p>🌱 Plant · 🪙2</p><p>💧 Water · ⏳ Grow</p><p>🥕 Harvest · carry to 🏪 · sell for 🪙12</p><p>⬆️ Upgrade your basket to carry more</p><p>➕ Unlock a new bed</p><button id="closeGuide">Play!</button></div></div>
+<div id="footer"><div class="status"><span id="beds">🌿 1 / 6</span><span id="carry">🥕 0 / 1</span><span>🌱 🟡2</span></div></div>
+<div id="guide" hidden><div class="sheet"><h2>🌻 Sunpatch</h2><p>🌱 Plant · 🟡2</p><p>💧 Water · ⏳ Grow</p><p>🥕 Harvest · carry to 🏪 · sell for 🟡12</p><p>🏪 Tap the market to sell · 🧺 Tap the upgrade basket by the path</p><p>➕ Unlock a new bed</p><button id="closeGuide">Play!</button></div></div>
 </body></html>
