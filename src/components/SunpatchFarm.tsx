@@ -70,7 +70,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           <Link href="/" className="rounded-full bg-[#684731] px-4 py-2 font-bold text-white hover:bg-[#523724]">
             ← AvoLog
           </Link>
-          <span className="font-bold">My Farm · 3D game</span>
+          <span className="font-bold">My Farm · Sunpatch game</span>
         </div>
         <div className="flex items-center gap-3">
           {!expanded && <span className="text-xs font-semibold text-[#6e6147]">Virtual crops are separate from your real plants</span>}
@@ -86,8 +86,8 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
       </div>
       <iframe
         ref={frame}
-        title="Sunpatch Farm: interactive 3D farming game"
-        src="/games/sunpatch/index.html"
+        title="Sunpatch Farm: interactive illustrated farming game"
+        src="/games/sunpatch-v2/index.html"
         onLoad={initialize}
         allow="fullscreen"
         allowFullScreen
