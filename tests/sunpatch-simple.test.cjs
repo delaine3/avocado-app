@@ -4,7 +4,7 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,2);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,3);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
  assert.equal(farm.guide(s,1000).icon,"🌱");
  assert.equal(farm.unlock(s,1).ok,false);
@@ -16,7 +16,8 @@ test("each seed costs 2 coins and harvesting pays 12 but never creates seeds",()
  assert.equal(farm.plotAction(s,0,2000).action,"water");
  assert.equal(farm.plotAction(s,0,6500).ok,false);
  assert.equal(farm.plotAction(s,0,8600).action,"harvest");
- assert.equal(s.coins,22);assert.equal(s.seeds,0);
+ assert.equal(s.coins,10);assert.equal(s.carried,1);assert.equal(s.seeds,0);
+ assert.equal(farm.sell(s).earned,12);
  assert.equal(farm.plotAction(s,0,9000).spent,2);
  assert.equal(s.coins,20);
 });
@@ -24,6 +25,7 @@ test("first harvest enables next bed unlock and preserves seed money",()=>{
  const s=farm.initial();
  assert.equal(farm.unlock(s,1).ok,false);
  farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);farm.plotAction(s,0,9000);
+ assert.equal(farm.sell(s).earned,12);
  assert.equal(farm.unlock(s,1).ok,true);
  assert.equal(s.coins,14);assert.equal(s.unlocked,2);
  assert.equal(farm.plotAction(s,1,10000).ok,true);
@@ -39,14 +41,14 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,2);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,3);
 });
 test("v2 saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
- state.harvests=12;state.rescueUsed=true;state.plots[0]={phase:"growing",wateredAt:12345};
+ state.harvests=12;state.rescueUsed=true;state.carrier=2;state.carried=5;state.plots[0]={phase:"growing",wateredAt:12345};
  const restored=farm.normalize(JSON.parse(JSON.stringify(state)));
  assert.equal(restored.coins,37);assert.equal(restored.unlocked,3);assert.equal(restored.harvests,12);
- assert.equal(restored.rescueUsed,true);assert.equal(restored.plots[0].wateredAt,12345);
+ assert.equal(restored.rescueUsed,true);assert.equal(restored.carrier,2);assert.equal(restored.carried,5);assert.equal(restored.plots[0].wateredAt,12345);
 });
 test("one-time emergency recovery is cash rather than free seeds",()=>{
  const s=farm.initial();s.coins=0;s.seeds=0;
@@ -100,4 +102,43 @@ test("navigation approaches all beds without crossing geometry",()=>{
    assert.equal(reachable,true,"No route "+from+" to "+to);
   }
  }
+});
+test("harvest enters a one-carrot carrying inventory, not the coin balance",()=>{
+ const s=farm.initial();
+ farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
+ const r=farm.plotAction(s,0,9000);
+ assert.equal(r.action,"harvest");assert.equal(s.coins,10);assert.equal(s.carried,1);
+ assert.equal(farm.capacity(s),1);assert.equal(farm.guide(s,10000).icon,"🏪");
+});
+test("market sells carried harvests only once",()=>{
+ const s=farm.initial();s.carried=1;
+ assert.equal(farm.sell(s).earned,12);assert.equal(s.coins,24);assert.equal(s.carried,0);
+ assert.equal(farm.sell(s).ok,false);assert.equal(s.coins,24);
+});
+test("upgrade progression reaches a finite maximum and never loses produce",()=>{
+ const s=farm.initial();s.coins=5000;s.carried=1;
+ const capacities=[3,6,12,20,36];
+ for(const cap of capacities){
+  const r=farm.upgrade(s);assert.equal(r.ok,true);assert.equal(farm.capacity(s),cap);
+  assert.equal(s.carried,1);
+ }
+ assert.equal(farm.upgrade(s).ok,false);
+});
+test("insufficient coins cannot buy upgrades",()=>{
+ const s=farm.initial();assert.equal(farm.upgrade(s).ok,false);
+ assert.equal(s.carrier,0);assert.equal(s.coins,12);
+});
+test("full carrier prevents harvesting more produce until market sale",()=>{
+ const s=farm.initial();s.coins=20;s.unlocked=2;s.harvests=2;
+ for(let i=0;i<2;i++){farm.plotAction(s,i,1000);farm.plotAction(s,i,2000);}
+ assert.equal(farm.plotAction(s,0,9000).ok,true);
+ assert.equal(farm.plotAction(s,1,9000).action,"full");
+ assert.equal(s.plots[1].phase,"ready");assert.equal(s.carried,1);
+ farm.sell(s);
+ assert.equal(farm.plotAction(s,1,10000).ok,true);
+});
+test("legacy saves are not paid twice for harvests already sold",()=>{
+ const s=farm.normalize({version:2,coins:41,harvests:9,unlocked:3,plots:[]});
+ assert.equal(s.coins,41);assert.equal(s.harvests,9);
+ assert.equal(s.carried,0);assert.equal(s.carrier,0);
 });
