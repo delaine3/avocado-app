@@ -73,7 +73,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           <span className="font-bold">My Farm · Sunpatch game</span>
         </div>
         <div className="flex items-center gap-3">
-          {!expanded && <span className="text-xs font-semibold text-[#6e6147]">Virtual crops are separate from your real plants</span>}
+          
           <button type="button" onClick={toggleFullScreen}
             aria-label={expanded ? "Exit full screen" : "Enter full screen"}
             className="rounded-full bg-[#684731] px-3 py-2 font-bold text-white">
