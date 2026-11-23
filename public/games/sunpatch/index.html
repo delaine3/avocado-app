@@ -203,6 +203,45 @@ function box(w,h,d,m,x,y,z,parent=scene){return addMesh(new THREE.BoxGeometry(w,
 function orb(rad,m,x,y,z,parent=scene,detail=0){return addMesh(new THREE.SphereGeometry(rad,detail>=2?18:12,detail>=2?12:9),m,parent,x,y,z)}
 function cone(rad,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.ConeGeometry(rad,h,faces),m,parent,x,y,z)}
 function cylinder(rt,rb,h,m,x,y,z,parent=scene,faces=12){return addMesh(new THREE.CylinderGeometry(rt,rb,h,faces),m,parent,x,y,z)}
+
+// 2.5D illustrated artwork, drawn from a transparent 3-column × 4-row WebP sheet.
+// Simple geometry remains as a fallback if the image cannot load.
+const illustratedArt={
+ farmhouse:[0,0],market_stand:[1,0],rounded_tree:[2,0],
+ farmer_idle:[0,1],farmer_walk:[1,1],farmer_water:[2,1],
+ carrots_mature:[0,2],tomatoes_mature:[1,2],pumpkins_mature:[2,2],
+ lily_pond:[0,3],water_barrel:[1,3],hay_and_crates:[2,3]
+};
+const spriteBindings=[],spriteMaterials=new Map(),primitiveFallbacks=[];
+let artReady=false,atlasTexture=null;
+function atlasMaterial(kind){
+ if(spriteMaterials.has(kind))return spriteMaterials.get(kind);
+ if(!atlasTexture||!illustratedArt[kind])return null;
+ const [col,row]=illustratedArt[kind],t=atlasTexture.clone();
+ t.repeat.set(1/3,1/4);t.offset.set(col/3,1-(row+1)/4);t.needsUpdate=true;
+ const m=new THREE.SpriteMaterial({map:t,transparent:true,alphaTest:.15,depthWrite:false,depthTest:true});
+ spriteMaterials.set(kind,m);return m;
+}
+function illustratedSprite(kind,parent,x,y,z,w,h,autoShow=true){
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,opacity:0,depthWrite:false}));
+ sprite.center.set(.5,0);sprite.position.set(x,y,z);sprite.scale.set(w,h,1);
+ sprite.visible=false;parent.add(sprite);
+ const binding={sprite,kind,autoShow};spriteBindings.push(binding);
+ if(artReady){sprite.material.dispose();sprite.material=atlasMaterial(kind);sprite.visible=autoShow}
+ return sprite;
+}
+function loadIllustratedArt(){
+ new THREE.TextureLoader().load('/games/sunpatch/sprites/sunpatch_sprite_atlas.webp',
+ texture=>{
+  atlasTexture=texture;atlasTexture.colorSpace=THREE.SRGBColorSpace;
+  atlasTexture.magFilter=THREE.LinearFilter;atlasTexture.minFilter=THREE.LinearMipmapLinearFilter;
+  artReady=true;
+  for(const b of spriteBindings){b.sprite.material.dispose();b.sprite.material=atlasMaterial(b.kind);b.sprite.visible=b.autoShow}
+  primitiveFallbacks.forEach(obj=>{obj.visible=false});
+  updateAll();
+ },undefined,()=>toast('Illustrated artwork unavailable, so the farm is using simple 3D graphics.'));
+}
+
 const ground=addMesh(new THREE.PlaneGeometry(76,76),mats.grass,scene,0,-.13,0);ground.rotation.x=-Math.PI/2;ground.castShadow=false;
 box(28,.12,22,mat(0xa4c88c),0,-.07,0);
 const roadMat=mat(0xe9bb83);box(3.5,.045,18,roadMat,6,0,0);box(15,.045,2.9,roadMat,0,0,6.6);
@@ -226,11 +265,13 @@ const swayingTrees=[];
 function tree(x,z,h=1){
  blockCircle(x,z,.26*h+.30);
  const trunk=mat(0x937151),leaf=[mat(0x638e56),mat(0x83a96a),mat(0x58824c)];
- cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z,scene,16);
+ const treeTrunk=cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z,scene,16);
  const crown=new THREE.Group();crown.position.set(x,1.7*h,z);scene.add(crown);
  orb(1.12*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],0,.43*h,0,crown,2);
  orb(.82*h,leaf[1],-.40*h,.73*h,.18*h,crown,2);
  orb(.65*h,leaf[2],.39*h,.73*h,-.20*h,crown,2);
+ primitiveFallbacks.push(treeTrunk,crown);
+ illustratedSprite('rounded_tree',scene,x,0,z,3.7*h,3.9*h);
  swayingTrees.push({crown,phase:x*.7+z*.4});
 }
 for(let i=0;i<9;i++)tree(-10.8+i*2.6,-8.8,i%3===0?1.0:.76);
@@ -269,10 +310,18 @@ for(let i=0;i<4;i++){
  const sack=orb(.29,mat(0xd9b48c),-1.2+i*.73,.31,1.06,stall,2);
  sack.scale.set(.8,1.3,.67);
 }
+primitiveFallbacks.push(hut,stall);
+const houseIllustration=illustratedSprite('farmhouse',scene,-8,0,-4.2,5.8,5.2);
+const standIllustration=illustratedSprite('market_stand',scene,8,0,-3.45,5.2,4.8);
 blockCircle(-9,5.5,2.35);
 const pond=addMesh(new THREE.CylinderGeometry(2.1,2.35,.12,36),mat(0x87b9ae,.25),scene,-9,-.01,5.5);pond.castShadow=false;
 const pondRim=addMesh(new THREE.TorusGeometry(2.24,.16,10,40),mat(0xcbba8e),scene,-9,.0,5.5);pondRim.rotation.x=Math.PI/2;
-for(let i=0;i<5;i++){const a=i*6.28/5;orb(.25,mats.leaf,-9+Math.cos(a)*2.15,.08,5.5+Math.sin(a)*2.15)}
+const pondDecor=[];
+for(let i=0;i<5;i++){const a=i*6.28/5;pondDecor.push(orb(.25,mats.leaf,-9+Math.cos(a)*2.15,.08,5.5+Math.sin(a)*2.15))}
+primitiveFallbacks.push(pond,pondRim,...pondDecor);
+illustratedSprite('lily_pond',scene,-9,0,5.5,4.8,2.7);
+illustratedSprite('water_barrel',scene,-6.5,0,5.75,2.0,2.55);
+illustratedSprite('hay_and_crates',scene,9.8,0,3.8,3.3,2.6);
 const flowerMats=[mat(0xf2cd69),mat(0xec8ea3),mat(0xf3e6cb),mat(0xb0a9e9)];
 for(let i=0;i<105;i++){const x=Math.sin(i*51.4)*11,z=Math.cos(i*25.7)*9;if((x>-5&&x<5&&z>-4&&z<4)||(x>5&&z>-5))continue;
  const m=flowerMats[i%4];cylinder(.026,.028,.23,mats.dark,x,.14,z,scene,5);
@@ -999,7 +1048,7 @@ function tapScene(x,y){
   return;
  }
  // Tapping the physical farm stand opens the same market as the toolbar.
- if(ray.intersectObjects(stall.children,true).length){showPanelOnly('market');return}
+ if(ray.intersectObject(standIllustration,true).length||ray.intersectObjects(stall.children,true).length){showPanelOnly('market');return}
  const groundHits=ray.intersectObject(ground,false);
  if(groundHits.length){
   const pos=groundHits[0].point;
@@ -1096,7 +1145,7 @@ function animate(){
  animateWorkers(delta);
  renderer.render(scene,camera);
 }
-load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
+loadIllustratedArt();load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
 </script>
 <script>
 window.addEventListener('error',function(e){
