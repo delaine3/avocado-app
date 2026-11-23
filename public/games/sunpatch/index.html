@@ -850,7 +850,7 @@ function animateWorkers(dt){
  }
 }
 function tickFarm(dt){
- if(document.hidden||activePanel||!tutorialComplete)return;
+ if(document.hidden||activePanel||!tutorial.hidden)return;
  state.secondsLeft-=dt;
  gameSaveClock+=dt;
  if(state.secondsLeft<=0){nextMorning('timer');gameSaveClock=0}
@@ -866,13 +866,13 @@ $('help').addEventListener('click',()=>{
  $('tutorialTitle').textContent='Play Sunpatch Farm';
  $('tutorialText').textContent='🌱 Plant: tap a brown bed. Your farmer walks there and plants. 💧 Water: select the watering can and tap the crop. ☀️ Advance a day, then repeat until ripe. 🧺 Harvest, then 🏪 Market to sell. Drag your finger anywhere to walk.';
  $('tutorialNext').textContent='Back to game';
- tutorial.hidden=false;
+ tutorial.hidden=false;clockHUD();
 });
-$('tutorialNext').addEventListener('click',()=>tutorial.hidden=true);
+$('tutorialNext').addEventListener('click',()=>{tutorial.hidden=true;clockHUD()});
 const number=n=>n.toLocaleString();
 const titleCase=s=>s[0].toUpperCase()+s.slice(1);
 function clockHUD(){
- $('timeRemaining').textContent=activePanel?'⏸ Paused':'⏳ '+Math.max(0,Math.ceil(state.secondsLeft))+'s';
+ $('timeRemaining').textContent=activePanel||!tutorial.hidden?'⏸ Paused':'⏳ '+Math.max(0,Math.ceil(state.secondsLeft))+'s';
  $('dayProgressFill').style.width=(100*Math.max(0,state.secondsLeft)/DAY_SECONDS)+'%';
 }
 function toolbarStatus(){
