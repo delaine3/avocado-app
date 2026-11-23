@@ -127,6 +127,7 @@ const DEFAULT = () => ({
  day:1,coins:120,seeds:{carrot:5,tomato:3,pumpkin:2},
  basket:{carrot:0,tomato:0,pumpkin:0},plots:Array.from({length:MAX_PLOTS},()=>null),
  rain:false,expansion:0,hires:{water:false,harvest:false,plant:false},
+ staffPaused:{water:false,harvest:false,plant:false},
  upgrades:{water:1,basket:1,boots:1},secondsLeft:DAY_SECONDS
 });
 let state=DEFAULT(),storageKey='avolog-sunpatch-guest-v1',
@@ -153,11 +154,12 @@ function validateSave(data){
  const oldExpansion=Math.max(0,Math.ceil((data.plots.length-INITIAL_PLOTS)/4));
  const expansion=safeInt(data.expansion,0,MAX_EXPANSION,oldExpansion);
  const hires=Object.fromEntries(Object.keys(HIRE_INFO).map(kind=>[kind,data.hires?.[kind]===true]));
+ const staffPaused=Object.fromEntries(Object.keys(HIRE_INFO).map(kind=>[kind,data.staffPaused?.[kind]===true]));
  const upgrades=Object.fromEntries(Object.keys(UPGRADE_INFO).map(kind=>[kind,safeInt(data.upgrades?.[kind],1,3,1)]));
  return {
   day:data.day,coins:data.coins,seeds:{...data.seeds},basket:{...data.basket},
   plots:[...data.plots,...Array.from({length:MAX_PLOTS-data.plots.length},()=>null)],
-  rain:!!data.rain,expansion,hires,upgrades,
+  rain:!!data.rain,expansion,hires,staffPaused,upgrades,
   secondsLeft:typeof data.secondsLeft==='number'&&Number.isFinite(data.secondsLeft)
    ?Math.max(1,Math.min(DAY_SECONDS,data.secondsLeft)):DAY_SECONDS
  };
@@ -646,12 +648,13 @@ function panelView(){
   body.innerHTML=html;
  }else if(activePanel==='staff'){
   heading.textContent='👩🏾‍🌾 Hire farm helpers';
-  sub.textContent='Permanent hires, paid each morning. Workers pause when you cannot pay their wage.';
+  sub.textContent='Workers earn wages each morning. Pause or resume any hired helper for free. No wages while paused.';
   body.innerHTML=Object.entries(HIRE_INFO).map(([kind,info])=>
    panelRow(info.name,(kind==='water'?'💧':kind==='harvest'?'🧺':'🌱')+' '+info.description+
    ' • wage '+info.wage+' coins/day',
-   state.hires[kind]?'Hired ✓':'Hire · 🪙 '+info.fee,'hire:'+kind,
-   state.hires[kind]||state.coins<info.fee)).join('');
+   state.hires[kind]?(state.staffPaused[kind]?'Resume':'Pause'):'Hire · 🪙 '+info.fee,
+   state.hires[kind]?'toggle:'+kind:'hire:'+kind,
+   !state.hires[kind]&&state.coins<info.fee)).join('');
  }else if(activePanel==='tools'){
   heading.textContent='🛠️ Tool shop';
   sub.textContent='Permanent upgrades. Tools are bought using earned game coins.';
@@ -700,9 +703,15 @@ function buySeeds(kind){
 function hireWorker(kind){
  const info=HIRE_INFO[kind];
  if(!info||state.hires[kind]||!isBuyable(info.fee)){toast('Not enough coins, or already hired');return}
- state.coins-=info.fee;state.hires[kind]=true;
+ state.coins-=info.fee;state.hires[kind]=true;state.staffPaused[kind]=false;
  workerVisuals.find(w=>w.kind===kind)?.pickTarget();
  toast(info.name.split(' · ')[0]+' joined your farm!');
+ updateAll();save();
+}
+function toggleWorker(kind){
+ if(!state.hires[kind])return;
+ state.staffPaused[kind]=!state.staffPaused[kind];
+ toast((state.staffPaused[kind]?'Paused ':'Resumed ')+HIRE_INFO[kind].name+' · no wages while paused');
  updateAll();save();
 }
 function buyUpgrade(kind){
@@ -735,6 +744,7 @@ $('panelBody').addEventListener('click',event=>{
   selectedTool=arg;toolbarStatus();closePanel();toast('Selected '+arg+' seeds 🌱');
  }else if(action==='sell')sellBasket();
  else if(action==='hire')hireWorker(arg);
+ else if(action==='toggle')toggleWorker(arg);
  else if(action==='upgrade')buyUpgrade(arg);
  else if(action==='expand')expandFarm();
 });
@@ -747,7 +757,7 @@ function updateAll(){
   const unlocked=plot.i<plotLimit();plot.group.visible=unlocked;
   if(unlocked)cropMesh(plot);
  }
- workerVisuals.forEach(worker=>{worker.group.visible=state.hires[worker.kind]});
+ workerVisuals.forEach(worker=>{worker.group.visible=state.hires[worker.kind]&&!state.staffPaused[worker.kind]});
  refreshPlotHint();
  if(activePanel)panelView();
 }
@@ -796,7 +806,7 @@ function nextMorning(source='manual'){
  for(const kind of ['harvest','plant','water']){
   const info=HIRE_INFO[kind];
   paid[kind]=false;
-  if(!state.hires[kind])continue;
+  if(!state.hires[kind]||state.staffPaused[kind])continue;
   if(state.coins>=info.wage){state.coins-=info.wage;paid[kind]=true}
   else paused.push(info.name.split(' · ')[0]);
  }
