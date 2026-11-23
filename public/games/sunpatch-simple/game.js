@@ -338,7 +338,8 @@ class LittleFarm extends Phaser.Scene{
     color:"#fff4c5",stroke:"#704326",strokeThickness:6
   }).setOrigin(.5).setDepth(620);
   this.updateStations();
-  this.tweens.add({targets:this.stationImage,scaleX:1.06,scaleY:1.06,
+  this.tweens.add({targets:this.stationImage,
+    scaleX:this.stationImage.scaleX*1.06,scaleY:this.stationImage.scaleY*1.06,
     duration:900,yoyo:true,repeat:-1,ease:"Sine.easeInOut"});
  }
  updateStations(){
