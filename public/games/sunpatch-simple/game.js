@@ -29,10 +29,7 @@ function feedback(text){
 }
 function renderHUD(){
  $("coin").textContent="🪙 "+state.coins;
- $("seed").textContent="🥕 "+state.seeds;
- $("beds").textContent="🌿 "+state.unlocked+" / "+rules.TOTAL+" beds";
- const g=rules.guide(state,Date.now());
- $("actionIcon").textContent=g.icon;$("actionText").textContent=g.text;
+ $("beds").textContent="🌿 "+state.unlocked+" / "+rules.TOTAL;
 }
 $("helpBtn").addEventListener("click",()=>{$("guide").hidden=false;if(scene)scene.cancelWalk();});
 $("closeGuide").addEventListener("click",()=>{$("guide").hidden=true;});
@@ -52,14 +49,14 @@ class LittleFarm extends Phaser.Scene{
   this.facing="front";this.sideFlipped=false;this.isWalking=false;this.walkCycle=0;
   this.route=[];this.destination=null;this.pointerDrag=null;
   this.nodes=[];this.highlight=null;this.hero=null;this.shadow=null;
-  this.actionPoseUntil=0;this.tintClock=0;
+  this.actionPoseUntil=0;this.tintClock=0;this.stuckTime=0;
   this.trees=[[90,220,1.05],[280,180,1.04],[455,185,1.10],
    [655,170,1.12],[830,175,1.05],[1040,150,1.10],[1310,200,1.04],
    [145,955,1.16],[1325,905,1.03]];
  }
  preload(){
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
-  this.load.spritesheet("farmPeople","/games/sunpatch/sprites/sunpatch_characters.webp",{frameWidth:256,frameHeight:256});
+  this.load.spritesheet("farmPeopleClean","/games/sunpatch-simple/sprites/characters_clean.webp",{frameWidth:256,frameHeight:280});
   this.load.on("loaderror",file=>{
    $("loading").style.display="none";$("fatal").style.display="flex";
    $("fatalText").textContent="Artwork could not load: "+file.key;});
@@ -69,9 +66,9 @@ class LittleFarm extends Phaser.Scene{
   this.drawWorld();
   this.drawBeds();
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,71,22,0x465b2d,.24).setDepth(1200);
-  this.hero=this.add.image(this.heroX,this.heroY,"farmArt",3)
+  this.hero=this.add.image(this.heroX,this.heroY,"farmPeopleClean",0)
    .setOrigin(.5,1).setDisplaySize(105,154).setDepth(1250);
-  this.vendor=this.add.image(1201,532,"farmPeople",0)
+  this.vendor=this.add.image(1201,532,"farmPeopleClean",5)
    .setOrigin(.5,1).setDisplaySize(103,157).setDepth(540);
   this.input.on("pointerdown",pointer=>{
    if(!$("guide").hidden)return;
@@ -158,17 +155,11 @@ class LittleFarm extends Phaser.Scene{
   this.nodes=[];
   const now=Date.now();
   const guide=rules.guide(state,now);
-  let focus=0;
-  const ready=state.plots.slice(0,state.unlocked).findIndex(p=>p.phase==="ready");
-  const planted=state.plots.slice(0,state.unlocked).findIndex(p=>p.phase==="planted");
-  const growing=state.plots.slice(0,state.unlocked).findIndex(p=>p.phase==="growing");
-  const empty=state.plots.slice(0,state.unlocked).findIndex(p=>p.phase==="empty");
+  const focus=guide.index;
   const price=rules.nextCost(state);
-  if(ready>=0)focus=ready;
-  else if(planted>=0)focus=planted;
-  else if(price!==null&&state.coins>=price)focus=state.unlocked;
-  else if(growing>=0)focus=growing;
-  else if(empty>=0)focus=empty;
+  const anyActive=state.plots.slice(0,state.unlocked).some(p=>p.phase!=="empty");
+  const canAffordNext=price!==null && state.harvests>=state.unlocked &&
+   state.coins>=price+(!anyActive&&state.seeds===0?rules.SEED_COST:0);
   for(let i=0;i<=state.unlocked&&i<rules.TOTAL;i++){
    const pos=S[i],open=i<state.unlocked,active=i===focus;
    const g=this.add.graphics().setDepth(pos.y-21);
@@ -177,7 +168,7 @@ class LittleFarm extends Phaser.Scene{
     g.fillStyle(0xe5c88e,.36);g.fillRoundedRect(pos.x-89,pos.y-46,178,90,17);
     g.lineStyle(active?5:3,active?0xffec85:0xf6e9b3,.95);
     g.strokeRoundedRect(pos.x-89,pos.y-46,178,90,17);
-    const canUnlock=state.coins>=price;
+    const canUnlock=canAffordNext;
     const symbol=this.add.text(pos.x,pos.y-8,canUnlock?"✚":"＋",{
      fontFamily:"Trebuchet MS,system-ui",fontSize:"50px",fontStyle:"bold",
      color:canUnlock?"#fffbe0":"#ded3ad",stroke:"#6e9a3b",strokeThickness:canUnlock?7:4
@@ -207,23 +198,28 @@ class LittleFarm extends Phaser.Scene{
     const art=this.add.image(pos.x,pos.y+22,"farmArt",6).setOrigin(.5,1)
       .setDisplaySize(181*ratio,134*ratio).setDepth(pos.y+15);
     this.nodes.push(art);
-    if(crop.phase==="ready"){
-     const sparkle=this.add.text(pos.x+70,pos.y-63,"✨",{fontSize:"24px"})
-       .setOrigin(.5).setDepth(pos.y+28);
-     this.nodes.push(sparkle);
-    }
-    if(crop.phase==="growing"){
-     const remaining=Math.max(1,Math.ceil((rules.GROW_MS-(now-crop.wateredAt))/1000));
-     const timer=this.add.text(pos.x,pos.y-57,remaining+"s",{
-      fontFamily:"Trebuchet MS,system-ui",fontSize:"18px",fontStyle:"bold",
-      color:"#5e451f",backgroundColor:"#fff2c6",padding:{x:8,y:3}
-     }).setOrigin(.5).setDepth(pos.y+28);
-     this.nodes.push(timer);
-    }
-   }else if(active){
-    const pointer=this.add.text(pos.x,pos.y-69,"🌱",{fontSize:"30px"})
-      .setOrigin(.5).setDepth(pos.y+24);
-    this.nodes.push(pointer);
+   }
+   // The bed itself carries its next action; no instruction paragraphs.
+   const actionIcon={
+    empty:state.coins>=rules.SEED_COST||state.seeds>0?"🌱":"🪙",
+    planted:"💧",growing:"⏳",ready:"🧺"
+   }[crop.phase];
+   const showIcon=crop.phase!=="empty"||active;
+   if(showIcon){
+    const icon=this.add.text(pos.x,pos.y-70,actionIcon,{
+     fontFamily:"Trebuchet MS,system-ui",fontSize:"31px"
+    }).setOrigin(.5).setDepth(pos.y+32);
+    this.nodes.push(icon);
+    if(active&&crop.phase!=="growing")
+     this.tweens.add({targets:icon,y:pos.y-77,duration:700,yoyo:true,repeat:-1});
+   }
+   if(crop.phase==="growing"){
+    const remaining=Math.max(1,Math.ceil((rules.GROW_MS-(now-crop.wateredAt))/1000));
+    const timer=this.add.text(pos.x+43,pos.y-70,remaining+"s",{
+     fontFamily:"Trebuchet MS,system-ui",fontSize:"15px",fontStyle:"bold",
+     color:"#5e451f",backgroundColor:"#fff2c6",padding:{x:6,y:3}
+    }).setOrigin(.5).setDepth(pos.y+30);
+    this.nodes.push(timer);
    }
   }
  }
@@ -262,7 +258,7 @@ class LittleFarm extends Phaser.Scene{
   }
   return true;
  }
- cancelWalk(){this.destination=null;this.route=[];this.isWalking=false;}
+ cancelWalk(){this.destination=null;this.route=[];this.isWalking=false;this.stuckTime=0;}
  onTap(x,y){
   // Favor garden beds over the scenery if a crop sprite extends past its tile.
   for(let i=0;i<Math.min(rules.TOTAL,state.unlocked+1);i++){
@@ -272,39 +268,80 @@ class LittleFarm extends Phaser.Scene{
     this.goToBed(i,"farm");return;
    }
   }
-  if(x>1020&&x<1325&&y>260&&y<530){
-   feedback("👩🏻‍🌾 Every harvest sells automatically for 12 coins!");
-   return;
-  }
+  if(x>1020&&x<1325&&y>260&&y<530)return;
   this.goToGround(x,y);
  }
  safePath(point){
   return rules.searchPath({x:this.heroX,y:this.heroY},point,
    (x,y)=>this.blocked(x,y),{step:24,width:W,height:H});
  }
+ approachFor(index,exclude=[]){
+  const p=S[index];
+  // Test every side automatically, not just a single entry point.
+  const candidates=[];
+  for(const radius of [105,125,145,166]){
+   for(let t=0;t<16;t++){
+    const angle=t*Math.PI/8;
+    candidates.push({x:p.x+radius*Math.cos(angle),y:p.y+radius*Math.sin(angle)});
+   }
+  }
+  candidates.sort((a,b)=>Math.hypot(a.x-this.heroX,a.y-this.heroY)-
+                            Math.hypot(b.x-this.heroX,b.y-this.heroY));
+  let best=null,shortest=Infinity,found=0;
+  for(const point of candidates){
+   if(this.blocked(point.x,point.y)||
+     exclude.some(e=>Math.hypot(e.x-point.x,e.y-point.y)<22))continue;
+   const route=this.canStep(point.x,point.y)?[{...point}]:this.safePath(point);
+   if(!route||!route.length)continue;
+   const last=route[route.length-1];
+   if(Math.hypot(last.x-p.x,last.y-p.y)>183)continue;
+   let length=0,prev={x:this.heroX,y:this.heroY};
+   for(const node of route){length+=Math.hypot(node.x-prev.x,node.y-prev.y);prev=node;}
+   if(length<shortest){shortest=length;best={route,point};}
+   if(++found>=3)break;
+  }
+  return best;
+ }
  goToBed(index,kind){
-  if(kind==="unlock"&&state.coins<rules.nextCost(state)){
-   feedback("🪙 Harvest carrots to earn "+rules.nextCost(state)+" coins.");
+  const next=rules.nextCost(state);
+  const active=state.plots.slice(0,state.unlocked).some(p=>p.phase!=="empty");
+  const reserve=!active&&state.seeds===0?rules.SEED_COST:0;
+  if(kind==="unlock" && state.harvests<state.unlocked){feedback("🧺");return;}
+  if(kind==="unlock" && (next===null||state.coins<next+reserve)){
+   feedback("🪙 "+next);return;
+  }
+  const plot=S[index];
+  // If the farmer is already standing beside the selected bed, proceed in place.
+  if(Math.hypot(plot.x-this.heroX,plot.y-this.heroY)<=145&&
+     !this.blocked(this.heroX,this.heroY)){
+   this.destination={kind,index,attempts:0,excluded:[]};
+   this.finishWalk();
    return;
   }
-  const p=S[index];
-  const approaches=[
-    {x:p.x,y:p.y+92},{x:p.x-124,y:p.y+5},
-    {x:p.x+124,y:p.y+5},{x:p.x,y:p.y-96},
-    {x:p.x-116,y:p.y-71},{x:p.x+116,y:p.y-71}
-  ];
-  let shortest=Infinity,best=null;
-  for(const a of approaches){
-   if(this.blocked(a.x,a.y))continue;
-   const route=this.safePath(a);
-   if(!route)continue;
-   let distance=0,prev={x:this.heroX,y:this.heroY};
-   for(const node of route){distance+=Math.hypot(node.x-prev.x,node.y-prev.y);prev=node;}
-   if(distance<shortest){shortest=distance;best=route;}
+  const best=this.approachFor(index);
+  if(!best){feedback("⛔");return;}
+  this.route=best.route;
+  this.destination={kind,index,attempts:0,excluded:[best.point]};
+  this.stuckTime=0;
+ }
+ retryApproach(){
+  if(!this.destination||this.destination.kind==="walk"){
+   this.cancelWalk();return;
   }
-  if(!best){feedback("Try approaching the bed from another path.");return;}
-  this.route=best;this.destination={kind,index};
-  feedback(kind==="unlock"?"🚶🏾‍♀️ Walking to your new plot…":"🚶🏾‍♀️ Walking to the carrots…");
+  const intent=this.destination;
+  if(intent.attempts>=3){this.cancelWalk();feedback("⛔");return;}
+  intent.attempts++;
+  const next=this.approachFor(intent.index,intent.excluded);
+  if(!next){
+   // Radius-based interaction prevents a failed grid endpoint from blocking farming.
+   const p=S[intent.index];
+   if(Math.hypot(p.x-this.heroX,p.y-this.heroY)<=173){
+    this.finishWalk();return;
+   }
+   this.cancelWalk();feedback("⛔");return;
+  }
+  intent.excluded.push(next.point);
+  this.route=next.route;this.stuckTime=0;
  }
  goToGround(x,y){
   if(this.blocked(x,y))return;
@@ -319,7 +356,9 @@ class LittleFarm extends Phaser.Scene{
    rules.plotAction(state,index,Date.now());
   if(result.ok){
    save();this.drawBeds();renderHUD();
-   feedback(result.message);
+   // Only brief, visual feedback for farming actions.
+   if(result.action==="harvest")feedback("🪙 +"+result.earned);
+   else if(result.action==="unlock")feedback("➕");
    const p=S[index],marker=result.action==="harvest"?"🪙 +12":
     result.action==="water"?"💦":result.action==="unlock"?"✨ ➕":"🌱";
    const fx=this.add.text(p.x,p.y-66,marker,{
@@ -329,7 +368,7 @@ class LittleFarm extends Phaser.Scene{
    this.tweens.add({targets:fx,y:fx.y-75,alpha:0,duration:1000,
     ease:"Sine.easeOut",onComplete:()=>fx.destroy()});
    if(result.action==="water")this.actionPoseUntil=this.time.now+650;
-  }else feedback(result.message);
+  }else feedback(result.message||"⛔");
  }
  drawHeroPose(dx=0,dy=0){
   if(Math.abs(dx)+Math.abs(dy)>.05){
@@ -337,11 +376,12 @@ class LittleFarm extends Phaser.Scene{
    if(this.facing==="side")this.sideFlipped=dx<0;
   }
   const step=Math.floor(this.walkCycle/180)%2===0;
-  let texture="farmArt",frame=3,flip=false;
-  if(this.actionPoseUntil>this.time.now){frame=5;}
-  else if(this.facing==="back"){texture="farmPeople";frame=this.isWalking&&step?3:2;}
-  else if(this.facing==="side"){frame=this.isWalking&&step?4:3;flip=this.sideFlipped;}
-  else{frame=this.isWalking&&step?4:3;}
+  const texture="farmPeopleClean";
+  let frame=0,flip=false;
+  if(this.actionPoseUntil>this.time.now)frame=2;
+  else if(this.facing==="back")frame=this.isWalking&&step?4:3;
+  else if(this.facing==="side"){frame=this.isWalking&&step?1:0;flip=this.sideFlipped;}
+  else frame=this.isWalking&&step?1:0;
   if(this.hero.texture.key!==texture||String(this.hero.frame.name)!==String(frame))
     this.hero.setTexture(texture,frame);
   this.hero.setFlipX(flip);
@@ -355,7 +395,7 @@ class LittleFarm extends Phaser.Scene{
   if(document.hidden)return;
   if(rules.update(state,Date.now())){
    save();this.drawBeds();renderHUD();
-   feedback("🥕 Carrots are ready! Tap the plot to harvest.");
+   // 🧺 is displayed above the ripe crop.
   }
   if(this.tintClock>=650){
    this.tintClock=0;
@@ -400,9 +440,15 @@ class LittleFarm extends Phaser.Scene{
   if(!this.isWalking)this.drawHeroPose();
   if(!free&&this.route.length){
    const target=this.route[0];
-   if(Math.hypot(target.x-this.heroX,target.y-this.heroY)<9){
+   if(Math.hypot(target.x-this.heroX,target.y-this.heroY)<12){
     this.route.shift();
+    this.stuckTime=0;
     if(!this.route.length)this.finishWalk();
+   }else if(this.isWalking){
+    this.stuckTime=0;
+   }else{
+    this.stuckTime+=dt;
+    if(this.stuckTime>420)this.retryApproach();
    }
   }
   // On small phones, pan with the farmer; iPad uses a stationary camera.

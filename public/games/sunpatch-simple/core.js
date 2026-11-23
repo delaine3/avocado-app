@@ -1,13 +1,14 @@
 /* Sunpatch Simple: one-plot farming loop, no weather, staff, shops or upgrades. */
 (function(root){
 "use strict";
-const TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, START_SEEDS=5;
+const TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2, START_COINS=12, START_SEEDS=0;
 const UNLOCK_PRICES=[8,14,22,32,45];
 const PLOTS=Array.from({length:TOTAL},(_,i)=>({
  x:620+(i%3)*190,y:670+Math.floor(i/3)*160
 }));
 function initial(){
- return {version:1,coins:0,seeds:START_SEEDS,unlocked:1,
+ return {version:2,coins:START_COINS,seeds:START_SEEDS,unlocked:1,
+ rescueUsed:false,
  plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0})),
  harvests:0};
 }
@@ -15,8 +16,14 @@ function normalize(raw){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const finite=(n,min,max,otherwise)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
- s.coins=finite(raw.coins,0,1e8,0);
- s.seeds=finite(raw.seeds,0,1e6,START_SEEDS);
+ const previousVersion=finite(raw.version,1,2,1);
+ s.coins=finite(raw.coins,0,1e8,START_COINS);
+ // Legacy free seeds become their coin equivalent. No seeds are granted by the
+ // new economy and each newly planted carrot costs 2 coins.
+ const legacySeeds=finite(raw.seeds,0,1e6,0);
+ s.seeds=previousVersion>=2?legacySeeds:0;
+ if(previousVersion<2)s.coins=Math.min(1e8,s.coins+legacySeeds*SEED_COST);
+ s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
  s.unlocked=finite(raw.unlocked,1,TOTAL,1);
  s.harvests=finite(raw.harvests,0,1e8,0);
  if(Array.isArray(raw.plots)){
@@ -35,9 +42,10 @@ function normalize(raw){
  return s;
 }
 function rescue(s){
- if(s.seeds>0 || s.plots.some(p=>p.phase!=="empty"))return false;
- // The tutorial farm must remain playable even if all seeds were used.
- s.seeds=2;return true;
+ if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||
+    s.plots.some(p=>p.phase!=="empty"))return false;
+ // One-time monetary recovery for bankrupt old saves; planting still costs coins.
+ s.coins=START_COINS;s.rescueUsed=true;return true;
 }
 function update(s,now=Date.now()){
  let changed=false;
@@ -54,43 +62,57 @@ function plotAction(s,i,now=Date.now()){
  update(s,now);
  const p=s.plots[i];
  if(p.phase==="empty"){
-  if(s.seeds===0)rescue(s);
-  if(s.seeds<=0)return {ok:false,message:"No carrot seeds available."};
-  s.seeds--;p.phase="planted";p.wateredAt=0;
-  return {ok:true,action:"plant",message:"Carrot planted! Now tap it to water. 🌱"};
+  let price=0;
+  if(s.seeds>0)s.seeds--;
+  else {
+   if(s.coins<SEED_COST)rescue(s);
+   if(s.coins<SEED_COST)return {ok:false,message:"🪙"};
+   s.coins-=SEED_COST;price=SEED_COST;
+  }
+  p.phase="planted";p.wateredAt=0;
+  return {ok:true,action:"plant",spent:price,message:"🌱"};
  }
  if(p.phase==="planted"){
   p.phase="growing";p.wateredAt=now;
-  return {ok:true,action:"water",message:"Watered! Carrots grow in a few seconds. 💧"};
+  return {ok:true,action:"water",message:"💧"};
  }
  if(p.phase==="growing"){
-  return {ok:false,action:"growing",message:"Growing! Almost ready…"};
+  return {ok:false,action:"growing",message:"⏳"};
  }
- s.coins+=HARVEST_VALUE;s.seeds++;s.harvests++;
+ s.coins+=HARVEST_VALUE;s.harvests++;
  p.phase="empty";p.wateredAt=0;
  return {ok:true,action:"harvest",earned:HARVEST_VALUE,
- message:"Harvest sold! +12 coins and +1 carrot seed. 🪙"};
+ message:"🪙 +12"};
 }
 function nextCost(s){return s.unlocked<TOTAL?UNLOCK_PRICES[s.unlocked-1]:null;}
 function unlock(s,index){
  if(index!==s.unlocked||s.unlocked>=TOTAL)return {ok:false,message:"Unlock the next plot in order."};
+ if(s.harvests<s.unlocked)return {ok:false,message:"🧺"};
  const price=nextCost(s);
- if(s.coins<price)return {ok:false,message:"Harvest more carrots to earn "+price+" coins."};
+ const active=s.plots.slice(0,s.unlocked).some(p=>p.phase!=="empty");
+ // Preserve enough coins to plant the next crop when all beds are empty.
+ if(s.coins<price+(!active&&s.seeds===0?SEED_COST:0))
+   return {ok:false,message:"🪙 "+price+" · 🌱 "+SEED_COST};
  s.coins-=price;s.unlocked++;
- return {ok:true,action:"unlock",message:"New garden bed unlocked! 🌱"};
+ return {ok:true,action:"unlock",message:"➕"};
 }
 function guide(s,now=Date.now()){
  update(s,now);
- const plots=s.plots.slice(0,s.unlocked);
- const ready=plots.findIndex(p=>p.phase==="ready");
- if(ready>=0)return {icon:"🧺",text:"Tap your ripe carrots to harvest and earn 12 coins."};
- const needsWater=plots.findIndex(p=>p.phase==="planted");
- if(needsWater>=0)return {icon:"💧",text:"Tap the planted carrots to water them."};
+ const plants=s.plots.slice(0,s.unlocked);
+ const ready=plants.findIndex(p=>p.phase==="ready");
+ if(ready>=0)return {icon:"🧺",index:ready};
+ const needsWater=plants.findIndex(p=>p.phase==="planted");
+ if(needsWater>=0)return {icon:"💧",index:needsWater};
  const price=nextCost(s);
- if(price!==null&&s.coins>=price)return {icon:"➕",text:"Tap + to unlock your next garden bed for "+price+" coins."};
- const growing=plots.find(p=>p.phase==="growing");
- if(growing)return {icon:"🌿",text:"Growing… "+Math.max(1,Math.ceil((GROW_MS-(now-growing.wateredAt))/1000))+"s"};
- return {icon:"🌱",text:"Tap the glowing garden bed to plant carrots."};
+ const active=plants.some(p=>p.phase!=="empty");
+ if(price!==null&&s.harvests>=s.unlocked&&
+   s.coins>=price+(!active&&s.seeds===0?SEED_COST:0))
+  return {icon:"➕",index:s.unlocked};
+ const growing=plants.findIndex(p=>p.phase==="growing");
+ if(growing>=0)return {icon:"⏳",index:growing,
+    remaining:Math.max(1,Math.ceil((GROW_MS-(now-plants[growing].wateredAt))/1000))};
+ const empty=plants.findIndex(p=>p.phase==="empty");
+ return {icon:s.coins>=SEED_COST||s.seeds>0?"🌱":"🪙",index:empty>=0?empty:0};
 }
 function facing(dx,dy,old="front"){
  if(Math.abs(dx)+Math.abs(dy)<.01)return old;
@@ -165,7 +187,7 @@ function facing(dx,dy,old="front"){
     return smooth;
   }
 
-const api={TOTAL,PLOTS,GROW_MS,HARVEST_VALUE,UNLOCK_PRICES,
+const api={TOTAL,PLOTS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  initial,normalize,rescue,update,plotAction,nextCost,unlock,guide,facing,searchPath};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
