@@ -711,7 +711,7 @@ function hireWorker(kind){
 function toggleWorker(kind){
  if(!state.hires[kind])return;
  state.staffPaused[kind]=!state.staffPaused[kind];
- toast((state.staffPaused[kind]?'Paused ':'Resumed ')+HIRE_INFO[kind].name+' · no wages while paused');
+ toast((state.staffPaused[kind]?'Paused ':'Resumed ')+HIRE_INFO[kind].name+(state.staffPaused[kind]?' · wages stopped':' · wages resume each morning'));
  updateAll();save();
 }
 function buyUpgrade(kind){
