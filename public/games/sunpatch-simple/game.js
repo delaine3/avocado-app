@@ -158,7 +158,7 @@ class LittleFarm extends Phaser.Scene{
   const focus=guide.index;
   const price=rules.nextCost(state);
   const anyActive=state.plots.slice(0,state.unlocked).some(p=>p.phase!=="empty");
-  const canAffordNext=price!==null &&
+  const canAffordNext=price!==null && state.harvests>=state.unlocked &&
    state.coins>=price+(!anyActive&&state.seeds===0?rules.SEED_COST:0);
   for(let i=0;i<=state.unlocked&&i<rules.TOTAL;i++){
    const pos=S[i],open=i<state.unlocked,active=i===focus;
@@ -306,6 +306,7 @@ class LittleFarm extends Phaser.Scene{
   const next=rules.nextCost(state);
   const active=state.plots.slice(0,state.unlocked).some(p=>p.phase!=="empty");
   const reserve=!active&&state.seeds===0?rules.SEED_COST:0;
+  if(kind==="unlock" && state.harvests<state.unlocked){feedback("🧺");return;}
   if(kind==="unlock" && (next===null||state.coins<next+reserve)){
    feedback("🪙 "+next);return;
   }
