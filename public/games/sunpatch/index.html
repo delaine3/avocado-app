@@ -134,12 +134,16 @@ for(const x of [-12,12]){box(.15,.13,21,mats.wood,x,.64,0);box(.15,.12,21,mats.w
 const obstacles=[];
 function blockRect(x,z,halfX,halfZ){obstacles.push({kind:'rect',x,z,halfX,halfZ});}
 function blockCircle(x,z,r){obstacles.push({kind:'circle',x,z,r});}
+const swayingTrees=[];
 function tree(x,z,h=1){
  blockCircle(x,z,.26*h+.30);
- const trunk=mat(0x8a6443),leaf=[mat(0x538c4c),mat(0x659f56),mat(0x4e854b)];
- cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z);
- orb(1.15*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],x,2.1*h,z,scene,1);
- orb(.8*h,leaf[1],x-.4*h,2.45*h,z+.15*h,scene,1);
+ const trunk=mat(0x937151),leaf=[mat(0x638e56),mat(0x83a96a),mat(0x58824c)];
+ cylinder(.16*h,.24*h,1.7*h,trunk,x,.85*h,z,scene,16);
+ const crown=new THREE.Group();crown.position.set(x,1.7*h,z);scene.add(crown);
+ orb(1.12*h,leaf[(Math.abs(Math.floor(x*3+z*7)))%leaf.length],0,.43*h,0,crown,2);
+ orb(.82*h,leaf[1],-.40*h,.73*h,.18*h,crown,2);
+ orb(.65*h,leaf[2],.39*h,.73*h,-.20*h,crown,2);
+ swayingTrees.push({crown,phase:x*.7+z*.4});
 }
 for(let i=0;i<9;i++)tree(-10.8+i*2.6,-8.8,i%3===0?1.0:.76);
 for(let i=0;i<5;i++)tree(-10.5+i*2.5,8.8,.8);
@@ -228,7 +232,12 @@ let actionFX=null;
 function clearAction(){
  if(!actionFX)return;
  for(const group of [actionFX.hand,actionFX.particles]){
-  group.traverse(object=>{if(object.isMesh)object.geometry.dispose()});
+  group.traverse(object=>{
+   if(!object.isMesh)return;
+   object.geometry.dispose();
+   const materials=Array.isArray(object.material)?object.material:[object.material];
+   materials.forEach(material=>material?.dispose());
+  });
   group.parent?.remove(group);
  }
  actionFX=null;
@@ -614,10 +623,11 @@ canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===gesture.id){ge
 function resize(){const w=root.clientWidth,h=root.clientHeight;camera.aspect=w/Math.max(h,1);camera.updateProjectionMatrix();renderer.setSize(w,h,false)}
 window.addEventListener('resize',resize);resize();
 const clock=new THREE.Clock(),look=new THREE.Vector3(),camTarget=new THREE.Vector3();
-let walkBlend=0;
+let walkBlend=0,sceneTime=0;
 function animate(){
  requestAnimationFrame(animate);
  const delta=Math.min(clock.getDelta(),.05);
+ sceneTime+=delta;
  let dx=Number(keys.has('d'))-Number(keys.has('a'));
  let dz=Number(keys.has('s'))-Number(keys.has('w'));
  let moveStrength=1,autoMove=false;
@@ -659,7 +669,9 @@ function animate(){
   moved=Math.hypot(nx-oldX,nz-oldZ);
   if(moved>.0001){
    const actualDx=nx-oldX,actualDz=nz-oldZ;
-   player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,Math.atan2(actualDx,actualDz),Math.min(1,delta*10));
+   const targetAngle=Math.atan2(actualDx,actualDz);
+   const turn=Math.atan2(Math.sin(targetAngle-player.rotation.y),Math.cos(targetAngle-player.rotation.y));
+   player.rotation.y+=turn*Math.min(1,delta*10);
   }
   if(queued){
    queued.blocked=moved<.001?queued.blocked+delta:0;
@@ -679,12 +691,24 @@ function animate(){
  camTarget.set(player.position.x+9.2,11.3,player.position.z+15.2);
  camera.position.lerp(camTarget,Math.min(1,delta*3.5));
  camera.lookAt(look.x,1.0,look.z);
+ swayingTrees.forEach(({crown,phase})=>{crown.rotation.z=Math.sin(sceneTime*.80+phase)*.035;});
+ plots.forEach(plot=>{if(plot.visual && state.plots[plot.i]){
+   plot.visual.rotation.z=Math.sin(sceneTime*1.2+plot.i*.72)*.018;
+   plot.visual.rotation.x=Math.cos(sceneTime*.9+plot.i*.53)*.012;
+ }});
  clouds.forEach((g,i)=>{g.position.x+=delta*(.065+i*.01);if(g.position.x>21)g.position.x=-24});
  renderer.render(scene,camera);
 }
 load();animate();toast('Tap any plot to farm, or drag your finger to walk 🌱');
 </script>
 <script>
-window.addEventListener('error',function(e){if(String(e.message).includes('module')||String(e.message).includes('WebGL'))document.getElementById('error').style.display='grid'});
+window.addEventListener('error',function(e){
+ const message=String(e.message||'');
+ if(/module|WebGL|three|render/i.test(message))document.getElementById('error').style.display='grid';
+});
+window.addEventListener('unhandledrejection',function(e){
+ const message=String(e.reason||'');
+ if(/module|WebGL|three|fetch/i.test(message))document.getElementById('error').style.display='grid';
+});
 </script>
 </body></html>
