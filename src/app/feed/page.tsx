@@ -141,7 +141,7 @@ export default async function FeedPage({
                     </div>
                   </div>
                   {user?.id === log.user_id && <FeedPostActions post={{
-                    id: log.id, notes: log.notes, action_date: log.action_date,
+                    id: log.id, plant_id: log.plant_id, notes: log.notes, action_date: log.action_date,
                     action_type: log.action_type, is_private: log.is_private,
                   }} />}
                 </div>
