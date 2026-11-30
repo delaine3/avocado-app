@@ -20,6 +20,11 @@ const UPGRADE={
 const BED_WIDTH=180,BED_HEIGHT=122,BED_FRONT=40;
 const MOTION=window.matchMedia("(prefers-reduced-motion: reduce)");
 const LABEL_FONT="Trebuchet MS,system-ui,sans-serif";
+const SPRITES="/games/sunpatch-simple/sprites/";
+// The new atlas frames share fixed contact rows for boots and stall bases.
+const FARMER_GROUND=262/272;
+const STALL_GROUND=298/320;
+const VENDOR_GROUND=302/320;
 const storage={
  get(k){try{return localStorage.getItem(k)}catch{return null}},
  set(k,v){try{localStorage.setItem(k,v)}catch{}}
@@ -108,9 +113,8 @@ class LittleFarm extends Phaser.Scene{
  }
  preload(){
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
-  this.load.spritesheet("farmPeopleClean","/games/sunpatch-simple/sprites/farmer_carry_atlas.webp",{frameWidth:256,frameHeight:320});
-  this.load.spritesheet("actionPeople","/games/sunpatch-simple/sprites/characters_clean.webp",{frameWidth:256,frameHeight:280});
-  this.load.spritesheet("marketArt","/games/sunpatch-simple/sprites/market_atlas.webp",{frameWidth:320,frameHeight:320});
+  this.load.atlas("farmer",SPRITES+"farmer_frames.webp",SPRITES+"farmer_frames.json");
+  this.load.atlas("market",SPRITES+"market_frames.webp",SPRITES+"market_frames.json");
   this.load.spritesheet("carrotArt","/games/sunpatch-simple/sprites/carrot_atlas.webp",{frameWidth:256,frameHeight:256});
   this.load.spritesheet("carrotRemaining","/games/sunpatch-simple/sprites/remaining_carrots.webp",{frameWidth:256,frameHeight:256});
   this.load.image("goldCoin","/games/sunpatch-simple/sprites/gold_coin.webp");
@@ -132,8 +136,8 @@ class LittleFarm extends Phaser.Scene{
   this.drawWorld();
   this.buildBeds();
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,56,17,0x405d2f,.25);
-  this.hero=this.add.image(this.heroX,this.heroY,"farmPeopleClean",0)
-   .setOrigin(.5,.9).setDisplaySize(119,149).setDepth(this.heroY+9);
+  this.hero=this.add.image(this.heroX,this.heroY,"farmer","front-idle")
+   .setOrigin(.5,FARMER_GROUND).setScale(.465).setDepth(this.heroY+9);
   this.buildStations();
   this.drawBeds();
   this.input.on("pointerdown",pointer=>{
@@ -407,11 +411,11 @@ class LittleFarm extends Phaser.Scene{
  buildStations(){
   this.marketGlow=this.add.ellipse(MARKET.x,MARKET.y+24,296,64,0xffe296,0).setDepth(490);
   this.add.ellipse(MARKET.x,MARKET.y+4,274,47,0x5d713d,.24).setDepth(492);
-  this.marketImage=this.add.image(MARKET.x,MARKET.y,"marketArt",0)
-   .setOrigin(.5,.94).setDisplaySize(348,348).setDepth(MARKET.y);
+  this.marketImage=this.add.image(MARKET.x,MARKET.y,"market","empty")
+   .setOrigin(.5,STALL_GROUND).setDisplaySize(348,348).setDepth(MARKET.y);
   this.add.ellipse(1260,525,53,16,0x53653a,.24).setDepth(521);
-  this.vendor=this.add.image(1260,525,"marketArt",3)
-   .setOrigin(.5,.952).setDisplaySize(108,108).setDepth(525);
+  this.vendor=this.add.image(1260,525,"market","vendor")
+   .setOrigin(.5,VENDOR_GROUND).setDisplaySize(108,108).setDepth(525);
   this.marketText=this.add.text(MARKET.x,MARKET.y-166,"",{
    fontFamily:LABEL_FONT,fontSize:"32px",fontStyle:"bold",
    color:"#fff7cf",stroke:"#6c4227",strokeThickness:7
@@ -435,7 +439,7 @@ class LittleFarm extends Phaser.Scene{
    this.stationImage.setFrame(frame);
    this.stationImage.setOrigin(.5,[.945,.915,.852,.84,.848][state.carrier]);
   }
-  this.marketImage.setFrame(state.harvests===0?0:state.harvests<8?1:2);
+  this.marketImage.setFrame(state.harvests===0?"empty":state.harvests<8?"stocked":"full");
   this.marketText.setText(state.carried?"Sell · "+(state.carried*rules.HARVEST_VALUE):"")
    .setVisible(state.carried>0);
   this.marketGlow.setFillStyle(0xffe296,state.carried?.64:0);
@@ -595,23 +599,11 @@ class LittleFarm extends Phaser.Scene{
    this.facing=rules.facing(dx,dy,this.facing);
    if(this.facing==="side")this.sideFlipped=dx<0;
   }
-  const step=Math.floor(this.walkCycle/150)%2;
+  const step=Math.floor(this.walkCycle/150)%2+1;
   const watering=this.actionType==="water"&&this.actionPoseUntil>this.time.now&&!this.isWalking;
-  const texture=watering?"actionPeople":"farmPeopleClean";
-  let frame=0,flip=false;
-  if(watering){
-   frame=2;flip=this.actionFacingX<0;
-  }else if(this.facing==="back")frame=this.isWalking?7+step:6;
-  else if(this.facing==="side"){
-   frame=this.isWalking?4+step:3;
-   flip=this.sideFlipped;
-  }else frame=this.isWalking?1+step:0;
-  if(this.hero.texture.key!==texture||String(this.hero.frame.name)!==String(frame)){
-   this.hero.setTexture(texture,frame);
-   this.hero.setOrigin(.5,watering?.956:.9)
-    .setDisplaySize(watering?124:119,watering?136:149);
-  }
-  this.hero.setFlipX(flip);
+  const frame=watering?"watering":this.facing+(this.isWalking?"-step-"+step:"-idle");
+  if(this.hero.frame.name!==frame)this.hero.setFrame(frame);
+  this.hero.setFlipX(watering?this.actionFacingX<0:this.facing==="side"&&this.sideFlipped);
   this.hero.setPosition(this.heroX,this.heroY).setDepth(this.heroY+6);
   this.shadow.setPosition(this.heroX,this.heroY-3).setDepth(this.heroY-5);
  }
