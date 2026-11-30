@@ -271,7 +271,7 @@ export default async function HomePage({
                 </dl>
 
                 {plant.notes && (
-                  <details className="group/notes rounded-[14px] border border-[#d3b987] bg-[#fff4d8]/88 px-4 backdrop-blur-md py-3 text-[#f7e5c0]">
+                  <details className="group/notes rounded-[14px] border border-[#d3b987] bg-[#fff4d8]/88 px-4 backdrop-blur-md py-3 text-[#3d361c]">
                     <summary className="cursor-pointer select-none text-sm font-semibold marker:text-[#647e36]">
                       Plant story <span className="ml-1 text-xs font-normal text-[#6a5b35] group-open/notes:hidden">(read full notes)</span>
                     </summary>

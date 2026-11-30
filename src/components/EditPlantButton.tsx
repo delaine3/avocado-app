@@ -7,10 +7,10 @@ import type { ActionResult } from "../app/actions/plant-actions";
 import PlantStageTypeahead from "./PlantStageTypeahead";
 import ContainerTypeahead from "./ContainerTypeahead";
 import { Plant } from "../types/plant";
-import Spinner from "./Spinner";
 import SubmitButton from "./SubmitButton";
 import PlantWeatherAreaFields, { type WeatherAreaOption } from "./PlantWeatherAreaFields";
 import { originQuestions } from "../lib/plant-origin";
+import CompressedImageInput from "./CompressedImageInput";
 
 type EditPlantButtonProps = {
   action: (
@@ -56,10 +56,11 @@ export default function EditPlantButton({
       </button>
 
       {open && (
-        <div className="modal-overlay" onClick={() => setOpen(false)}>
+        <div className="modal-overlay" onClick={() => { if (!pending) setOpen(false); }}>
           <div
             className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded p-4 shadow-2xl sm:p-6"
-            style={{ backgroundColor: "#fffaf1" }}
+            role="dialog" aria-modal="true" aria-label="Edit plant"
+            style={{ backgroundColor: "#fffaf1", color: "#341705" }}
             onClick={(event) => event.stopPropagation()}
           >
             <h3 className="text-lg font-semibold sm:text-xl">Edit Plant</h3>
@@ -206,6 +207,12 @@ export default function EditPlantButton({
                   placeholder="Earth is recovering, Future Tree is cracking, Flora is thriving..."
                 />
               </div>
+
+              <section className="space-y-2 rounded border border-[#c9d7ac] bg-white/60 p-4">
+                <label htmlFor={`edit-plant-photos-${plant.id}`} className="block font-medium">Add plant photos</label>
+                <p className="text-sm text-stone-700">New photos appear in your plant journal and on its dashboard card. Your new photo entry stays off the public feed; existing photos are preserved.</p>
+                <CompressedImageInput id={`edit-plant-photos-${plant.id}`} name="photos" multiple />
+              </section>
 
               <div>
                 <label className="flex items-center gap-3">

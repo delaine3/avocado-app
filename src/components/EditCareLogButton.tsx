@@ -6,7 +6,6 @@ import { Pencil } from "lucide-react";
 import type { ActionResult } from "../app/actions/plant-actions";
 import CompressedImageInput from "./CompressedImageInput";
 import { CareLog } from "../types/care-log";
-import Spinner from "./Spinner";
 import SubmitButton from "./SubmitButton";
 
 type EditCareLogButtonProps = {
@@ -46,7 +45,7 @@ export default function EditCareLogButton({
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => { setSelectedActionType(log.action_type); setOpen(true); }}
         className="edit-button"
         aria-label="Edit care log"
         title="Edit care log"
@@ -62,7 +61,8 @@ export default function EditCareLogButton({
           }}
         >
           <div
-            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded bg-white p-4 shadow-2xl sm:p-6"
+            role="dialog" aria-modal="true" aria-label="Edit care log"
+            className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded bg-white p-4 text-[#341705] shadow-2xl sm:p-6"
             onClick={(event) => event.stopPropagation()}
           >
             <h2 className="text-lg font-semibold sm:text-xl">Edit Care Log</h2>
@@ -203,23 +203,19 @@ export default function EditCareLogButton({
                 />
               </div>
 
-              <div className="rounded">
-                <label className="mb-2 block font-medium">Photo Journal</label>
-                <CompressedImageInput id={`photo_${log.id}`} name="photo" />
-              </div>
-
-              {log.photo_url && (
-                <div className="rounded bg-black/5 p-2">
-                  <p className="mb-2 text-sm font-medium text-stone-600">
-                    Current photo
-                  </p>
-                  <img
-                    src={log.photo_url}
-                    alt="Current care log photo"
-                    className="max-h-72 w-full rounded object-contain"
-                  />
-                </div>
-              )}
+              <section className="space-y-2 rounded border border-stone-200 bg-[#fffaf1] p-3">
+                <label htmlFor={`photos_${log.id}`} className="block font-medium">Add photos</label>
+                <p className="text-sm text-stone-700">New photos are added to this care log. Existing photos stay.</p>
+                <CompressedImageInput id={`photos_${log.id}`} name="photos" multiple />
+                {(Boolean(log.care_log_photos?.length) || Boolean(log.photo_url)) && (
+                  <div className="flex flex-wrap gap-2">
+                    {(log.care_log_photos?.length ? log.care_log_photos :
+                      log.photo_url ? [{ id: log.id, photo_url: log.photo_url }] : []).map(photo => (
+                        <img key={photo.id} src={photo.photo_url} alt="Existing care log photo" className="h-24 w-24 rounded object-cover" />
+                      ))}
+                  </div>
+                )}
+              </section>
 
               <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
                 <button
@@ -232,7 +228,7 @@ export default function EditCareLogButton({
                 </button>
                 <SubmitButton
                   idleText="Save Changes"
-                  pendingText="Saving hanges..."
+                  pendingText="Saving changes..."
                 />
               </div>
             </form>

@@ -401,18 +401,18 @@ export default async function PlantDetailPage({
                           </div>
                         </div>
 
-                        <div style={{ color: "#2596be" }}>
+                        <div className="text-[#341705]">
                           <div>{formatDate(log.action_date)}</div>
-                          <p>{log.notes ?? ""}</p>
+                          <p className="whitespace-pre-wrap break-words">{log.notes ?? ""}</p>
                         </div>
 
-                        {log.care_log_photos &&
-                          log.care_log_photos.length > 0 && (
-                            <PhotoCarousel
-                              photos={log.care_log_photos}
-                              altBase={`Care log photo for ${typedPlant.name}`}
-                            />
-                          )}
+                        {(Boolean(log.care_log_photos?.length) || Boolean(log.photo_url)) && (
+                          <PhotoCarousel
+                            photos={log.care_log_photos?.length ? log.care_log_photos :
+                              log.photo_url ? [{ id: log.id, photo_url: log.photo_url }] : []}
+                            altBase={`Care log photo for ${typedPlant.name}`}
+                          />
+                        )}
 
                         {log.weather_auto_date && <p className="text-xs text-stone-700">Automatic weather estimate, not a manual watering entry.</p>}
                         {isOwner && !log.weather_auto_date && log.action_type !== "plant_updated" && (
