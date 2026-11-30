@@ -23,8 +23,8 @@ const LABEL_FONT="Trebuchet MS,system-ui,sans-serif";
 const SPRITES="/games/sunpatch-simple/sprites/";
 // The new atlas frames share fixed contact rows for boots and stall bases.
 const FARMER_GROUND=262/272;
-const STALL_GROUND=298/320;
-const VENDOR_GROUND=302/320;
+const STALL_GROUND=297/320;
+const VENDOR_GROUND=301/320;
 const storage={
  get(k){try{return localStorage.getItem(k)}catch{return null}},
  set(k,v){try{localStorage.setItem(k,v)}catch{}}
