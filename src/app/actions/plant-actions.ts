@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { redirect } from "next/navigation";
 import { validateWeatherArea } from "../../lib/validateWeatherArea";
 import { buildPlantOriginNotes, originQuestions } from "../../lib/plant-origin";
+import { bulkActions, isCareGroup, isValidBulkDate, parseBulkPlantIds, type BulkPlant } from "../../lib/bulk-care";
 export type ActionResult = {
   ok: boolean;
   message: string;
@@ -358,61 +359,62 @@ function containerIsWater(containerType: string | null) {
   return ["water_glass", "water_jar", "glass_vase"].includes(containerType ?? "");
 }
 
-//Create Care Log for all plants
+// Fetch the complete owned plant list on demand, independent of dashboard pagination.
+export async function listBulkCarePlants(): Promise<{ plants: BulkPlant[]; error?: string }> {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { plants: [], error: "Please sign in." };
+  const plants: BulkPlant[] = [];
+  const pageSize = 500;
+  let lastId = 0;
+  while (true) {
+    const { data, error } = await supabase.from("plants")
+      .select("id,name,in_soil,location,stage,plant_status")
+      .eq("user_id", user.id).gt("id", lastId).order("id").limit(pageSize);
+    if (error || !data) return { plants: [], error: "Could not load your plants. Please try again." };
+    plants.push(...data as BulkPlant[]);
+    if (data.length < pageSize) break;
+    lastId = data[data.length - 1].id;
+  }
+  plants.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) || a.id - b.id);
+  return { plants };
+}
+
+// The submitted IDs are the exact recipients. Never infer "all" from an empty selection.
 export async function createCareLogForAllPlants(
   _prevState: ActionResult | null,
   formData: FormData,
 ): Promise<ActionResult> {
   const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { ok: false, message: "You must be logged in." };
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-
-  if (!user) {
-    return { ok: false, message: "You must be logged in." };
-  }
-
-  const actionType = formData.get("action_type")?.toString();
-  const actionDate = formData.get("action_date")?.toString();
-  const notes = formData.get("notes")?.toString().trim() || null;
+  const actionType = String(formData.get("action_type") ?? "");
+  const actionDate = String(formData.get("action_date") ?? "");
+  const notes = String(formData.get("notes") ?? "").trim() || null;
   const isPrivate = formData.get("is_private") === "on";
-  const careGroup = formData.get("care_group")?.toString() || "all";
-
-  if (!actionType || !actionDate) {
-    return { ok: false, message: "Log type and date are required." };
+  const careGroup = String(formData.get("care_group") ?? "");
+  const plantIds = parseBulkPlantIds(formData.get("plant_ids"));
+  if (!plantIds) return { ok: false, message: "Select at least one plant." };
+  if (!isCareGroup(careGroup) || !bulkActions[careGroup].some(a => a.value === actionType) ||
+      !isValidBulkDate(actionDate) || (notes && notes.length > 5000)) {
+    return { ok: false, message: "Check the activity, date and notes (maximum 5,000 characters)." };
   }
 
-  let plantsQuery = supabase.from("plants").select("id").eq("user_id", user.id);
-
-  if (careGroup === "soil") {
-    plantsQuery = plantsQuery.eq("in_soil", true);
+  // Verify every recipient belongs to this user and still matches the care group.
+  // Small chunks keep the API URL bounded for larger gardens.
+  for (let offset = 0; offset < plantIds.length; offset += 200) {
+    const ids = plantIds.slice(offset, offset + 200);
+    let query = supabase.from("plants").select("id").eq("user_id", user.id).in("id", ids);
+    if (careGroup !== "all") query = query.eq("in_soil", careGroup === "soil");
+    const { data, error } = await query;
+    if (error || data?.length !== ids.length) {
+      return { ok: false, message: "Some selected plants are no longer available or have changed groups. Reopen Bulk Log to refresh your selection. Nothing was saved." };
+    }
   }
 
-  if (careGroup === "water") {
-    plantsQuery = plantsQuery.eq("in_soil", false);
-  }
-
-  const { data: plants, error: plantsError } = await plantsQuery;
-
-  if (plantsError) {
-    return { ok: false, message: plantsError.message };
-  }
-
-  if (!plants || plants.length === 0) {
-    return {
-      ok: false,
-      message:
-        careGroup === "soil"
-          ? "No soil plants found."
-          : careGroup === "water"
-            ? "No water-propagation plants found."
-            : "No plants found.",
-    };
-  }
-
-  const logsToInsert = plants.map((plant) => ({
-    plant_id: plant.id,
+  const logsToInsert = plantIds.map(plantId => ({
+    plant_id: plantId,
     user_id: user.id,
     action_type: actionType,
     action_date: actionDate,
@@ -421,22 +423,13 @@ export async function createCareLogForAllPlants(
   }));
 
   const { error } = await supabase.from("care_logs").insert(logsToInsert);
-
-  if (error) {
-    return { ok: false, message: error.message };
-  }
+  if (error) return { ok: false, message: error.message };
 
   revalidatePath("/");
   revalidatePath("/feed");
+  for (const plantId of plantIds) revalidatePath(`/plants/${plantId}`);
 
-  for (const plant of plants) {
-    revalidatePath(`/plants/${plant.id}`);
-  }
-
-  return {
-    ok: true,
-    message: `Care log added to ${plants.length} plants.`,
-  };
+  return { ok: true, message: `Care log added to ${plantIds.length} ${plantIds.length === 1 ? "plant" : "plants"}.` };
 }
 
 //Create Care Log
