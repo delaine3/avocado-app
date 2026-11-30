@@ -89,12 +89,12 @@ function getEditPhotos(formData: FormData): { photos: File[]; error?: string } {
   if (photos.length > 6) {
     return { photos: [], error: "Please upload no more than 6 photos at once." };
   }
-  if (photos.some(photo => !photoExtensions[photo.type])) {
+  if (photos.some(photo => !Object.prototype.hasOwnProperty.call(photoExtensions, photo.type))) {
     return { photos: [], error: "Please select JPEG, PNG, WebP, GIF, HEIC, HEIF, or AVIF photos." };
   }
   const totalBytes = photos.reduce((sum, photo) => sum + photo.size, 0);
-  if (totalBytes > 7 * 1024 * 1024) {
-    return { photos: [], error: "Photos exceed the 7 MB upload limit. Try smaller photos." };
+  if (totalBytes > 4 * 1024 * 1024) {
+    return { photos: [], error: "Photos exceed the 4 MB upload limit. Try smaller photos." };
   }
   return { photos };
 }
@@ -107,8 +107,17 @@ async function appendCareLogPhotos(
   photos: File[],
 ): Promise<{ ok: boolean; message: string }> {
   if (!photos.length) return { ok: true, message: "" };
+  const { data: log, error: readError } = await supabase.from("care_logs")
+    .select("photo_url,care_log_photos(photo_url)")
+    .eq("id", logId).eq("plant_id", plantId).eq("user_id", userId).maybeSingle();
+  if (readError || !log) return { ok: false, message: "Could not read the existing photo gallery." };
   const paths: string[] = [];
-  const rows: { care_log_id: number; user_id: string; photo_url: string; storage_path: string }[] = [];
+  const rows: { care_log_id: number; user_id: string; photo_url: string; storage_path: string | null }[] = [];
+
+  // The old single-photo field may contain a photo that was never added to the gallery.
+  if (log.photo_url && !log.care_log_photos?.some(photo => photo.photo_url === log.photo_url)) {
+    rows.push({ care_log_id: logId, user_id: userId, photo_url: log.photo_url, storage_path: null });
+  }
 
   for (const [index, photo] of photos.entries()) {
     const filePath = `${plantId}/${logId}-${crypto.randomUUID()}-${index}.${photoExtensions[photo.type]}`;
@@ -127,6 +136,13 @@ async function appendCareLogPhotos(
   if (insertError) {
     await supabase.storage.from("care-log-photos").remove(paths);
     return { ok: false, message: "Could not save photo gallery: " + insertError.message };
+  }
+  // Keep the legacy preview populated without replacing any existing photo.
+  if (!log.photo_url) {
+    const { error: previewError } = await supabase.from("care_logs")
+      .update({ photo_url: rows[0].photo_url })
+      .eq("id", logId).eq("user_id", userId).is("photo_url", null);
+    if (previewError) console.warn("Could not update the legacy photo preview", previewError.message);
   }
   return { ok: true, message: "" };
 }
