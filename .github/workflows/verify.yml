@@ -31,6 +31,8 @@ jobs:
           src/app/layout.tsx
           src/components/CareLogComments.tsx
           src/components/FeedPostActions.tsx
+          src/components/BulkCareLogForm.tsx
+          src/lib/bulk-care.ts
           src/components/FeedFilterForm.tsx
           src/components/FilterForm.tsx
           src/components/Footer.tsx
