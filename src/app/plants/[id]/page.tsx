@@ -403,7 +403,7 @@ export default async function PlantDetailPage({
 
                         <div className="text-[#341705]">
                           <div>{formatDate(log.action_date)}</div>
-                          <p>{log.notes ?? ""}</p>
+                          <p className="whitespace-pre-wrap break-words">{log.notes ?? ""}</p>
                         </div>
 
                         {(Boolean(log.care_log_photos?.length) || Boolean(log.photo_url)) && (
