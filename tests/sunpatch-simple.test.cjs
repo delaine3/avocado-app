@@ -170,3 +170,50 @@ test("basket upgrade collects three carrots in one trip and sells once",()=>{
  assert.equal(s.carried,3);assert.equal(s.plots[0].phase,"empty");
  assert.equal(farm.sell(s).earned,36);assert.equal(s.carried,0);
 });
+
+test("the next step guides the first sale into a basket upgrade",()=>{
+ const s=farm.initial();
+ assert.equal(farm.guide(s,1000).action,"plant");
+ farm.plotAction(s,0,1000);
+ assert.equal(farm.guide(s,1500).action,"water");
+ farm.plotAction(s,0,2000);
+ assert.equal(farm.guide(s,3000).action,"wait");
+ assert.equal(farm.guide(s,8500).action,"harvest");
+ assert.equal(s.plots[0].phase,"growing");
+ farm.plotAction(s,0,8500);
+ assert.equal(farm.guide(s,8500).action,"sell");
+ farm.sell(s);
+ assert.equal(farm.guide(s,9000).action,"upgrade");
+ farm.upgrade(s);
+ assert.equal(farm.guide(s,9000).action,"harvest");
+ farm.plotAction(s,0,9000);
+ assert.equal(s.carried,2);
+ assert.equal(farm.guide(s,9000).action,"sell");
+});
+
+test("a carrier purchase keeps enough coins to plant in an empty farm",()=>{
+ const s=farm.initial();s.coins=farm.CARRIERS[1].price;s.rescueUsed=true;
+ assert.equal(farm.canUpgrade(s),false);
+ assert.equal(farm.upgrade(s).ok,false);
+ s.coins+=farm.SEED_COST;
+ assert.equal(farm.canUpgrade(s),true);
+ assert.equal(farm.upgrade(s).ok,true);
+ assert.equal(s.coins,farm.SEED_COST);
+});
+
+test("navigation reaches the exact open approach beside a blocked grid point",()=>{
+ const start={x:42,y:75},goal={x:107,y:74};
+ const blocked=(x,y)=>x>=94&&x<=100&&y>=60&&y<=101;
+ const route=farm.searchPath(start,goal,blocked,{step:24,width:200,height:150});
+ assert.ok(route.length>1);
+ assert.deepEqual(route.at(-1),goal);
+ let from=start;
+ for(const to of route){
+  const steps=Math.ceil(Math.hypot(to.x-from.x,to.y-from.y));
+  for(let i=1;i<=steps;i++){
+   const fraction=i/steps;
+   assert.equal(blocked(from.x+(to.x-from.x)*fraction,from.y+(to.y-from.y)*fraction),false);
+  }
+  from=to;
+ }
+});

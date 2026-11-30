@@ -11,47 +11,61 @@ type Props = {
 export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const container = useRef<HTMLElement>(null);
+  const nativeFullScreen = useRef(false);
   const [expanded, setExpanded] = useState(false);
 
   const initialize = useCallback(() => {
-    // Same-origin iframe. Only an account-scoped local game save uses this identifier.
     frame.current?.contentWindow?.postMessage({
       type: "AVO_FARM_INIT",
       accountId,
-      plantCount: realPlantCount,
     }, window.location.origin);
-  }, [accountId, realPlantCount]);
+  }, [accountId]);
 
-  const toggleFullScreen = useCallback(() => {
-    if (expanded) {
-      if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => undefined);
-      setExpanded(false);
-    } else {
-      setExpanded(true);
-      // iPad/Safari may not support Fullscreen API on arbitrary elements.
-      // Fixed immersive mode works even when fullscreen is unavailable.
-      const element = container.current;
-      if (element?.requestFullscreen) void element.requestFullscreen().catch(() => undefined);
+  useEffect(() => {
+    initialize();
+  }, [initialize]);
+
+  const exitFullScreen = useCallback(() => {
+    setExpanded(false);
+    if (document.fullscreenElement === container.current && document.fullscreenElement) {
+      void document.exitFullscreen?.().catch(() => undefined);
     }
-  }, [expanded]);
+  }, []);
+
+  function toggleFullScreen() {
+    if (expanded) {
+      exitFullScreen();
+      return;
+    }
+    setExpanded(true);
+    // Fixed positioning provides immersive mode on iPad and where native fullscreen is unavailable.
+    void container.current?.requestFullscreen?.().catch(() => undefined);
+  }
 
   useEffect(() => {
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === "AVO_FARM_TOGGLE_FULLSCREEN") toggleFullScreen();
+      if (event.data?.type === "AVO_FARM_EXIT_FULLSCREEN") exitFullScreen();
     }
     function onEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && expanded) exitFullScreen();
+    }
+    function onFullScreenChange() {
+      const isFullScreen = Boolean(document.fullscreenElement) && document.fullscreenElement === container.current;
+      if (nativeFullScreen.current && !isFullScreen) {
         setExpanded(false);
       }
+      nativeFullScreen.current = isFullScreen;
     }
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onEscape);
+    document.addEventListener("fullscreenchange", onFullScreenChange);
     return () => {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("keydown", onEscape);
+      document.removeEventListener("fullscreenchange", onFullScreenChange);
     };
-  }, [toggleFullScreen]);
+  }, [exitFullScreen, expanded]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -63,36 +77,36 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   return (
     <main ref={container}
       className={expanded
-        ? "fixed inset-0 z-[1000] flex flex-col bg-[#f1e6ca]"
-        : "flex min-h-0 flex-1 flex-col bg-[#f1e6ca]"}>
-      <div className={"flex shrink-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm text-[#513821] sm:px-6 " + (expanded ? "bg-[#f6ecd9]" : "")}>
+        ? "fixed inset-0 z-[1000] flex flex-col bg-[#e4efbc]"
+        : "flex min-h-0 flex-1 flex-col bg-[#e4efbc]"}>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#ccd5aa] bg-[#f5f3df] px-2 py-1.5 text-xs text-[#293c27] sm:px-5 sm:text-sm">
         <div className="flex items-center gap-3">
-          <Link href="/" className="rounded-full bg-[#684731] px-4 py-2 font-bold text-white hover:bg-[#523724]">
+          <Link href="/" className="inline-flex min-h-11 items-center rounded-xl px-2.5 font-bold hover:bg-[#e8edcf]">
             ← AvoLog
           </Link>
-          <span className="font-bold">My Farm · Sunpatch game</span>
+          {!expanded && <span className="hidden font-bold sm:inline">My Farm</span>}
         </div>
-        <div className="flex items-center gap-3">
-          
-          <button type="button" onClick={toggleFullScreen}
-            aria-label={expanded ? "Exit full screen" : "Enter full screen"}
-            className="rounded-full bg-[#684731] px-3 py-2 font-bold text-white">
-            {expanded ? "↙ Exit full screen" : "⛶ Full screen"}
-          </button>
-          {!expanded && <Link href="/" className="rounded-full bg-white/80 px-3 py-2 font-bold hover:bg-white">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          {!expanded && <Link href="/" className="inline-flex min-h-11 items-center rounded-xl px-2.5 font-bold hover:bg-[#e8edcf]">
             Real plants ({realPlantCount})
           </Link>}
+          <button type="button" onClick={toggleFullScreen}
+            aria-label={expanded ? "Exit full screen" : "Enter full screen"}
+            className="min-h-11 cursor-pointer rounded-xl bg-[#355831] px-2.5 font-bold text-[#fff8e1] hover:bg-[#284e2d]">
+            {expanded ? "↙ Exit full screen" : "⛶ Full screen"}
+          </button>
         </div>
       </div>
       <iframe
         ref={frame}
-        title="Sunpatch Farm: interactive illustrated farming game"
+        title="Sunpatch Farm"
         src="/games/sunpatch-simple/index.html"
         onLoad={initialize}
         allow="fullscreen"
         allowFullScreen
-        className="block min-h-0 w-full flex-1 border-0 bg-[#e8cdb0]"
-        style={{ height: expanded ? "calc(100dvh - 50px)" : "max(480px, calc(100dvh - 130px))" }}
+        className={expanded
+          ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"
+          : "block h-[max(455px,calc(100dvh-130px))] w-full flex-1 border-0 bg-[#a9cd7b]"}
       />
     </main>
   );
