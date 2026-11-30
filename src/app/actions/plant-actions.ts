@@ -70,6 +70,67 @@ export async function deletePlant(
 
   return { ok: true, message: "Plant deleted." };
 }
+// Editing photos uses the same gallery table as initial care-log creation.
+// Uploaded objects are cleaned up when the gallery insert fails, so a failed
+// upload cannot make an existing care log lose its original photos.
+const photoExtensions: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/heic": "heic",
+  "image/heif": "heif",
+  "image/gif": "gif",
+  "image/avif": "avif",
+};
+
+function getEditPhotos(formData: FormData): { photos: File[]; error?: string } {
+  const photos = formData.getAll("photos")
+    .filter((item): item is File => item instanceof File && item.size > 0);
+  if (photos.length > 6) {
+    return { photos: [], error: "Please upload no more than 6 photos at once." };
+  }
+  if (photos.some(photo => !photoExtensions[photo.type])) {
+    return { photos: [], error: "Please select JPEG, PNG, WebP, GIF, HEIC, HEIF, or AVIF photos." };
+  }
+  const totalBytes = photos.reduce((sum, photo) => sum + photo.size, 0);
+  if (totalBytes > 7 * 1024 * 1024) {
+    return { photos: [], error: "Photos exceed the 7 MB upload limit. Try smaller photos." };
+  }
+  return { photos };
+}
+
+async function appendCareLogPhotos(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  userId: string,
+  plantId: number,
+  logId: number,
+  photos: File[],
+): Promise<{ ok: boolean; message: string }> {
+  if (!photos.length) return { ok: true, message: "" };
+  const paths: string[] = [];
+  const rows: { care_log_id: number; user_id: string; photo_url: string; storage_path: string }[] = [];
+
+  for (const [index, photo] of photos.entries()) {
+    const filePath = `${plantId}/${logId}-${crypto.randomUUID()}-${index}.${photoExtensions[photo.type]}`;
+    const { error } = await supabase.storage.from("care-log-photos")
+      .upload(filePath, photo, { contentType: photo.type, cacheControl: "3600", upsert: false });
+    if (error) {
+      if (paths.length) await supabase.storage.from("care-log-photos").remove(paths);
+      return { ok: false, message: "Could not upload photos: " + error.message };
+    }
+    paths.push(filePath);
+    const { data } = supabase.storage.from("care-log-photos").getPublicUrl(filePath);
+    rows.push({ care_log_id: logId, user_id: userId, photo_url: data.publicUrl, storage_path: filePath });
+  }
+
+  const { error: insertError } = await supabase.from("care_log_photos").insert(rows);
+  if (insertError) {
+    await supabase.storage.from("care-log-photos").remove(paths);
+    return { ok: false, message: "Could not save photo gallery: " + insertError.message };
+  }
+  return { ok: true, message: "" };
+}
+
 //Update a CareLog
 export async function updateCareLog(
   _prevState: ActionResult | null,
@@ -77,76 +138,52 @@ export async function updateCareLog(
 ): Promise<ActionResult> {
   const supabase = await createSupabaseServerClient();
 
-  const logId = formData.get("log_id")?.toString();
-  const plantId = formData.get("plant_id")?.toString();
+  const logId = Number(formData.get("log_id"));
+  const plantId = Number(formData.get("plant_id"));
   const actionType = formData.get("action_type")?.toString();
   const actionDate = formData.get("action_date")?.toString();
   const notes = formData.get("notes")?.toString().trim() || null;
-  const photo = formData.get("photo") as File | null;
   const containerType = formData.get("container_type")?.toString();
   const isPrivate = formData.get("is_private") === "on";
+  const { photos, error: photoError } = getEditPhotos(formData);
+  if (photoError) return { ok: false, message: photoError };
 
-  if (!logId || !plantId || !actionType || !actionDate) {
-    return { ok: false, message: "Missing required fields." };
+  if (!Number.isSafeInteger(logId) || logId < 1 ||
+      !Number.isSafeInteger(plantId) || plantId < 1 || !actionType || !actionDate) {
+    return { ok: false, message: "Missing or invalid required fields." };
   }
 
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please sign in." };
+
   const { data: existing, error: readError } = await supabase.from("care_logs")
-    .select("weather_auto_date").eq("id", Number(logId)).eq("user_id", user.id).maybeSingle();
+    .select("id,plant_id,weather_auto_date,weather_auto_at,action_type")
+    .eq("id", logId).eq("plant_id", plantId).eq("user_id", user.id).maybeSingle();
   if (readError || !existing) return { ok: false, message: "Care log not found." };
-  if (existing.weather_auto_date) {
+  if (existing.weather_auto_date || existing.weather_auto_at || existing.action_type === "plant_updated") {
     return { ok: false, message: "Automatic rain and plant history entries are read-only." };
   }
 
-  let photoUrl: string | null = null;
-
-  if (photo && photo.size > 0) {
-    const fileExt = photo.name.split(".").pop();
-    const filePath = `${plantId}/${logId}-${Date.now()}.${fileExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from("care-log-photos")
-      .upload(filePath, photo, {
-        cacheControl: "3600",
-        upsert: true,
-      });
-
-    if (uploadError) {
-      return { ok: false, message: uploadError.message };
-    }
-
-    const { data } = supabase.storage
-      .from("care-log-photos")
-      .getPublicUrl(filePath);
-
-    photoUrl = data.publicUrl;
-  }
-
-  const updatePayload: {
-    action_type: string;
-    action_date: string;
-    notes: string | null;
-    is_private: boolean;
-    photo_url?: string | null;
-  } = {
-    action_type: actionType,
-    action_date: actionDate,
-    notes,
-    is_private: isPrivate,
-  };
-
-  if (photoUrl) {
-    updatePayload.photo_url = photoUrl;
-  }
-
-  const { error } = await supabase
+  // Save the textual edit first. If photos fail, the existing photos and
+  // the edited log remain intact, and the error states which part failed.
+  const { data: updatedLog, error } = await supabase
     .from("care_logs")
-    .update(updatePayload)
-    .eq("id", Number(logId));
+    .update({ action_type: actionType, action_date: actionDate, notes, is_private: isPrivate })
+    .eq("id", logId).eq("plant_id", plantId).eq("user_id", user.id)
+    .is("weather_auto_date", null).is("weather_auto_at", null)
+    .neq("action_type", "plant_updated")
+    .select("id").maybeSingle();
 
-  if (error) {
-    return { ok: false, message: error.message };
+  if (error || !updatedLog) {
+    return { ok: false, message: error?.message ?? "Care log could not be updated." };
+  }
+
+  const uploaded = await appendCareLogPhotos(supabase, user.id, plantId, logId, photos);
+  if (!uploaded.ok) {
+    revalidatePath(`/plants/${plantId}`);
+    revalidatePath("/");
+    revalidatePath("/feed");
+    return { ok: false, message: "Care log text saved, but " + uploaded.message.toLowerCase() };
   }
 
   if (actionType === "repotted" && containerType) {
@@ -159,14 +196,18 @@ export async function updateCareLog(
         weather_location_id: null,
         weather_tracking_started_on: null,
       })
-      .eq("id", Number(plantId)).eq("user_id", user.id);
+      .eq("id", plantId).eq("user_id", user.id);
 
-    if (plantUpdateError) return { ok: false, message: plantUpdateError.message };
+    if (plantUpdateError) {
+      revalidatePath(`/plants/${plantId}`);
+      return { ok: false, message: "Care log saved, but the plant's container could not be updated: " + plantUpdateError.message };
+    }
   }
 
   revalidatePath(`/plants/${plantId}`);
-
-  return { ok: true, message: "Care log updated." };
+  revalidatePath("/");
+  revalidatePath("/feed");
+  return { ok: true, message: photos.length ? "Care log updated with photos." : "Care log updated." };
 }
 
 //Update a plant
@@ -207,6 +248,8 @@ export async function updatePlant(
   if (!plantStatus || !validPlantStatuses.includes(plantStatus)) {
     return { ok: false, message: "Invalid plant status" };
   }
+  const { photos, error: photoError } = getEditPhotos(formData);
+  if (photoError) return { ok: false, message: photoError };
   if (!plantId || !name) {
     return { ok: false, message: "Plant ID and name are required." };
   }
@@ -253,11 +296,41 @@ export async function updatePlant(
     return { ok: false, message: error.message };
   }
 
+  // The database trigger already records field edits in the private plant
+  // history. Attach profile-edit photos as a separate private journal event
+  // so they appear in the plant timeline and the dashboard preview.
+  if (photos.length) {
+    const { data: photoLog, error: createError } = await supabase.from("care_logs")
+      .insert({
+        plant_id: Number(plantId),
+        user_id: user.id,
+        action_type: "general_update",
+        action_date: new Date().toISOString().slice(0, 10),
+        notes: "Photos added while editing this plant.",
+        is_private: true,
+        photo_url: null,
+      })
+      .select("id").single();
+    if (createError || !photoLog) {
+      revalidatePath("/");
+      revalidatePath(`/plants/${plantId}`);
+      return { ok: false, message: "Plant updated, but its photo journal entry could not be created: " +
+        (createError?.message ?? "Please try adding the photos again.") };
+    }
+    const uploaded = await appendCareLogPhotos(supabase, user.id, Number(plantId), photoLog.id, photos);
+    if (!uploaded.ok) {
+      await supabase.from("care_logs").delete().eq("id", photoLog.id).eq("user_id", user.id);
+      revalidatePath("/");
+      revalidatePath(`/plants/${plantId}`);
+      return { ok: false, message: "Plant updated, but " + uploaded.message.toLowerCase() };
+    }
+  }
+
   revalidatePath("/");
   revalidatePath(`/plants/${plantId}`);
   revalidatePath("/feed");
 
-  return { ok: true, message: "Plant updated." };
+  return { ok: true, message: photos.length ? "Plant updated with new photos." : "Plant updated." };
 }
 function containerIsSoil(containerType: string | null) {
   if (!containerType) return false;
