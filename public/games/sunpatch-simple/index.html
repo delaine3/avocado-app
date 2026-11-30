@@ -1,48 +1,246 @@
-<!doctype html><html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#f2dfb7"><title>Sunpatch Farm · Start Small</title>
-<style>
-:root{font-family:ui-rounded,"Trebuchet MS",-apple-system,system-ui,sans-serif;color:#53381e}
-*{box-sizing:border-box;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#98c572;overscroll-behavior:none}
-button{font:inherit;cursor:pointer;touch-action:manipulation}
-#stage{position:absolute;inset:0;touch-action:none;overflow:hidden}
-#stage canvas{display:block;touch-action:none}
-#top{position:absolute;z-index:6;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;gap:10px;align-items:flex-start;pointer-events:none}
-.logo{padding:11px 15px;background:linear-gradient(#b78242,#81502e);border:3px solid #f9d190;box-shadow:0 5px 0 #6a3c20,0 10px 18px #312c1955;border-radius:23px;color:#ffedb9;max-width:43vw}
-.logo strong{font-size:clamp(16px,2.5vw,24px);line-height:1;letter-spacing:-.05em;text-shadow:1px 2px #5e331d;white-space:nowrap}
-.logo small{display:block;font-size:10px;color:#ffe3a2;font-weight:900;letter-spacing:.08em;margin-top:5px}
-.money{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#405b32ee;color:#fff7da;font-size:clamp(13px,1.8vw,18px);font-weight:900;border:2px solid #f0e6b082;border-radius:28px;box-shadow:0 4px 18px #243b253b;white-space:nowrap}
-.money .sep{opacity:.35}
-.money img{width:29px;height:29px;object-fit:contain;filter:drop-shadow(0 2px 2px #57371a80)}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#e4efbc">
+  <title>Sunpatch Farm</title>
+  <style>
+    :root {
+      font-family: ui-rounded, "Trebuchet MS", system-ui, sans-serif;
+      color: #293c27;
+      --cream: #fff8e8;
+      --ink: #293c27;
+      --rim: #ddd09f;
+      --leaf: #355831;
+    }
 
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #a9cd7b; }
+    button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+    button:focus-visible { outline: 3px solid #174228; outline-offset: 4px; }
+    button:disabled { cursor: default; }
 
-#feedback{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:10;max-width:75%;text-align:center;background:#fff1caf4;border:2px solid #ebc179;border-radius:18px;padding:12px 15px;box-shadow:0 6px 0 #927044a1;color:#674626;font-weight:900;opacity:0;transition:opacity .2s;pointer-events:none}
-#feedback.show{opacity:1}
-#footer{position:absolute;left:50%;bottom:max(11px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:6;pointer-events:none;max-width:95%;text-align:center}
-#footer .status{display:flex;align-items:center;justify-content:center;gap:13px;background:linear-gradient(#f8d69b,#e3b16f);border:3px solid #fff1c6;box-shadow:0 4px 0 #a27439a8;border-radius:19px;padding:7px 17px;font-weight:900;font-size:13px;color:#653e21}
+    #stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+    #stage canvas { display: block; touch-action: none; }
 
-#menu{position:absolute;right:12px;top:78px;z-index:8;pointer-events:auto}
-#helpBtn{width:37px;height:37px;border:2px solid #f2d29c;border-radius:50%;background:#fff1d4;color:#674525;font-weight:1000;font-size:18px;box-shadow:0 3px 0 #bb985f}
-#guide{position:absolute;z-index:15;inset:0;background:#302c1a78;display:flex;align-items:center;justify-content:center;padding:20px}
-#guide[hidden]{display:none}
-.sheet{max-width:340px;width:100%;background:#fff2d4;border:4px solid #e9bb70;border-radius:24px;box-shadow:0 7px 0 #966334,0 20px 38px #2b231a65;padding:22px;color:#593c24;text-align:center}
-.sheet h2{margin:0 0 10px;font-size:23px}.sheet p{font-size:15px;line-height:1.55;text-align:left;margin:10px 0}.sheet button{padding:12px 25px;background:#8fc044;border:2px solid #c9e587;border-radius:15px;color:#254418;font-weight:1000;font-size:16px;margin-top:10px}
-#loading,#fatal{position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(#f4deb6,#a7c880);padding:25px;text-align:center;color:#65442b;font-weight:850}
-#fatal{display:none}
-@media(max-width:650px){#top{top:8px;left:8px;right:8px}.logo{padding:8px 10px}.logo strong{font-size:15px}.logo small{font-size:8px}.money{gap:6px;padding:7px 9px;font-size:12px}#menu{top:122px;right:8px}#footer .status{font-size:12px;padding:7px 10px;gap:8px}}
-</style>
-<script defer src="/games/sunpatch-v2/phaser.min.js"></script>
-<script defer src="/games/sunpatch-simple/core.js"></script>
-<script defer src="/games/sunpatch-simple/game.js"></script>
-</head><body>
-<div id="stage" aria-label="Sunpatch Farm: walk to your carrot bed, grow crops and unlock more land"></div>
-<div id="loading"><span style="font-size:48px">🌻</span><h2>Sunpatch Farm</h2><p>Growing your little farm…</p></div>
-<div id="fatal"><h2>🌻 The game needs a reload</h2><p id="fatalText">Your farm artwork could not load.</p><button onclick="location.reload()">Try again</button></div>
-<header id="top"><div class="logo"><strong>🌻 Sunpatch Farm</strong><small>START SMALL · GROW BIG</small></div><div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold coins"><span id="coin">12</span></div></header>
+    #top {
+      position: absolute;
+      z-index: 6;
+      inset: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      pointer-events: none;
+    }
 
-<div id="feedback" role="status" aria-live="polite"></div>
-<div id="menu"><button id="helpBtn" title="How to play" aria-label="How to play">?</button></div>
-<div id="footer"><div class="status"><span id="beds">🌿 1 / 6</span><span id="carry">🥕 0 / 1</span><span>🌱 🟡2</span></div></div>
-<div id="guide" hidden><div class="sheet"><h2>🌻 Sunpatch</h2><p>🌱 Plant · 🟡2</p><p>💧 Water · ⏳ Grow</p><p>🥕 Harvest · carry to 🏪 · sell for 🟡12</p><p>🏪 Tap the market to sell · 🧺 Tap the upgrade basket by the path</p><p>➕ Unlock a new bed</p><button id="closeGuide">Play!</button></div></div>
-</body></html>
+    .farm-name, .money, #helpBtn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 44px;
+      margin: 0;
+      border: 1px solid var(--rim);
+      border-radius: 15px;
+      background: var(--cream);
+      box-shadow: 0 3px 0 #4a5b3650, 0 5px 16px #36513221;
+    }
+
+    .farm-name { padding: 4px 12px; font-size: clamp(16px, 3.5vw, 23px); letter-spacing: -.035em; }
+    .top-actions { display: flex; gap: 6px; align-items: center; }
+    .money { padding: 4px 10px; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
+    .money img { width: 25px; height: 25px; object-fit: contain; }
+    #helpBtn { width: 44px; justify-content: center; font-size: 19px; font-weight: 900; pointer-events: auto; }
+
+    #footer {
+      position: absolute;
+      z-index: 6;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      left: 50%;
+      width: max-content;
+      max-width: calc(100% - 20px);
+      transform: translateX(-50%);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 5px 10px;
+      background: var(--cream);
+      border: 1px solid var(--rim);
+      border-radius: 21px;
+      padding: 7px 8px 8px;
+      box-shadow: 0 4px 0 #3f572d65, 0 7px 23px #36513230;
+    }
+
+    .status { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; padding: 0 5px; }
+    .status span { white-space: nowrap; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .station-controls { display: flex; flex-wrap: wrap; gap: 4px; }
+    .station-controls button {
+      min-height: 44px;
+      padding: 3px 9px;
+      border: 0;
+      border-radius: 10px;
+      background: #f2e7c9;
+      font-size: 12px;
+      font-weight: 850;
+      white-space: nowrap;
+    }
+    .station-controls button:hover:not(:disabled), #helpBtn:hover { background: #faeac3; }
+    .station-controls button:disabled { opacity: .6; }
+    .station-controls button[hidden] { display: none; }
+
+    #objectiveBtn {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: center;
+      width: 100%;
+      min-height: 52px;
+      padding: 6px 12px;
+      text-align: left;
+      border: 1px solid #294a28;
+      border-radius: 14px;
+      background: var(--leaf);
+      color: #fff8e1;
+      box-shadow: 0 2px 0 #233e21;
+    }
+
+    #objectiveBtn[aria-disabled="false"]:hover { background: #284e2d; }
+    #objectiveBtn[aria-disabled="true"] { background: #e6edce; border-color: #c8d4a7; color: var(--ink); box-shadow: none; cursor: default; }
+    #objectiveBtn[aria-disabled="true"] .action-arrow { visibility: hidden; }
+    #objectiveIcon { font-size: 23px; line-height: 1; }
+    #objectiveLabel, #objectiveDetail { display: block; }
+    #objectiveLabel { font-size: 16px; font-weight: 850; line-height: 1.1; }
+    #objectiveDetail { font-size: 11px; line-height: 1.2; margin-top: 3px; }
+    .action-arrow { font-size: 20px; }
+
+    #feedback {
+      position: absolute;
+      z-index: 8;
+      bottom: var(--feedback-bottom, 130px);
+      left: 50%;
+      transform: translate(-50%, 5px);
+      width: max-content;
+      max-width: calc(100% - 30px);
+      padding: 7px 13px;
+      border: 1px solid var(--rim);
+      border-radius: 12px;
+      background: var(--cream);
+      box-shadow: 0 3px 0 #4a5b3650;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      opacity: 0;
+      transition: opacity .16s, transform .16s;
+      pointer-events: none;
+    }
+    #feedback.show { opacity: 1; transform: translate(-50%, 0); }
+
+    #guide {
+      width: min(360px, calc(100% - 28px));
+      max-height: calc(100% - 24px);
+      border: 2px solid var(--rim);
+      border-radius: 21px;
+      padding: 18px;
+      background: var(--cream);
+      color: var(--ink);
+      box-shadow: 0 8px 0 #46513255;
+    }
+    #guide::backdrop { background: #293c2799; }
+    #guide h2 { margin: 0 0 10px; font-size: 22px; }
+    #guide p, #guide li { font-size: 14px; line-height: 1.45; }
+    #guide p { margin: 12px 0; }
+    #guide ol { margin: 0; padding-left: 24px; }
+    #guide li + li { margin-top: 4px; }
+    #guide button, #fatal button {
+      min-height: 44px;
+      padding: 8px 18px;
+      border: 1px solid #294a28;
+      border-radius: 13px;
+      background: var(--leaf);
+      color: #fff8e1;
+      font-weight: 850;
+    }
+
+    #loading, #fatal {
+      position: absolute;
+      z-index: 20;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #e4efbc;
+      text-align: center;
+    }
+    #fatal { display: none; }
+
+    @media (max-width: 570px) {
+      #footer { width: min(420px, calc(100% - 20px)); }
+      .status { gap: 2px 6px; }
+      .station-controls button { padding-inline: 7px; }
+    }
+
+    @media (max-width: 360px) {
+      .status { display: grid; }
+      .status span { font-size: 11px; }
+      .farm-name { padding-inline: 8px; }
+      .money { padding-inline: 6px; font-size: 13px; }
+    }
+
+    @media (max-height: 470px) and (min-width: 570px) {
+      #footer { grid-template-columns: minmax(190px, 1fr) auto auto; }
+      #objectiveBtn { grid-area: 1 / 1; }
+      .status { max-width: 135px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #feedback { transition: none; }
+    }
+  </style>
+  <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
+  <script defer src="/games/sunpatch-simple/core.js"></script>
+  <script defer src="/games/sunpatch-simple/game.js"></script>
+</head>
+<body>
+  <div id="stage" role="group" aria-label="Farm map"></div>
+  <div id="loading" role="status"><span aria-hidden="true" style="font-size:48px">🌻</span><p>Loading Sunpatch Farm…</p></div>
+  <div id="fatal" role="alert">
+    <h2>Sunpatch Farm couldn’t load</h2>
+    <p id="fatalText">Your farm artwork could not load.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </div>
+  <header id="top">
+    <h1 class="farm-name"><span aria-hidden="true">🌻</span> Sunpatch Farm</h1>
+    <div class="top-actions">
+      <div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Coins"><span id="coin">12</span></div>
+      <button type="button" id="helpBtn" aria-label="How to play" aria-haspopup="dialog">?</button>
+    </div>
+  </header>
+  <div id="feedback" role="status" aria-live="polite"></div>
+  <footer id="footer" aria-label="Farm controls">
+    <div class="status"><span id="beds">Beds 1 / 6</span><span id="carry">Carrots 0 / 1</span></div>
+    <div class="station-controls">
+      <button type="button" id="sellBtn" disabled>Sell</button>
+      <button type="button" id="upgradeBtn" disabled>Upgrade</button>
+    </div>
+    <button type="button" id="objectiveBtn" aria-disabled="true">
+      <span id="objectiveIcon" aria-hidden="true">🌱</span>
+      <span><span id="objectiveLabel">Plant carrots</span><span id="objectiveDetail">Costs 2 coins</span></span>
+      <span class="action-arrow" aria-hidden="true">→</span>
+    </button>
+  </footer>
+  <dialog id="guide" aria-labelledby="guideTitle">
+    <h2 id="guideTitle">How to play</h2>
+    <ol>
+      <li>Plant carrots for 2 coins, then water the bed.</li>
+      <li>Pick the ripe carrots and bring them to the market for 12 coins each.</li>
+      <li>Spend coins on new beds or unlock room to carry more carrots.</li>
+    </ol>
+    <p>Tap the green button to take the next step, or tap a spot on the farm. To steer the farmer, drag on the map or use the arrow keys.</p>
+    <button type="button" id="closeGuide">Back to the farm</button>
+  </dialog>
+</body>
+</html>
