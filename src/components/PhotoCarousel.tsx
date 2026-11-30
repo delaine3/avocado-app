@@ -18,7 +18,8 @@ export default function PhotoCarousel({ photos, altBase }: Props) {
 
   if (photos.length === 0) return null;
 
-  const currentPhoto = photos[currentIndex];
+  const safeIndex = Math.min(currentIndex, photos.length - 1);
+  const currentPhoto = photos[safeIndex];
 
   function goPrevious() {
     setCurrentIndex((index) => (index === 0 ? photos.length - 1 : index - 1));
@@ -33,7 +34,7 @@ export default function PhotoCarousel({ photos, altBase }: Props) {
       <div className="relative flex max-h-96 w-full items-center justify-center overflow-hidden rounded bg-black/5">
         <img
           src={currentPhoto.photo_url}
-          alt={`${altBase} ${currentIndex + 1}`}
+          alt={`${altBase} ${safeIndex + 1}`}
           className="max-h-96 w-auto object-contain"
         />
 
@@ -63,7 +64,7 @@ export default function PhotoCarousel({ photos, altBase }: Props) {
       {photos.length > 1 && (
         <div className="mt-2 flex items-center justify-between gap-3 text-xs text-[#4a2c14]">
           <span>
-            {currentIndex + 1} / {photos.length}
+            {safeIndex + 1} / {photos.length}
           </span>
 
           <div className="flex gap-1">
@@ -73,7 +74,7 @@ export default function PhotoCarousel({ photos, altBase }: Props) {
                 type="button"
                 onClick={() => setCurrentIndex(index)}
                 className={`h-2 w-2 rounded-full ${
-                  index === currentIndex ? "bg-[#4a2c14]" : "bg-[#4a2c14]/30"
+                  index === safeIndex ? "bg-[#4a2c14]" : "bg-[#4a2c14]/30"
                 }`}
                 aria-label={`Go to photo ${index + 1}`}
               />
