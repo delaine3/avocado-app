@@ -3,10 +3,12 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
-import { deleteFeedPost, updateFeedPost } from "../app/actions/feed-actions";
+import { deleteFeedPost } from "../app/actions/feed-actions";
+import { updateCareLog } from "../app/actions/plant-actions";
+import CompressedImageInput from "./CompressedImageInput";
 
 type Post = {
-  id: number; notes: string | null; action_date: string;
+  id: number; plant_id: number; notes: string | null; action_date: string;
   action_type: string; is_private: boolean;
 };
 const options = [
@@ -24,16 +26,13 @@ export default function FeedPostActions({ post }: { post: Post }) {
   const [message, setMessage] = useState("");
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     const data = new FormData(event.currentTarget);
+    data.set("log_id", String(post.id));
+    data.set("plant_id", String(post.plant_id));
     startTransition(async () => {
-      const result = await updateFeedPost({
-        id: post.id,
-        notes: String(data.get("notes") ?? ""),
-        action_date: String(data.get("action_date") ?? ""),
-        action_type: String(data.get("action_type") ?? ""),
-        is_private: data.get("is_private") === "on",
-      });
+      const result = await updateCareLog(null, data);
       setMessage(result.message);
       if (result.ok) { setEditing(false); setMenu(false); router.refresh(); }
     });
@@ -85,7 +84,11 @@ export default function FeedPostActions({ post }: { post: Post }) {
                 <textarea name="notes" maxLength={5000} rows={5} defaultValue={post.notes ?? ""} className="mt-1 w-full rounded-lg border p-3" />
               </label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="is_private" defaultChecked={post.is_private} /> Make this update private</label>
-              <p className="text-xs text-stone-600">Photos can be edited from the plant&apos;s care history.</p>
+              <div>
+                <label htmlFor={`feed-photos-${post.id}`} className="block text-sm font-semibold">Add photos</label>
+                <p className="mb-2 text-xs text-stone-700">Existing photos stay in the gallery.</p>
+                <CompressedImageInput id={`feed-photos-${post.id}`} name="photos" multiple />
+              </div>
               {message && <p role="status" className="text-sm text-red-800">{message}</p>}
               <button type="submit" disabled={pending} className="rounded-lg bg-[#455411] px-4 py-3 font-semibold text-white disabled:opacity-50">{pending ? "Saving..." : "Save changes"}</button>
             </form>
