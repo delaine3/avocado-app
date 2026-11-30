@@ -28,6 +28,7 @@ export default function ProfileDropdown({
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
+      if (e.target instanceof Element && e.target.closest("[data-bulk-care-dialog]")) return;
       if (!ref.current?.contains(e.target as Node)) {
         setOpen(false);
       }
