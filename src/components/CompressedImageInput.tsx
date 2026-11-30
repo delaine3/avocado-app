@@ -10,7 +10,7 @@ type Props = {
 };
 
 const MAX_PHOTOS = 6;
-const MAX_TOTAL_BYTES = 7 * 1024 * 1024;
+const MAX_TOTAL_BYTES = 4 * 1024 * 1024;
 
 export default function CompressedImageInput({
   name,
@@ -34,8 +34,18 @@ export default function CompressedImageInput({
         if (busy) setStatus("Preparing photos. Save once they are ready.");
       }
     };
+    const reset = () => {
+      selectionVersion.current++;
+      setBusy(false);
+      setError(false);
+      setStatus("");
+    };
     form.addEventListener("submit", preventPrematureSubmit, true);
-    return () => form.removeEventListener("submit", preventPrematureSubmit, true);
+    form.addEventListener("reset", reset);
+    return () => {
+      form.removeEventListener("submit", preventPrematureSubmit, true);
+      form.removeEventListener("reset", reset);
+    };
   }, [busy, error]);
 
   async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
@@ -50,8 +60,7 @@ export default function CompressedImageInput({
       return;
     }
     if (files.length > MAX_PHOTOS) {
-      input.value = "";
-      setStatus("Please select no more than 6 photos at once.");
+      setStatus("Please select no more than 6 photos at once, or clear the selection.");
       setError(true);
       setBusy(false);
       return;
@@ -63,7 +72,7 @@ export default function CompressedImageInput({
     try {
       const compressed = await Promise.all(files.map(async file => {
         const result = await imageCompression(file, {
-          maxSizeMB: 1,
+          maxSizeMB: Math.min(1, 3.5 / files.length),
           maxWidthOrHeight: 1200,
           useWebWorker: true,
         });
@@ -111,6 +120,16 @@ export default function CompressedImageInput({
         className="w-full rounded border px-4 py-3 outline-none"
         aria-describedby={`${id}-status`}
       />
+      {(busy || error || status) && (
+        <button type="button" className="mt-2 text-sm font-medium text-[#4a2c14] underline"
+          onClick={() => {
+            selectionVersion.current++;
+            if (inputRef.current) inputRef.current.value = "";
+            setBusy(false);
+            setError(false);
+            setStatus("");
+          }}>Clear selection</button>
+      )}
       <p
         id={`${id}-status`}
         role="status"
