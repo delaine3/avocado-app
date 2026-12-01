@@ -1,9 +1,14 @@
-/* Sunpatch: paid seeds, carrot harvests, market sales and farm upgrades. */
+/* Sunpatch: paid seeds, crop harvests, market sales and farm upgrades. */
 (function(root){
 "use strict";
-const TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2, START_COINS=12, START_SEEDS=0;
-const SAVE_VERSION=4;
-const UNLOCK_PRICES=[8,14,22,32,45];
+const CARROT_TOTAL=6, EGGPLANT_START=6, EGGPLANT_TOTAL=3, TOTAL=CARROT_TOTAL+EGGPLANT_TOTAL;
+const GROW_MS=6500, EGGPLANT_GROW_MS=8500;
+const HARVEST_VALUE=12, EGGPLANT_VALUE=22;
+const SEED_COST=2, EGGPLANT_SEED_COST=5;
+const EGGPLANT_EXPANSION_COST=70;
+const START_COINS=12, START_SEEDS=0;
+const SAVE_VERSION=5;
+const UNLOCK_PRICES=[8,14,22,32,45,EGGPLANT_EXPANSION_COST];
 const LEGACY_CAPACITIES=[1,3,6,12,20,36];
 const CARRIERS=[
  {name:"Hands",capacity:1,price:0,icon:"🤲"},
@@ -12,14 +17,26 @@ const CARRIERS=[
  {name:"Wheelbarrow",capacity:12,price:100,icon:"🛒"},
  {name:"Tractor",capacity:36,price:340,icon:"🚜"}
 ];
-const PLOTS=Array.from({length:TOTAL},(_,i)=>({
- x:620+(i%3)*190,y:670+Math.floor(i/3)*160
-}));
+const PLOTS=[
+ ...Array.from({length:CARROT_TOTAL},(_,i)=>({x:620+(i%3)*190,y:670+Math.floor(i/3)*160})),
+ ...Array.from({length:EGGPLANT_TOTAL},(_,i)=>({x:570+i*180,y:365}))
+];
+function cropForPlot(i){return i>=EGGPLANT_START?"eggplant":"carrot";}
+function seedCostFor(i){return cropForPlot(i)==="eggplant"?EGGPLANT_SEED_COST:SEED_COST;}
+function growMsFor(i){return cropForPlot(i)==="eggplant"?EGGPLANT_GROW_MS:GROW_MS;}
+function harvestValueFor(i){return cropForPlot(i)==="eggplant"?EGGPLANT_VALUE:HARVEST_VALUE;}
+function yieldFor(s,i){
+ return cropForPlot(i)==="eggplant"?4:Math.min(8,2+Math.min(s.unlocked,CARROT_TOTAL));
+}
+function cropName(i,count=2){
+ const crop=cropForPlot(i);
+ return crop==="eggplant"?(count===1?"eggplant":"eggplants"):(count===1?"carrot":"carrots");
+}
 function initial(){
  return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,carried:0,
- rescueUsed:false,
- plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0,remaining:0})),
- harvests:0};
+  carriedEggplants:0,rescueUsed:false,
+  plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0,remaining:0})),
+  harvests:0};
 }
 function normalize(raw){
  const s=initial();
@@ -27,98 +44,104 @@ function normalize(raw){
  const finite=(n,min,max,otherwise)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
  s.coins=finite(raw.coins,0,1e8,START_COINS);
- // Legacy free seeds become their coin equivalent. No seeds are granted by the
- // new economy and each newly planted carrot costs 2 coins.
  const legacySeeds=finite(raw.seeds,0,1e6,0);
  s.seeds=previousVersion>=2?legacySeeds:0;
  if(previousVersion<2)s.coins=Math.min(1e8,s.coins+legacySeeds*SEED_COST);
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
- s.unlocked=finite(raw.unlocked,1,TOTAL,1);
+ const restoredUnlocked=finite(raw.unlocked,1,TOTAL,1);
+ s.unlocked=restoredUnlocked>CARROT_TOTAL?TOTAL:restoredUnlocked;
  s.harvests=finite(raw.harvests,0,1e8,0);
  if(previousVersion===3){
-  // Both discontinued vehicle tiers get the tractor and keep their valid cargo.
   const legacyCarrier=finite(raw.carrier,0,LEGACY_CAPACITIES.length-1,0);
   s.carrier=Math.min(legacyCarrier,CARRIERS.length-1);
   s.carried=finite(raw.carried,0,LEGACY_CAPACITIES[legacyCarrier],0);
- }else if(previousVersion===SAVE_VERSION){
+ }else if(previousVersion>=4){
   s.carrier=finite(raw.carrier,0,CARRIERS.length-1,0);
   s.carried=finite(raw.carried,0,capacity(s),0);
+  if(previousVersion>=5)s.carriedEggplants=finite(raw.carriedEggplants,0,capacity(s)-s.carried,0);
  }
  if(Array.isArray(raw.plots)){
   for(let i=0;i<Math.min(raw.plots.length,TOTAL);i++){
    const p=raw.plots[i];
    if(!p||!["empty","planted","growing","ready"].includes(p.phase))continue;
-   s.plots[i]={phase:p.phase,remaining:p.phase==="ready"?finite(p.remaining,1,12,Math.min(12,2+s.unlocked)):0,wateredAt:
-    p.phase==="growing"&&Number.isFinite(p.wateredAt)&&p.wateredAt>0
-    ?Math.floor(p.wateredAt):0};
+   s.plots[i]={phase:p.phase,remaining:p.phase==="ready"?finite(p.remaining,1,yieldFor(s,i),yieldFor(s,i)):0,wateredAt:
+    p.phase==="growing"&&Number.isFinite(p.wateredAt)&&p.wateredAt>0?Math.floor(p.wateredAt):0};
   }
  }
- // Do not hide any plot that is already growing in an existing simple save.
  const last=s.plots.findLastIndex(p=>p.phase!=="empty");
- if(last>=s.unlocked)s.unlocked=Math.min(TOTAL,last+1);
+ if(last>=EGGPLANT_START)s.unlocked=TOTAL;
+ else if(last>=s.unlocked)s.unlocked=Math.min(CARROT_TOTAL,last+1);
  rescue(s);
  return s;
 }
+function carriedTotal(s){return s.carried+s.carriedEggplants;}
+function sellValue(s){return s.carried*HARVEST_VALUE+s.carriedEggplants*EGGPLANT_VALUE;}
 function rescue(s){
- if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||s.carried>0||
+ if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||carriedTotal(s)>0||
     s.plots.some(p=>p.phase!=="empty"))return false;
- // One-time monetary recovery for bankrupt old saves; planting still costs coins.
  s.coins=START_COINS;s.rescueUsed=true;return true;
 }
 function update(s,now=Date.now()){
  let changed=false;
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i];
-  if(isRipe(p,now)){
-   p.phase="ready";p.remaining=Math.min(12,2+s.unlocked);changed=true;
+  if(isRipe(p,now,i)){
+   p.phase="ready";p.remaining=yieldFor(s,i);changed=true;
   }
  }
  return changed;
 }
-function isRipe(plot,now){
- return plot.phase==="growing"&&now-plot.wateredAt>=GROW_MS;
+function isRipe(plot,now,index=0){
+ return plot.phase==="growing"&&now-plot.wateredAt>=growMsFor(index);
 }
-function canPlant(s){return s.seeds>0||s.coins>=SEED_COST;}
+function canPlant(s,index=0){
+ return (cropForPlot(index)==="carrot"&&s.seeds>0)||s.coins>=seedCostFor(index);
+}
 function plotAction(s,i,now=Date.now()){
  if(!Number.isInteger(i)||i<0||i>=s.unlocked)return {ok:false,message:"Unlock this bed first."};
  update(s,now);
- const p=s.plots[i];
+ const p=s.plots[i],crop=cropForPlot(i),seedCost=seedCostFor(i);
  if(p.phase==="empty"){
   let price=0;
-  if(s.seeds>0)s.seeds--;
+  if(crop==="carrot"&&s.seeds>0)s.seeds--;
   else {
-   if(s.coins<SEED_COST)rescue(s);
-   if(!canPlant(s))return {ok:false,message:"You need "+SEED_COST+" coins to plant."};
-   s.coins-=SEED_COST;price=SEED_COST;
+   if(s.coins<seedCost&&crop==="carrot")rescue(s);
+   if(!canPlant(s,i))return {ok:false,message:"You need "+seedCost+" coins to plant "+cropName(i)+"."};
+   s.coins-=seedCost;price=seedCost;
   }
   p.phase="planted";p.wateredAt=0;p.remaining=0;
-  return {ok:true,action:"plant",spent:price,message:"Seeds planted"};
+  return {ok:true,action:"plant",crop,spent:price,message:cropName(i,1)+" planted"};
  }
  if(p.phase==="planted"){
   p.phase="growing";p.wateredAt=now;
-  return {ok:true,action:"water",message:"Bed watered"};
+  return {ok:true,action:"water",crop,message:"Bed watered"};
  }
  if(p.phase==="growing")
-  return {ok:false,action:"growing",message:"Carrots are still growing."};
- const freeSpace=capacity(s)-s.carried;
- if(freeSpace<=0)
-  return {ok:false,action:"full",message:"Sell your carrots to make room."};
- const available=Math.max(1,p.remaining||Math.min(12,2+s.unlocked));
+  return {ok:false,action:"growing",crop,message:cropName(i)+" are still growing."};
+ const freeSpace=capacity(s)-carriedTotal(s);
+ if(freeSpace<=0)return {ok:false,action:"full",crop,message:"Sell your harvest to make room."};
+ const available=Math.max(1,p.remaining||yieldFor(s,i));
  const picked=Math.min(available,freeSpace);
- s.carried+=picked;p.remaining=available-picked;
+ if(crop==="eggplant")s.carriedEggplants+=picked;else s.carried+=picked;
+ p.remaining=available-picked;
  if(p.remaining===0){s.harvests++;p.phase="empty";p.wateredAt=0;}
- return {ok:true,action:"harvest",picked,carried:s.carried,message:"Picked "+carrots(picked)};
+ return {ok:true,action:"harvest",crop,picked,carried:carriedTotal(s),message:"Picked "+picked+" "+cropName(i,picked)};
 }
 function capacity(s){return CARRIERS[s.carrier].capacity;}
 function carrots(count){return count+" carrot"+(count===1?"":"s");}
+function eggplants(count){return count+" eggplant"+(count===1?"":"s");}
 function sell(s){
- if(!s.carried)return {ok:false,message:"Harvest carrots to sell here."};
- const count=s.carried,earned=count*HARVEST_VALUE;
- s.coins+=earned;s.carried=0;
- return {ok:true,action:"sell",count,earned,message:"Sold "+carrots(count)+" for "+earned+" coins"};
+ if(!carriedTotal(s))return {ok:false,message:"Harvest produce to sell here."};
+ const carrotsSold=s.carried,eggplantsSold=s.carriedEggplants,count=carrotsSold+eggplantsSold;
+ const earned=sellValue(s);
+ s.coins+=earned;s.carried=0;s.carriedEggplants=0;
+ const label=carrotsSold&&eggplantsSold?"harvest":eggplantsSold?eggplants(eggplantsSold):carrots(carrotsSold);
+ return {ok:true,action:"sell",count,carrots:carrotsSold,eggplants:eggplantsSold,earned,message:"Sold "+label+" for "+earned+" coins"};
 }
 function seedReserve(s){
- return !s.seeds&&!s.plots.slice(0,s.unlocked).some(p=>p.phase!=="empty")?SEED_COST:0;
+ if(s.plots.slice(0,s.unlocked).some(p=>p.phase!=="empty"))return 0;
+ if(s.seeds>0)return 0;
+ return SEED_COST;
 }
 function canUpgrade(s){
  const next=CARRIERS[s.carrier+1];
@@ -130,51 +153,66 @@ function upgrade(s){
  if(!canUpgrade(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" coins to upgrade."};
  s.coins-=next.price;s.carrier++;
  return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,
-  message:next.name+" holds "+carrots(next.capacity)};
+  message:next.name+" holds "+next.capacity+" items"};
 }
-function nextCost(s){return s.unlocked<TOTAL?UNLOCK_PRICES[s.unlocked-1]:null;}
+function nextCost(s){
+ if(s.unlocked<CARROT_TOTAL)return UNLOCK_PRICES[s.unlocked-1];
+ if(s.unlocked===CARROT_TOTAL)return EGGPLANT_EXPANSION_COST;
+ return null;
+}
 function canUnlock(s){
  const price=nextCost(s);
  return price!==null&&s.harvests>=s.unlocked&&s.coins>=price+seedReserve(s);
 }
 function unlock(s,index){
- if(index!==s.unlocked||s.unlocked>=TOTAL)return {ok:false,message:"Unlock the next bed in order."};
+ if(index!==s.unlocked||s.unlocked>=TOTAL)return {ok:false,message:"Unlock the next area in order."};
  const remaining=s.unlocked-s.harvests;
  if(remaining>0)return {ok:false,message:"Finish harvesting "+remaining+" more bed"+(remaining===1?".":"s.")};
  const price=nextCost(s);
- // Preserve enough coins to plant the next crop when all beds are empty.
- if(!canUnlock(s))return {ok:false,message:"Save "+(price+seedReserve(s))+" coins to unlock this bed."};
- s.coins-=price;s.unlocked++;
- return {ok:true,action:"unlock",message:"New garden bed unlocked"};
+ if(!canUnlock(s))return {ok:false,message:"Save "+(price+seedReserve(s))+" coins to expand."};
+ s.coins-=price;
+ if(s.unlocked===CARROT_TOTAL){
+  s.unlocked=TOTAL;
+  return {ok:true,action:"unlock",crop:"eggplant",message:"Eggplant patch unlocked"};
+ }
+ s.unlocked++;
+ return {ok:true,action:"unlock",crop:"carrot",message:"New garden bed unlocked"};
 }
 function guide(s,now=Date.now()){
  const plants=s.plots.slice(0,s.unlocked);
- const ready=plants.findIndex(p=>p.phase==="ready"||isRipe(p,now));
+ const ready=plants.findIndex((p,i)=>p.phase==="ready"||isRipe(p,now,i));
  const needsWater=plants.findIndex(p=>p.phase==="planted");
  const empty=plants.findIndex(p=>p.phase==="empty");
- const next=CARRIERS[s.carrier+1];
- if(s.carried>=capacity(s)||(s.carried>0&&ready<0&&needsWater<0))
-  return {action:"sell",icon:"🏪",index:-1,label:"Sell "+carrots(s.carried),
-   detail:"Earn "+s.carried*HARVEST_VALUE+" coins at the market"};
+ const next=CARRIERS[s.carrier+1],cargo=carriedTotal(s);
+ if(cargo>=capacity(s)||(cargo>0&&ready<0&&needsWater<0))
+  return {action:"sell",icon:"🏪",index:-1,label:"Sell harvest",detail:"Earn "+sellValue(s)+" coins at the market"};
  if(s.carrier===0&&ready>=0&&canUpgrade(s))
   return {action:"upgrade",icon:"🧺",index:-1,label:"Buy a "+next.name.toLowerCase(),
-   detail:next.price+" coins · Carry "+carrots(next.capacity)};
- if(ready>=0)return {action:"harvest",icon:"🧺",index:ready,label:"Harvest carrots",
-  detail:"Bed "+(ready+1)+" is ready"};
+   detail:next.price+" coins · Carry "+next.capacity+" items"};
+ if(ready>=0){
+  const crop=cropForPlot(ready);
+  return {action:"harvest",icon:"🧺",index:ready,label:"Harvest "+cropName(ready),
+   detail:(crop==="eggplant"?"🍆 ":"🥕 ")+"Bed "+(ready+1)+" is ready"};
+ }
  if(needsWater>=0)return {action:"water",icon:"💧",index:needsWater,label:"Water the seeds",
   detail:"Bed "+(needsWater+1)};
- if(canUnlock(s))return {action:"unlock",icon:"➕",index:s.unlocked,label:"Unlock another bed",
-  detail:nextCost(s)+" coins"};
- if(empty>=0&&canPlant(s))return {action:"plant",icon:"🌱",index:empty,label:"Plant carrots",
-  detail:s.seeds>0?"Use a seed from your bag":SEED_COST+" coins · Bed "+(empty+1)};
+ if(canUnlock(s))return s.unlocked===CARROT_TOTAL
+  ?{action:"unlock",icon:"🍆",index:s.unlocked,label:"Open the eggplant patch",detail:nextCost(s)+" coins"}
+  :{action:"unlock",icon:"➕",index:s.unlocked,label:"Unlock another bed",detail:nextCost(s)+" coins"};
+ if(empty>=0&&canPlant(s,empty)){
+  const cost=seedCostFor(empty),crop=cropForPlot(empty);
+  return {action:"plant",icon:"🌱",index:empty,label:"Plant "+cropName(empty),
+   detail:crop==="carrot"&&s.seeds>0?"Use a seed from your bag":cost+" coins · Bed "+(empty+1)};
+ }
  const growing=plants.reduce((soonest,p,i)=>p.phase==="growing"&&
   (soonest<0||p.wateredAt<plants[soonest].wateredAt)?i:soonest,-1);
  if(growing>=0){
-  const remaining=Math.max(1,Math.ceil((GROW_MS-(now-plants[growing].wateredAt))/1000));
-  return {action:"wait",icon:"⏳",index:growing,remaining,label:"Carrots are growing",
+  const remaining=Math.max(1,Math.ceil((growMsFor(growing)-(now-plants[growing].wateredAt))/1000));
+  return {action:"wait",icon:"⏳",index:growing,remaining,label:cropName(growing)+" are growing",
    detail:"Ready in "+remaining+"s"};
  }
- return {action:"none",icon:"🟡",index:-1,label:"Save for seeds",detail:SEED_COST+" coins to plant"};
+ const target=empty>=0?empty:0;
+ return {action:"none",icon:"🟡",index:-1,label:"Save for seeds",detail:seedCostFor(target)+" coins to plant"};
 }
 function facing(dx,dy,old="front"){
  if(Math.abs(dx)+Math.abs(dy)<.01)return old;
