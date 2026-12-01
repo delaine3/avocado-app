@@ -4,7 +4,7 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,3);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,4);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
  assert.equal(farm.guide(s,1000).icon,"🌱");
  assert.equal(farm.unlock(s,1).ok,false);
@@ -40,9 +40,9 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,3);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,4);
 });
-test("v2 saves retain water timestamps, coins and expansion",()=>{
+test("current saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
  state.harvests=12;state.rescueUsed=true;state.carrier=2;state.carried=5;state.plots[0]={phase:"growing",wateredAt:12345};
  const restored=farm.normalize(JSON.parse(JSON.stringify(state)));
@@ -121,12 +121,33 @@ test("market sells carried harvests only once",()=>{
 });
 test("upgrade progression reaches a finite maximum and never loses produce",()=>{
  const s=farm.initial();s.coins=5000;s.carried=1;
- const capacities=[3,6,12,20,36];
- for(const cap of capacities){
-  const r=farm.upgrade(s);assert.equal(r.ok,true);assert.equal(farm.capacity(s),cap);
+ const tiers=[["Small basket",3,20],["Large basket",6,45],["Wheelbarrow",12,100],["Tractor",36,340]];
+ for(const [name,cap,price] of tiers){
+  const before=s.coins;
+  assert.equal(farm.upgrade(s).ok,true);
+  assert.equal(farm.CARRIERS[s.carrier].name,name);
+  assert.equal(farm.capacity(s),cap);
+  assert.equal(s.coins,before-price);
   assert.equal(s.carried,1);
  }
  assert.equal(farm.upgrade(s).ok,false);
+});
+test("version 3 transport upgrades keep owned capacity and valid cargo",()=>{
+ for(const [oldTier,load] of [[3,12],[4,20],[5,36]]){
+  const old={version:3,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
+   plots:[{phase:"ready",remaining:7}]};
+  const state=farm.normalize(old);
+  assert.equal(state.version,4);
+  assert.equal(state.carrier,Math.min(oldTier,4));
+  assert.ok(farm.capacity(state)>=load);
+  assert.equal(state.carried,load);
+  assert.equal(state.coins,73);
+  assert.equal(state.unlocked,6);
+  assert.equal(state.harvests,21);
+  assert.equal(state.plots[0].remaining,7);
+  assert.deepEqual(farm.normalize(state),state);
+ }
+ assert.equal(farm.normalize({version:3,carrier:4,carried:21}).carried,0);
 });
 test("insufficient coins cannot buy upgrades",()=>{
  const s=farm.initial();assert.equal(farm.upgrade(s).ok,false);
