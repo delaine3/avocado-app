@@ -1,142 +1,230 @@
-/* Sunpatch's farmhands use the same walking sprites and pathfinding as the player. */
+/* Field hands use field-local routes and leave produce in their field's crate. */
 (function(){
  "use strict";
  const rules=window.SunpatchSimple;
- const FARMER_GROUND=262/272;
  const FONT="Trebuchet MS,system-ui,sans-serif";
- const ROLES={
-  waterer:{home:{x:405,y:554},icon:"💧",tint:0xb6d9fa,dutyDelay:5200},
-  picker:{home:{x:935,y:528},icon:"🧺",tint:0xffd296,dutyDelay:7100}
+ const WORKER_GROUND=198/212;
+ const WORKER_SPEED=300;
+ const WORKER_ART=["maya","mateo","amina","hana"];
+ const CRATE_FINISHES=[
+  {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},
+  {rim:0x895426,front:0xd89448,side:0xaf6e38,band:0x93613b},
+  {rim:0x946336,front:0xd7a15f,side:0xb27642,band:0x6d7161},
+  {rim:0xa27033,front:0xdca252,side:0xb4773b,band:0xe2ba6d}
+ ];
+ const MARKERS={
+  available:{color:0x41672d,symbol:"+",label:"Hire"},
+  working:{color:0x526248,symbol:"···",label:"Crew"},
+  unpaid:{color:0x8b532e,symbol:"!",label:"Crew"}
  };
- const SPEED=300;
+
+ function fieldPoints(field){
+  const point=(x,y)=>({x:x+field.offsetX,y:y+field.offsetY});
+  return {
+   field,
+   crate:point(457,821),
+   approach:point(457,868),
+   alternate:point(495,852),
+   marker:point(457,684),
+   home:point(505,875)
+  };
+ }
 
  class WorkerCrew{
   constructor(scene,onAction){
    this.scene=scene;
    this.onAction=onAction;
    this.clock=0;
-   this.cratePosition={x:868,y:518};
-   this.crateApproach={x:868,y:557};
-   this.workers={};
-   this.createCrate();
+   this.workers=[];
+   this.fields=rules.FIELDS.map(field=>{
+    const positions=fieldPoints(field);
+    return {...positions,crateView:this.createCrate(positions.crate),markerView:this.createMarker(positions.marker)};
+   });
   }
 
-  createCrate(){
-   const {x,y}=this.cratePosition;
+  createCrate({x,y}){
    const s=this.scene;
-   this.crateShadow=s.add.ellipse(x,y+3,89,23,0x5d633a,.22).setDepth(y-2);
-   const crate=s.add.graphics({x,y}).setDepth(y+1);
-   const face=(color,points)=>crate.fillStyle(color)
-    .fillPoints(points.map(([px,py])=>({x:px,y:py})),true);
-   face(0x7b4e2c,[[-42,-35],[20,-27],[43,-43],[-18,-50]]);
-   face(0xaa6b38,[[20,-27],[43,-43],[43,-16],[20,0]]);
-   face(0xcf8d4d,[[-42,-35],[20,-27],[20,0],[-42,-8]]);
-   crate.lineStyle(3,0x975928,.6);
-   crate.lineBetween(-40,-24,20,-16);
-   crate.lineBetween(-40,-15,20,-7);
-   crate.lineBetween(20,-16,43,-32);
-   crate.lineBetween(20,-7,43,-23);
-   this.crateCargo=Array.from({length:2},()=>s.add.image(x,y-33,"carrotArt",7)
-    .setOrigin(.5,.9).setDepth(y));
-   this.crateLabel=s.add.text(x,y-73,"",{
-    fontFamily:FONT,fontSize:"18px",fontStyle:"bold",color:"#fff8da",stroke:"#493f28",strokeThickness:4
-   }).setOrigin(.5).setDepth(y+2);
-   this.crateArt=[this.crateShadow,crate,this.crateLabel];
-   this.hideCrate();
+   const shadow=s.add.ellipse(x,y+3,89,21,0x3f512b,.27).setDepth(y-2).setVisible(false);
+   const bin=s.add.graphics({x,y}).setDepth(y+1).setVisible(false);
+   const produce=Array.from({length:3},()=>s.add.image(x,y-33,"carrotArt",7)
+    .setOrigin(.5,.9).setDepth(y).setVisible(false));
+   const label=s.add.text(x,y-63,"",{
+    fontFamily:FONT,fontSize:"24px",fontStyle:"bold",color:"#fff8da",stroke:"#493f28",strokeThickness:5
+   }).setOrigin(.5).setDepth(y+2).setVisible(false);
+   return {shadow,bin,produce,label,key:null,level:-1};
   }
 
-  hideCrate(){
-   this.crateArt.forEach(item=>item.setVisible(false));
-   this.crateCargo.forEach(item=>item.setVisible(false));
-   this.crateKey=null;
-  }
-
-  drawCrate(state){
-   if(!state.workers.picker){
-    if(this.crateKey!==null)this.hideCrate();
-    return;
+  paintCrate(view,level){
+   const finish=CRATE_FINISHES[Math.min(level,CRATE_FINISHES.length-1)];
+   const bin=view.bin.clear();
+   const face=(color,points)=>bin.fillStyle(color).fillPoints(points.map(([x,y])=>({x,y})),true);
+   face(finish.rim,[[-43,-32],[19,-24],[43,-39],[-19,-47]]);
+   face(0x64412d,[[-31,-33],[17,-27],[34,-39],[-17,-43]]);
+   face(finish.side,[[19,-24],[43,-39],[43,-14],[19,2]]);
+   face(finish.front,[[-43,-32],[19,-24],[19,2],[-43,-6]]);
+   bin.lineStyle(2,0x804a2c,.69);
+   bin.lineBetween(-40,-21,19,-13);
+   bin.lineBetween(-40,-12,19,-4);
+   bin.lineBetween(19,-13,42,-28);
+   bin.lineBetween(19,-4,42,-19);
+   bin.lineStyle(2,0xffd587,.61);
+   bin.lineBetween(-42,-31,18,-23);
+   bin.lineBetween(20,-24,42,-38);
+   if(level>0){
+    face(finish.band,[[-37,-31],[-30,-30],[-30,-5],[-37,-6]]);
+    face(finish.band,[[10,-25],[17,-24],[17,1],[10,0]]);
+    if(level>1){
+     bin.fillStyle(0x6c4b34);
+     bin.fillCircle(-33,-25,1.65).fillCircle(-33,-10,1.65);
+     bin.fillCircle(14,-19,1.65).fillCircle(14,-4,1.65);
+    }
+    if(level>2){
+     bin.lineStyle(3,finish.band);
+     bin.lineBetween(25,-26,25,-4);
+     bin.lineBetween(38,-35,38,-13);
+     bin.fillStyle(finish.band).fillRoundedRect(-18,-19,16,7,2);
+    }
    }
-   const cargo=state.workerCargo;
-   const count=rules.workerCargoCount(state);
-   const crops=Object.keys(cargo).filter(id=>cargo[id]>0);
-   const first=crops[0],second=crops[1]??first;
-   const key=`${count}/${first}/${second}`;
-   if(key===this.crateKey)return;
-   this.crateKey=key;
-   this.crateArt.forEach(item=>item.setVisible(true));
-   this.crateLabel.setText(`Crate ${count}/${rules.WORKER_CAPACITY}`);
-   for(const [i,sprite] of this.crateCargo.entries()){
-    const crop=i===0?first:second;
-    const visible=Boolean(crop)&&(i===0||count>1);
-    sprite.setVisible(visible);
-    if(!visible)continue;
-    const carrot=crop==="carrot";
+  }
+
+  drawCrate(state,index,view,position,open){
+   if(!open){this.hideCrate(view);return;}
+   const {level,cargo}=state.crates[index];
+   const count=rules.crateCount(state,index);
+   const capacity=rules.crateCapacity(state,index);
+   const crops=Object.keys(cargo).filter(crop=>cargo[crop]>0);
+   const key=`${level}/${count}/${crops.join("/")}`;
+   if(key===view.key)return;
+   view.key=key;
+   if(level!==view.level){this.paintCrate(view,level);view.level=level;}
+   view.shadow.setVisible(true);
+   view.bin.setVisible(true);
+   view.label.setText(`${count}/${capacity}`).setVisible(true);
+   const display=Math.min(view.produce.length,count);
+   for(const [i,sprite] of view.produce.entries()){
+    sprite.setVisible(i<display);
+    if(i>=display)continue;
+    const crop=crops[i%crops.length],carrot=crop==="carrot";
     sprite.setTexture(carrot?"carrotArt":"cropArt",carrot?7:crop+"-produce")
-     .setDisplaySize(48,48).setX(this.cratePosition.x+(i===0?-15:14));
+     .setDisplaySize(43,43).setX(position.x+(i-(display-1)/2)*18);
    }
+  }
+
+  hideCrate(view){
+   if(view.key===null)return;
+   view.shadow.setVisible(false);
+   view.bin.setVisible(false);
+   view.label.setVisible(false);
+   view.produce.forEach(sprite=>sprite.setVisible(false));
+   view.key=null;
+  }
+
+  createMarker({x,y}){
+   const s=this.scene;
+   const badge=s.add.graphics({x,y}).setDepth(y+2).setVisible(false);
+   const symbol=s.add.text(x,y-19,"",{
+    fontFamily:FONT,fontSize:"51px",fontStyle:"bold",color:"#fff9e7"
+   }).setOrigin(.5).setDepth(y+3).setVisible(false);
+   const label=s.add.text(x,y+30,"",{
+    fontFamily:FONT,fontSize:"25px",fontStyle:"bold",color:"#fff9e7",stroke:"#3f4b2c",strokeThickness:5
+   }).setOrigin(.5).setDepth(y+3).setVisible(false);
+   return {badge,symbol,label,status:null};
+  }
+
+  drawMarker(view,status){
+   if(status===view.status)return;
+   view.status=status;
+   const style=MARKERS[status];
+   view.badge.setVisible(Boolean(style));
+   view.symbol.setVisible(Boolean(style));
+   view.label.setVisible(Boolean(style));
+   if(!style)return;
+   view.badge.clear()
+    .fillStyle(0x465632,.23).fillEllipse(0,17,68,19)
+    .fillStyle(0x567342).fillRoundedRect(-5,-1,10,23,4)
+    .fillStyle(0xf5d88d).fillCircle(0,-19,35)
+    .fillStyle(style.color).fillCircle(0,-19,30);
+   view.symbol.setText(style.symbol);
+   view.label.setText(style.label);
   }
 
   hitCrate(x,y){
-   const {x:cx,y:cy}=this.cratePosition;
-   return this.crateKey!==null&&Math.abs(x-cx)<55&&y>cy-67&&y<cy+17;
+   return this.fields.findIndex(({crate,crateView})=>crateView.key!==null&&
+    Math.abs(x-crate.x)<58&&y>crate.y-74&&y<crate.y+22);
   }
 
-  createWorker(role){
-   const {x,y}=role.home;
+  hitWorker(x,y){
+   return this.fields.findIndex(({marker,markerView})=>MARKERS[markerView.status]&&
+    Math.abs(x-marker.x)<57&&y>marker.y-64&&y<marker.y+50);
+  }
+
+  crateStation(index){
+   const {approach,alternate}=this.fields[index];
+   return {approach,alternate};
+  }
+
+  blocksCrate(state,x,y){
+   return this.fields.some(({field,crate})=>state.unlocked>field.start&&
+    Math.hypot((x-crate.x)/2.4,y-crate.y+10)<18);
+  }
+
+  createWorker(index,{x,y}){
    const s=this.scene;
+   const art=WORKER_ART[index];
    return {
-    sprite:s.add.image(x,y,"farmer","front-idle").setOrigin(.5,FARMER_GROUND)
-     .setScale(.39).setTint(role.tint),
-    shadow:s.add.ellipse(x,y-2,46,14,0x52623c,.21),
-    badge:s.add.text(x,y-101,role.icon,{
-     fontFamily:FONT,fontSize:"22px",stroke:"#455836",strokeThickness:3
-    }).setOrigin(.5),
-    facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,workingUntil:0,actionFlip:false
+    art,
+    sprite:s.add.image(x,y,"workerArt",art+"-front-idle").setOrigin(.5,WORKER_GROUND).setScale(.46),
+    shadow:s.add.ellipse(x,y-2,40,13,0x52623c,.22),
+    cue:s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
+     .setOrigin(.5).setVisible(false),
+    facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,working:true
    };
   }
 
-  update(state,time,delta,canAct){
-   this.drawCrate(state);
+  update(state,time,delta,canAct,now=Date.now()){
    const dt=Math.min(delta,50);
    if(canAct)this.clock+=dt;
-   for(const [id,role] of Object.entries(ROLES)){
-    const hired=Boolean(state.workers[id]);
-    const worker=this.workers[id]??(hired?this.workers[id]=this.createWorker(role):null);
+   for(const [index,location] of this.fields.entries()){
+    const {field,crate,crateView,markerView,home}=location;
+    const status=rules.fieldWorkerStatus(state,index,now);
+    this.drawCrate(state,index,crateView,crate,state.unlocked>field.start);
+    this.drawMarker(markerView,index===this.scene.fieldPage?status:null);
+    const isWorking=status==="working";
+    const worker=this.workers[index]??(isWorking?this.workers[index]=this.createWorker(index,home):null);
     if(!worker)continue;
-    worker.sprite.setVisible(hired);
-    worker.shadow.setVisible(hired);
-    worker.badge.setVisible(hired);
-    if(!hired)continue;
-    const walking=canAct&&this.advanceWorker(state,id,worker,role,dt);
-    this.drawWorker(worker,time,walking,id);
+    if(!isWorking){
+     if(worker.working)this.resetWorker(worker,home);
+     continue;
+    }
+    if(!worker.working){
+     worker.working=true;
+     worker.sprite.setVisible(true);
+     worker.shadow.setVisible(true);
+    }
+    const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
+    this.drawWorker(worker,time,walking);
    }
   }
 
-  advanceWorker(state,id,worker,role,delta){
+  advanceWorker(state,index,worker,location,delta,now){
    if(worker.route.length===0){
     if(this.clock<worker.nextJob)return false;
-    const index=rules.workerTarget(state,id);
-    if(index<0){
-     worker.nextJob=this.clock+700;
-     return false;
-    }
-    worker.route=this.routeToBed(worker,index,role);
-    if(worker.route.length===0){
-     worker.nextJob=this.clock+1200;
-     return false;
-    }
-    worker.target=index;
+    const target=rules.fieldWorkerTarget(state,index,now);
+    if(!target){worker.nextJob=this.clock+650;return false;}
+    worker.route=this.routeToBed(worker,location,target.index);
+    if(!worker.route.length){worker.nextJob=this.clock+950;return false;}
+    worker.target=target.index;
    }
-   const p=worker.route[0];
+   const point=worker.route[0];
    const {sprite}=worker;
-   const dx=p.x-sprite.x,dy=p.y-sprite.y;
+   const dx=point.x-sprite.x,dy=point.y-sprite.y;
    const distance=Math.hypot(dx,dy);
-   const step=SPEED*delta/1000;
+   const step=WORKER_SPEED*delta/1000;
    const ratio=distance>step?step/distance:1;
    const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
    if(this.scene.blocked(x,y)){
     worker.route=[];
-    worker.nextJob=this.clock+700;
+    worker.nextJob=this.clock+600;
     return false;
    }
    sprite.setPosition(x,y);
@@ -144,70 +232,63 @@
     worker.facing=rules.facing(dx,dy,worker.facing);
     if(worker.facing==="side")worker.flip=dx<0;
    }
-   if(ratio===1){
-    worker.route.shift();
-    if(worker.route.length===0){
-     const target=worker.target;
-     worker.target=-1;
-     const result=rules.performWorkerJob(state,id,target,Date.now());
-     worker.nextJob=this.clock+(result.ok?role.dutyDelay:700);
-     if(result.ok){
-      worker.workingUntil=this.clock+550;
-      worker.actionFlip=rules.PLOTS[target].x<sprite.x;
-      this.drawCrate(state);
-      this.onAction(result,id,target);
-     }
-     return false;
-    }
+   if(ratio<1)return distance>0;
+   worker.route.shift();
+   if(worker.route.length)return distance>0;
+   const target=worker.target;
+   worker.target=-1;
+   const result=rules.performFieldWorkerAction(state,index,target,now);
+   worker.nextJob=this.clock+(result.ok?3700:650);
+   if(result.ok){
+    worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
+    worker.cueUntil=this.clock+900;
+    this.drawCrate(state,index,location.crateView,location.crate,true);
+    this.onAction(result,index,target);
    }
-   return distance>0;
+   return false;
   }
 
-  routeToBed(worker,index,role){
+  routeToBed(worker,{field,home},index){
    const plot=rules.PLOTS[index];
    const {sprite}=worker;
-   if(!plot)return [];
-   if(this.scene.blocked(sprite.x,sprite.y))sprite.setPosition(role.home.x,role.home.y);
+   if(this.scene.blocked(sprite.x,sprite.y))sprite.setPosition(home.x,home.y);
    const start={x:sprite.x,y:sprite.y};
    const candidates=[
-    {x:plot.x-102,y:plot.y},{x:plot.x+102,y:plot.y},
-    {x:plot.x,y:plot.y-84},{x:plot.x,y:plot.y+84}
+    {x:plot.x-105,y:plot.y},{x:plot.x+105,y:plot.y},
+    {x:plot.x,y:plot.y-83},{x:plot.x,y:plot.y+83}
    ].sort((a,b)=>Math.hypot(a.x-start.x,a.y-start.y)-Math.hypot(b.x-start.x,b.y-start.y));
-   const width=Math.max(...rules.PLOTS.map(p=>p.x))+400;
-   const height=Math.max(...rules.PLOTS.map(p=>p.y))+230;
-   for(const p of candidates){
-    const route=rules.searchPath(start,p,(x,y)=>this.scene.blocked(x,y),{width,height,step:28});
+   const blocked=(x,y)=>x<375+field.offsetX||x>1274+field.offsetX||
+    y<564+field.offsetY||y>993+field.offsetY||this.scene.blocked(x,y);
+   for(const point of candidates){
+    const route=rules.searchPath(start,point,blocked,{width:2700,height:1430,step:26});
     if(route)return route;
    }
    return [];
   }
 
-  drawWorker(worker,time,walking,id){
+  drawWorker(worker,time,walking){
    const {sprite,facing}=worker;
-   const action=id==="waterer"&&this.clock<worker.workingUntil;
-   const frame=action?"watering":facing+(walking?"-step-"+(Math.floor(time/160)%2+1):"-idle");
+   const frame=worker.art+"-"+facing+(walking?"-step-"+(Math.floor(time/155)%2+1):"-idle");
    if(sprite.frame.name!==frame)sprite.setFrame(frame);
-   sprite.setFlipX(action?worker.actionFlip:facing==="side"&&worker.flip).setDepth(sprite.y+3);
+   sprite.setFlipX(facing==="side"&&worker.flip).setDepth(sprite.y+3);
    worker.shadow.setPosition(sprite.x,sprite.y-2).setDepth(sprite.y-1);
-   worker.badge.setPosition(sprite.x,sprite.y-105).setDepth(sprite.y+4);
+   worker.cue.setVisible(this.clock<worker.cueUntil).setPosition(sprite.x,sprite.y-106).setDepth(sprite.y+4);
+  }
+
+  resetWorker(worker,{x,y}){
+   worker.sprite.setPosition(x,y).setVisible(false);
+   worker.shadow.setVisible(false);
+   worker.cue.setVisible(false);
+   Object.assign(worker,{facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,working:false});
   }
 
   reset(){
    this.clock=0;
-   for(const [id,worker] of Object.entries(this.workers)){
-    const {x,y}=ROLES[id].home;
-    worker.sprite.setPosition(x,y).setVisible(false);
-    worker.shadow.setVisible(false);
-    worker.badge.setVisible(false);
-    worker.facing="front";
-    worker.flip=false;
-    worker.route=[];
-    worker.target=-1;
-    worker.nextJob=0;
-    worker.workingUntil=0;
-    worker.actionFlip=false;
+   for(const [index,{home,crateView,markerView}] of this.fields.entries()){
+    if(this.workers[index])this.resetWorker(this.workers[index],home);
+    this.hideCrate(crateView);
+    this.drawMarker(markerView,null);
    }
-   this.hideCrate();
   }
  }
 

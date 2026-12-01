@@ -2,17 +2,18 @@
 (function(root){
 "use strict";
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=7, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=8, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
+const CREW_SAVE_VERSION=7, LEGACY_CRATE_CAPACITY=18;
 const FIELDS=[
- {name:"Starter field",shortName:"Starter",start:0,offsetX:0,offsetY:0,price:0},
- {name:"South field",shortName:"South",start:6,offsetX:0,offsetY:380,price:FIELD_PRICE},
- {name:"East field",shortName:"East",start:12,offsetX:1300,offsetY:0,price:650},
- {name:"Southeast field",shortName:"Southeast",start:18,offsetX:1300,offsetY:380,price:1050}
+ {name:"Sunflower Meadow",shortName:"Sunflower",start:0,offsetX:0,offsetY:0,price:0},
+ {name:"Clover Grove",shortName:"Clover",start:6,offsetX:0,offsetY:380,price:FIELD_PRICE},
+ {name:"Honeybrook Field",shortName:"Honeybrook",start:12,offsetX:1300,offsetY:0,price:650},
+ {name:"Willowbank Field",shortName:"Willowbank",start:18,offsetX:1300,offsetY:380,price:1050}
 ];
 const TOTAL=FIELDS.length*STARTER_TOTAL;
 const UNLOCK_PRICES=[8,14,22,32,45,null,55,70,95,125,160,null,
- 185,215,250,290,335,null,380,435,495,560,630];
+ 205,240,280,325,380,null,420,475,540,610,690];
 const LEGACY_CAPACITIES=[1,3,6,12,20,36];
 const CARRIERS=[
  {name:"Hands",capacity:1,price:0,icon:"🤲"},
@@ -22,35 +23,64 @@ const CARRIERS=[
  {name:"Tractor",capacity:36,price:550,icon:"🚜",vehicle:true}
 ];
 const CROPS={
- carrot:{name:"Carrots",singular:"carrot",plural:"carrots",icon:"🥕",seedCost:SEED_COST,growthMs:GROW_MS,unitValue:HARVEST_VALUE,regrows:0,unlockAt:0},
- strawberry:{name:"Strawberries",singular:"strawberry",plural:"strawberries",icon:"🍓",seedCost:12,growthMs:9000,unitValue:19,yield:4,regrows:1,unlockAt:3},
- blueberry:{name:"Blueberries",singular:"blueberry",plural:"blueberries",icon:"🫐",seedCost:16,growthMs:11500,unitValue:22,yield:5,regrows:1,unlockAt:6},
- eggplant:{name:"Eggplant",singular:"eggplant",plural:"eggplants",icon:"🍆",seedCost:17,growthMs:12500,unitValue:28,yield:4,regrows:0,unlockAt:10},
- corn:{name:"Corn",singular:"ear of corn",plural:"ears of corn",icon:"🌽",seedCost:15,growthMs:11000,unitValue:23,yield:5,regrows:0,unlockAt:14},
- watermelon:{name:"Watermelon",singular:"watermelon",plural:"watermelons",icon:"🍉",seedCost:22,growthMs:17000,unitValue:43,yield:3,regrows:0,unlockAt:18}
+ carrot:{name:"Carrots",singular:"carrot",plural:"carrots",icon:"🥕",seedCost:SEED_COST,growthMs:GROW_MS,unitValue:HARVEST_VALUE,regrows:0,unlockAt:0,unlockPrice:0},
+ strawberry:{name:"Strawberries",singular:"strawberry",plural:"strawberries",icon:"🍓",seedCost:12,growthMs:9000,unitValue:19,yield:4,regrows:1,unlockAt:3,unlockPrice:38},
+ blueberry:{name:"Blueberries",singular:"blueberry",plural:"blueberries",icon:"🫐",seedCost:16,growthMs:11500,unitValue:22,yield:5,regrows:1,unlockAt:6,unlockPrice:72},
+ eggplant:{name:"Eggplant",singular:"eggplant",plural:"eggplants",icon:"🍆",seedCost:17,growthMs:12500,unitValue:28,yield:4,regrows:0,unlockAt:10,unlockPrice:115},
+ corn:{name:"Corn",singular:"ear of corn",plural:"ears of corn",icon:"🌽",seedCost:15,growthMs:11000,unitValue:23,yield:5,regrows:0,unlockAt:14,unlockPrice:175},
+ watermelon:{name:"Watermelon",singular:"watermelon",plural:"watermelons",icon:"🍉",seedCost:22,growthMs:17000,unitValue:43,yield:3,regrows:0,unlockAt:18,unlockPrice:240}
 };
-const WORKER_CAPACITY=18;
-const WORKERS={
- waterer:{name:"Watering helper",price:150,unlockAt:6,description:"Waters planted beds while you play."},
- picker:{name:"Harvest helper",price:320,unlockAt:7,description:"Picks ripe produce and leaves it in the crew crate."}
-};
+const WORKER_DAY_MS=24*60*60*1000;
+const FIELD_WORKERS=[
+ {name:"Maya",hirePrice:90,dailyWage:24,unlockAt:3},
+ {name:"Mateo",hirePrice:145,dailyWage:38,unlockAt:7},
+ {name:"Amina",hirePrice:230,dailyWage:58,unlockAt:13},
+ {name:"Hana",hirePrice:320,dailyWage:82,unlockAt:19}
+];
+const CRATE_TIERS=[
+ {capacity:12,price:0},
+ {capacity:24,price:140},
+ {capacity:42,price:320},
+ {capacity:64,price:650}
+];
 const CROP_IDS=Object.keys(CROPS);
 const PLOTS=FIELDS.flatMap(field=>Array.from({length:STARTER_TOTAL},(_,i)=>({
  x:field.offsetX+620+(i%3)*190,y:field.offsetY+670+Math.floor(i/3)*160
 })));
 function emptyPlot(){return {phase:"empty",crop:"carrot",regrows:0,wateredAt:0,remaining:0};}
+function emptyWorker(){return {hired:false,paidUntil:0};}
+function emptyCrate(){return {level:0,cargo:{}};}
 function initial(){
  return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,
   carried:0,loaded:0,carriedByCrop:{},loadedByCrop:{},rescueUsed:false,cropAccess:{},
-  workers:{waterer:false,picker:false},workerCargo:{},
+  fieldWorkers:FIELDS.map(emptyWorker),crates:FIELDS.map(emptyCrate),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
  return Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
 }
 function cropId(id){return typeof id==="string"&&Object.hasOwn(CROPS,id)?id:"carrot";}
+function cropMilestoneMet(s,id){
+ return typeof id==="string"&&Object.hasOwn(CROPS,id)&&s.harvests>=CROPS[id].unlockAt;
+}
 function hasCrop(s,id){
- return typeof id==="string"&&Object.hasOwn(CROPS,id)&&(s.harvests>=CROPS[id].unlockAt||s.cropAccess?.[id]===true);
+ return typeof id==="string"&&Object.hasOwn(CROPS,id)&&(id==="carrot"||s.cropAccess?.[id]===true);
+}
+function canUnlockCrop(s,id){
+ return cropMilestoneMet(s,id)&&!hasCrop(s,id)&&s.coins>=CROPS[id].unlockPrice+seedReserve(s);
+}
+function unlockCrop(s,id){
+ if(typeof id!=="string"||!Object.hasOwn(CROPS,id))return {ok:false,message:"Choose a crop to unlock."};
+ const crop=CROPS[id];
+ if(hasCrop(s,id))return {ok:false,message:crop.name+" already unlocked."};
+ if(!cropMilestoneMet(s,id))return {ok:false,message:cropMilestoneMessage(crop)};
+ if(!canUnlockCrop(s,id))return {ok:false,message:"Save "+(crop.unlockPrice+seedReserve(s))+" coins to unlock "+crop.name.toLowerCase()+"."};
+ s.coins-=crop.unlockPrice;
+ s.cropAccess[id]=true;
+ return {ok:true,action:"unlockCrop",crop:id,spent:crop.unlockPrice,message:crop.name+" unlocked!"};
+}
+function cropMilestoneMessage(crop){
+ return "Finish "+crop.unlockAt+" harvests to unlock "+crop.name.toLowerCase()+".";
 }
 function growthDuration(crop){return CROPS[cropId(crop?.crop??crop)].growthMs;}
 function cropYield(s,id){return CROPS[id].yield??Math.min(12,2+Math.min(s.unlocked,STARTER_TOTAL));}
@@ -65,7 +95,16 @@ function normalizeInventory(raw,count){
  if(remaining)inventory.carrot=(inventory.carrot||0)+remaining;
  return inventory;
 }
-function normalize(raw){
+function normalizeCrateCargo(raw,max){
+ const cargo={};
+ let remaining=max;
+ for(const id of CROP_IDS){
+  const amount=Math.min(remaining,finite(raw?.[id],0,max,0));
+  if(amount){cargo[id]=amount;remaining-=amount;}
+ }
+ return cargo;
+}
+function normalize(raw,now=Date.now()){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
@@ -78,7 +117,7 @@ function normalize(raw){
  if(previousVersion<2)s.coins=Math.min(1e8,s.coins+legacySeeds*SEED_COST);
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
  const plotLimit=eggplantPatch?EGGPLANT_PATCH_TOTAL:previousVersion<CROP_SAVE_VERSION?STARTER_TOTAL:
-  previousVersion<SAVE_VERSION?FIELDS[2].start:TOTAL;
+  previousVersion<CREW_SAVE_VERSION?FIELDS[2].start:TOTAL;
  s.unlocked=finite(raw.unlocked,1,plotLimit,1);
  s.harvests=finite(raw.harvests,0,1e8,0);
  if(previousVersion>=3){
@@ -126,20 +165,32 @@ function normalize(raw){
  if(eggplantPatch&&s.unlocked>STARTER_TOTAL)s.unlocked=EGGPLANT_PATCH_TOTAL;
  for(const id of CROP_IDS){
   if(id==="carrot")continue;
-  const previousCrop=previousVersion<SAVE_VERSION&&((s.unlocked>STARTER_TOTAL&&(!eggplantPatch||id==="eggplant"))||
+  const previousCrop=previousVersion<SAVE_VERSION&&(
+   (previousVersion<CREW_SAVE_VERSION&&s.unlocked>STARTER_TOTAL&&(!eggplantPatch||id==="eggplant"))||
+   (previousVersion===CREW_SAVE_VERSION&&cropMilestoneMet(s,id))||
    s.plots.some(p=>p.phase!=="empty"&&p.crop===id)||s.carriedByCrop[id]||s.loadedByCrop[id]);
   if(previousCrop||raw.cropAccess?.[id]===true)s.cropAccess[id]=true;
  }
- if(previousVersion===SAVE_VERSION){
-  for(const id of Object.keys(WORKERS))s.workers[id]=raw.workers?.[id]===true;
-  const count=CROP_IDS.reduce((sum,id)=>sum+finite(raw.workerCargo?.[id],0,WORKER_CAPACITY,0),0);
-  if(s.workers.picker)s.workerCargo=normalizeInventory(raw.workerCargo,Math.min(count,WORKER_CAPACITY));
+ if(previousVersion===CREW_SAVE_VERSION){
+  const waterer=raw.workers?.waterer===true,picker=raw.workers?.picker===true;
+  if(waterer||picker)s.fieldWorkers[0]={hired:true,paidUntil:now+WORKER_DAY_MS};
+  if(waterer&&picker&&s.unlocked>FIELDS[1].start)s.fieldWorkers[1]={hired:true,paidUntil:now+WORKER_DAY_MS};
+  s.crates[0].cargo=normalizeCrateCargo(raw.workerCargo,LEGACY_CRATE_CAPACITY);
+  if(crateCount(s,0)>crateCapacity(s,0))s.crates[0].level=1;
+ }else if(previousVersion===SAVE_VERSION){
+  for(const [index,field] of FIELDS.entries()){
+   if(s.unlocked<=field.start)break;
+   const rawWorker=raw.fieldWorkers?.[index],rawCrate=raw.crates?.[index];
+   if(rawWorker?.hired===true)s.fieldWorkers[index]={hired:true,paidUntil:finite(rawWorker.paidUntil,0,8.64e15,0)};
+   const level=finite(rawCrate?.level,0,CRATE_TIERS.length-1,0);
+   s.crates[index]={level,cargo:normalizeCrateCargo(rawCrate?.cargo,CRATE_TIERS[level].capacity)};
+  }
  }
  rescue(s);
  return s;
 }
 function rescue(s){
- if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||totalProduce(s)>0||workerCargoCount(s)>0||
+ if(s.rescueUsed||s.coins>=SEED_COST||s.seeds>0||totalProduce(s)>0||s.crates.some(crate=>Object.keys(crate.cargo).length)||
     s.plots.some(p=>p.phase!=="empty"))return false;
  s.coins=START_COINS;s.rescueUsed=true;return true;
 }
@@ -179,7 +230,8 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
  if(p.phase==="empty"){
   const id=cropId(selected);
   const crop=CROPS[id];
-  if(!hasCrop(s,id))return {ok:false,message:"Finish "+crop.unlockAt+" harvests to unlock "+crop.name.toLowerCase()+"."};
+  if(!hasCrop(s,id))return {ok:false,message:cropMilestoneMet(s,id)?
+   "Unlock "+crop.name.toLowerCase()+" in the seed shop for "+crop.unlockPrice+" coins first.":cropMilestoneMessage(crop)};
   let price=0;
   if(id==="carrot"&&s.seeds>0)s.seeds--;
   else {
@@ -207,59 +259,111 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
  return {ok:true,action:"harvest",crop:id,picked,carried:s.carried,
   message:"Picked "+cropCount(id,picked)};
 }
-function canHire(s,id){
- if(!Object.hasOwn(WORKERS,id))return false;
- const worker=WORKERS[id];
- return !s.workers[id]&&s.unlocked>=worker.unlockAt&&s.coins>=worker.price+seedReserve(s);
+function fieldOpened(s,index){
+ return Number.isInteger(index)&&Boolean(FIELDS[index]&&s.unlocked>FIELDS[index].start);
 }
-function hireWorker(s,id){
- if(!Object.hasOwn(WORKERS,id))return {ok:false,message:"Choose a helper to hire."};
- const worker=WORKERS[id];
- if(s.workers[id])return {ok:false,message:worker.name+" is already hired."};
- if(s.unlocked<worker.unlockAt)return {ok:false,message:"Unlock "+worker.unlockAt+" beds to hire this helper."};
- if(!canHire(s,id))return {ok:false,message:"Save "+(worker.price+seedReserve(s))+" coins to hire this helper."};
- s.coins-=worker.price;s.workers[id]=true;
- return {ok:true,action:"hire",worker:id,message:worker.name+" hired"};
+function fieldWorkerStatus(s,index,now=Date.now()){
+ if(!fieldOpened(s,index))return "locked";
+ const worker=s.fieldWorkers[index];
+ if(worker.hired)return worker.paidUntil>now?"working":"unpaid";
+ return s.unlocked>=FIELD_WORKERS[index].unlockAt?"available":"locked";
 }
-function workerCargoCount(s){return Object.values(s.workerCargo).reduce((sum,count)=>sum+count,0);}
-function workerTarget(s,id,now=Date.now()){
- if(!Object.hasOwn(WORKERS,id)||!s.workers[id])return -1;
- if(id==="waterer")return s.plots.findIndex((plot,index)=>index<s.unlocked&&plot.phase==="planted");
- if(workerCargoCount(s)>=WORKER_CAPACITY)return -1;
- return s.plots.findIndex((plot,index)=>index<s.unlocked&&(plot.phase==="ready"||isRipe(plot,now)));
+function canHireFieldWorker(s,index,now=Date.now()){
+ if(fieldWorkerStatus(s,index,now)!=="available")return false;
+ const {hirePrice,dailyWage}=FIELD_WORKERS[index];
+ return s.coins>=hirePrice+dailyWage+seedReserve(s);
 }
-function performWorkerJob(s,id,index,now=Date.now()){
- if(!Object.hasOwn(WORKERS,id)||!s.workers[id]||!Number.isInteger(index)||index<0||index>=s.unlocked)
-  return {ok:false};
- const p=s.plots[index];
- if(id==="waterer")return p.phase==="planted"?waterPlot(p,now):{ok:false};
- const freeSpace=WORKER_CAPACITY-workerCargoCount(s);
+function hireFieldWorker(s,index,now=Date.now()){
+ const status=fieldWorkerStatus(s,index,now);
+ if(status==="locked")return {ok:false,message:"Unlock more beds to hire a worker here."};
+ const worker=FIELD_WORKERS[index],price=worker.hirePrice+worker.dailyWage;
+ if(status!=="available")return {ok:false,message:worker.name+" is already hired."};
+ if(!canHireFieldWorker(s,index,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" coins to hire "+worker.name+"."};
+ s.coins-=price;
+ s.fieldWorkers[index]={hired:true,paidUntil:now+WORKER_DAY_MS};
+ return {ok:true,action:"hire",field:index,spent:price,message:worker.name+" hired"};
+}
+function dismissFieldWorker(s,index){
+ if(!fieldOpened(s,index)||!s.fieldWorkers[index].hired)return {ok:false,message:"There is no worker to dismiss here."};
+ s.fieldWorkers[index]=emptyWorker();
+ return {ok:true,action:"dismiss",field:index,message:FIELD_WORKERS[index].name+" dismissed"};
+}
+function payFieldWorkers(s,now=Date.now()){
+ let changed=false;
+ for(const [index,worker] of FIELD_WORKERS.entries()){
+  if(fieldWorkerStatus(s,index,now)!=="unpaid"||s.coins<worker.dailyWage+seedReserve(s))continue;
+  s.coins-=worker.dailyWage;
+  // Start a single new shift. Inactive days don't generate work or unpaid wages.
+  s.fieldWorkers[index].paidUntil=now+WORKER_DAY_MS;
+  changed=true;
+ }
+ return changed;
+}
+function crateCount(s,index){
+ return Object.values(s.crates[index]?.cargo||{}).reduce((sum,count)=>sum+count,0);
+}
+function crateCapacity(s,index){return CRATE_TIERS[s.crates[index]?.level]?.capacity||0;}
+function nextCrateUpgrade(s,index){return fieldOpened(s,index)?CRATE_TIERS[s.crates[index].level+1]||null:null;}
+function canUpgradeCrate(s,index){
+ const tier=nextCrateUpgrade(s,index);
+ return !!tier&&s.coins>=tier.price+seedReserve(s);
+}
+function upgradeCrate(s,index){
+ if(!fieldOpened(s,index))return {ok:false,message:"Open this field to upgrade its crate."};
+ const tier=nextCrateUpgrade(s,index);
+ if(!tier)return {ok:false,message:"This crate is at maximum capacity."};
+ if(!canUpgradeCrate(s,index))return {ok:false,message:"Save "+(tier.price+seedReserve(s))+" coins to upgrade this crate."};
+ s.coins-=tier.price;
+ s.crates[index].level++;
+ return {ok:true,action:"upgradeCrate",field:index,capacity:tier.capacity,spent:tier.price,
+  message:FIELDS[index].shortName+" crate holds "+tier.capacity+" produce"};
+}
+function fieldWorkerTarget(s,field,now=Date.now()){
+ if(fieldWorkerStatus(s,field,now)!=="working")return null;
+ const start=FIELDS[field].start,end=Math.min(s.unlocked,start+STARTER_TOTAL);
+ const crateHasRoom=crateCount(s,field)<crateCapacity(s,field);
+ let water=null;
+ for(let i=start;i<end;i++){
+  const plot=s.plots[i];
+  if(crateHasRoom&&(plot.phase==="ready"||isRipe(plot,now)))return {index:i,action:"harvest"};
+  if(!water&&plot.phase==="planted")water={index:i,action:"water"};
+ }
+ return water;
+}
+function performFieldWorkerAction(s,field,index,now=Date.now()){
+ if(fieldWorkerStatus(s,field,now)!=="working"||!Number.isInteger(index)||
+    index<FIELDS[field].start||index>=FIELDS[field].start+STARTER_TOTAL||index>=s.unlocked)return {ok:false};
+ const plot=s.plots[index];
+ if(plot.phase==="planted")return {...waterPlot(plot,now),field};
+ const freeSpace=crateCapacity(s,field)-crateCount(s,field);
  if(freeSpace<=0)return {ok:false};
- if(isRipe(p,now))ripenPlot(s,p);
- if(p.phase!=="ready")return {ok:false};
- const idCrop=cropId(p.crop),picked=pickPlot(s,p,idCrop,freeSpace,now);
- s.workerCargo[idCrop]=(s.workerCargo[idCrop]||0)+picked;
- return {ok:true,action:"harvest",crop:idCrop,picked};
+ if(isRipe(plot,now))ripenPlot(s,plot);
+ if(plot.phase!=="ready")return {ok:false};
+ const crop=cropId(plot.crop),picked=pickPlot(s,plot,crop,freeSpace,now);
+ const cargo=s.crates[field].cargo;
+ cargo[crop]=(cargo[crop]||0)+picked;
+ return {ok:true,action:"harvest",field,crop,picked};
 }
-function collectWorkerCargo(s){
- const ready=workerCargoCount(s);
- if(!ready)return {ok:false,message:"The crew crate is empty."};
+function collectCrate(s,index){
+ if(!fieldOpened(s,index))return {ok:false,message:"Open this field to collect its crate."};
+ const ready=crateCount(s,index);
+ if(!ready)return {ok:false,message:"This field's crate is empty."};
  let room=harvestSpace(s);
  if(!room)return {ok:false,message:"Make room in your basket before collecting the crate."};
- const cargo={};
+ const cargo={},stock=s.crates[index].cargo;
  let count=0;
  s.carriedByCrop=normalizeInventory(s.carriedByCrop,s.carried);
  for(const id of CROP_IDS){
-  const amount=Math.min(room,s.workerCargo[id]||0);
+  const amount=Math.min(room,stock[id]||0);
   if(!amount)continue;
   cargo[id]=amount;count+=amount;room-=amount;
-  s.workerCargo[id]-=amount;
-  if(!s.workerCargo[id])delete s.workerCargo[id];
+  stock[id]-=amount;
+  if(!stock[id])delete stock[id];
   s.carriedByCrop[id]=(s.carriedByCrop[id]||0)+amount;
  }
  s.carried+=count;
- return {ok:true,action:"collect",count,cargo,remaining:ready-count,
-  message:"Collected "+produceCount(cargo,count)+" from the crew crate"};
+ return {ok:true,action:"collect",field:index,count,cargo,remaining:ready-count,
+  message:"Collected "+produceCount(cargo,count)+" from "+FIELDS[index].shortName};
 }
 function capacity(s){return CARRIERS[s.carrier].capacity;}
 function hasVehicle(s){return CARRIERS[s.carrier].vehicle===true;}
@@ -476,7 +580,9 @@ function facing(dx,dy,old="front"){
   }
 
 const api={TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
- WORKERS,WORKER_CAPACITY,hasCrop,canHire,hireWorker,workerCargoCount,workerTarget,performWorkerJob,collectWorkerCargo,
+ hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,CRATE_TIERS,fieldOpened,
+ canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
+ performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
  CARRIERS,capacity,hasVehicle,carryCapacity,totalProduce,harvestSpace,canLoad,loadVehicle,saleValue,sellableCount,
  sellableValue,canUpgrade,canUnlock,canExpand,expand,sell,upgrade,initial,normalize,rescue,update,growthDuration,
  plotAction,nextCost,unlock,guide,facing,searchPath};
