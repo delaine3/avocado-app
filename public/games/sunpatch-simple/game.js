@@ -250,6 +250,12 @@ class LittleFarm extends Phaser.Scene{
     texture.add("bed-"+i,0,cell.cutX+14,cell.cutY+42,227,154);
    }
   }
+  // Use the woven fronts below the painted carrots as separate basket layers.
+  const carrotArt=this.textures.get("carrotArt");
+  for(const [frame,source,rim] of [["small-basket-front",8,150],["large-basket-front",10,136]]){
+   const cell=carrotArt.get(source);
+   carrotArt.add(frame,0,cell.cutX,cell.cutY+rim,cell.cutWidth,cell.cutHeight-rim);
+  }
   this.drawWorld();
   this.buildBeds();
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,56,17,0x405d2f,.25);
@@ -258,8 +264,11 @@ class LittleFarm extends Phaser.Scene{
   this.parkedVehicle=this.add.image(0,0,"carry","wheelbarrow-park")
    .setScale(FARMER_SCALE).setVisible(false);
   this.parkedShadow=this.add.ellipse(0,0,110,18,0x405d2f,.18).setVisible(false);
-  this.vehicleCargo=Array.from({length:3},()=>this.add.image(0,0,"carrotArt",7)
+  const cargoSprites=()=>Array.from({length:3},()=>this.add.image(0,0,"carrotArt",7)
    .setOrigin(.5,.9).setVisible(false));
+  this.vehicleCargo=cargoSprites();
+  this.handCargo=cargoSprites();
+  this.handBasket=this.add.image(0,0,"carrotArt","small-basket-front").setOrigin(.5,0).setVisible(false);
   this.buildStations();
   this.drawBeds();
   this.input.on("pointerdown",pointer=>{
@@ -846,7 +855,6 @@ class LittleFarm extends Phaser.Scene{
    return;
   }
   const index=intent.index,now=Date.now();
-  const crop=state.plots[index]?.crop||intent.crop||"carrot";
   const matured=rules.update(state,now);
   const result=intent.kind==="unlock"?rules.unlock(state,index):
    rules.plotAction(state,index,now,intent.crop);
@@ -857,8 +865,9 @@ class LittleFarm extends Phaser.Scene{
   const full=result.action==="harvest"&&rules.totalProduce(state)>=rules.capacity(state);
   feedback(full?result.message+". Ready to sell!":result.message);
   const p=S[index];
-  if(result.action==="harvest")this.animateProducePickup(p,result.picked,crop);
-  const marker={harvest:(rules.CROPS[crop]?.icon||"🥕")+" +"+result.picked,water:"💦",unlock:"✨",plant:"🌱"}[result.action];
+  if(result.action==="harvest")this.animateProducePickup(p,result.picked,result.crop);
+  const marker=result.action==="harvest"?rules.CROPS[result.crop].icon+" +"+result.picked:
+   {water:"💦",unlock:"✨",plant:"🌱"}[result.action];
   const fx=this.add.text(p.x,p.y-61,marker,{
    fontFamily:"Trebuchet MS,system-ui",fontSize:"35px",fontStyle:"bold",
    color:"#fff7c0",stroke:"#8c6434",strokeThickness:3
@@ -911,23 +920,46 @@ class LittleFarm extends Phaser.Scene{
   };
  }
  drawVehicleCargo(gear,vehicle,view){
-  const spot=this.cargoSpot(gear,vehicle,view);
-  const produce=Object.entries(state.loadedByCrop||{}).filter(([,count])=>count>0)
+  this.drawCargo(this.vehicleCargo,this.cargoSpot(gear,vehicle,view),state.loadedByCrop,
+   state.loaded,rules.capacity(state),vehicle.depth+1);
+ }
+ drawCargo(sprites,spot,inventory,quantity,capacity,depth){
+  const produce=Object.entries(inventory).filter(([,count])=>count>0)
    .sort((a,b)=>b[1]-a[1]).map(([crop])=>crop);
   if(!produce.length)produce.push("carrot");
-  const fill=state.loaded/rules.capacity(state);
-  const count=Math.min(state.loaded,Math.max(Math.ceil(fill*3),Math.min(3,produce.length)));
+  const fill=quantity/capacity;
+  const count=Math.min(quantity,Math.max(Math.ceil(fill*3),Math.min(3,produce.length)));
   const slots=count===3?[[0,-.12],[-.29,0],[.29,.025]]:count===2?[[-.19,0],[.19,.025]]:[[0,0]];
   const size=spot.height*(.67+Math.min(fill,1)*.33);
-  this.vehicleCargo.forEach((item,i)=>{
+  sprites.forEach((item,i)=>{
    if(i>=count){item.setVisible(false);return;}
    const crop=produce[i%produce.length],carrot=crop==="carrot";
    const texture=carrot?"carrotArt":"cropArt", frame=carrot?7:crop+"-produce";
    if(item.texture.key!==texture||String(item.frame.name)!==String(frame))item.setTexture(texture,frame);
    const [offset,rise]=slots[i];
    item.setPosition(spot.x+offset*spot.width,spot.y+rise*spot.height)
-    .setScale(size/item.frame.height).setDepth(vehicle.depth+1+i*.01).setVisible(true);
+    .setScale(size/item.frame.height).setDepth(depth+i*.01).setVisible(true);
   });
+ }
+ drawHandCargo(visible){
+  if(!visible){
+   this.handBasket.setVisible(false);
+   this.handCargo.forEach(item=>item.setVisible(false));
+   return;
+  }
+  const basket=state.carrier>0;
+  const width=state.carrier>1?55:44;
+  const x=this.hero.x+(this.facing==="side"?(this.hero.flipX?-16:16):0);
+  const y=this.hero.y-(basket?55:48);
+  const depth=this.hero.depth+(this.facing==="back"?-1:1);
+  this.handBasket.setVisible(basket);
+  if(basket){
+   const frame=state.carrier>1?"large-basket-front":"small-basket-front";
+   if(this.handBasket.frame.name!==frame)this.handBasket.setFrame(frame);
+   this.handBasket.setPosition(x,y-3).setScale(width/this.handBasket.frame.width).setDepth(depth+.1);
+  }
+  this.drawCargo(this.handCargo,{x,y,width,height:basket?48:52},state.carriedByCrop,
+   state.carried,rules.carryCapacity(state),depth);
  }
  animateVehicleLoad(count,byCrop){
   if(MOTION.matches)return;
@@ -973,6 +1005,7 @@ class LittleFarm extends Phaser.Scene{
   const gear=CARRIER_ART[state.carrier];
   const driving=state.carrier>=3&&this.vehicleActive;
   const carrying=state.carried>0&&!watering;
+  const showHandCargo=carrying&&!driving&&state.carried>(state.carriedByCrop.carrot||0);
   const partial=state.carried*2<=rules.carryCapacity(state);
   const showMixedCargo=driving&&state.loaded>0&&Object.entries(state.loadedByCrop||{})
    .some(([crop,count])=>crop!=="carrot"&&count>0);
@@ -983,7 +1016,7 @@ class LittleFarm extends Phaser.Scene{
    frame=gear+"-"+load+"-"+this.facing;
    if(Math.abs(dx)>.05)this.vehicleFlipped=dx<0;
    flip=this.vehicleFlipped??false;
-  }else if(carrying){
+  }else if(carrying&&!showHandCargo){
    texture="carry";
    const carrier=state.carrier>=3?"large-basket":gear;
    const phase=Math.floor(this.walkCycle/116)%4;
@@ -1009,6 +1042,7 @@ class LittleFarm extends Phaser.Scene{
   this.vehicleCargo.forEach(item=>item.setVisible(false));
   this.drawParkedVehicle(gear);
   if(showMixedCargo)this.drawVehicleCargo(gear,this.hero,this.facing);
+  this.drawHandCargo(showHandCargo);
  }
  update(t,delta){
   const dt=Math.min(50,delta);
