@@ -4,7 +4,7 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,5);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,6);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
  assert.equal(s.plots.length,12);assert.equal(farm.totalProduce(s),0);
  assert.equal(farm.guide(s,1000).icon,"🌱");
@@ -41,7 +41,7 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,5);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,6);
 });
 test("current saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
@@ -140,7 +140,7 @@ test("version 3 and 4 transport upgrades keep owned capacity and valid cargo as 
   const old={version,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
    plots:[{phase:"ready",remaining:12}]};
   const state=farm.normalize(old);
-  assert.equal(state.version,5);
+  assert.equal(state.version,6);
   assert.equal(state.carrier,Math.min(oldTier,4));
   assert.ok(farm.capacity(state)>=load);
   assert.equal(state.carried,0);
@@ -248,6 +248,53 @@ test("the south field opens for 250 coins after the six starter beds and unlocks
  for(let i=7;i<farm.TOTAL;i++)assert.equal(farm.unlock(s,i).ok,true);
  assert.equal(s.unlocked,12);
  assert.equal(farm.nextCost(s),null);
+});
+
+test("the original eggplant patch carries over nine beds, both crops, and its ripening deadline",()=>{
+ const wateredAt=1700000000000;
+ const plots=Array.from({length:9},()=>({phase:"empty"}));
+ plots[0]={phase:"ready",remaining:6};
+ plots[6]={phase:"ready",remaining:3};
+ plots[7]={phase:"growing",wateredAt};
+ plots[8]={phase:"planted"};
+ const raw={version:5,coins:900,unlocked:9,carrier:4,carried:10,carriedEggplants:15,harvests:20,plots};
+ const s=farm.normalize(raw);
+ assert.equal(s.version,6);
+ assert.equal(s.unlocked,9);
+ assert.equal(s.coins,900);
+ assert.equal(s.carried,0);
+ assert.equal(s.loaded,25);
+ assert.deepEqual(s.loadedByCrop,{carrot:10,eggplant:15});
+ assert.deepEqual(s.plots.slice(6,9).map(plot=>plot.crop),["eggplant","eggplant","eggplant"]);
+ assert.equal(s.plots[0].crop,"carrot");
+ assert.equal(s.plots[6].remaining,3);
+ assert.deepEqual(farm.normalize(s),s);
+ assert.equal(farm.update(s,wateredAt+8499),false);
+ assert.equal(farm.update(s,wateredAt+8500),true);
+ assert.equal(s.plots[7].phase,"ready");
+ assert.equal(farm.expand(s).ok,false);
+ for(let index=9;index<12;index++)assert.equal(farm.unlock(s,index).ok,true);
+ assert.equal(s.unlocked,12);
+ assert.equal(s.coins,520);
+
+ const basket=farm.normalize({...raw,carrier:2,carried:2,carriedEggplants:4});
+ assert.equal(basket.loaded,0);
+ assert.equal(basket.carried,6);
+ assert.deepEqual(basket.carriedByCrop,{carrot:2,eggplant:4});
+});
+
+test("typed version 5 expansion saves keep their twelfth bed and distinct cargo",()=>{
+ const old={...farm.initial(),version:5,unlocked:12,carrier:4,carried:4,loaded:8,
+  carriedByCrop:{corn:4},loadedByCrop:{strawberry:3,blueberry:5}};
+ old.plots[11]={phase:"ready",crop:"watermelon",regrows:0,remaining:3,wateredAt:0};
+ const s=farm.normalize(old);
+ assert.equal(s.version,6);
+ assert.equal(s.unlocked,12);
+ assert.deepEqual(s.plots[11],old.plots[11]);
+ assert.equal(s.carried,4);
+ assert.equal(s.loaded,8);
+ assert.deepEqual(s.carriedByCrop,old.carriedByCrop);
+ assert.deepEqual(s.loadedByCrop,old.loadedByCrop);
 });
 
 test("south crops have distinct seed prices, growth periods, harvests and sale values",()=>{

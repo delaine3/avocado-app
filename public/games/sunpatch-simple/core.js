@@ -2,7 +2,8 @@
 (function(root){
 "use strict";
 const STARTER_TOTAL=6, TOTAL=12, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=5, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=6, BASKET_LIMIT=6;
+const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const UNLOCK_PRICES=[8,14,22,32,45,null,55,70,95,125,160];
 const LEGACY_CAPACITIES=[1,3,6,12,20,36];
 const CARRIERS=[
@@ -51,44 +52,59 @@ function normalize(raw){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
+ // Version 5 shipped with separate eggplant counts on master and crop inventories on the expansion branch.
+ const eggplantPatch=previousVersion===CROP_SAVE_VERSION&&Object.hasOwn(raw,"carriedEggplants");
  s.coins=finite(raw.coins,0,1e8,START_COINS);
  // Legacy free seeds become their coin equivalent.
  const legacySeeds=finite(raw.seeds,0,1e6,0);
  s.seeds=previousVersion>=2?legacySeeds:0;
  if(previousVersion<2)s.coins=Math.min(1e8,s.coins+legacySeeds*SEED_COST);
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
- const plotLimit=previousVersion<SAVE_VERSION?STARTER_TOTAL:TOTAL;
+ const plotLimit=eggplantPatch?EGGPLANT_PATCH_TOTAL:previousVersion<CROP_SAVE_VERSION?STARTER_TOTAL:TOTAL;
  s.unlocked=finite(raw.unlocked,1,plotLimit,1);
  s.harvests=finite(raw.harvests,0,1e8,0);
  if(previousVersion>=3){
   const legacy=previousVersion===3;
   const oldCarrier=finite(raw.carrier,0,(legacy?LEGACY_CAPACITIES:CARRIERS).length-1,0);
   s.carrier=Math.min(oldCarrier,CARRIERS.length-1);
-  if(previousVersion<SAVE_VERSION){
-   const quantity=finite(raw.carried,0,legacy?LEGACY_CAPACITIES[oldCarrier]:capacity(s),0);
-   if(hasVehicle(s))s.loaded=quantity;
-   else s.carried=quantity;
+  if(eggplantPatch||previousVersion<CROP_SAVE_VERSION){
+   const carrots=finite(raw.carried,0,legacy?LEGACY_CAPACITIES[oldCarrier]:capacity(s),0);
+   const eggplants=eggplantPatch?finite(raw.carriedEggplants,0,capacity(s)-carrots,0):0;
+   const cargo=normalizeInventory({carrot:carrots,eggplant:eggplants},carrots+eggplants);
+   if(hasVehicle(s)){
+    s.loaded=carrots+eggplants;
+    s.loadedByCrop=cargo;
+   }else{
+    s.carried=carrots+eggplants;
+    s.carriedByCrop=cargo;
+   }
   }else{
    s.loaded=hasVehicle(s)?finite(raw.loaded,0,capacity(s),0):0;
    s.carried=Math.min(finite(raw.carried,0,carryCapacity(s),0),capacity(s)-s.loaded);
+   s.carriedByCrop=normalizeInventory(raw.carriedByCrop,s.carried);
+   s.loadedByCrop=normalizeInventory(raw.loadedByCrop,s.loaded);
   }
-  s.carriedByCrop=normalizeInventory(previousVersion===SAVE_VERSION?raw.carriedByCrop:null,s.carried);
-  s.loadedByCrop=normalizeInventory(previousVersion===SAVE_VERSION?raw.loadedByCrop:null,s.loaded);
  }
  if(Array.isArray(raw.plots)){
   for(let i=0;i<Math.min(raw.plots.length,plotLimit);i++){
    const p=raw.plots[i];
    if(!p||!["planted","growing","ready"].includes(p.phase))continue;
-   const id=i>=STARTER_TOTAL?cropId(p.crop):"carrot";
+   const id=i<STARTER_TOTAL?"carrot":eggplantPatch?"eggplant":cropId(p.crop);
    const quantity=cropYield(s,id);
+   let wateredAt=p.phase==="growing"&&Number.isFinite(p.wateredAt)&&p.wateredAt>0?Math.floor(p.wateredAt):0;
+   if(eggplantPatch&&id==="eggplant"&&wateredAt){
+    // Keep the original ripening deadline for crops already watered on the old patch.
+    wateredAt=Math.max(1,wateredAt+EGGPLANT_PATCH_GROW_MS-growthDuration(id));
+   }
    s.plots[i]={phase:p.phase,crop:id,regrows:finite(p.regrows,0,CROPS[id].regrows,0),
     remaining:p.phase==="ready"?finite(p.remaining,1,id==="carrot"?12:quantity,quantity):0,
-    wateredAt:p.phase==="growing"&&Number.isFinite(p.wateredAt)&&p.wateredAt>0?Math.floor(p.wateredAt):0};
+    wateredAt};
   }
  }
  // Keep any preexisting active bed that a save has already unlocked implicitly.
  const last=s.plots.findLastIndex(p=>p.phase!=="empty");
  if(last>=s.unlocked)s.unlocked=last+1;
+ if(eggplantPatch&&s.unlocked>STARTER_TOTAL)s.unlocked=EGGPLANT_PATCH_TOTAL;
  rescue(s);
  return s;
 }

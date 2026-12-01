@@ -9,6 +9,7 @@ import FeedFilterForm, { getFeedFilters } from "@/src/components/FeedFilterForm"
 import { toggleCareLogLike } from "../actions/plant-actions";
 import CareLogLikeButton from "@/src/components/CareLogLikeButton";
 import PhotoCarousel from "@/src/components/PhotoCarousel";
+import { withSignedCareLogPhotoUrls } from "@/src/lib/care-log-photo-urls";
 
 type FeedCareLog = {
   id: number;
@@ -78,7 +79,20 @@ export default async function FeedPage({
 
   const totalPages = Math.ceil((count ?? 0) / pageSize);
   if (totalPages > 0 && page > totalPages) redirect(buildPageHref(totalPages));
-  const logs = (careLogs ?? []) as unknown as FeedCareLog[];
+  const rawLogs = (careLogs ?? []) as unknown as FeedCareLog[];
+  const logs = await Promise.all(rawLogs.map(async (log) => {
+    const gallery = log.care_log_photos?.length
+      ? log.care_log_photos
+      : log.photo_url
+        ? [{ id: log.id, photo_url: log.photo_url, storage_path: null, created_at: log.created_at }]
+        : [];
+    const signedPhotos = await withSignedCareLogPhotoUrls(supabase, gallery);
+    return {
+      ...log,
+      care_log_photos: signedPhotos,
+      photo_url: signedPhotos[0]?.photo_url ?? log.photo_url,
+    };
+  }));
 
   return (
     <main className="page w-full flex-1 px-3 py-6 sm:px-6 sm:py-10">

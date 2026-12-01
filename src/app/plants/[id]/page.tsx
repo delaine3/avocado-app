@@ -1,3 +1,4 @@
+import { withSignedCareLogPhotoUrls } from "@/src/lib/care-log-photo-urls";
 import { notFound, redirect } from "next/navigation";
 import type { Plant } from "../../../types/plant";
 import type { CareLog } from "../../../types/care-log";
@@ -160,7 +161,11 @@ export default async function PlantDetailPage({
     ? await supabase.from("plant_weather_events").select("weather_date,rainfall_mm,max_temp_c")
       .eq("plant_id",plantId).eq("user_id",user.id).order("weather_date",{ascending:false}).limit(14)
     : {data:null};
-  const typedCareLogs = (careLogs ?? []) as CareLog[];
+  const typedCareLogs = await Promise.all(((careLogs ?? []) as CareLog[]).map(async log => {
+    const gallery = log.care_log_photos?.length ? log.care_log_photos : log.photo_url ? [{ id: log.id, photo_url: log.photo_url, storage_path: null, created_at: log.created_at }] : [];
+    const photos = await withSignedCareLogPhotoUrls(supabase, gallery);
+    return { ...log, care_log_photos: photos, photo_url: photos[0]?.photo_url ?? log.photo_url };
+  }));
   const typedChildPlants = (childPlants ?? []) as ChildPlant[];
   const typedParentPlant = parentPlant as ParentPlant;
   const currentWeatherArea = (weatherAreas ?? []).find(area => area.id === typedPlant.weather_location_id);
