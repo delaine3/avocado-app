@@ -4,8 +4,9 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,4);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,5);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
+ assert.equal(s.plots.length,12);assert.equal(farm.totalProduce(s),0);
  assert.equal(farm.guide(s,1000).icon,"🌱");
  assert.equal(farm.unlock(s,1).ok,false);
 });
@@ -40,7 +41,7 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,4);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,5);
 });
 test("current saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
@@ -65,6 +66,8 @@ test("icons guide planting, watering, harvesting, selling and expanding",()=>{
   assert.equal(farm.guide(s,10000+i*1000).icon,"🏪");
   farm.sell(s);
  }
+ assert.equal(farm.guide(s,15000).action,"upgrade");
+ assert.equal(farm.upgrade(s).ok,true);
  assert.equal(farm.guide(s,15000).icon,"➕");
 });
 test("unlock sequence requires harvesting and keeps expenses finite",()=>{
@@ -83,7 +86,7 @@ test("navigation approaches all beds without crossing geometry",()=>{
  const trees=[[90,220,1.05],[280,180,1.04],[455,185,1.10],
  [655,170,1.12],[830,175,1.05],[1040,150,1.10],[1310,200,1.04],
  [145,955,1.16],[1325,905,1.03]];
- const blocked=(x,y)=>x<35||x>1365||y<90||y>1052||
+ const blocked=(x,y)=>x<35||x>1365||y<90||y>1412||
  (x>138&&x<433&&y>400&&y<509)||
  (x>1020&&x<1325&&y>392&&y<495)||
  Math.hypot((x-190)/1.1,y-791)<103||
@@ -102,7 +105,7 @@ test("navigation approaches all beds without crossing geometry",()=>{
   assert.ok(start,"No starting point for "+from);
   for(const [to,bed] of farm.PLOTS.entries()){
    const reachable=candidates(bed).some(q=>
-    !!farm.searchPath(start,q,blocked,{step:24,width:1400,height:1080}));
+    !!farm.searchPath(start,q,blocked,{step:24,width:1400,height:1440}));
    assert.equal(reachable,true,"No route "+from+" to "+to);
   }
  }
@@ -121,7 +124,7 @@ test("market sells carried harvests only once",()=>{
 });
 test("upgrade progression reaches a finite maximum and never loses produce",()=>{
  const s=farm.initial();s.coins=5000;s.carried=1;
- const tiers=[["Small basket",3,20],["Large basket",6,45],["Wheelbarrow",12,100],["Tractor",36,340]];
+ const tiers=[["Small basket",3,35],["Large basket",6,90],["Wheelbarrow",12,225],["Tractor",36,550]];
  for(const [name,cap,price] of tiers){
   const before=s.coins;
   assert.equal(farm.upgrade(s).ok,true);
@@ -132,22 +135,27 @@ test("upgrade progression reaches a finite maximum and never loses produce",()=>
  }
  assert.equal(farm.upgrade(s).ok,false);
 });
-test("version 3 transport upgrades keep owned capacity and valid cargo",()=>{
- for(const [oldTier,load] of [[3,12],[4,20],[5,36]]){
-  const old={version:3,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
-   plots:[{phase:"ready",remaining:7}]};
+test("version 3 and 4 transport upgrades keep owned capacity and valid cargo as packed carrots",()=>{
+ for(const [version,oldTier,load] of [[3,3,12],[3,4,20],[3,5,36],[4,3,12],[4,4,36]]){
+  const old={version,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
+   plots:[{phase:"ready",remaining:12}]};
   const state=farm.normalize(old);
-  assert.equal(state.version,4);
+  assert.equal(state.version,5);
   assert.equal(state.carrier,Math.min(oldTier,4));
   assert.ok(farm.capacity(state)>=load);
-  assert.equal(state.carried,load);
+  assert.equal(state.carried,0);
+  assert.equal(state.loaded,load);
+  assert.deepEqual(state.loadedByCrop,{carrot:load});
   assert.equal(state.coins,73);
   assert.equal(state.unlocked,6);
   assert.equal(state.harvests,21);
-  assert.equal(state.plots[0].remaining,7);
+  assert.equal(state.plots[0].remaining,12);
   assert.deepEqual(farm.normalize(state),state);
  }
- assert.equal(farm.normalize({version:3,carrier:4,carried:21}).carried,0);
+ assert.equal(farm.normalize({version:3,carrier:4,carried:21}).loaded,0);
+ const oldBasket=farm.normalize({version:4,carrier:2,carried:5});
+ assert.equal(oldBasket.loaded,0);
+ assert.deepEqual(oldBasket.carriedByCrop,{carrot:5});
 });
 test("insufficient coins cannot buy upgrades",()=>{
  const s=farm.initial();assert.equal(farm.upgrade(s).ok,false);
@@ -185,14 +193,14 @@ test("visible carrot quantity shrinks from three to two to one as farmer collect
 test("basket upgrade collects three carrots in one trip and sells once",()=>{
  const s=farm.initial();s.coins=40;
  assert.equal(farm.upgrade(s).ok,true);
- assert.equal(s.coins,20);assert.equal(farm.capacity(s),3);
+ assert.equal(s.coins,5);assert.equal(farm.capacity(s),3);
  farm.plotAction(s,0,1000);farm.plotAction(s,0,2000);
  assert.equal(farm.plotAction(s,0,9000).picked,3);
  assert.equal(s.carried,3);assert.equal(s.plots[0].phase,"empty");
  assert.equal(farm.sell(s).earned,36);assert.equal(s.carried,0);
 });
 
-test("the next step guides the first sale into a basket upgrade",()=>{
+test("the next step guides the completed starter harvest into an affordable basket upgrade",()=>{
  const s=farm.initial();
  assert.equal(farm.guide(s,1000).action,"plant");
  farm.plotAction(s,0,1000);
@@ -201,15 +209,17 @@ test("the next step guides the first sale into a basket upgrade",()=>{
  assert.equal(farm.guide(s,3000).action,"wait");
  assert.equal(farm.guide(s,8500).action,"harvest");
  assert.equal(s.plots[0].phase,"growing");
- farm.plotAction(s,0,8500);
- assert.equal(farm.guide(s,8500).action,"sell");
- farm.sell(s);
+ for(let i=0;i<3;i++){
+  if(i)assert.equal(farm.guide(s,8500).action,"harvest");
+  farm.plotAction(s,0,8500);
+  assert.equal(farm.guide(s,8500).action,"sell");
+  farm.sell(s);
+ }
+ assert.equal(s.plots[0].phase,"empty");
  assert.equal(farm.guide(s,9000).action,"upgrade");
  farm.upgrade(s);
- assert.equal(farm.guide(s,9000).action,"harvest");
- farm.plotAction(s,0,9000);
- assert.equal(s.carried,2);
- assert.equal(farm.guide(s,9000).action,"sell");
+ assert.equal(s.coins,11);
+ assert.equal(farm.guide(s,9000).action,"unlock");
 });
 
 test("a carrier purchase keeps enough coins to plant in an empty farm",()=>{
@@ -220,6 +230,97 @@ test("a carrier purchase keeps enough coins to plant in an empty farm",()=>{
  assert.equal(farm.canUpgrade(s),true);
  assert.equal(farm.upgrade(s).ok,true);
  assert.equal(s.coins,farm.SEED_COST);
+});
+
+test("the south field opens for 250 coins after the six starter beds and unlocks in order",()=>{
+ const s=farm.initial();s.coins=250;
+ assert.equal(farm.expand(s).ok,false);
+ s.unlocked=farm.STARTER_TOTAL;s.carrier=2;s.harvests=20;
+ assert.equal(farm.nextCost(s),null);
+ assert.equal(farm.expand(s).ok,false);
+ s.coins=252;
+ assert.equal(farm.guide(s).action,"expand");
+ assert.equal(farm.expand(s).ok,true);
+ assert.equal(s.unlocked,7);assert.equal(s.coins,2);
+ assert.equal(farm.expand(s).ok,false);
+ s.coins=600;
+ assert.equal(farm.unlock(s,8).ok,false);
+ for(let i=7;i<farm.TOTAL;i++)assert.equal(farm.unlock(s,i).ok,true);
+ assert.equal(s.unlocked,12);
+ assert.equal(farm.nextCost(s),null);
+});
+
+test("south crops have distinct seed prices, growth periods, harvests and sale values",()=>{
+ for(const [id,crop] of Object.entries(farm.CROPS)){
+  if(id==="carrot")continue;
+  const s=farm.initial();s.carrier=2;s.unlocked=7;s.coins=300;
+  const index=6,wateredAt=1100,ripeAt=wateredAt+farm.growthDuration(id);
+  assert.equal(farm.plotAction(s,index,1000,id).spent,crop.seedCost);
+  assert.equal(s.coins,300-crop.seedCost);
+  assert.equal(s.plots[index].crop,id);
+  assert.equal(farm.plotAction(s,index,wateredAt,"carrot").crop,id);
+  assert.equal(farm.update(s,ripeAt-1),false);
+  assert.equal(farm.update(s,ripeAt),true);
+  assert.equal(s.plots[index].remaining,crop.yield);
+  assert.equal(farm.guide(s,ripeAt).action,"harvest");
+  assert.equal(farm.plotAction(s,index,ripeAt).picked,crop.yield);
+  assert.equal(farm.sell(s).earned,crop.unitValue*crop.yield);
+  if(crop.regrows){
+   assert.equal(s.plots[index].phase,"growing");
+   assert.equal(s.plots[index].regrows,0);
+   const restored=farm.normalize(s);
+   assert.equal(restored.plots[index].crop,id);
+   assert.equal(farm.plotAction(restored,index,ripeAt+crop.growthMs).picked,crop.yield);
+   assert.equal(restored.plots[index].phase,"empty");
+  }else assert.equal(s.plots[index].phase,"empty");
+ }
+ const main=farm.initial();main.coins=100;
+ assert.equal(farm.plotAction(main,0,1000,"watermelon").spent,2);
+ assert.equal(main.plots[0].crop,"carrot");
+});
+
+test("vehicle load moves mixed crops without paying, then sells only the packed cargo",()=>{
+ const plots=Array(8).fill(null);
+ plots[0]={phase:"growing",wateredAt:1000};
+ plots[6]={phase:"ready",crop:"strawberry",remaining:4};
+ plots[7]={phase:"ready",crop:"blueberry",remaining:5};
+ const s=farm.normalize({version:5,carrier:3,coins:100,unlocked:8,loaded:6,
+  loadedByCrop:{carrot:6},plots});
+ assert.equal(farm.carryCapacity(s),6);
+ assert.equal(farm.plotAction(s,6,1500).picked,4);
+ assert.equal(farm.plotAction(s,7,1500).picked,2);
+ assert.equal(s.plots[7].remaining,3);
+ assert.equal(farm.harvestSpace(s),0);
+ assert.equal(farm.totalProduce(s),12);
+ assert.equal(farm.guide(s,1500).action,"load");
+ assert.equal(farm.saleValue(s),192);
+ assert.equal(farm.sell(s).earned,72);
+ assert.equal(s.carried,6);
+ const load=farm.loadVehicle(s);
+ assert.deepEqual(load.cargo,{strawberry:4,blueberry:2});
+ assert.equal(s.coins,172);
+ assert.equal(s.carried,0);
+ assert.equal(s.loaded,6);
+ assert.deepEqual(farm.normalize(s),s);
+ assert.equal(farm.sell(s).earned,120);
+ assert.equal(s.coins,292);
+ assert.equal(farm.sell(s).ok,false);
+});
+
+test("a partial parked load prioritizes planting, watering and growing until the vehicle fills",()=>{
+ const s=farm.initial();s.carrier=4;s.coins=2;s.carried=6;
+ assert.equal(farm.guide(s,1000).action,"load");
+ assert.equal(farm.loadVehicle(s).count,6);
+ assert.equal(farm.guide(s,1000).action,"plant");
+ farm.plotAction(s,0,1000);
+ assert.equal(farm.guide(s,1500).action,"water");
+ farm.plotAction(s,0,1500);
+ assert.equal(farm.guide(s,2000).action,"wait");
+ assert.equal(farm.guide(s,8000).action,"harvest");
+ farm.plotAction(s,0,8000);
+ assert.equal(farm.guide(s,8000).action,"load");
+ farm.loadVehicle(s);
+ assert.equal(farm.guide(s,8000).action,"sell");
 });
 
 test("navigation reaches the exact open approach beside a blocked grid point",()=>{

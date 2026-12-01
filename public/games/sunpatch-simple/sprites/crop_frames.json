@@ -1,0 +1,164 @@
+{
+  "frames": {
+    "strawberry-seed": {
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "strawberry-growing": {
+      "frame": {
+        "x": 256,
+        "y": 0,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "strawberry-ripe": {
+      "frame": {
+        "x": 512,
+        "y": 0,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "strawberry-produce": {
+      "frame": {
+        "x": 768,
+        "y": 0,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "blueberry-seed": {
+      "frame": {
+        "x": 0,
+        "y": 192,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "blueberry-growing": {
+      "frame": {
+        "x": 256,
+        "y": 192,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "blueberry-ripe": {
+      "frame": {
+        "x": 512,
+        "y": 192,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "blueberry-produce": {
+      "frame": {
+        "x": 768,
+        "y": 192,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "watermelon-seed": {
+      "frame": {
+        "x": 0,
+        "y": 384,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "watermelon-growing": {
+      "frame": {
+        "x": 256,
+        "y": 384,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "watermelon-ripe": {
+      "frame": {
+        "x": 512,
+        "y": 384,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "watermelon-produce": {
+      "frame": {
+        "x": 768,
+        "y": 384,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "eggplant-seed": {
+      "frame": {
+        "x": 0,
+        "y": 576,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "eggplant-growing": {
+      "frame": {
+        "x": 256,
+        "y": 576,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "eggplant-ripe": {
+      "frame": {
+        "x": 512,
+        "y": 576,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "eggplant-produce": {
+      "frame": {
+        "x": 768,
+        "y": 576,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "corn-seed": {
+      "frame": {
+        "x": 0,
+        "y": 768,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "corn-growing": {
+      "frame": {
+        "x": 256,
+        "y": 768,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "corn-ripe": {
+      "frame": {
+        "x": 512,
+        "y": 768,
+        "w": 256,
+        "h": 192
+      }
+    },
+    "corn-produce": {
+      "frame": {
+        "x": 768,
+        "y": 768,
+        "w": 256,
+        "h": 192
+      }
+    }
+  }
+}
