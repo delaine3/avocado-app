@@ -52,6 +52,32 @@
     .money { padding: 4px 10px; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
     .money img { width: 25px; height: 25px; object-fit: contain; }
     #settingsBtn { width: 44px; justify-content: center; font-size: 23px; pointer-events: auto; }
+    #fieldNav {
+      position: absolute;
+      z-index: 6;
+      top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+      left: max(12px, env(safe-area-inset-left));
+      right: max(12px, env(safe-area-inset-right));
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+    }
+    #fieldNav[hidden], #seedPicker[hidden], #vehicleLoad[hidden] { display: none; }
+    #fieldNav button, #seedPicker {
+      min-height: 44px;
+      padding: 4px 9px;
+      border: 1px solid var(--rim);
+      border-radius: 12px;
+      background: var(--cream);
+      font-size: 12px;
+      font-weight: 850;
+      pointer-events: auto;
+    }
+    #fieldNav button[aria-pressed="true"] { background: var(--leaf); color: #fff8e1; border-color: #294a28; }
+    #seedPicker { display: inline-flex; gap: 5px; align-items: center; }
+    #seedSelect { min-height: 32px; max-width: 160px; font: inherit; color: inherit; }
 
     #footer {
       position: absolute;
@@ -89,6 +115,7 @@
     .station-controls button:disabled { opacity: .6; }
     .station-controls button[hidden] { display: none; }
     #upgradePrice { display: block; font-size: 11px; font-weight: 650; }
+    #loadBtn:not(:disabled) { background: #f8dca0; }
 
     #objectiveBtn {
       grid-column: 1 / -1;
@@ -186,10 +213,12 @@
       #footer { width: min(420px, calc(100% - 20px)); }
       .status { gap: 2px 6px; }
       .station-controls button { padding-inline: 7px; }
+      #footer[data-vehicle="true"] .status, #footer[data-vehicle="true"] .station-controls { grid-column: 1 / -1; }
     }
 
     @media (max-width: 360px) {
       .status { display: grid; }
+      #footer[data-vehicle="true"] .status { display: flex; }
       .status span { font-size: 11px; }
       .farm-name { padding-inline: 8px; }
       .money { padding-inline: 6px; font-size: 13px; }
@@ -224,14 +253,20 @@
       <button type="button" id="settingsBtn" aria-label="Farm settings" aria-haspopup="dialog">⚙</button>
     </div>
   </header>
+  <nav id="fieldNav" aria-label="Farm fields" hidden>
+    <button type="button" id="starterFieldBtn" aria-pressed="true">Starter field</button>
+    <button type="button" id="southFieldBtn">South field</button>
+    <label id="seedPicker" hidden>Seeds <select id="seedSelect"></select></label>
+  </nav>
   <div id="feedback" role="status" aria-live="polite"></div>
   <footer id="footer" aria-label="Farm controls">
-    <div class="status"><span id="beds">Beds 1 / 6</span><span id="carry">Carrots 0 / 1</span></div>
+    <div class="status"><span id="beds">Beds 1 / 6</span><span id="carry">Carrots 0 / 1</span><span id="vehicleLoad" hidden></span></div>
     <div class="station-controls">
+      <button type="button" id="loadBtn" hidden disabled>Load</button>
       <button type="button" id="sellBtn" disabled>Sell</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
-        <span id="upgradePrice">20 coins</span>
+        <span id="upgradePrice">35 coins</span>
       </button>
     </div>
     <button type="button" id="objectiveBtn" aria-disabled="true">
@@ -251,7 +286,7 @@
   </dialog>
   <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
     <h2 id="resetTitle">Reset this farm?</h2>
-    <p id="resetDetails">This permanently clears the coins, crops, carried produce, unlocked beds, and upgrades in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
+    <p id="resetDetails">This permanently clears the coins, crops, produce, unlocked land, and upgrades in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
     <p id="resetError" role="alert" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="cancelReset" class="secondary" autofocus>Keep playing</button>
@@ -264,7 +299,8 @@
       <li>Plant carrots for 2 coins, then water the bed.</li>
       <li>Pick the ripe carrots and bring them to the market for 12 coins each.</li>
       <li>Spend coins on new beds or unlock room to carry more carrots.</li>
-      <li>With a wheelbarrow or tractor, tap Sell to load it and take your carrots to market.</li>
+      <li>Load a parked wheelbarrow or tractor to free your basket and keep picking. Sell when you’re ready to go to market.</li>
+      <li>Unlock all six starter beds to buy the South field and choose new seeds.</li>
     </ol>
     <p>Tap the green button to take the next step, or tap a spot on the farm. To steer the farmer, drag on the map or use the arrow keys.</p>
     <button type="button" id="closeGuide">Back to the farm</button>
