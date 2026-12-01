@@ -2,20 +2,21 @@
 (function(root){
 "use strict";
 const TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2, START_COINS=12, START_SEEDS=0;
+const SAVE_VERSION=4;
 const UNLOCK_PRICES=[8,14,22,32,45];
+const LEGACY_CAPACITIES=[1,3,6,12,20,36];
 const CARRIERS=[
  {name:"Hands",capacity:1,price:0,icon:"🤲"},
  {name:"Small basket",capacity:3,price:20,icon:"🧺"},
  {name:"Large basket",capacity:6,price:45,icon:"🧺"},
  {name:"Wheelbarrow",capacity:12,price:100,icon:"🛒"},
- {name:"Reinforced barrow",capacity:20,price:190,icon:"🛒"},
- {name:"Farm cart",capacity:36,price:340,icon:"🚜"}
+ {name:"Tractor",capacity:36,price:340,icon:"🚜"}
 ];
 const PLOTS=Array.from({length:TOTAL},(_,i)=>({
  x:620+(i%3)*190,y:670+Math.floor(i/3)*160
 }));
 function initial(){
- return {version:3,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,carried:0,
+ return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,carried:0,
  rescueUsed:false,
  plots:Array.from({length:TOTAL},()=>({phase:"empty",wateredAt:0,remaining:0})),
  harvests:0};
@@ -24,7 +25,7 @@ function normalize(raw){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const finite=(n,min,max,otherwise)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
- const previousVersion=finite(raw.version,1,3,1);
+ const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
  s.coins=finite(raw.coins,0,1e8,START_COINS);
  // Legacy free seeds become their coin equivalent. No seeds are granted by the
  // new economy and each newly planted carrot costs 2 coins.
@@ -34,8 +35,15 @@ function normalize(raw){
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
  s.unlocked=finite(raw.unlocked,1,TOTAL,1);
  s.harvests=finite(raw.harvests,0,1e8,0);
- s.carrier=finite(raw.carrier,0,CARRIERS.length-1,0);
- s.carried=finite(raw.carried,0,CARRIERS[s.carrier].capacity,0);
+ if(previousVersion===3){
+  // Both discontinued vehicle tiers get the tractor and keep their valid cargo.
+  const legacyCarrier=finite(raw.carrier,0,LEGACY_CAPACITIES.length-1,0);
+  s.carrier=Math.min(legacyCarrier,CARRIERS.length-1);
+  s.carried=finite(raw.carried,0,LEGACY_CAPACITIES[legacyCarrier],0);
+ }else if(previousVersion===SAVE_VERSION){
+  s.carrier=finite(raw.carrier,0,CARRIERS.length-1,0);
+  s.carried=finite(raw.carried,0,capacity(s),0);
+ }
  if(Array.isArray(raw.plots)){
   for(let i=0;i<Math.min(raw.plots.length,TOTAL);i++){
    const p=raw.plots[i];
@@ -48,9 +56,6 @@ function normalize(raw){
  // Do not hide any plot that is already growing in an existing simple save.
  const last=s.plots.findLastIndex(p=>p.phase!=="empty");
  if(last>=s.unlocked)s.unlocked=Math.min(TOTAL,last+1);
- // Existing saves keep their earnings and growing beds. The new carrying
- // system starts empty, so previously collected harvests aren't double-paid.
- if(previousVersion<3){s.carrier=0;s.carried=0;}
  rescue(s);
  return s;
 }

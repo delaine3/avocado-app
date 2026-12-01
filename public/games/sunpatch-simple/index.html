@@ -35,7 +35,7 @@
       pointer-events: none;
     }
 
-    .farm-name, .money, #helpBtn {
+    .farm-name, .money, #settingsBtn {
       display: flex;
       align-items: center;
       gap: 7px;
@@ -51,7 +51,7 @@
     .top-actions { display: flex; gap: 6px; align-items: center; }
     .money { padding: 4px 10px; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
     .money img { width: 25px; height: 25px; object-fit: contain; }
-    #helpBtn { width: 44px; justify-content: center; font-size: 19px; font-weight: 900; pointer-events: auto; }
+    #settingsBtn { width: 44px; justify-content: center; font-size: 23px; pointer-events: auto; }
 
     #footer {
       position: absolute;
@@ -85,9 +85,10 @@
       font-weight: 850;
       white-space: nowrap;
     }
-    .station-controls button:hover:not(:disabled), #helpBtn:hover { background: #faeac3; }
+    .station-controls button:hover:not(:disabled), #settingsBtn:hover { background: #faeac3; }
     .station-controls button:disabled { opacity: .6; }
     .station-controls button[hidden] { display: none; }
+    #upgradePrice { display: block; font-size: 11px; font-weight: 650; }
 
     #objectiveBtn {
       grid-column: 1 / -1;
@@ -137,7 +138,7 @@
     }
     #feedback.show { opacity: 1; transform: translate(-50%, 0); }
 
-    #guide {
+    .farm-dialog {
       width: min(360px, calc(100% - 28px));
       max-height: calc(100% - 24px);
       border: 2px solid var(--rim);
@@ -147,13 +148,13 @@
       color: var(--ink);
       box-shadow: 0 8px 0 #46513255;
     }
-    #guide::backdrop { background: #293c2799; }
-    #guide h2 { margin: 0 0 10px; font-size: 22px; }
-    #guide p, #guide li { font-size: 14px; line-height: 1.45; }
-    #guide p { margin: 12px 0; }
+    .farm-dialog::backdrop { background: #293c2799; }
+    .farm-dialog h2 { margin: 0 0 10px; font-size: 22px; }
+    .farm-dialog p, .farm-dialog li { font-size: 14px; line-height: 1.45; }
+    .farm-dialog p { margin: 12px 0; }
     #guide ol { margin: 0; padding-left: 24px; }
     #guide li + li { margin-top: 4px; }
-    #guide button, #fatal button {
+    .farm-dialog button, #fatal button {
       min-height: 44px;
       padding: 8px 18px;
       border: 1px solid #294a28;
@@ -162,6 +163,10 @@
       color: #fff8e1;
       font-weight: 850;
     }
+    .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .farm-dialog button.secondary { background: #f4ead0; border-color: var(--rim); color: var(--ink); }
+    .farm-dialog button.danger { background: #8a3e2b; border-color: #6d3021; }
+    #resetError { color: #8a3e2b; }
 
     #loading, #fatal {
       position: absolute;
@@ -216,7 +221,7 @@
     <h1 class="farm-name"><span aria-hidden="true">🌻</span> Sunpatch Farm</h1>
     <div class="top-actions">
       <div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Coins"><span id="coin">12</span></div>
-      <button type="button" id="helpBtn" aria-label="How to play" aria-haspopup="dialog">?</button>
+      <button type="button" id="settingsBtn" aria-label="Farm settings" aria-haspopup="dialog">⚙</button>
     </div>
   </header>
   <div id="feedback" role="status" aria-live="polite"></div>
@@ -224,7 +229,10 @@
     <div class="status"><span id="beds">Beds 1 / 6</span><span id="carry">Carrots 0 / 1</span></div>
     <div class="station-controls">
       <button type="button" id="sellBtn" disabled>Sell</button>
-      <button type="button" id="upgradeBtn" disabled>Upgrade</button>
+      <button type="button" id="upgradeBtn" disabled>
+        <span id="upgradeName">Small basket</span>
+        <span id="upgradePrice">20 coins</span>
+      </button>
     </div>
     <button type="button" id="objectiveBtn" aria-disabled="true">
       <span id="objectiveIcon" aria-hidden="true">🌱</span>
@@ -232,12 +240,31 @@
       <span class="action-arrow" aria-hidden="true">→</span>
     </button>
   </footer>
-  <dialog id="guide" aria-labelledby="guideTitle">
+  <dialog id="settings" class="farm-dialog" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">Farm settings</h2>
+    <p id="settingsEquipment"></p>
+    <div class="dialog-actions">
+      <button type="button" id="helpBtn" class="secondary" autofocus>How to play</button>
+      <button type="button" id="resetBtn" class="secondary">Reset farm</button>
+      <button type="button" id="closeSettings">Back to the farm</button>
+    </div>
+  </dialog>
+  <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
+    <h2 id="resetTitle">Reset this farm?</h2>
+    <p id="resetDetails">This permanently clears the coins, crops, carried produce, unlocked beds, and upgrades in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
+    <p id="resetError" role="alert" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancelReset" class="secondary" autofocus>Keep playing</button>
+      <button type="button" id="confirmReset" class="danger">Reset farm</button>
+    </div>
+  </dialog>
+  <dialog id="guide" class="farm-dialog" aria-labelledby="guideTitle">
     <h2 id="guideTitle">How to play</h2>
     <ol>
       <li>Plant carrots for 2 coins, then water the bed.</li>
       <li>Pick the ripe carrots and bring them to the market for 12 coins each.</li>
       <li>Spend coins on new beds or unlock room to carry more carrots.</li>
+      <li>With a wheelbarrow or tractor, tap Sell to load it and take your carrots to market.</li>
     </ol>
     <p>Tap the green button to take the next step, or tap a spot on the farm. To steer the farmer, drag on the map or use the arrow keys.</p>
     <button type="button" id="closeGuide">Back to the farm</button>
