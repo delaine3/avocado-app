@@ -1,3 +1,4 @@
+import { withSignedCareLogPhotoUrls } from "@/src/lib/care-log-photo-urls";
 import type { Plant } from "../types/plant";
 import { Suspense } from "react";
 import { createSupabaseServerClient } from "../lib/supabase-server";
@@ -117,9 +118,9 @@ export default async function HomePage({
 
   const typedCareLogs = (careLogs ?? []) as CareLogForDashboard[];
 
-  const plantsWithCareData: PlantWithCareData[] = (
+  const plantsWithCareData: PlantWithCareData[] = await Promise.all((
     (plants as (Plant & { last_care_date: string | null; last_care_type: string | null })[] | null) ?? []
-  ).map((plant) => {
+  ).map(async (plant) => {
     const plantLogs = typedCareLogs.filter((log) => log.plant_id === plant.id);
 
 
@@ -137,9 +138,9 @@ export default async function HomePage({
     return {
       ...plant,
       most_recent_action: plant.last_care_type ?? plant.most_recent_action,
-      recent_photo_url: recentPhotoUrl,
+      recent_photo_url: recentPhotoUrl ? (await withSignedCareLogPhotoUrls(supabase, [{ photo_url: recentPhotoUrl }]))[0].photo_url : null,
     };
-  });
+  }));
 
   const totalPages = Math.ceil((count ?? 0) / pageSize);
   if (totalPages > 0 && page > totalPages) {
