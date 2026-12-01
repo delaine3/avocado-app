@@ -52,7 +52,7 @@
     .money { padding: 4px 10px; font-size: 15px; font-weight: 850; font-variant-numeric: tabular-nums; }
     .money img { width: 25px; height: 25px; object-fit: contain; }
     #settingsBtn { width: 44px; justify-content: center; font-size: 23px; pointer-events: auto; }
-    #fieldNav {
+    #fieldNav, #fieldTools {
       position: absolute;
       z-index: 6;
       top: calc(max(10px, env(safe-area-inset-top)) + 50px);
@@ -64,8 +64,11 @@
       gap: 5px;
       pointer-events: none;
     }
-    #fieldNav button[hidden] { display: none; }
-    #fieldNav button, #seedSelect {
+    #fieldTools {
+      top: var(--field-tools-top, 109px);
+      gap: 5px;
+    }
+    #fieldNav button, #fieldTools button, #seedSelect {
       min-height: 44px;
       min-width: 44px;
       padding: 4px 9px;
@@ -77,7 +80,9 @@
       pointer-events: auto;
     }
     #fieldNav button[aria-pressed="true"] { background: var(--leaf); color: #fff8e1; border-color: #294a28; }
-    #seedSelect { font-size: 17px; color: inherit; }
+    #fieldTools button { background: #edf1d4; }
+    #fieldTools button[data-attention="true"] { background: #fff0b6; border-color: #be944a; }
+    #seedSelect { width: 49px; padding-inline: 6px; font-size: 17px; color: inherit; }
     #stage:focus-visible { outline: 3px solid #174228; outline-offset: -3px; }
 
     #footer {
@@ -117,12 +122,6 @@
     .station-controls button[hidden] { display: none; }
     #upgradePrice { display: block; font-size: 11px; font-weight: 650; }
     #loadBtn:not(:disabled) { background: #f8dca0; }
-
-    .worker-role { padding-block: 9px 12px; border-bottom: 1px solid var(--rim); }
-    .worker-role h3 { font-size: 16px; margin: 0; }
-    .worker-role p { margin: 4px 0 8px; }
-    .worker-role button:disabled { opacity: .66; }
-    #closeWorkers { margin-top: 12px; }
 
     #feedback {
       position: absolute;
@@ -174,6 +173,23 @@
     .dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .farm-dialog button.secondary { background: #f4ead0; border-color: var(--rim); color: var(--ink); }
     .farm-dialog button.danger { background: #8a3e2b; border-color: #6d3021; }
+    .farm-dialog button:disabled { opacity: .6; }
+    .dialog-actions + .dialog-actions { margin-top: 10px; }
+    .field-label { color: #596744; font-weight: 800; }
+    .worker-profile { display: flex; align-items: center; gap: 12px; margin-block: 9px; }
+    .worker-profile p { margin: 3px 0; }
+    .worker-portrait {
+      flex: 0 0 70px;
+      height: 70px;
+      border-radius: 12px;
+      background: #e6ebc8 url('/games/sunpatch-simple/sprites/worker_portraits.webp') no-repeat;
+      background-size: 400% 100%;
+    }
+    .seed-license { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; border-top: 1px solid var(--rim); padding-block: 8px; }
+    .seed-license h3, .seed-license p { margin: 0; }
+    .seed-license h3 { font-size: 15px; }
+    .seed-license button { align-self: center; padding-inline: 10px; }
+    .crate-stock { padding: 8px 10px; border-radius: 10px; background: #f2e7c9; font-weight: 800; }
     #resetError { color: #8a3e2b; }
 
     #loading, #fatal {
@@ -193,6 +209,10 @@
     @media (max-width: 570px) {
       .status { gap: 2px 6px; }
       .station-controls button { padding-inline: 7px; }
+    }
+
+    @media (max-width: 420px) {
+      #fieldNav button { padding-inline: 6px; }
     }
 
     @media (max-width: 360px) {
@@ -226,19 +246,23 @@
     </div>
   </header>
   <nav id="fieldNav" aria-label="Farm fields and seeds">
-    <button type="button" id="starterFieldBtn" aria-pressed="true" hidden>Starter</button>
-    <button type="button" id="southFieldBtn" hidden>South</button>
-    <button type="button" id="eastFieldBtn" hidden>East</button>
-    <button type="button" id="southeastFieldBtn" hidden>Southeast</button>
+    <button type="button" id="starterFieldBtn" aria-pressed="true" hidden>Sunflower</button>
+    <button type="button" id="southFieldBtn" hidden>Clover</button>
+    <button type="button" id="eastFieldBtn" hidden>Honeybrook</button>
+    <button type="button" id="southeastFieldBtn" hidden>Willowbank</button>
     <select id="seedSelect" aria-label="Choose seeds">
       <option value="carrot" aria-label="Carrots, 2 coins">🥕</option>
     </select>
   </nav>
+  <div id="fieldTools" role="group" aria-label="Field actions">
+    <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" hidden>＋ Hire worker</button>
+    <button type="button" id="fieldCrateBtn" aria-haspopup="dialog">📦 Crate</button>
+    <button type="button" id="seedLicensesBtn" aria-haspopup="dialog" hidden>🌱 Unlock seeds</button>
+  </div>
   <div id="feedback" role="status" aria-live="polite"></div>
   <footer id="footer" aria-label="Farm controls">
     <div class="status"><span id="beds">Beds 1 / 24</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span></div>
     <div class="station-controls">
-      <button type="button" id="collectBtn" hidden disabled>Collect</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
       <button type="button" id="sellBtn" disabled>Sell</button>
       <button type="button" id="upgradeBtn" disabled>
@@ -253,26 +277,43 @@
     <p id="seedProgress" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="helpBtn" class="secondary" autofocus>How to play</button>
-      <button type="button" id="workersBtn" class="secondary" aria-haspopup="dialog">Farm workers</button>
+      <button type="button" id="manageSeedsBtn" class="secondary" aria-haspopup="dialog">Crop unlocks</button>
       <button type="button" id="resetBtn" class="secondary">Reset farm</button>
       <button type="button" id="closeSettings">Back to the farm</button>
     </div>
   </dialog>
   <dialog id="workers" class="farm-dialog" aria-labelledby="workersTitle">
-    <h2 id="workersTitle">Farm workers</h2>
-    <section class="worker-role">
-      <h3>💧 Watering helper</h3>
-      <p id="watererDescription">Waters newly planted beds.</p>
-      <button type="button" id="hireWaterer" disabled>Hire waterer</button>
-    </section>
-    <section class="worker-role">
-      <h3>🧺 Harvest helper</h3>
-      <p id="pickerDescription">Picks ripe crops and leaves them in a crate near the market.</p>
-      <button type="button" id="hirePicker" disabled>Hire picker</button>
-    </section>
-    <p id="workerStock" hidden></p>
+    <h2 id="workersTitle">Field worker</h2>
+    <div class="worker-profile">
+      <span id="workerPortrait" class="worker-portrait" aria-hidden="true"></span>
+      <div><p id="workerField" class="field-label"></p><p id="workerPay"></p></div>
+    </div>
+    <p>Workers water and harvest in their own field and leave produce in its crate.</p>
+    <p id="workerStatus"></p>
     <p id="workerMessage" role="status" hidden></p>
-    <button type="button" id="closeWorkers" class="secondary">Back to the farm</button>
+    <div class="dialog-actions">
+      <button type="button" id="hireFieldWorker" hidden>Hire worker</button>
+      <button type="button" id="dismissFieldWorker" class="danger" hidden>Dismiss worker</button>
+      <button type="button" id="closeWorkers" class="secondary" autofocus>Back</button>
+    </div>
+  </dialog>
+  <dialog id="fieldCrate" class="farm-dialog" aria-labelledby="crateTitle">
+    <h2 id="crateTitle">Field crate</h2>
+    <p id="crateStock" class="crate-stock"></p>
+    <p id="crateContents"></p>
+    <p id="crateMessage" role="status" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="collectBtn" disabled>Collect</button>
+      <button type="button" id="upgradeCrateBtn" class="secondary">Upgrade crate</button>
+      <button type="button" id="closeCrate" class="secondary" autofocus>Back</button>
+    </div>
+  </dialog>
+  <dialog id="seedLicenses" class="farm-dialog" aria-labelledby="seedLicensesTitle">
+    <h2 id="seedLicensesTitle">Crop unlocks</h2>
+    <p>Earn each crop through harvests, then pay once to grow it in every field.</p>
+    <div id="seedLicenseList"></div>
+    <p id="seedLicenseMessage" role="status" hidden></p>
+    <button type="button" id="closeSeeds" class="secondary" autofocus>Back</button>
   </dialog>
   <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
     <h2 id="resetTitle">Reset this farm?</h2>
@@ -287,8 +328,9 @@
     <h2 id="guideTitle">How to play</h2>
     <ol>
       <li>Pick a seed from the emoji menu. Tap a bed to plant, water, or pick.</li>
-      <li>Finish harvesting beds to earn new seeds for any field.</li>
-      <li>Sell produce at the market for coins to buy beds, carrying upgrades, and workers.</li>
+      <li>Finish harvests to qualify for new crops. Pay once to unlock each crop for any field.</li>
+      <li>Hire from the ＋ in an eligible field. A paid worker tends that field and fills its crate.</li>
+      <li>Collect from a field’s crate and sell at the market. Each crate has its own upgrades.</li>
       <li>Use Load at your parked vehicle to free your basket and keep picking.</li>
     </ol>
     <p>Drag or use the arrow keys to steer. With the map focused, press Enter to work the nearest bed.</p>
