@@ -36,13 +36,13 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
   const hired=farm.relief[field].hired,crew=rules.housingUsed(farm),bunks=rules.housingCapacity(farm);
-  const day=new Date().toISOString().slice(0,10),days=[...new Set([day,...Object.keys(farm.ledger)])].sort().reverse();
+  const day=rules.ledgerDay(farm),days=[...new Set([day,...Object.keys(farm.ledger)])].sort((a,b)=>rules.ledgerOrder(b)-rules.ledgerOrder(a));
   const rows=days.map(key=>{
    const {revenue=0,wages=0,expenses=0}=farm.ledger[key]||{};
-   return `<tr><th scope="row">${key===day?"Today":key.slice(5)}</th><td>${revenue.toLocaleString()}</td><td>${wages.toLocaleString()}</td><td>${expenses.toLocaleString()}</td><td>${(revenue-wages-expenses).toLocaleString()}</td></tr>`;
+   return `<tr><th scope="row">${key.startsWith("day-")?"Day "+key.slice(4):key}</th><td>${revenue.toLocaleString()} gold</td><td>${wages.toLocaleString()} gold</td><td>${expenses.toLocaleString()} gold</td><td>${(revenue-wages-expenses).toLocaleString()} gold</td></tr>`;
   });
   return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
-   <h3>Farm ledger</h3><table class="market-stock"><caption>Daily totals in gold · UTC</caption>
+   <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
    ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Specialists")}</div>
@@ -96,6 +96,10 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   notice.textContent=result.message;notice.hidden=false;
   if(result.ok){
    onChange({...result,building:mode});
+   if(result.action==="feed"||result.action==="collectAnimal"){
+    const product=bakery.LIVESTOCK[mode].product;
+    window.SunpatchPolish.pulse(notice,result.crop?[result.crop]:[],product,"animals");
+   }
    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     notice.animate([{opacity:.55,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],250);
   }

@@ -4,7 +4,7 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,12);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,13);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
  assert.equal(s.plots.length,48);assert.equal(farm.totalProduce(s),0);
  assert.equal(farm.guide(s,1000).icon,"🌱");
@@ -41,7 +41,7 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,12);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,13);
 });
 test("current saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
@@ -140,7 +140,7 @@ test("version 3 and 4 transport upgrades keep owned capacity and valid cargo as 
   const old={version,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
    plots:[{phase:"ready",remaining:12}]};
   const state=farm.normalize(old);
-  assert.equal(state.version,12);
+  assert.equal(state.version,13);
   assert.equal(state.carrier,Math.min(oldTier,4));
   assert.ok(farm.capacity(state)>=load);
   assert.equal(state.carried,0);
@@ -335,7 +335,7 @@ test("the original eggplant patch migrates its pineapple replacement without del
  plots[8]={phase:"planted"};
  const raw={version:5,coins:900,unlocked:9,carrier:4,carried:10,carriedEggplants:15,harvests:20,plots};
  const s=farm.normalize(raw);
- assert.equal(s.version,12);
+ assert.equal(s.version,13);
  assert.equal(s.unlocked,9);
  assert.equal(s.coins,900);
  assert.equal(s.carried,0);
@@ -365,7 +365,7 @@ test("typed version 5 expansion saves keep their twelfth bed and distinct cargo"
   carriedByCrop:{corn:4},loadedByCrop:{strawberry:3,blueberry:5}};
  old.plots[11]={phase:"ready",crop:"watermelon",regrows:0,remaining:3,wateredAt:0};
  const s=farm.normalize(old);
- assert.equal(s.version,12);
+ assert.equal(s.version,13);
  assert.equal(s.unlocked,12);
  assert.deepEqual(s.plots[11],old.plots[11]);
  assert.equal(s.carried,4);
@@ -474,27 +474,29 @@ test("workers stop at the end of a paid shift until affordable and do not build 
  const wage=farm.FIELD_WORKERS[0].dailyWage;
  assert.ok(farm.hireFieldWorker(s,0,1000).ok);
  const deadline=s.fieldWorkers[0].paidUntil;
- assert.equal(deadline,1000+farm.WORKER_DAY_MS);
+ assert.equal(deadline,farm.dayEnd(1000));
  assert.equal(farm.payFieldWorkers(s,deadline-1),false);
  s.coins=wage+farm.SEED_COST-1;
  assert.equal(farm.fieldWorkerStatus(s,0,deadline),"unpaid");
  assert.equal(farm.payFieldWorkers(s,deadline),false);
+ s.dayClock=deadline;
  assert.equal(farm.fieldWorkerTarget(s,0,deadline),null);
  s.plots[0]={phase:"planted",crop:"carrot"};
  assert.equal(farm.performFieldWorkerAction(s,0,0,deadline).ok,false);
  assert.equal(s.plots[0].phase,"planted");
 
  const returnDate=deadline+farm.WORKER_DAY_MS*4;
+ s.dayClock=returnDate;
  s.coins=wage*10;
  assert.equal(farm.payFieldWorkers(s,returnDate),true);
  assert.equal(s.coins,wage*9);
- assert.equal(s.fieldWorkers[0].paidUntil,returnDate+farm.WORKER_DAY_MS);
+ assert.equal(s.fieldWorkers[0].paidUntil,farm.dayEnd(returnDate));
  assert.equal(farm.payFieldWorkers(s,returnDate),false);
  assert.deepEqual(farm.fieldWorkerTarget(s,0,returnDate),{index:0,action:"water"});
  assert.equal(farm.dismissFieldWorker(s,0).ok,true);
  assert.equal(farm.fieldWorkerStatus(s,0,returnDate),"available");
  assert.equal(farm.fieldWorkerTarget(s,0,returnDate),null);
- assert.equal(farm.payFieldWorkers(s,returnDate+farm.WORKER_DAY_MS),false);
+ assert.equal(farm.payFieldWorkers(s,farm.dayEnd(returnDate)),false);
 });
 
 test("workers water and harvest in their own field, filling only their own persistent crate",()=>{
@@ -647,7 +649,7 @@ test("the hauler requires a vehicle and a paid shift, and can be dismissed",()=>
  assert.equal(farm.hireHauler(s,1000).spent,price);
  assert.equal(s.coins,farm.SEED_COST);
  assert.equal(farm.hireHauler(s,1000).ok,false);
- const until=1000+farm.WORKER_DAY_MS;
+ const until=farm.dayEnd(1000);
  assert.equal(farm.haulerStatus(s,until-1),"working");
  assert.equal(farm.payHauler(s,until-1),false);
  assert.equal(farm.haulerStatus(s,until),"unpaid");
@@ -657,11 +659,11 @@ test("the hauler requires a vehicle and a paid shift, and can be dismissed",()=>
  assert.equal(farm.payHauler(s,returnDate),true);
  assert.equal(s.coins,farm.SEED_COST);
  assert.equal(farm.payHauler(s,returnDate),false);
- assert.deepEqual(s.hauler,{hired:true,paidUntil:returnDate+farm.WORKER_DAY_MS});
+ assert.deepEqual(s.hauler,{hired:true,paidUntil:farm.dayEnd(returnDate)});
  assert.deepEqual(farm.normalize(s,returnDate),s);
  assert.equal(farm.dismissHauler(s).ok,true);
  s.coins=price;
- assert.equal(farm.payHauler(s,returnDate+farm.WORKER_DAY_MS),false);
+ assert.equal(farm.payHauler(s,farm.dayEnd(returnDate)),false);
  assert.equal(farm.haulerStatus(s,returnDate),"available");
  assert.equal(s.coins,price);
 });
@@ -673,10 +675,10 @@ test("v8 migration preserves crew, crates and paid crop access without buying ne
  old.crates[1]={level:1,cargo:{eggplant:7,strawberry:3}};
  old.plots[7]={phase:"planted",crop:"strawberry",regrows:1,wateredAt:0,remaining:0};
  const migrated=farm.normalize(old,1000);
- assert.equal(migrated.version,12);
+ assert.equal(migrated.version,13);
  assert.equal(migrated.coins,old.coins);
  assert.deepEqual(migrated.hauler,{hired:false,paidUntil:0});
- assert.deepEqual(migrated.fieldWorkers,old.fieldWorkers);
+ assert.deepEqual(migrated.fieldWorkers[1],{hired:true,paidUntil:farm.WORKER_DAY_MS});
  assert.deepEqual(migrated.crates[1],{level:1,cargo:{pineapple:7,strawberry:3}});
  assert.deepEqual(migrated.cropAccess,{strawberry:true});
  assert.deepEqual(migrated.plots[7],old.plots[7]);
@@ -691,9 +693,9 @@ test("v9 market and hauler migrate without receiving an unearned sugarcane licen
  old.market.stock={blueberry:29};
  old.market.worker={hired:true,paidUntil:4324000};
  const migrated=farm.normalize(old,1000);
- assert.equal(migrated.version,12);
- assert.deepEqual(migrated.market,market.normalize(old.market));
- assert.deepEqual(migrated.hauler,old.hauler);
+ assert.equal(migrated.version,13);
+ assert.deepEqual(migrated.market,{...market.normalize(old.market),worker:{hired:true,paidUntil:farm.WORKER_DAY_MS}});
+ assert.deepEqual(migrated.hauler,{hired:true,paidUntil:farm.WORKER_DAY_MS});
  assert.equal(migrated.trailers,0);
  assert.deepEqual(migrated.irrigation,Array(farm.FIELDS.length).fill(0));
  assert.ok(migrated.planters.every(planter=>!planter.hired));
@@ -816,7 +818,7 @@ test("navigation reaches the exact open approach beside a blocked grid point",()
 });
 
 test("farmhouse relief capacity is additive and wages stay separate from expenses",()=>{
- const s=farm.initial(),now=Date.now(),day=new Date(now).toISOString().slice(0,10);
+ const s=farm.initial(),now=Date.now(),day=farm.ledgerDay(s);
  s.unlocked=18;s.coins=30000;
  assert.equal(farm.hireRelief(s,0,now).ok,false);
  assert.ok(farm.upgradeHouse(s).ok);
@@ -850,11 +852,13 @@ test("v11 migration preserves progress while replacing eggplant across crops, in
  old.irrigation[3]=2;
  old.plots[23]={phase:"growing",crop:"eggplant",regrows:0,wateredAt:2000,remaining:0};
  const migrated=farm.normalize(old,1000);
- for(const key of ["unlocked","coins","harvests","trailers","ledger","fieldWorkers","relief","irrigation"]){
+ for(const key of ["unlocked","coins","harvests","trailers","ledger","irrigation"]){
   assert.deepEqual(migrated[key],old[key]);
  }
- assert.equal(migrated.version,12);
- assert.deepEqual(migrated.planters[3],{...old.planters[3],crops:["pineapple","sugarcane"]});
+ assert.equal(migrated.version,13);
+ assert.deepEqual(migrated.planters[3],{...old.planters[3],paidUntil:farm.WORKER_DAY_MS,crops:["pineapple","sugarcane"]});
+  assert.equal(migrated.fieldWorkers[3].paidUntil,farm.WORKER_DAY_MS);
+  assert.equal(migrated.relief[3].paidUntil,farm.WORKER_DAY_MS);
  assert.deepEqual(migrated.cropAccess,{pineapple:true,sugarcane:true});
  assert.equal(farm.hasCrop(migrated,"eggplant"),false);
  assert.deepEqual(migrated.carriedByCrop,{pineapple:4});

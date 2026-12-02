@@ -1,0 +1,52 @@
+#stage { isolation:isolate; }
+#stage canvas { filter:brightness(var(--day-light,1)); transition:filter .3s linear; }
+#stage::after { content:"";position:absolute;inset:0;pointer-events:none; background:var(--day-tone,transparent);transition:background-color .3s linear; }
+#farmDay { display:grid;place-items:center; width:32px;height:32px;flex:none; border-radius:50%;color:#825123;
+ background:conic-gradient(#d6a446 var(--day-progress,0%),#fff4d9 0);box-shadow:0 0 0 1px #cfb980; }
+#farmDay span {display:grid;place-items:center;background:#ffefd1;color:#795024;width:25px;height:25px;border-radius:50%;font-size:17px;}
+.gold-amount { display:inline-flex;align-items:center;gap:.22em;vertical-align:middle;white-space:nowrap; }
+.gold-amount::after { content:attr(data-value);font-variant-numeric:tabular-nums; }
+.gold-icon {width:1.05em;height:1.05em;object-fit:contain;}
+.gold-readable { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.gold-flight {position:fixed;z-index:30;pointer-events:none;}
+.production-flow {display:grid;grid-template-columns:minmax(68px,1fr) 35px minmax(36px,1fr);align-items:center;
+ gap:6px;min-height:38px;padding:3px 8px;border-radius:10px;background:#eeddbb;overflow:hidden; }
+.production-in,.production-out {display:flex;align-items:center;justify-content:center;}
+.production-in img {width:21px;height:21px;object-fit:contain;margin-inline:-1px;}
+.production-out img {object-fit:contain;}
+.production-machine {display:block;position:relative;width:31px;height:27px;background:#aa7049;border:2px solid #69482e;
+ border-radius:7px;box-shadow:inset 0 0 0 3px #e2a56c;}
+.production-machine::after {content:"";position:absolute;inset:6px 7px;background:#fbda87;border-radius:3px;}
+.production-flow[data-kind="prep"] .production-machine {height:18px;border-radius:3px 3px 14px 14px;}
+.production-flow[data-kind="mill"] .production-machine {border-radius:50%;}
+.production-flow[data-kind="mill"] .production-machine::after {inset:5px;background:conic-gradient(#f0ce84 25%,#6d523b 0 50%,#f0ce84 0 75%,#6d523b 0);border-radius:50%;}
+.production-flow[data-kind="animals"] .production-machine {height:13px;border-radius:2px 2px 8px 8px;}
+.production-flash {animation:production-show .85s both;}
+.production-flash .production-in {animation:production-feed .55s both;}
+.production-flash .production-out {animation:production-ready .85s both;}
+[data-stage="baking"] .production-machine::after,[data-stage="finishing"] .production-machine::after {animation:oven-glow 1.8s ease-in-out infinite alternate;}
+[data-stage="proofing"] .production-in {opacity:.9;}
+[data-stage="proofing"] .production-out,[data-stage="baking"] .production-out {opacity:.22;}
+.production-flow[data-kind="mill"] .production-machine::after {animation:mill-wheel 2.4s linear infinite;}
+.oven-rack {display:grid;grid-template-columns:repeat(auto-fit,minmax(39px,1fr));gap:5px;margin-block:5px;}
+.oven-slot {position:relative;display:grid;place-items:center;min-height:37px;background:#ab795a;border:2px solid #73543d;border-radius:8px;box-shadow:inset 0 -7px #81563b;}
+.oven-slot[data-occupied="true"] {background:#f3d49b;}
+.oven-slot small {position:absolute;bottom:0;right:3px;color:#fff9ec;line-height:1;}
+@keyframes production-show {0% {opacity:0;}15%,85% {opacity:1;}100% {opacity:0;}}
+@keyframes production-feed {0% {transform:translateX(-12px);}65% {opacity:1;}100% {transform:translateX(45%);opacity:0;}}
+@keyframes production-ready {0%,45% {opacity:0;transform:translateX(-20%);}75%,100% {opacity:1;transform:translateX(0);}}
+@keyframes oven-glow {to {background:#fff2b5;box-shadow:0 0 7px #f1a741;}}
+@keyframes mill-wheel {to {transform:rotate(360deg);}}
+@media(prefers-reduced-motion:reduce){
+ #stage canvas,#stage::after {transition:none;}
+ .production-flow,.production-flow *,.production-machine::after {animation:none!important;}
+}
+@media(max-width:365px){#farmDay {width:26px;height:26px;}#farmDay span {width:21px;height:21px;}}
+.farm-name { white-space:nowrap; }
+[data-stage="queued"] .production-machine::after { animation:none; }
+@media(max-width:420px){
+ .farm-name {font-size:14px;padding-inline:8px;gap:4px;}
+ .top-actions {gap:5px;}
+ .money {padding-inline:7px;font-size:13px;gap:4px;}
+ .money img {width:22px;height:22px;}
+}

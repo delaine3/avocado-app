@@ -6,13 +6,13 @@
  const FONT="Trebuchet MS,system-ui,sans-serif";
  const MOTION=window.matchMedia("(prefers-reduced-motion: reduce)");
  const factories={
-  mill:{x:3145,y:398,title:"Flour mill",tone:0x9d7442},
-  sugarworks:{x:3350,y:398,title:"Sugarworks",tone:0x718247},
-  gristmill:{x:3555,y:398,title:"Gristmill",tone:0xb28438},
-  creamery:{x:3760,y:398,title:"Creamery",tone:0x657e81}
+  mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
+  sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
+  gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
+  creamery:{field:2,x:2370,y:276,title:"Creamery",tone:0x657e81}
  };
  const anchors=Object.fromEntries(Object.entries(factories).map(([id,{x,y}])=>[id,{x,y}]));
- const positions={dairy:{x:538,y:414},coop:{x:469,y:307},baker:{x:691,y:477},processor:{x:503,y:468}};
+ const positions={dairy:{x:1910,y:436},coop:{x:469,y:307},baker:{x:1990,y:476},processor:{x:503,y:468}};
  const iconNames=new Set([
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","milk","butter","eggs","cream","gold",
@@ -33,7 +33,10 @@
   return crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":
    crop==="wheat"||crop==="pineapple"?texture:"cropArt";
  }
- function preload(scene){scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");}
+ function preload(scene){
+  scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
+  iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,path+"estate-icons/"+id+".webp");});
+ }
 
  class EstateDistrict{
   constructor(scene){
@@ -43,7 +46,8 @@
    this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana']].map(([id,art])=>{
     const picture=scene.add.image(0,0,"workerArt",art+"-front-idle").setOrigin(.5,.91).setScale(.38).setVisible(false);
     const shadow=scene.add.ellipse(0,0,38,11,0x536546,.22).setVisible(false);
-    return [id,{picture,shadow,art}];
+    const carry=scene.add.image(0,0,"estate-resource-wheat").setDisplaySize(23,23).setVisible(false);
+    return [id,{picture,shadow,art,carry,job:null}];
    }));
   }
 
@@ -66,42 +70,63 @@
    const meter=scene.add.graphics().setDepth(y+123);
    const workshop=scene.add.graphics().setDepth(y+3);
    const rotor=id==="mill"?scene.add.image(x+49,y-53,texture,"mill-sails").setDisplaySize(48,48).setDepth(y+1):null;
-   return {yard,shadow,building,sign,name,badge,meter,workshop,rotor,level:-1};
+   const input=scene.add.image(x-50,y-8,"estate-resource-wheat").setDisplaySize(33,33).setDepth(y+4);
+   const output=scene.add.image(x+56,y-8,"estate-resource-flour").setDisplaySize(36,36).setDepth(y+4);
+   const windowLight=scene.add.rectangle(x+10,y-42,12,15,0xffd273).setDepth(y+3).setAlpha(0);
+   return {yard,shadow,building,sign,name,badge,meter,workshop,rotor,input,output,windowLight,level:-1,visible:false};
+
   }
 
   update(farm,time=this.scene.time.now){
    const business=farm.bakery;
    const bakery=window.SunpatchBakery;
-   this.visible=window.SunpatchSimple.fieldOpened(farm,4);
+
    for(const [id,details] of Object.entries(factories)){
     const stock=bakery.FACILITIES[id].products.reduce((sum,product)=>sum+(business.pantry[product]||0),0);
-    this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time);
+    const visible=window.SunpatchSimple.fieldOpened(farm,details.field);
+    this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time,visible,id);
    }
    const target=bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
    for(const [id,view] of Object.entries(this.staff)){
-    const atFactory=id==="processor"&&this.visible;
+    const atFactory=id==="processor"&&this.layouts[target]?.visible;
     const anchor=atFactory?anchors[target]:positions[id];
     const working=bakery.staffStatus(farm,id)==="working";
     view.picture.setVisible(working);view.shadow.setVisible(working);
-    if(!working)continue;
+    if(!working){view.carry.setVisible(false);continue;}
     const phase=Math.floor(time/400)%4;
     const animate=!MOTION.matches;
-    const x=anchor.x+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0);
-    const y=anchor.y+(atFactory?28:0);
+    const elapsed=time-(view.job?.start??-Infinity),moving=elapsed>=0&&elapsed<1300;
+    const reach=moving&&animate?Math.sin(Math.PI*elapsed/1300):0;
+    const x=anchor.x+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
+    const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
+    view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";
     view.picture.setFrame(view.art+"-"+frame).setFlipX(animate&&phase>1).setPosition(x,y).setDepth(y+1);
     view.shadow.setPosition(x,y-4).setDepth(y-2);
    }
   }
 
-  drawFactory(view,{x,y,tone},site,stock,clock,time){
+  drawFactory(view,{x,y,tone},site,stock,clock,time,visible,id){
+   view.visible=visible;
    const level=site?.tier||0;
    const job=site?.jobs?.[0];
    const active=Boolean(job&&job.startedAt<=clock);
    const {yard,shadow,building,name,sign,badge,meter,workshop,rotor}=view;
-   for(const part of [yard,shadow,building,name,sign,badge,meter,workshop])part.setVisible(this.visible);
-   rotor?.setVisible(this.visible&&Boolean(level));
-   if(!this.visible)return;
+   for(const part of [yard,shadow,building,name,sign,badge,meter,workshop])part.setVisible(visible);
+   rotor?.setVisible(visible&&Boolean(level));
+   view.windowLight.setVisible(visible&&Boolean(level));
+   view.input.setVisible(visible&&active);
+   view.output.setVisible(visible&&level>0&&(active||stock>0));
+   if(!visible)return;
+   const product=job?.product||window.SunpatchBakery.FACILITIES[id].products[0];
+   const formula=window.SunpatchBakery.PROCESSING[product];
+   const raw=Object.keys(formula.crops)[0]||Object.keys(formula.ingredients)[0];
+   if(raw&&view.input.texture.key!=="estate-resource-"+raw)view.input.setTexture("estate-resource-"+raw).setDisplaySize(33,33);
+   if(view.output.texture.key!=="estate-resource-"+product)view.output.setTexture("estate-resource-"+product).setDisplaySize(36,36);
+   const travel=MOTION.matches?0:(time%1700)/1700;
+   view.input.setPosition(x-69+travel*36,y-10).setAlpha(1-travel*.8);
+   view.output.setPosition(x+38+travel*25,y-10).setAlpha(stock>0||!job?1:Math.max(.18,1-(job.dueAt-clock)/Math.max(1,job.dueAt-job.startedAt)));
+
    if(level!==view.level){
     view.level=level;
     const size=155+level*12;
@@ -127,13 +152,19 @@
   }
 
   hit(x,y){
-   if(!this.visible)return null;
-   return Object.entries(factories).find(([,point])=>Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25)?.[0]||null;
+   return Object.entries(factories).find(([id,point])=>this.layouts[id].visible&&Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25)?.[0]||null;
   }
   blocked(x,y){
-   return this.visible&&Object.entries(factories).some(([id,point])=>this.layouts[id].level>0&&
+   return Object.entries(factories).some(([id,point])=>this.layouts[id].visible&&this.layouts[id].level>0&&
     Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5);
   }
+  staffAction(id,resource,time){
+   const worker=this.staff[id];
+   if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
+   worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
+   worker.job={start:time,dx:id==="dairy"?-46:36,dy:id==="baker"?17:-18};
+  }
+  setLight(alpha){Object.values(this.layouts).forEach(view=>view.windowLight.setAlpha(alpha*.75));}
   anchor(id){return anchors[id]||null;}
  }
 

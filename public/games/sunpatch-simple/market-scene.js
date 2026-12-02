@@ -97,7 +97,7 @@
 
   update(farm,time,delta,active,now){
    const scene=this.scene,field=scene.fieldPage,bay=scene.vehicleParkedAt;
-   const eligible=rules.haulerStatus(farm,now)==="working"&&scene.vehicleField===field&&
+   const eligible=rules.haulerStatus(farm)==="working"&&scene.vehicleField===field&&
     !scene.vehicleActive&&!["board-vehicle","load-crate"].includes(scene.destination?.kind)&&rules.crateLoadAmount(farm,field)>0;
    if(!eligible||this.job&&(this.job.field!==field||this.job.bay!==bay)){this.reset();return;}
    if(!active)return;

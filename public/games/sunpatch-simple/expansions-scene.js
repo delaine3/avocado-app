@@ -5,11 +5,11 @@
  const font="Trebuchet MS,system-ui,sans-serif";
  const art="expansionArt";
  const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
- const bakery={x:790,y:443};
- const dairy={x:588,y:316};
+ const bakery={x:2095,y:435};
+ const dairy={x:1790,y:307};
  const coop={x:431,y:256};
  const house={x:405,y:501};
- const pens={dairy:{left:509,right:650,top:279,bottom:417},coop:{left:367,right:490,top:225,bottom:329}};
+ const pens={dairy:{left:1700,right:1918,top:279,bottom:426},coop:{left:367,right:490,top:225,bottom:329}};
  const trailerColors=[0xffffff,0xffe0b7,0xcfdec2];
  const trailerSpacing=87;
 
@@ -167,12 +167,12 @@
    this.market=building(scene,{x:1172,y:493},"market-awning",388);
    this.bakeryLabel=label(scene,bakery.x,bakery.y-67);
    this.bakerySite=scene.add.graphics().setDepth(442);
-   this.cows=[{x:541,y:361},{x:598,y:356},{x:627,y:388},{x:557,y:407},{x:602,y:410}].map((point,index)=>{
+   this.cows=[{x:1727,y:357},{x:1793,y:352},{x:1870,y:366},{x:1753,y:405},{x:1856,y:409}].map((point,index)=>{
     const sprite=scene.add.image(point.x,point.y,art,"cow").setOrigin(.5,298/320)
      .setDisplaySize(66,66).setFlipX(Boolean(index)).setDepth(point.y).setVisible(false);
     const shadow=scene.add.ellipse(point.x,point.y-1,index?60:70,14,0x5e693b,.28)
      .setDepth(point.y-2).setVisible(false);
-    return {sprite,shadow,size:66};
+    return {sprite,shadow,size:66,x:point.x,y:point.y};
    });
    this.hens=Array.from({length:8},(_,i)=>{
     const x=386+i%4*25,y=284+Math.floor(i/4)*28;
@@ -182,6 +182,12 @@
     return {sprite:sprite.setOrigin(.5,.87).setDepth(y).setVisible(false),x,y};
 
    });
+   this.feeding=Object.fromEntries(Object.entries(pens).map(([id,pen])=>{
+    const x=(pen.left+pen.right)/2,y=pen.bottom-13;
+    const trough=scene.add.rectangle(x,y,44,10,0xaf7948).setStrokeStyle(2,0x76513a).setDepth(y+1).setVisible(false);
+    const feed=scene.add.image(x,y-4,"estate-resource-wheat").setDisplaySize(26,26).setDepth(y+2).setVisible(false);
+    return [id,{x,y,trough,feed,start:-Infinity}];
+   }));
    this.irrigation=farmRules.FIELDS.map(field=>irrigationView(scene,field));
    this.tow=scene.add.graphics().setDepth(-40);
    this.trail=[];
@@ -211,6 +217,21 @@
     if(view.text!==badge)view.setText(badge);
     view.setVisible(Boolean(tier));
    }
+   for(const [id,view] of Object.entries(this.feeding)){
+    const age=time-view.start,active=age>=0&&age<1060;
+    view.feed.setVisible(active).setAlpha(Math.max(0,1-age/1060));
+    view.trough.setVisible(this[id].sprite.visible);
+    const herd=id==="dairy"?this.cows:this.hens;
+    herd.forEach(({sprite,x,y,shadow},index)=>{
+     if(!sprite.visible)return;
+     const approach=active&&!reducedMotion.matches?Math.min(.52,age/380,(1060-age)/360):0;
+     const ambient=reducedMotion.matches?0:Math.sin(time/(id==="dairy"?1150:430)+index)*(id==="dairy"?1.7:3.4);
+     const peck=active&&!reducedMotion.matches?2*Math.abs(Math.sin(age/57+index)):0;
+     const px=x+(view.x-x)*approach+ambient,py=y+(view.y-7-y)*approach+peck;
+     sprite.setPosition(px,py).setDepth(py+index*.01);
+     shadow?.setPosition(px,py-2).setDepth(py-2);
+    });
+   }
    this.drawTrailers(farm);
    const animate=time-this.lastMist>=90;
    this.irrigation.forEach((view,field)=>{
@@ -220,12 +241,6 @@
    });
    if(animate){
     this.lastMist=time;
-    if(!reducedMotion.matches)this.hens.forEach(({sprite,x,y},i)=>{
-     if(sprite.visible)sprite.setPosition(x+2*Math.sin(time/420+i),y-2*Math.max(0,Math.sin(time/300+i)));
-    });
-    this.cows.forEach(({sprite,size},index)=>{
-     if(sprite.visible)sprite.setDisplaySize(size,size*(1+Math.sin(time/620+index)*.018));
-    });
    }
   }
 
@@ -310,6 +325,13 @@
    cargo.forEach(piece=>piece.setVisible(false));
   }
 
+  feed(id,crop,time){
+   const action=this.feeding[id];
+   if(!action)return;
+   action.start=time;
+   const resource="estate-resource-"+crop;
+   action.feed.setTexture(this.scene.textures.exists(resource)?resource:"estate-resource-wheat").setDisplaySize(26,26);
+  }
   anchor(id){return {dairy,coop,house,bakery}[id]||house;}
 
   blocked(farm,x,y){
@@ -339,5 +361,5 @@
   }
  }
 
- window.SunpatchExpansionScene={preload,ExpansionScenery};
+ window.SunpatchExpansionScene={preload,anchors:{house,coop,dairy,bakery},ExpansionScenery};
 })();

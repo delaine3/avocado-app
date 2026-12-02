@@ -134,7 +134,7 @@ test("market hire covers one paid shift and starts automatically serving complet
  assert.equal(marketRules.hire(farm,at).spent,fees);
  assert.equal(marketRules.status(farm,at),"working");
  assert.equal(farm.coins,farmRules.SEED_COST);
- assert.equal(farm.market.worker.paidUntil,at+farmRules.WORKER_DAY_MS);
+ assert.equal(farm.market.worker.paidUntil,farmRules.dayEnd(at));
  farm.market.stock={carrot:1};
  assert.equal(marketRules.tick(farm,2000,at).events.length,0);
  const result=marketRules.tick(farm,100,at).events[0];
@@ -163,7 +163,7 @@ test("an expired market shift stays unpaid until funds are available and skips b
  assert.equal(renewal.events.find(event=>event.type==="payroll").spent,wage);
  assert.equal(renewal.events.find(event=>event.type==="served").earned,14);
  assert.equal(farm.coins,coins+14);
- assert.equal(farm.market.worker.paidUntil,at+day*5);
+ assert.equal(farm.market.worker.paidUntil,farmRules.dayEnd(at+day*4));
  assert.equal(marketRules.tick(farm,250,at+day*4).events.some(event=>event.type==="payroll"),false);
 });
 
