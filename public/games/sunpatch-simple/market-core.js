@@ -4,7 +4,12 @@
 const rules=typeof module==="object"&&module.exports?require("./core.js"):root.SunpatchSimple;
 const cropIds=Object.keys(rules.CROPS);
 const MAX_STOCK=1000000;
-const MAX_ORDERS=3;
+const MARKET_TIERS=[
+ {name:"Farm stand",price:0,beds:0,orders:3},
+ {name:"Covered market",price:2750,beds:12,orders:4},
+ {name:"Market hall",price:6500,beds:18,orders:5}
+];
+const MAX_ORDERS=MARKET_TIERS.at(-1).orders;
 const ARRIVAL_MS=14000;
 const SERVICE_MS=2100;
 const MARKET_WORKER={name:"Rosa",hirePrice:325,dailyWage:48};
@@ -42,12 +47,13 @@ function orderFor(id,customer,items,createdAt,dueAt,incentive=""){
  return {id,customer,name,kind,avatar,items,createdAt,dueAt,incentive,reward};
 }
 function initial(){
- return {clock:0,stock:{},orders:[orderFor(1,0,{carrot:1},0,CUSTOMERS[0].patience)],
+ return {tier:0,clock:0,stock:{},orders:[orderFor(1,0,{carrot:1},0,CUSTOMERS[0].patience)],
   nextOrderId:2,nextArrivalAt:ARRIVAL_MS,nextServiceAt:0,served:0,missed:0,worker:{hired:false,paidUntil:0}};
 }
 function normalize(raw){
  const market=initial();
  if(!raw||typeof raw!=="object")return market;
+ market.tier=number(raw.tier,0,MARKET_TIERS.length-1,0);
  market.clock=number(raw.clock,0,Number.MAX_SAFE_INTEGER,0);
  market.stock=inventory(raw.stock,MAX_STOCK);
  market.nextOrderId=number(raw.nextOrderId,2,Number.MAX_SAFE_INTEGER,2);
@@ -170,6 +176,20 @@ function wholesale(farm){
  farm.coins+=earned;
  return {ok:true,action:"wholesale",count,earned,cargo:items,message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} coins`};
 }
+function nextMarketUpgrade(farm){return MARKET_TIERS[farm.market.tier+1]||null;}
+function canUpgradeMarket(farm){
+ const tier=nextMarketUpgrade(farm);
+ return !!tier&&farm.unlocked>=tier.beds&&farm.coins>=tier.price+rules.seedReserve(farm);
+}
+function upgradeMarket(farm){
+ const tier=nextMarketUpgrade(farm);
+ if(!tier)return {ok:false,message:"The market hall is fully expanded."};
+ if(farm.unlocked<tier.beds)return {ok:false,message:`Open ${tier.beds} beds to expand the market.`};
+ if(!canUpgradeMarket(farm))return {ok:false,message:`Save ${tier.price+rules.seedReserve(farm)} coins for the market upgrade.`};
+ farm.coins-=tier.price;
+ farm.market.tier++;
+ return {ok:true,action:"upgrade-market",spent:tier.price,message:`${tier.name} built · ${tier.orders} customer slots`};
+}
 
 function canIncentivize(farm,orderId,incentiveId="tea"){
  const order=orderById(farm,orderId);
@@ -238,7 +258,7 @@ function tick(farm,deltaMs,now=Date.now()){
    events.push({type:"served",worker:name,...result});
   }
  }
- const queueSize=farm.unlocked>=6?3:farm.unlocked>=2?2:1;
+ const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
  if(market.clock>=market.nextArrivalAt&&market.orders.length<queueSize){
   const order=nextOrder(farm,market);
   market.orders.push(order);
@@ -249,7 +269,8 @@ function tick(farm,deltaMs,now=Date.now()){
 }
 
 const api={MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,serve,canServe,canIncentivize,
- incentivize,hire,canHire,dismiss,status,demand,wholesale,wholesaleValue,wholesaleDetails};
+ incentivize,hire,canHire,dismiss,status,demand,wholesale,wholesaleValue,wholesaleDetails,
+ MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchMarket=api;
 })(typeof window!=="undefined"?window:globalThis);

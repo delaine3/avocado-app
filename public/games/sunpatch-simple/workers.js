@@ -6,6 +6,10 @@
  const WORKER_GROUND=198/212;
  const WORKER_SPEED=300;
  const WORKER_ART=["maya","mateo","amina","hana"];
+ const JOBS={
+  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:3700},
+  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:4200}
+ };
  const CRATE_FINISHES=[
   {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},
   {rim:0x895426,front:0xd89448,side:0xaf6e38,band:0x93613b},
@@ -29,13 +33,19 @@
  }
 
  class WorkerCrew{
-  constructor(scene,onAction){
+  constructor(scene,onAction,job="harvest"){
    this.scene=scene;
    this.onAction=onAction;
+   this.job=JOBS[job];
+   this.planting=job==="plant";
    this.clock=0;
    this.workers=[];
    this.fields=rules.FIELDS.map(field=>{
     const positions=fieldPoints(field);
+    if(this.planting){
+     positions.home={x:positions.home.x+44,y:positions.home.y+42};
+     return positions;
+    }
     return {...positions,crateView:this.createCrate(positions.crate),markerView:this.createMarker(positions.marker)};
    });
   }
@@ -103,7 +113,7 @@
     sprite.setVisible(i<display);
     if(i>=display)continue;
     const crop=crops[i%crops.length],carrot=crop==="carrot";
-    sprite.setTexture(carrot?"carrotArt":"cropArt",carrot?7:crop+"-produce")
+    sprite.setTexture(carrot?"carrotArt":crop==="sugarcane"?"expansionArt":"cropArt",carrot?7:crop+"-produce")
      .setDisplaySize(43,43).setX(position.x+(i-(display-1)/2)*18);
    }
   }
@@ -168,10 +178,12 @@
 
   createWorker(index,{x,y}){
    const s=this.scene;
-   const art=WORKER_ART[index];
+   const art=WORKER_ART[(index+Number(this.planting))%WORKER_ART.length];
+   const sprite=s.add.image(x,y,"workerArt",art+"-front-idle").setOrigin(.5,WORKER_GROUND).setScale(.46);
+   if(this.planting)sprite.setTint(0xe2f0cb);
    return {
     art,
-    sprite:s.add.image(x,y,"workerArt",art+"-front-idle").setOrigin(.5,WORKER_GROUND).setScale(.46),
+    sprite,
     shadow:s.add.ellipse(x,y-2,40,13,0x52623c,.22),
     cue:s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
      .setOrigin(.5).setVisible(false),
@@ -184,9 +196,11 @@
    if(canAct)this.clock+=dt;
    for(const [index,location] of this.fields.entries()){
     const {field,crate,crateView,markerView,home}=location;
-    const status=rules.fieldWorkerStatus(state,index,now);
-    this.drawCrate(state,index,crateView,crate,state.unlocked>field.start);
-    this.drawMarker(markerView,index===this.scene.fieldPage?status:null);
+    const status=this.job.status(state,index,now);
+    if(!this.planting){
+     this.drawCrate(state,index,crateView,crate,state.unlocked>field.start);
+     this.drawMarker(markerView,index===this.scene.fieldPage?status:null);
+    }
     const isWorking=status==="working";
     const worker=this.workers[index]??(isWorking?this.workers[index]=this.createWorker(index,home):null);
     if(!worker)continue;
@@ -207,7 +221,7 @@
   advanceWorker(state,index,worker,location,delta,now){
    if(worker.route.length===0){
     if(this.clock<worker.nextJob)return false;
-    const target=rules.fieldWorkerTarget(state,index,now);
+    const target=this.job.target(state,index,now);
     if(!target){worker.nextJob=this.clock+650;return false;}
     worker.route=this.routeToBed(worker,location,target.index);
     if(!worker.route.length){worker.nextJob=this.clock+950;return false;}
@@ -235,12 +249,12 @@
    if(worker.route.length)return distance>0;
    const target=worker.target;
    worker.target=-1;
-   const result=rules.performFieldWorkerAction(state,index,target,now);
-   worker.nextJob=this.clock+(result.ok?3700:650);
+   const result=this.job.perform(state,index,target,now);
+   worker.nextJob=this.clock+(result.ok?this.job.delay:650);
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
     worker.cueUntil=this.clock+900;
-    this.drawCrate(state,index,location.crateView,location.crate,true);
+    if(!this.planting)this.drawCrate(state,index,location.crateView,location.crate,true);
     this.onAction(result,index,target);
    }
    return false;
@@ -284,8 +298,7 @@
    this.clock=0;
    for(const [index,{home,crateView,markerView}] of this.fields.entries()){
     if(this.workers[index])this.resetWorker(this.workers[index],home);
-    this.hideCrate(crateView);
-    this.drawMarker(markerView,null);
+    if(!this.planting){this.hideCrate(crateView);this.drawMarker(markerView,null);}
    }
   }
  }

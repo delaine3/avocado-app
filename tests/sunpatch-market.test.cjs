@@ -186,3 +186,21 @@ test("market stock, active deadlines, and shifts survive save normalization",()=
  assert.equal(result.market.orders[0].incentive,"tea");
  assert.equal(result.market.worker.paidUntil,at+500);
 });
+
+test("market renovations charge once per tier and add separate order slots",()=>{
+ const farm=farmWithMarket();
+ farm.coins=10000;
+ assert.equal(marketRules.upgradeMarket(farm).ok,false);
+ farm.unlocked=18;
+ const covered=marketRules.upgradeMarket(farm);
+ const hall=marketRules.upgradeMarket(farm);
+ assert.equal(covered.spent,2750);
+ assert.equal(hall.spent,6500);
+ assert.equal(farm.coins,750);
+ assert.equal(marketRules.upgradeMarket(farm).ok,false);
+ for(let i=0;i<4;i++)marketRules.tick(farm,14000,at);
+ assert.equal(farm.market.orders.length,5);
+ const saved=farmRules.normalize(JSON.parse(JSON.stringify(farm)),at);
+ assert.equal(saved.market.tier,2);
+ assert.equal(saved.market.orders.length,5);
+});

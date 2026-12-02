@@ -6,17 +6,18 @@
  const font="Trebuchet MS,system-ui,sans-serif";
  const workerArt=["maya","mateo","amina","hana"];
  const arrival={x:1326,y:570};
- const waitingSpots=[{x:1222,y:579},{x:1290,y:632},{x:1207,y:684}];
+ const waitingSpots=[{x:1222,y:579},{x:1290,y:632},{x:1207,y:684},{x:1302,y:714},{x:1141,y:639}];
 
  class CustomerLine{
-  constructor(scene){
+  constructor(scene,{entry=arrival,stops=waitingSpots,catalog=rules.CROPS}={}){
    this.scene=scene;
    this.actors=new Map();
+   this.entry=entry;this.stops=stops;this.catalog=catalog;
   }
 
   create(order){
    const outfit=workerArt[(Number(order.avatar)||0)%workerArt.length]||workerArt[0];
-   const {x,y}=arrival;
+   const {x,y}=this.entry;
    const sprite=this.scene.add.image(x,y,"workerArt",`${outfit}-front-idle`)
     .setOrigin(.5,198/212).setScale(.43).setTint(order.kind==="bulk"?0xe6edff:0xfff5df);
    const shadow=this.scene.add.ellipse(x,y,38,12,0x53653a,.24);
@@ -35,12 +36,12 @@
    for(const [id,actor] of this.actors){
     const entry=positions.get(id);
     if(!entry&&!actor.departure){this.remove(id);continue;}
-    const goal=entry?(waitingSpots[entry.index]||waitingSpots.at(-1)):arrival;
+    const goal=entry?(this.stops[entry.index]||this.stops.at(-1)):this.entry;
     const walking=this.move(actor,goal,t,active?dt:0);
     if(!entry&&!walking&&active){this.remove(id);continue;}
     if(entry){
      const {order}=entry;
-     const items=Object.entries(order.items).slice(0,2).map(([crop,qty])=>`${rules.CROPS[crop].icon}${qty}`);
+     const items=Object.entries(order.items).slice(0,2).map(([id,qty])=>`${this.catalog[id].icon}${qty}`);
      const hurried=order.dueAt-market.clock<=10000;
      setLabel(actor,`${hurried?"⌛ ":""}${items.join(" ")}`,hurried?"#f9d3a0":"#fff3d7");
     }
@@ -115,7 +116,7 @@
     this.job={field,bay,route};
     this.sprite.setPosition(start.x,start.y).setVisible(true);
     const crop=Object.keys(farm.crates[field].cargo)[0];
-    this.cargo.setTexture(crop==="carrot"?"carrotArt":"cropArt",crop==="carrot"?7:`${crop}-produce`)
+    this.cargo.setTexture(crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":"cropArt",crop==="carrot"?7:`${crop}-produce`)
      .setDisplaySize(49,49).setVisible(true);
    }
    const {sprite}=this,{route}=this.job;

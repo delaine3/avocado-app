@@ -235,6 +235,16 @@
     #marketStaffStatus { font-weight: 800; }
     #marketDialog #marketGo { margin-top: 12px; width: 100%; }
 
+    #farmUpgrades { width: min(430px, calc(100% - 24px)); }
+    .farm-upgrade-row { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--rim); }
+    .farm-upgrade-row h3 { font-size: 15px; margin: 0; }
+    #farmUpgrades .farm-upgrade-row p { color: #596744; margin: 2px 0 0; font-size: 12px; }
+    #farmUpgrades .farm-upgrade-row button { font-size: 12px; padding-inline: 8px; }
+    #farmUpgradeMessage, #planterMessage { padding: 7px 9px; background: #e7edcf; border-radius: 9px; }
+    #planterCrops { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 5px; margin-block: 8px 12px; }
+    #planterCrops[hidden] { display: none; }
+    #planterCrops select { width: 100%; min-height: 44px; border: 1px solid var(--rim); border-radius: 9px; padding: 4px; background: #fffdf5; color: var(--ink); }
+
     #loading, #fatal {
       position: absolute;
       z-index: 20;
@@ -274,12 +284,17 @@
       #feedback { transition: none; }
     }
   </style>
+  <link rel="stylesheet" href="/games/sunpatch-simple/bakery-ui.css">
   <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
   <script defer src="/games/sunpatch-simple/core.js"></script>
   <script defer src="/games/sunpatch-simple/market-core.js"></script>
+  <script defer src="/games/sunpatch-simple/bakery-core.js"></script>
   <script defer src="/games/sunpatch-simple/workers.js"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js"></script>
+  <script defer src="/games/sunpatch-simple/bakery-ui.js"></script>
+  <script defer src="/games/sunpatch-simple/expansions-scene.js"></script>
+  <script defer src="/games/sunpatch-simple/expansion-ui.js"></script>
   <script defer src="/games/sunpatch-simple/game.js"></script>
 </head>
 <body>
@@ -309,6 +324,7 @@
   <div id="fieldTools" role="group" aria-label="Field actions">
     <button type="button" id="fieldCrateBtn" aria-haspopup="dialog">📦 Crate</button>
     <button type="button" id="seedLicensesBtn" aria-haspopup="dialog" hidden>🌱 Unlock seeds</button>
+    <button type="button" id="bakeryBtn" aria-haspopup="dialog" hidden>🥧 Bakery</button>
     <button type="button" id="marketDemand" aria-label="Market demand" aria-haspopup="dialog" disabled>Market demand</button>
     <span id="marketSignal" role="status"></span>
   </div>
@@ -319,12 +335,55 @@
       <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" aria-label="Field worker" hidden>👤</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
       <button type="button" id="sellBtn" disabled>Market</button>
+      <button type="button" id="farmUpgradesBtn" aria-label="Build and upgrade your farm" aria-haspopup="dialog">Build</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
         <span id="upgradePrice">35 coins</span>
       </button>
     </div>
   </footer>
+  <dialog id="farmUpgrades" class="farm-dialog" aria-labelledby="farmUpgradesTitle">
+    <h2 id="farmUpgradesTitle">Build and upgrade</h2>
+    <section class="farm-upgrade-row">
+      <div><h3 id="irrigationTitle">Field irrigation</h3><p id="irrigationCurrent"></p><p id="irrigationNext"></p></div>
+      <button type="button" id="upgradeIrrigationBtn">Upgrade</button>
+    </section>
+    <section class="farm-upgrade-row">
+      <div><h3>Tractor trailers</h3><p id="trailerCurrent"></p><p id="trailerNext"></p></div>
+      <button type="button" id="buyTrailerBtn">Add trailer</button>
+    </section>
+    <section class="farm-upgrade-row">
+      <div><h3>Market expansion</h3><p id="marketUpgradeCurrent"></p><p id="marketUpgradeNext"></p></div>
+      <button type="button" id="upgradeMarketBtn">Expand</button>
+    </section>
+    <section class="farm-upgrade-row">
+      <div><h3>Bakery</h3><p id="bakeryUpgradeSummary"></p></div>
+      <button type="button" id="openBakeryBtn">Bakery plans</button>
+    </section>
+    <section class="farm-upgrade-row">
+      <div><h3 id="planterUpgradeTitle">Field planter</h3><p id="planterUpgradeSummary"></p></div>
+      <button type="button" id="openPlanterBtn">Manage planter</button>
+    </section>
+    <p id="farmUpgradeMessage" role="status" hidden></p>
+    <button type="button" id="closeFarmUpgrades" class="secondary" autofocus>Back</button>
+  </dialog>
+  <dialog id="planterDialog" class="farm-dialog" aria-labelledby="planterTitle">
+    <h2 id="planterTitle">Field planter</h2>
+    <p id="planterShift"></p>
+    <p id="planterCosts"></p>
+    <div id="planterCrops" role="group" aria-label="Assign up to three crops" hidden>
+      <select data-planter-crop aria-label="First assigned crop"></select>
+      <select data-planter-crop aria-label="Second assigned crop"></select>
+      <select data-planter-crop aria-label="Third assigned crop"></select>
+    </div>
+    <p id="planterMessage" role="status" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="hirePlanterBtn" hidden>Hire planter</button>
+      <button type="button" id="assignPlanterBtn" hidden>Save crops</button>
+      <button type="button" id="dismissPlanterBtn" class="danger" hidden>Dismiss planter</button>
+      <button type="button" id="closePlanter" class="secondary" autofocus>Back</button>
+    </div>
+  </dialog>
   <dialog id="settings" class="farm-dialog" aria-labelledby="settingsTitle">
     <h2 id="settingsTitle">Farm settings</h2>
     <p id="settingsEquipment"></p>
