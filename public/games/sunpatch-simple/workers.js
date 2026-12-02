@@ -116,7 +116,7 @@
     sprite.setVisible(i<display);
     if(i>=display)continue;
     const crop=crops[i%crops.length],carrot=crop==="carrot";
-    sprite.setTexture(carrot?"carrotArt":crop==="sugarcane"?"expansionArt":"cropArt",carrot?7:crop+"-produce")
+    sprite.setTexture(window.SunpatchEstateArt.cropTexture(crop),carrot?7:crop+"-produce")
      .setDisplaySize(43,43).setX(position.x+(i-(display-1)/2)*18);
    }
   }
@@ -275,7 +275,7 @@
    const blocked=(x,y)=>x<375+field.offsetX||x>1274+field.offsetX||
     y<564+field.offsetY||y>993+field.offsetY||this.scene.blocked(x,y);
    for(const point of candidates){
-    const route=rules.searchPath(start,point,blocked,{width:2700,height:1430,step:26});
+    const route=rules.searchPath(start,point,blocked,{width:this.scene.worldWidth,height:this.scene.worldHeight,step:26});
     if(route)return route;
    }
    return [];

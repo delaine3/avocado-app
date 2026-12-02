@@ -109,14 +109,14 @@
     const ends=[{x:bay.x-38,y:bay.y+12},{x:bay.x+38,y:bay.y+12},bay];
     let route;
     for(const point of ends){
-     route=rules.searchPath(start,point,blocked,{step:24,width:2700,height:1440});
+     route=rules.searchPath(start,point,blocked,{step:24,width:scene.worldWidth,height:scene.worldHeight});
      if(route?.length)break;
     }
     if(!route?.length)return;
     this.job={field,bay,route};
     this.sprite.setPosition(start.x,start.y).setVisible(true);
     const crop=Object.keys(farm.crates[field].cargo)[0];
-    this.cargo.setTexture(crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":"cropArt",crop==="carrot"?7:`${crop}-produce`)
+    this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(crop),crop==="carrot"?7:`${crop}-produce`)
      .setDisplaySize(49,49).setVisible(true);
    }
    const {sprite}=this,{route}=this.job;

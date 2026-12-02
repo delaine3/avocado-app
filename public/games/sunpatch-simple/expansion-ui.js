@@ -3,7 +3,7 @@
  "use strict";
  const rules=window.SunpatchSimple,market=window.SunpatchMarket,bakery=window.SunpatchBakery;
  const $=id=>document.getElementById(id);
- const coins=amount=>`${amount.toLocaleString()} coins`;
+ const coins=amount=>`${amount.toLocaleString()} gold`;
  const shorter=tier=>Math.round((1-tier.rate)*100);
 
  function text(id,value){
@@ -109,6 +109,7 @@
   $("upgradeIrrigationBtn").addEventListener("click",()=>act("farmUpgradeMessage",rules.upgradeIrrigation));
   $("buyTrailerBtn").addEventListener("click",()=>act("farmUpgradeMessage",rules.buyTrailer));
   $("upgradeMarketBtn").addEventListener("click",()=>act("farmUpgradeMessage",market.upgradeMarket));
+  $("openFactoriesBtn").addEventListener("click",()=>{upgrades.close();openBakery("factories");});
   $("openBakeryBtn").addEventListener("click",()=>{upgrades.close();openBakery("upgrades");});
   $("openPlanterBtn").addEventListener("click",()=>{upgrades.close();showPlanter(field);});
   $("closePlanter").addEventListener("click",()=>planter.close());

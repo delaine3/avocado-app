@@ -56,7 +56,7 @@ test("progressed farms receive competing household and bulk orders for unlocked 
  farm.unlocked=7;
  farm.carrier=4;
  farm.cropAccess.strawberry=true;
- farm.cropAccess.eggplant=true;
+ farm.cropAccess.pineapple=true;
  marketRules.tick(farm,14000,at);
  marketRules.tick(farm,14000,at);
  const orders=farm.market.orders;
@@ -81,16 +81,16 @@ test("progressed farms receive competing household and bulk orders for unlocked 
 test("demand combines orders and a surplus sale never removes requested produce",()=>{
  const farm=farmWithMarket();
  const {market}=farm;
- market.stock={carrot:5,strawberry:2,eggplant:1};
+ market.stock={carrot:5,strawberry:2,pineapple:1};
  market.orders[0].items={carrot:1,strawberry:1};
  market.orders.push({...market.orders[0],id:2,items:{carrot:2,strawberry:2}});
  assert.deepEqual(marketRules.demand(farm),[
   {crop:"carrot",stock:5,requested:3,shortage:0,surplus:2},
   {crop:"strawberry",stock:2,requested:3,shortage:1,surplus:0},
-  {crop:"eggplant",stock:1,requested:0,shortage:0,surplus:1}
+  {crop:"pineapple",stock:1,requested:0,shortage:0,surplus:1}
  ]);
  const coins=farm.coins;
- assert.deepEqual(marketRules.wholesaleDetails(farm),{items:{carrot:2,eggplant:1},count:3,earned:35});
+ assert.deepEqual(marketRules.wholesaleDetails(farm),{items:{carrot:2,pineapple:1},count:3,earned:35});
  assert.equal(marketRules.wholesale(farm).earned,35);
  assert.deepEqual(market.stock,{carrot:3,strawberry:2});
  assert.equal(farm.coins,coins+35);

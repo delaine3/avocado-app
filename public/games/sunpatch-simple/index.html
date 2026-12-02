@@ -80,6 +80,9 @@
       pointer-events: auto;
     }
     #fieldNav button[aria-pressed="true"] { background: var(--leaf); color: #fff8e1; border-color: #294a28; }
+    #fieldNav { flex-wrap: nowrap; }
+    #fieldRail { display: flex; align-items: center; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; pointer-events: auto; touch-action: pan-x; }
+    #fieldRail button, #seedSelect { flex: none; white-space: nowrap; }
     #fieldTools button { background: #edf1d4; }
     #fieldTools button[data-attention="true"] { background: #fff0b6; border-color: #be944a; }
     #seedSelect { width: 49px; padding-inline: 6px; font-size: 17px; color: inherit; }
@@ -294,6 +297,7 @@
   <script defer src="/games/sunpatch-simple/market-scene.js"></script>
   <script defer src="/games/sunpatch-simple/bakery-ui.js"></script>
   <script defer src="/games/sunpatch-simple/expansions-scene.js"></script>
+  <script defer src="/games/sunpatch-simple/estate-scene.js"></script>
   <script defer src="/games/sunpatch-simple/expansion-ui.js"></script>
   <script defer src="/games/sunpatch-simple/homestead-ui.js"></script>
   <script defer src="/games/sunpatch-simple/game.js"></script>
@@ -309,7 +313,7 @@
   <header id="top">
     <h1 class="farm-name"><span aria-hidden="true">🌻</span> Sunpatch Farm</h1>
     <div class="top-actions">
-      <div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Coins"><span id="coin">12</span></div>
+      <div class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold"><span id="coin">12</span></div>
       <button type="button" id="settingsBtn" aria-label="Farm settings" aria-haspopup="dialog">⚙</button>
     </div>
   </header>
@@ -319,7 +323,7 @@
     <button type="button" id="eastFieldBtn" hidden>Honeybrook</button>
     <button type="button" id="southeastFieldBtn" hidden>Willowbank</button>
     <select id="seedSelect" aria-label="Choose seeds">
-      <option value="carrot" aria-label="Carrots, 2 coins">🥕</option>
+      <option value="carrot" aria-label="Carrots, 2 gold">🥕</option>
     </select>
   </nav>
   <div id="fieldTools" role="group" aria-label="Field actions">
@@ -331,7 +335,7 @@
   </div>
   <div id="feedback" role="status" aria-live="polite"></div>
   <footer id="footer" aria-label="Farm controls">
-    <div class="status"><span id="beds">Beds 1 / 24</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span></div>
+    <div class="status"><span id="beds">Beds 1 / 48</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span></div>
     <div class="station-controls">
       <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" aria-label="Field worker" hidden>👤</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
@@ -339,7 +343,7 @@
       <button type="button" id="farmUpgradesBtn" aria-label="Build and upgrade your farm" aria-haspopup="dialog">Build</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
-        <span id="upgradePrice">35 coins</span>
+        <span id="upgradePrice">35 gold</span>
       </button>
     </div>
   </footer>
@@ -360,6 +364,10 @@
     <section class="farm-upgrade-row">
       <div><h3>Bakery</h3><p id="bakeryUpgradeSummary"></p></div>
       <button type="button" id="openBakeryBtn">Bakery plans</button>
+    </section>
+    <section class="farm-upgrade-row">
+      <div><h3>Workshop district</h3><p>Mill, sugarworks, gristmill and creamery</p></div>
+      <button type="button" id="openFactoriesBtn">Workshops</button>
     </section>
     <section class="farm-upgrade-row">
       <div><h3 id="planterUpgradeTitle">Field planter</h3><p id="planterUpgradeSummary"></p></div>
@@ -484,7 +492,7 @@
   </dialog>
   <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
     <h2 id="resetTitle">Reset this farm?</h2>
-    <p id="resetDetails">This permanently clears your coins, crops, produce, land, upgrades, and hired workers in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
+    <p id="resetDetails">This permanently clears your gold, crops, produce, land, upgrades, and hired workers in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
     <p id="resetError" role="alert" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="cancelReset" class="secondary" autofocus>Keep playing</button>
@@ -499,7 +507,7 @@
       <li>Hire from the ＋ in an eligible field. A paid worker tends that field and fills its crate.</li>
       <li>Load the crate into your vehicle in one trip or hire a hauler from the crate.</li>
       <li>Tap a field name to travel there. Your vehicle comes with you.</li>
-      <li>Bring produce to the market and serve waiting customers to earn coins.</li>
+      <li>Bring produce to the market and serve waiting customers to earn gold.</li>
     </ol>
     <p>Drag or use the arrow keys to steer. With the map focused, press Enter to work the nearest bed.</p>
     <button type="button" id="closeGuide">Back to the farm</button>

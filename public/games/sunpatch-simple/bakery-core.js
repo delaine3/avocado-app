@@ -6,7 +6,9 @@ const rules=typeof module==="object"&&module.exports?require("./core.js"):root.S
 const BAKERY_TIERS=[null,
  {name:"Sunpatch Bakery",price:4400,beds:12,harvests:24,slots:1,bakeMultiplier:1,orderLimit:2},
  {name:"Stone Oven Bakery",price:3800,beds:16,harvests:36,slots:2,bakeMultiplier:.8,orderLimit:3},
- {name:"Grand Bakehouse",price:7600,beds:22,harvests:56,slots:3,bakeMultiplier:.64,orderLimit:4}
+ {name:"Grand Bakehouse",price:7600,beds:22,harvests:56,slots:3,bakeMultiplier:.64,orderLimit:4},
+ {name:"Orchard Patisserie",price:15200,beds:28,harvests:86,slots:4,bakeMultiplier:.53,orderLimit:5},
+ {name:"Sunpatch Confectionery",price:28500,beds:40,harvests:130,slots:6,bakeMultiplier:.42,orderLimit:6}
 ];
 const DAIRY_TIERS=[null,
  {name:"Dairy paddock",price:1350,quantity:2,intervalMs:26000,capacity:12},
@@ -19,32 +21,71 @@ const COOP_TIERS=[null,
 ];
 const LIVESTOCK={
  dairy:{label:"Dairy",animal:"Cow",icon:"🐄",product:"milk",level:"dairyLevel",due:"nextMilkAt",tiers:DAIRY_TIERS,
-  starter:1,limits:[0,2,3,5],legacy:[0,1,2,3],animalPrice:950,automation:6900,feed:["corn","carrot"]},
+  starter:1,limits:[0,2,3,5],legacy:[0,1,2,3],animalPrice:950,automation:6900,feed:["wheat","corn","carrot"]},
  coop:{label:"Chicken coop",animal:"Hen",icon:"🐔",product:"eggs",level:"coopLevel",due:"nextEggAt",tiers:COOP_TIERS,
-  starter:2,limits:[0,4,8],legacy:[0,2,4],animalPrice:280,automation:4200,feed:["corn","carrot"]}
+  starter:2,limits:[0,4,8],legacy:[0,2,4],animalPrice:280,automation:4200,feed:["wheat","corn","carrot"]}
 };
 const emptyPen=()=>({animals:0,stored:0,automatic:false});
 const INGREDIENTS={
- wheat:{name:"Wheat",icon:"🌾"},flour:{name:"Flour",icon:"🌾"},sugar:{name:"Sugar",icon:"🧂"},
- milk:{name:"Milk",icon:"🥛"},eggs:{name:"Eggs",icon:"🥚"},butter:{name:"Butter",icon:"🧈"}
+ wheat:{name:"Wheat",icon:"🌾"},flour:{name:"Flour",icon:"🫙"},sugar:{name:"Sugar",icon:"🧂"},
+ milk:{name:"Milk",icon:"🥛"},eggs:{name:"Eggs",icon:"🥚"},butter:{name:"Butter",icon:"🧈"},
+ cornmeal:{name:"Cornmeal",icon:"🥣"},cream:{name:"Cream",icon:"🍶"}
 };
 const SUPPLIES={wheat:{quantity:8,price:72}};
 const PROCESSING={
- flour:{quantity:4,price:18,crops:{},ingredients:{wheat:4}},
- sugar:{quantity:4,price:20,crops:{sugarcane:3},ingredients:{}},
- butter:{quantity:1,price:22,crops:{},ingredients:{milk:2}}
+ flour:{facility:"mill",quantity:4,price:18,durationMs:11500,crops:{},ingredients:{wheat:4}},
+ sugar:{facility:"sugarworks",quantity:4,price:20,durationMs:14000,crops:{sugarcane:3},ingredients:{}},
+ butter:{facility:"creamery",quantity:1,price:22,durationMs:11500,crops:{},ingredients:{milk:2}},
+ cornmeal:{facility:"gristmill",quantity:3,price:32,durationMs:15000,crops:{corn:3},ingredients:{}},
+ cream:{facility:"creamery",quantity:2,price:36,durationMs:15500,crops:{},ingredients:{milk:4}}
+};
+const HAND_PROCESSING=["flour","sugar","butter"];
+const FACILITIES={
+ mill:{name:"Flour mill",icon:"⚙",products:["flour"],tiers:[null,
+  {name:"Flour mill",price:2600,beds:12,queue:1,rate:1,bonus:1},
+  {name:"Belt mill",price:5300,beds:22,queue:2,rate:.73,bonus:2},
+  {name:"Stone mill",price:9300,beds:30,queue:4,rate:.48,bonus:3}]},
+ sugarworks:{name:"Sugarworks",icon:"♨",products:["sugar"],tiers:[null,
+  {name:"Sugarworks",price:3000,beds:14,queue:1,rate:1,bonus:1},
+  {name:"Copper sugarhouse",price:5800,beds:24,queue:2,rate:.73,bonus:2},
+  {name:"Estate sugarhouse",price:10400,beds:32,queue:4,rate:.48,bonus:3}]},
+ gristmill:{name:"Gristmill",icon:"🪨",products:["cornmeal"],tiers:[null,
+  {name:"Gristmill",price:3400,beds:18,queue:1,rate:1,bonus:1},
+  {name:"Double-quern gristmill",price:6200,beds:26,queue:2,rate:.73,bonus:2},
+  {name:"Estate gristmill",price:11200,beds:34,queue:4,rate:.48,bonus:3}]},
+ creamery:{name:"Creamery workshop",icon:"🏭",products:["butter","cream"],tiers:[null,
+  {name:"Creamery workshop",price:3800,beds:18,queue:1,rate:1,bonus:1},
+  {name:"Copper creamery",price:7200,beds:27,queue:2,rate:.73,bonus:2},
+  {name:"Estate creamery",price:12400,beds:36,queue:4,rate:.48,bonus:3}]}
+};
+const PANTRY_TIERS=[
+ {name:"Pantry",price:0,capacity:120,bakeryLevel:0},
+ {name:"Cool room",price:4600,capacity:220,bakeryLevel:3},
+ {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5}
+];
+const STAFF={
+ dairy:{name:"Mari",role:"Dairy hand",icon:"🐄",purpose:"Feeds cows and collects milk for the pantry.",hirePrice:1080,dailyWage:115},
+ coop:{name:"Noah",role:"Coop keeper",icon:"🐔",purpose:"Feeds hens and gathers eggs for the pantry.",hirePrice:820,dailyWage:80},
+ baker:{name:"Celia",role:"Bakery assistant",icon:"👩‍🍳",purpose:"Tends ovens and serves orders. Assign a recipe so she can bake it for waiting customers.",hirePrice:2300,dailyWage:240},
+ processor:{name:"Oren",role:"Factory operator",icon:"🛠",purpose:"Queues an assigned ingredient when pantry stock falls below its target.",hirePrice:1750,dailyWage:175}
 };
 const RECIPES={
  carrotCake:{name:"Carrot cake",icon:"🍰",level:1,licensePrice:1250,crops:{carrot:5},
   ingredients:{flour:2,sugar:2,milk:1,eggs:2},bakeFee:45,bakeMs:17000,yield:2,unitValue:170},
- strawberryShortcake:{name:"Strawberry shortcake",icon:"🍓",level:1,licensePrice:1750,crops:{strawberry:5},
+ strawberryShortcake:{name:"Strawberry shortcake",icon:"🍮",level:1,licensePrice:1750,crops:{strawberry:5},
   ingredients:{flour:2,sugar:2,milk:2,eggs:2},bakeFee:65,bakeMs:20000,yield:2,unitValue:230},
  blueberryPie:{name:"Blueberry pie",icon:"🥧",level:1,licensePrice:2200,crops:{blueberry:6},
   ingredients:{flour:3,sugar:2,butter:1},bakeFee:78,bakeMs:23000,yield:2,unitValue:265},
  cornCustard:{name:"Sweet corn custard tart",icon:"🧁",level:2,licensePrice:3400,crops:{corn:7},
   ingredients:{flour:2,sugar:2,milk:3,eggs:3},bakeFee:115,bakeMs:27000,yield:3,unitValue:270},
  celebrationCake:{name:"Berry celebration cake",icon:"🎂",level:3,licensePrice:6200,crops:{blueberry:8,strawberry:7},
-  ingredients:{flour:4,sugar:4,butter:2,eggs:3,milk:2},bakeFee:160,bakeMs:34000,yield:3,unitValue:465}
+  ingredients:{flour:4,sugar:4,butter:2,eggs:3,milk:2},bakeFee:160,bakeMs:34000,yield:3,unitValue:465},
+ cornbread:{name:"Buttermilk cornbread",icon:"🍞",level:3,licensePrice:4800,crops:{},
+  ingredients:{cornmeal:3,flour:1,milk:2,butter:1},bakeFee:105,bakeMs:23000,yield:3,unitValue:295},
+ pineappleTart:{name:"Pineapple tart",icon:"🥮",level:4,licensePrice:11600,crops:{pineapple:5},
+  ingredients:{flour:4,sugar:3,butter:2,eggs:1},bakeFee:220,bakeMs:32000,yield:4,unitValue:480},
+ pineappleCreamCake:{name:"Pineapple cream cake",icon:"🍥",level:5,licensePrice:18900,crops:{pineapple:10},
+  ingredients:{flour:4,cream:4,butter:2,eggs:3,sugar:4},bakeFee:310,bakeMs:44000,yield:3,unitValue:950}
 };
 const CUSTOMERS=[
  {name:"Eli",kind:"household",patience:112000,avatar:1},
@@ -52,14 +93,21 @@ const CUSTOMERS=[
  {name:"June",kind:"bulk",patience:154000,avatar:3},
  {name:"Farah",kind:"household",patience:126000,avatar:2},
  {name:"Marcos",kind:"bulk",patience:133000,avatar:1},
- {name:"Nia",kind:"household",patience:98000,avatar:2}
+ {name:"Nia",kind:"household",patience:98000,avatar:2},
+ {name:"Theo",kind:"premium",patience:171000,avatar:0},
+ {name:"Amara",kind:"premium",patience:184000,avatar:3}
 ];
 const INGREDIENT_IDS=Object.keys(INGREDIENTS),RECIPE_IDS=Object.keys(RECIPES);
-const PANTRY_LIMIT=120,PRODUCT_LIMIT=100000;
+const PRODUCT_LIMIT=100000;
 const ARRIVAL_MS=21000;
+const STAFF_INTERVAL_MS=1500;
+const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",target:12,nextAt:0});
+const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {level:0,clock:0,pantry:{},livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,coopLevel:0,nextMilkAt:0,nextEggAt:0,
+ return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,coopLevel:0,nextMilkAt:0,nextEggAt:0,
+  factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
+  staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
 }
 function integer(value,min,max,fallback){
@@ -76,7 +124,7 @@ function inventory(raw,ids,max){
 function orderFor(id,customer,items,createdAt,dueAt){
  const {name,kind,avatar}=CUSTOMERS[customer];
  const value=Object.entries(items).reduce((total,[recipe,quantity])=>total+RECIPES[recipe].unitValue*quantity,0);
- return {id,customer,name,kind,avatar,items,createdAt,dueAt,reward:Math.ceil(value*(kind==="bulk"?1.24:1.1))};
+ return {id,customer,name,kind,avatar,items,createdAt,dueAt,reward:Math.ceil(value*(kind==="premium"?1.65:kind==="bulk"?1.24:1.1))};
 }
 function normalize(raw){
  const state=initial();
@@ -85,7 +133,8 @@ function normalize(raw){
  if(!state.level)return state;
  const limit=Number.MAX_SAFE_INTEGER;
  state.clock=integer(raw.clock,0,limit,0);
- state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_LIMIT);
+ state.pantryLevel=integer(raw.pantryLevel,0,PANTRY_TIERS.length-1,0);
+ state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_TIERS[state.pantryLevel].capacity);
  state.dairyLevel=integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0);
  state.coopLevel=integer(raw.coopLevel,0,COOP_TIERS.length-1,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
@@ -100,6 +149,7 @@ function normalize(raw){
   if(!saved&&!state[spec.due])state[spec.due]=state.clock+spec.tiers[level].intervalMs;
  }
  state.nextJobId=integer(raw.nextJobId,1,limit,1);
+ state.nextProcessId=integer(raw.nextProcessId,1,limit,1);
  state.nextOrderId=integer(raw.nextOrderId,1,limit,1);
  state.nextOrderAt=integer(raw.nextOrderAt,0,limit,state.clock);
  state.sold=integer(raw.sold,0,limit,0);
@@ -112,7 +162,9 @@ function normalize(raw){
   for(const job of raw.jobs.slice(0,BAKERY_TIERS[state.level].slots)){
    const id=integer(job?.id,1,limit-1,0),dueAt=integer(job?.dueAt,1,limit,0);
    if(!id||seen.has(id)||!dueAt||!licensed.includes(job.recipe))continue;
-   state.jobs.push({id,recipe:job.recipe,dueAt,startedAt:integer(job.startedAt,0,dueAt-1,Math.max(0,dueAt-RECIPES[job.recipe].bakeMs))});
+   const restored={id,recipe:job.recipe,dueAt,startedAt:integer(job.startedAt,0,dueAt-1,Math.max(0,dueAt-RECIPES[job.recipe].bakeMs))};
+   if(job.tended===true)restored.tended=true;
+   state.jobs.push(restored);
    state.nextJobId=Math.max(state.nextJobId,id+1);
    seen.add(id);
   }
@@ -128,6 +180,30 @@ function normalize(raw){
    state.nextOrderId=Math.max(state.nextOrderId,id+1);
    seen.add(id);
   }
+ }
+ const processIds=new Set();
+ for(const [id,spec] of Object.entries(FACILITIES)){
+  const rawFactory=raw.factories?.[id],factory=state.factories[id];
+  factory.tier=integer(rawFactory?.tier,0,spec.tiers.length-1,0);
+  if(!factory.tier||!Array.isArray(rawFactory.jobs))continue;
+  for(const job of rawFactory.jobs.slice(0,spec.tiers[factory.tier].queue)){
+   if(!Object.hasOwn(PROCESSING,job?.product)||!spec.products.includes(job.product))continue;
+   const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
+   const dueAt=integer(job.dueAt,startedAt+1,limit,0);
+   const count=integer(job.count,1,PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus,0);
+   if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
+   factory.jobs.push({id:jobId,product:job.product,count,startedAt,dueAt});
+   state.nextProcessId=Math.max(state.nextProcessId,jobId+1);
+   processIds.add(jobId);
+  }
+  factory.jobs.sort((a,b)=>a.startedAt-b.startedAt||a.id-b.id);
+ }
+ for(const id of Object.keys(STAFF)){
+  const saved=raw.staff?.[id];
+  if(saved?.hired!==true)continue;
+  state.staff[id]={hired:true,paidUntil:integer(saved.paidUntil,0,8.64e15,0),
+   assignment:validAssignment(id,saved.assignment)?saved.assignment:"",
+   target:integer(saved.target,1,120,12),nextAt:integer(saved.nextAt,0,limit,0)};
  }
  return state;
 }
@@ -154,7 +230,7 @@ function upgradeBakery(farm){
  if(farm.unlocked<tier.beds||farm.harvests<tier.harvests){
   return fail(`Reach ${tier.beds} beds and ${tier.harvests} completed harvests first.`);
  }
- if(!canUpgradeBakery(farm))return fail(`Save ${tier.price+rules.seedReserve(farm)} coins for ${tier.name}.`);
+ if(!canUpgradeBakery(farm))return fail(`Save ${tier.price+rules.seedReserve(farm)} gold for ${tier.name}.`);
  rules.recordCoins(farm,-tier.price);
  const level=++farm.bakery.level;
  return {ok:true,action:"upgradeBakery",level,spent:tier.price,message:`${tier.name} is open.`};
@@ -169,7 +245,7 @@ function upgradeLivestock(farm,id,action){
  const tier=tiers[state[levelKey]+1];
  if(!farm.bakery.level)return fail("Build the bakery first.");
  if(!tier)return fail("This building is fully upgraded.");
- if(!canExpandLivestock(farm,tier))return fail(`Save ${tier.price+rules.seedReserve(farm)} coins for ${tier.name}.`);
+ if(!canExpandLivestock(farm,tier))return fail(`Save ${tier.price+rules.seedReserve(farm)} gold for ${tier.name}.`);
  rules.recordCoins(farm,-tier.price);
  if(!state[levelKey]){state.livestock[id].animals=starter;state[clockKey]=0;}
  const level=++state[levelKey];
@@ -178,7 +254,23 @@ function upgradeLivestock(farm,id,action){
 function upgradeDairy(farm){return upgradeLivestock(farm,"dairy","upgradeDairy");}
 function upgradeCoop(farm){return upgradeLivestock(farm,"coop","upgradeCoop");}
 
-function pantryHasSpace(farm,id,quantity){return (farm.bakery.pantry[id]||0)+quantity<=PANTRY_LIMIT;}
+function pantryCapacity(farm){return PANTRY_TIERS[farm.bakery.pantryLevel].capacity;}
+function queuedIngredient(farm,id){
+ const factory=farm.bakery.factories[PROCESSING[id]?.facility];
+ return factory?.jobs.reduce((sum,job)=>sum+(job.product===id?job.count:0),0)||0;
+}
+function pantryRoom(farm,id){return pantryCapacity(farm)-(farm.bakery.pantry[id]||0)-queuedIngredient(farm,id);}
+function pantryHasSpace(farm,id,quantity){return quantity<=pantryRoom(farm,id);}
+function canUpgradePantry(farm){
+ const tier=PANTRY_TIERS[farm.bakery.pantryLevel+1];
+ return !!tier&&farm.bakery.level>=tier.bakeryLevel&&enoughCoins(farm,tier.price);
+}
+function upgradePantry(farm){
+ const tier=PANTRY_TIERS[farm.bakery.pantryLevel+1];
+ if(!canUpgradePantry(farm))return fail("The next pantry requires a larger bakery and more gold.");
+ rules.recordCoins(farm,-tier.price);farm.bakery.pantryLevel++;
+ return {ok:true,action:"upgradePantry",spent:tier.price,message:`${tier.name} holds ${tier.capacity} of each ingredient.`};
+}
 function addPantry(farm,id,quantity){
  const pantry=farm.bakery.pantry;
  pantry[id]=(pantry[id]||0)+quantity;
@@ -193,7 +285,7 @@ function buySupply(farm,id){
  if(!Object.hasOwn(SUPPLIES,id))return fail("Choose a supply to buy.");
  const supply=SUPPLIES[id];
  if(!pantryHasSpace(farm,id,supply.quantity))return fail("Make room in the pantry first.");
- if(!enoughCoins(farm,supply.price))return fail("Save more coins to buy supplies.");
+ if(!enoughCoins(farm,supply.price))return fail("Save more gold to buy supplies.");
  rules.recordCoins(farm,-supply.price);
  addPantry(farm,id,supply.quantity);
  return {ok:true,action:"buySupply",ingredient:id,count:supply.quantity,spent:supply.price,
@@ -207,22 +299,86 @@ function consumeInputs(farm,formula){
  takeAmounts(farm.bakery.pantry,formula.ingredients);
 }
 function canProcess(farm,id){
- if(!Object.hasOwn(PROCESSING,id))return false;
- const formula=PROCESSING[id];
+ if(!HAND_PROCESSING.includes(id))return false;
+ const formula=processInputs(farm,id);
  return farm.bakery.level>0&&hasInputs(farm,formula)&&enoughCoins(farm,formula.price)&&pantryHasSpace(farm,id,formula.quantity);
 }
 function process(farm,id){
  if(!farm.bakery.level)return fail("Build the bakery to process ingredients.");
- if(!Object.hasOwn(PROCESSING,id))return fail("Choose an ingredient to make.");
- const formula=PROCESSING[id];
+ if(!HAND_PROCESSING.includes(id))return fail("Use the dedicated factory for this ingredient.");
+ const formula=processInputs(farm,id);
  if(!pantryHasSpace(farm,id,formula.quantity))return fail("Make room in the pantry first.");
  if(!hasInputs(farm,formula))return fail("Gather the ingredients shown first.");
- if(!enoughCoins(farm,formula.price))return fail("Save more coins to process ingredients.");
+ if(!enoughCoins(farm,formula.price))return fail("Save more gold to process ingredients.");
  consumeInputs(farm,formula);
  rules.recordCoins(farm,-formula.price);
  addPantry(farm,id,formula.quantity);
  return {ok:true,action:"process",ingredient:id,count:formula.quantity,spent:formula.price,
   message:`Made ${formula.quantity} ${INGREDIENTS[id].name.toLowerCase()}.`};
+}
+
+// Purchased wheat remains pantry stock. Use delivered farm wheat first, then top up from the pantry.
+function processInputs(farm,id){
+ const formula=PROCESSING[id];
+ if(id!=="flour")return formula;
+ const grown=Math.min(formula.ingredients.wheat,farm.market?.stock.wheat||0);
+ return {...formula,crops:grown?{wheat:grown}:{},ingredients:grown<formula.ingredients.wheat?
+  {wheat:formula.ingredients.wheat-grown}:{}};
+}
+function factoryInfo(farm,id){
+ const spec=FACILITIES[id],building=farm.bakery.factories[id],level=building.tier;
+ return {spec,building,level,tier:spec.tiers[level]};
+}
+function canUpgradeFactory(farm,id){
+ if(!Object.hasOwn(FACILITIES,id))return false;
+ const {spec,level}=factoryInfo(farm,id),next=spec.tiers[level+1];
+ return !!next&&farm.bakery.level>0&&farm.unlocked>=next.beds&&enoughCoins(farm,next.price);
+}
+function upgradeFactory(farm,id){
+ if(!canUpgradeFactory(farm,id))return fail("Meet the factory's bed and gold requirements.");
+ const {spec,building,level}=factoryInfo(farm,id),next=spec.tiers[level+1];
+ rules.recordCoins(farm,-next.price);building.tier++;
+ return {ok:true,action:"upgradeFactory",facility:id,tier:building.tier,spent:next.price,message:`${next.name} is ready.`};
+}
+function factoryQuote(farm,product){
+ if(!Object.hasOwn(PROCESSING,product))return null;
+ const formula=processInputs(farm,product),{tier}=factoryInfo(farm,formula.facility);
+ return {...formula,count:formula.quantity+(tier?.bonus||0),durationMs:Math.round(formula.durationMs*(tier?.rate||1))};
+}
+function canStartProcess(farm,product){
+ const quote=factoryQuote(farm,product);
+ if(!quote)return false;
+ const {building,tier}=factoryInfo(farm,quote.facility);
+ return !!tier&&building.jobs.length<tier.queue&&hasInputs(farm,quote)&&
+  enoughCoins(farm,quote.price)&&pantryHasSpace(farm,product,quote.count);
+}
+function startProcess(farm,product,now=Date.now()){
+ const quote=factoryQuote(farm,product);
+ if(!quote)return fail("Choose an ingredient to make.");
+ const {building,tier}=factoryInfo(farm,quote.facility);
+ if(!tier)return fail("Build this factory first.");
+ if(building.jobs.length>=tier.queue)return fail("The factory queue is full.");
+ if(!hasInputs(farm,quote))return fail("Gather the ingredients shown first.");
+ if(!enoughCoins(farm,quote.price))return fail("Save more gold for this batch.");
+ if(!pantryHasSpace(farm,product,quote.count))return fail("Make room in the pantry first.");
+ consumeInputs(farm,quote);rules.recordCoins(farm,-quote.price,"expenses",now);
+ const startedAt=Math.max(farm.bakery.clock,building.jobs.at(-1)?.dueAt||0);
+ const job={id:farm.bakery.nextProcessId++,product,count:quote.count,startedAt,dueAt:startedAt+quote.durationMs};
+ building.jobs.push(job);
+ return {ok:true,action:"startProcess",facility:quote.facility,product,job,spent:quote.price,
+  message:`${INGREDIENTS[product].name} batch queued.`};
+}
+function tickFactories(farm,events){
+ for(const [id,building] of Object.entries(farm.bakery.factories)){
+  while(building.jobs[0]?.dueAt<=farm.bakery.clock){
+   const {product,count}=building.jobs[0];
+   // A restored queue can wait safely if the pantry was already full.
+   if((farm.bakery.pantry[product]||0)+count>pantryCapacity(farm))break;
+   building.jobs.shift();
+   addPantry(farm,product,count);
+   events.push({type:"processed",facility:id,product,count,message:`${count} ${INGREDIENTS[product].name.toLowerCase()} ready in the pantry.`});
+  }
+ }
 }
 
 function canUnlockRecipe(farm,id){
@@ -235,7 +391,7 @@ function unlockRecipe(farm,id){
  const spec=RECIPES[id];
  if(farm.bakery.level<spec.level)return fail(`Build ${BAKERY_TIERS[spec.level].name} first.`);
  if(farm.bakery.licenses[id])return fail("This recipe is already unlocked.");
- if(!enoughCoins(farm,spec.licensePrice))return fail(`Save ${spec.licensePrice+rules.seedReserve(farm)} coins for the recipe.`);
+ if(!enoughCoins(farm,spec.licensePrice))return fail(`Save ${spec.licensePrice+rules.seedReserve(farm)} gold for the recipe.`);
  rules.recordCoins(farm,-spec.licensePrice);
  farm.bakery.licenses[id]=true;
  return {ok:true,action:"unlockRecipe",recipe:id,spent:spec.licensePrice,message:`${spec.name} recipe unlocked.`};
@@ -250,19 +406,33 @@ function canBake(farm,id){
  return !!tier&&state.licenses[id]===true&&state.jobs.length<tier.slots&&
   hasProductSpace(state,id)&&hasInputs(farm,spec)&&enoughCoins(farm,spec.bakeFee);
 }
-function bake(farm,id){
+function bake(farm,id,now=Date.now()){
  if(!Object.hasOwn(RECIPES,id))return fail("Choose a recipe to bake.");
  const state=farm.bakery,spec=RECIPES[id],tier=BAKERY_TIERS[state.level];
  if(!tier||!state.licenses[id])return fail("Unlock this recipe first.");
  if(state.jobs.length>=tier.slots)return fail("The ovens are full.");
  if(!hasProductSpace(state,id))return fail("Sell some baked goods to make room.");
  if(!hasInputs(farm,spec))return fail("Bring the listed farm crops to the market and fill the pantry first.");
- if(!enoughCoins(farm,spec.bakeFee))return fail(`Save ${spec.bakeFee+rules.seedReserve(farm)} coins to start the batch.`);
+ if(!enoughCoins(farm,spec.bakeFee))return fail(`Save ${spec.bakeFee+rules.seedReserve(farm)} gold to start the batch.`);
  consumeInputs(farm,spec);
- rules.recordCoins(farm,-spec.bakeFee);
+ rules.recordCoins(farm,-spec.bakeFee,"expenses",now);
  const job={id:state.nextJobId++,recipe:id,startedAt:state.clock,dueAt:state.clock+Math.round(spec.bakeMs*tier.bakeMultiplier)};
  state.jobs.push(job);
  return {ok:true,action:"bake",job,recipe:id,spent:spec.bakeFee,message:`${spec.name} is in the oven.`};
+}
+function bakeStage(state,job){
+ const duration=Math.max(1,job.dueAt-job.startedAt);
+ const progress=Math.max(0,Math.min(1,(state.clock-job.startedAt)/duration));
+ const readyToTend=progress>=.35&&progress<.84&&job.dueAt-state.clock>=2000&&!job.tended;
+ return {readyToTend,progress,label:progress===1?"Ready":progress<.35?"Proofing":progress>=.84?"Finishing":"Baking"};
+}
+function tendBake(farm,jobId){
+ const state=farm.bakery,job=state.jobs.find(candidate=>candidate.id===Number(jobId));
+ if(!job||!bakeStage(state,job).readyToTend)return fail("This batch does not need tending now.");
+ job.tended=true;
+ const savedMs=Math.min(6500,Math.round((job.dueAt-state.clock)*.28));
+ job.dueAt-=savedMs;
+ return {ok:true,action:"tendBake",recipe:job.recipe,job,savedMs,message:"Oven tended. This batch will finish sooner."};
 }
 
 function selectOrder(state,orderId){
@@ -273,7 +443,7 @@ function canServe(farm,orderId){
  const state=farm.bakery,order=selectOrder(state,orderId);
  return !!order&&order.dueAt>state.clock&&hasAmounts(state.products,order.items);
 }
-function serve(farm,orderId){
+function serve(farm,orderId,now=Date.now()){
  const state=farm.bakery,order=selectOrder(state,orderId);
  if(!order||order.dueAt<=state.clock)return fail("This bakery customer has left.");
  if(!hasAmounts(state.products,order.items))return fail("Finish baking this order first.");
@@ -281,8 +451,8 @@ function serve(farm,orderId){
  state.orders=state.orders.filter(candidate=>candidate!==order);
  state.nextOrderAt=Math.min(state.nextOrderAt,state.clock+3000);
  state.sold++;
- rules.recordCoins(farm,order.reward,"revenue");
- return {ok:true,action:"serveBakery",order,earned:order.reward,message:`Served ${order.name} · ${order.reward} coins`};
+ rules.recordCoins(farm,order.reward,"revenue",now);
+ return {ok:true,action:"serveBakery",order,earned:order.reward,message:`Served ${order.name} · ${order.reward} gold`};
 }
 function wholesaleDetails(farm){
  const state=farm.bakery,reserved={},items={};
@@ -306,16 +476,19 @@ function wholesale(farm){
  takeAmounts(farm.bakery.products,items);
  rules.recordCoins(farm,earned,"revenue");
  return {ok:true,action:"wholesaleBakery",items,count,earned,
-  message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} coins`};
+  message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} gold`};
 }
 
 function nextOrder(state,licensed){
  const id=state.nextOrderId++;
  const start=(id-1)%CUSTOMERS.length;
- const available=CUSTOMERS.map((customer,index)=>index).filter(index=>!state.orders.some(order=>order.customer===index));
+ const available=CUSTOMERS.map((customer,index)=>index).filter(index=>(state.level>=4||CUSTOMERS[index].kind!=="premium")&&
+  !state.orders.some(order=>order.customer===index));
  const customer=available.find(index=>index>=start)??available[0];
  const {kind,patience}=CUSTOMERS[customer];
- const recipe=licensed[(id-1)%licensed.length],count=kind==="bulk"?3+id%3:1+Number(id%3===0);
+ const premiumRecipes=kind==="premium"?licensed.filter(id=>RECIPES[id].level>=3):[];
+ const selection=premiumRecipes?.length?premiumRecipes:licensed;
+ const recipe=selection[(id-1)%selection.length],count=kind==="premium"?4:kind==="bulk"?3+id%3:1+Number(id%3===0);
  const items={[recipe]:count};
  if(kind==="bulk"&&state.level>=2&&licensed.length>1)items[licensed[id%licensed.length]]=2;
  return orderFor(id,customer,items,state.clock,state.clock+patience);
@@ -335,14 +508,14 @@ function feedAnimals(farm,id,crop){
 }
 function collectAnimals(farm,id){
  const {spec,pen}=livestockInfo(farm,id);
- const quantity=Math.min(pen.stored,PANTRY_LIMIT-(farm.bakery.pantry[spec.product]||0));
- if(!quantity)return fail(pen.stored?"The bakery pantry is full.":"No products ready to collect.");
+ const quantity=Math.min(pen.stored,pantryRoom(farm,spec.product));
+ if(quantity<=0)return fail(pen.stored?"The bakery pantry is full.":"No products ready to collect.");
  addPantry(farm,spec.product,quantity);pen.stored-=quantity;
  return {ok:true,action:"collectAnimal",pen:id,message:`Collected ${quantity} ${spec.product}.`};
 }
 function buyAnimal(farm,id){
  const {spec,pen,limit}=livestockInfo(farm,id);
- if(pen.animals>=limit||!enoughCoins(farm,spec.animalPrice))return fail("An open animal space and enough coins are required.");
+ if(pen.animals>=limit||!enoughCoins(farm,spec.animalPrice))return fail("An open animal space and enough gold are required.");
  rules.recordCoins(farm,-spec.animalPrice);pen.animals++;
  return {ok:true,action:"buyAnimal",pen:id,message:`${spec.animal} added.`};
 }
@@ -352,7 +525,7 @@ function automateAnimals(farm,id){
  rules.recordCoins(farm,-spec.automation);pen.automatic=true;
  return {ok:true,action:"automate",pen:id,message:"Automatic feeding and collection installed."};
 }
-function tickLivestock(farm,id,events){
+function tickLivestock(farm,id,events,now){
  const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id),state=farm.bakery;
  if(!tier)return;
  if(due&&due<=state.clock){
@@ -360,16 +533,101 @@ function tickLivestock(farm,id,events){
   state[spec.due]=0;
   events.push({type:"livestock-ready",pen:id,message:`${INGREDIENTS[spec.product].name} ready to collect.`});
  }
- if(!pen.automatic)return;
+ const worker=state.staff[id];
+ if(!pen.automatic&&(!worker.hired||worker.paidUntil<=now))return;
  if(pen.stored&&collectAnimals(farm,id).ok)events.push({type:"ingredient",ingredient:spec.product});
  const crop=spec.feed.find(crop=>(farm.market.stock[crop]||0)>=feedCount);
  if(crop&&feedAnimals(farm,id,crop).ok)events.push({type:"feed",pen:id});
 }
-function tick(farm,deltaMs){
+function staffCapacity(farm){
+ return {used:rules.housingUsed(farm),capacity:rules.housingCapacity(farm)};
+}
+function validAssignment(id,value){
+ return value===""||id==="baker"&&Object.hasOwn(RECIPES,value)||id==="processor"&&Object.hasOwn(PROCESSING,value);
+}
+function staffStatus(farm,id,now=Date.now()){
+ if(!Object.hasOwn(STAFF,id))return "locked";
+ const state=farm.bakery,staff=state.staff[id];
+ if(staff.hired)return staff.paidUntil>now?"working":"unpaid";
+ const {used,capacity}=staffCapacity(farm);
+ const facility=id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
+  Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:state.level;
+ return facility&&used<capacity?"available":"locked";
+}
+function canHireStaff(farm,id,now=Date.now()){
+ if(staffStatus(farm,id,now)!=="available")return false;
+ const {hirePrice,dailyWage}=STAFF[id];
+ return enoughCoins(farm,hirePrice+dailyWage);
+}
+function hireStaff(farm,id,now=Date.now()){
+ if(!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
+ const {hirePrice,dailyWage,name}=STAFF[id];
+ rules.recordCoins(farm,-hirePrice,"expenses",now);rules.recordCoins(farm,-dailyWage,"wages",now);
+ farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:now+rules.WORKER_DAY_MS};
+ return {ok:true,action:"hireStaff",staff:id,spent:hirePrice+dailyWage,message:`${name} started a paid shift.`};
+}
+function dismissStaff(farm,id){
+ if(!farm.bakery.staff[id]?.hired)return fail("This worker has not been hired.");
+ farm.bakery.staff[id]=emptyStaff();
+ return {ok:true,action:"dismissStaff",staff:id,message:`${STAFF[id].name} dismissed.`};
+}
+function assignStaff(farm,id,value,target=12){
+ const staff=farm.bakery.staff[id];
+ if(!staff?.hired||!["baker","processor"].includes(id)||!validAssignment(id,value))return fail("Choose a valid work assignment.");
+ if(value&&id==="baker"&&!farm.bakery.licenses[value])return fail("Unlock this recipe to assign it.");
+ if(value&&id==="processor"&&!farm.bakery.factories[PROCESSING[value].facility].tier)return fail("Build this factory to assign it.");
+ staff.assignment=value;
+ staff.target=integer(Number(target),1,120,12);
+ return {ok:true,action:"assignStaff",staff:id,message:value?"Work assignment saved.":"Automatic batches paused."};
+}
+function tickPayroll(farm,now,events){
+ for(const [id,spec] of Object.entries(STAFF)){
+  const worker=farm.bakery.staff[id];
+  if(!worker.hired||worker.paidUntil>now||!enoughCoins(farm,spec.dailyWage))continue;
+  rules.recordCoins(farm,-spec.dailyWage,"wages",now);
+  worker.paidUntil=now+rules.WORKER_DAY_MS;
+  events.push({type:"staff-paid",staff:id,spent:spec.dailyWage});
+ }
+}
+function tickWorkshopStaff(farm,id,now,events){
+ const state=farm.bakery,worker=state.staff[id];
+ if(!worker.hired||worker.paidUntil<=now||worker.nextAt>state.clock)return;
+ worker.nextAt=state.clock+STAFF_INTERVAL_MS;
+ const assignment=worker.assignment;
+ if(id==="processor"){
+  if(assignment&&(state.pantry[assignment]||0)+queuedIngredient(farm,assignment)<worker.target&&canStartProcess(farm,assignment)){
+   const result=startProcess(farm,assignment,now);
+   events.push({type:"process-start",facility:result.facility,product:assignment});
+  }
+  return;
+ }
+ const readyOrder=state.orders.find(order=>canServe(farm,order.id));
+ if(readyOrder){
+  const result=serve(farm,readyOrder.id,now);
+  events.push({type:"staff-served",staff:id,order:result.order,earned:result.earned,message:result.message});
+  return;
+ }
+ const oven=state.jobs.find(job=>bakeStage(state,job).readyToTend);
+ if(oven){
+  tendBake(farm,oven.id);
+  events.push({type:"staff-tended",staff:id,recipe:oven.recipe});
+  return;
+ }
+ if(!assignment)return;
+ const demand=state.orders.reduce((sum,order)=>sum+(order.items[assignment]||0),0);
+ const stock=(state.products[assignment]||0)+state.jobs.filter(job=>job.recipe===assignment).length*RECIPES[assignment].yield;
+ if(stock<demand&&canBake(farm,assignment)){
+  bake(farm,assignment,now);
+  events.push({type:"staff-baking",staff:id,recipe:assignment});
+ }
+}
+function tick(farm,deltaMs,now=Date.now()){
  const state=farm.bakery,events=[];
  if(!state.level||!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  state.clock+=Math.floor(deltaMs);
- for(const id of Object.keys(LIVESTOCK))tickLivestock(farm,id,events);
+ tickPayroll(farm,now,events);
+ for(const id of Object.keys(LIVESTOCK))tickLivestock(farm,id,events,now);
+ tickFactories(farm,events);
  state.jobs=state.jobs.filter(job=>{
   if(job.dueAt>state.clock)return true;
   const spec=RECIPES[job.recipe];
@@ -392,14 +650,18 @@ function tick(farm,deltaMs){
    events.push({type:"arrival",order,message:`${order.name} placed a bakery order.`});
   }
  }
+ for(const id of ["baker","processor"])tickWorkshopStaff(farm,id,now,events);
  return {changed:events.length>0,events};
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
+ FACILITIES,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,
+ PANTRY_TIERS,pantryCapacity,canUpgradePantry,upgradePantry,
+ STAFF,staffStatus,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  LIVESTOCK,livestockInfo,feedAnimals,collectAnimals,buyAnimal,automateAnimals,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,bake,canServe,serve,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,bake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);
