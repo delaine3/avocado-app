@@ -153,3 +153,17 @@
   #bakeryDialog .bakery-tabs button { font-size: 12px; }
   .bakery-pantry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+#bakeryDialog .bakery-card { gap: 3px; padding: 8px; }
+#bakeryDialog .bakery-card h3 { font-size: 14px; }
+.bakery-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.bakery-chip { padding: 2px 5px; border-radius: 6px; background: #e5edcf; color: #3a572e; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bakery-chip[data-ready="false"] { background: #f5dcca; color: #863d27; }
+.bakery-recipe-detail summary { cursor: pointer; font-size: 12px; color: #704a30; min-height: 28px; padding-block: 4px; }
+.bakery-job progress, .homestead progress { display: block; width: 100%; accent-color: #567a3e; }
+#bakeryDialog .dialog-actions { margin-block: 7px; }
+.homestead { width: min(430px, calc(100% - 24px)); }
+.homestead .bakery-heading button { min-width: 44px; padding: 0; }
+.homestead h3 { margin-bottom: 4px; font-size: 15px; }
+.homestead .dialog-actions { margin-block: 8px; }
+.homestead caption { text-align: left; color: #596744; font-size: 12px; }

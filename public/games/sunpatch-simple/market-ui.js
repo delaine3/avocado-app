@@ -30,14 +30,14 @@ function mount({getFarm,onChange,onGoMarket}){
  const dialog=$("marketDialog"),demandButton=$("marketDemand"),queue=$("marketOrders");
  const message=$("marketMessage"),stockRows=$("marketStockRows");
  const cards=new Map();
- let counter=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false;
+ let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false;
 
  function showMessage(value){
   message.hidden=!value;
   text(message,value||"");
  }
- function run(action){
-  if(!counter||!dialog.open)return;
+ function run(action,staffAction=false){
+  if(!(counter||staffAccess&&staffAction)||!dialog.open)return;
   const result=action(getFarm());
   if(result.ok)onChange(result);
   render();
@@ -52,14 +52,14 @@ function mount({getFarm,onChange,onGoMarket}){
   }
   render();
  }
- function show(atCounter,note){
+ function show(atCounter,note,staffOnly=false){
   if(!getFarm()?.market)return;
   if(!dialog.open&&document.querySelector("dialog[open]"))return;
-  counter=atCounter;
+  counter=atCounter;staffAccess=staffOnly;
   dialog.dataset.mode=counter?"counter":"forecast";
   confirmDismiss=false;
   showMessage(note);
-  selectTab(counter?"orders":"stock");
+  selectTab(staffOnly?"staff":counter?"orders":"stock");
   if(!dialog.open)dialog.showModal();
   render();
  }
@@ -174,10 +174,10 @@ function mount({getFarm,onChange,onGoMarket}){
   text($("marketStaffPay"),hired?`${dailyWage} coins each 24-hour shift while you play`:
    `${hirePrice} coins to hire ${name} · ${dailyWage} coins per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
-  hire.hidden=!counter||hired;
-  hire.disabled=!counter||!market.canHire(farm,now);
+  hire.hidden=!(counter||staffAccess)||hired;
+  hire.disabled=!(counter||staffAccess)||!market.canHire(farm,now);
   text(hire,`Hire ${name} · ${hirePrice+dailyWage} coins`);
-  dismiss.hidden=!counter||!hired;
+  dismiss.hidden=!(counter||staffAccess)||!hired;
   text(dismiss,confirmDismiss?`Confirm dismissal of ${name}`:`Dismiss ${name}`);
  }
  function render(events=[]){
@@ -215,15 +215,15 @@ function mount({getFarm,onChange,onGoMarket}){
  demandButton.addEventListener("click",()=>show(false));
  $("closeMarket").addEventListener("click",()=>dialog.close());
  $("marketGo").addEventListener("click",()=>{dialog.close();onGoMarket();});
- $("hireMarketWorker").addEventListener("click",()=>run(farm=>market.hire(farm,Date.now())));
+ $("hireMarketWorker").addEventListener("click",()=>run(farm=>market.hire(farm,Date.now()),true));
  $("dismissMarketWorker").addEventListener("click",()=>{
   if(!confirmDismiss){confirmDismiss=true;render();return;}
   confirmDismiss=false;
-  run(market.dismiss);
+  run(market.dismiss,true);
  });
  $("sellMarketSurplus").addEventListener("click",()=>run(market.wholesale));
  render();
- return {dialog,open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
+ return {dialog,openStaff:()=>show(false,undefined,true),open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
 }
 
 window.SunpatchMarketUI={mount};

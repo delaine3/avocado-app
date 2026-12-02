@@ -6,8 +6,10 @@
  const art="expansionArt";
  const reducedMotion=window.matchMedia("(prefers-reduced-motion: reduce)");
  const bakery={x:790,y:443};
- const dairy={x:471,y:357};
- const coop={x:985,y:299};
+ const dairy={x:619,y:312};
+ const coop={x:946,y:238};
+ const house={x:410,y:496};
+ const pens={dairy:{left:535,right:691,top:282,bottom:407},coop:{left:878,right:1004,top:209,bottom:309}};
  const trailerColors=[0xffffff,0xffe0b7,0xcfdec2];
  const trailerSpacing=87;
 
@@ -33,6 +35,23 @@
   if(!frame)return;
   view.sprite.setFrame(frame).setDisplaySize(size,size);
   view.shadow.setSize(size*.84,size*.147);
+ }
+
+ function fence(scene,rect){
+  const {left,right,top,bottom}=rect;
+  const back=scene.add.graphics().setDepth(top-30),front=scene.add.graphics().setDepth(bottom+2);
+  back.fillStyle(0x7d9e50,.29).fillRoundedRect(left,top,right-left,bottom-top,11);
+  const rail=(g,x1,y1,x2,y2)=>{
+   g.lineStyle(6,0x8d6137).lineBetween(x1,y1,x2,y2);
+   g.lineStyle(2,0xf5d79a).lineBetween(x1,y1-2,x2,y2-2);
+  };
+  rail(back,left,top,right,top);rail(back,left,top,left,bottom);rail(back,right,top,right,bottom);
+  const gate=(left+right)/2;
+  rail(front,left,bottom,gate-20,bottom);rail(front,gate+20,bottom,right,bottom);
+  for(const x of [left,gate-20,gate+20,right]){
+   front.fillStyle(0xc69b5c).fillRoundedRect(x-4,bottom-11,8,19,2);
+  }
+  return [back,front];
  }
 
  function irrigationView(scene,field){
@@ -134,18 +153,30 @@
  class ExpansionScenery{
   constructor(scene){
    this.scene=scene;
+   scene.add.ellipse(house.x,house.y-5,215,38,0x5d713d,.23).setDepth(house.y-5);
+   this.house={
+    main:scene.add.image(house.x,house.y,"farmArt",0).setOrigin(.5,1).setDepth(house.y),
+    wings:[-1,1].map(side=>scene.add.image(house.x+side*83,house.y-18,"farmArt",0)
+     .setOrigin(.5,1).setDisplaySize(165,165).setTint(0xe7d9af).setDepth(house.y-1))
+   };
+   this.pens=Object.fromEntries(Object.entries(pens).map(([id,rect])=>[id,fence(scene,rect)]));
+   this.indicators=Object.fromEntries(Object.entries({house,dairy,coop}).map(([id,point])=>[id,label(scene,point.x,point.y-100,28)]));
    this.bakery=building(scene,bakery,"bakery",255);
    this.dairy=building(scene,dairy,"dairy",164);
    this.coop=building(scene,coop,"coop",142);
    this.market=building(scene,{x:1172,y:493},"market-awning",388);
    this.bakeryLabel=label(scene,bakery.x,bakery.y-67);
    this.bakerySite=scene.add.graphics().setDepth(442);
-   this.cows=[{x:559,y:382},{x:425,y:398}].map((point,index)=>{
+   this.cows=[{x:565,y:346},{x:613,y:353},{x:665,y:352},{x:585,y:392},{x:639,y:391}].map((point,index)=>{
     const sprite=scene.add.image(point.x,point.y,art,"cow").setOrigin(.5,298/320)
-     .setDisplaySize(index?89:104,index?89:104).setFlipX(Boolean(index)).setDepth(point.y).setVisible(false);
+     .setDisplaySize(66,66).setFlipX(Boolean(index)).setDepth(point.y).setVisible(false);
     const shadow=scene.add.ellipse(point.x,point.y-1,index?60:70,14,0x5e693b,.28)
      .setDepth(point.y-2).setVisible(false);
-    return {sprite,shadow,size:index?89:104};
+    return {sprite,shadow,size:66};
+   });
+   this.hens=Array.from({length:8},(_,i)=>{
+    const x=896+i%4*27,y=263+Math.floor(i/4)*32;
+    return {sprite:scene.add.text(x,y,"🐔",{fontSize:"24px"}).setOrigin(.5,.87).setDepth(y).setVisible(false),x,y};
    });
    this.irrigation=farmRules.FIELDS.map(field=>irrigationView(scene,field));
    this.tow=scene.add.graphics().setDepth(-40);
@@ -164,10 +195,17 @@
   draw(farm,time=0){
    const marketTier=farm.market?.tier||0;
    const business=farm.bakery;
-   const current=`${marketTier}/${business?.level}/${business?.dairyLevel}/${business?.coopLevel}/${farm.unlocked>=6}`;
+   const current=`${marketTier}/${business?.level}/${business?.dairyLevel}/${business?.coopLevel}/${farm.unlocked>=6}/${farm.farmhouse}/${business?.livestock.dairy.animals}/${business?.livestock.coop.animals}`;
    if(current!==this.key){
     this.key=current;
     this.drawBuildings(farm,marketTier);
+   }
+   for(const [id,view] of Object.entries(this.indicators)){
+    if(id==="house")continue;
+    const {spec,pen,tier,due}=window.SunpatchBakery.livestockInfo(farm,id);
+    const badge=pen.stored?`${window.SunpatchBakery.INGREDIENTS[spec.product].icon} ${pen.stored}`:due?"⏳":"🌾";
+    if(view.text!==badge)view.setText(badge);
+    view.setVisible(Boolean(tier));
    }
    this.drawTrailers(farm);
    const animate=time-this.lastMist>=90;
@@ -198,10 +236,18 @@
    this.bakeryLabel.setVisible(Boolean(level||siteVisible)).setPosition(bakery.x,bakery.y-(level?154:50));
    this.bakeryLabel.setText(level===3?"Sunpatch Bakehouse":level?"Bakery":"＋ Bakery");
    setBuilding(this.bakery,level&&(level===1?"bakery":"bakery-grand"),[0,247,289,334][level]);
-   setBuilding(this.dairy,dairyLevel&&"dairy",159+dairyLevel*10);
-   setBuilding(this.coop,coopLevel&&"coop",128+coopLevel*13);
+   setBuilding(this.dairy,dairyLevel&&"dairy",126+dairyLevel*8);
+   setBuilding(this.coop,coopLevel&&"coop",96+coopLevel*9);
+   this.house.main.setDisplaySize(234+farm.farmhouse*13,234+farm.farmhouse*13);
+   this.house.wings.forEach((sprite,index)=>sprite.setVisible(farm.farmhouse>index));
+   this.indicators.house.setPosition(house.x,house.y-169-farm.farmhouse*12).setText("🏡 Farmhouse");
+   this.indicators.dairy.setY(dairy.y-121);
+   this.indicators.coop.setY(coop.y-100);
+   this.pens.dairy.forEach(view=>view.setVisible(Boolean(dairyLevel)));
+   this.pens.coop.forEach(view=>view.setVisible(Boolean(coopLevel)));
+   this.hens.forEach(({sprite},index)=>sprite.setVisible(farm.bakery.livestock.coop.animals>index));
    this.cows.forEach(({sprite,shadow},index)=>{
-    sprite.setVisible(dairyLevel>index);
+    sprite.setVisible(farm.bakery.livestock.dairy.animals>index);
     shadow.setVisible(sprite.visible);
    });
    setBuilding(this.market,marketTier&&(marketTier===1?"market-awning":"market-grand"),marketTier===2?442:390);
@@ -256,15 +302,31 @@
    cargo.forEach(piece=>piece.setVisible(false));
   }
 
+  anchor(id){return {dairy,coop,house,bakery}[id]||house;}
+
   blocked(farm,x,y){
+   if(Math.abs(x-house.x)<(farm.farmhouse?134:90)&&y>house.y-50&&y<house.y+1)return true;
+   for(const [id,rect] of Object.entries(pens)){
+    if(!farm.bakery[window.SunpatchBakery.LIVESTOCK[id].level])continue;
+    const {left,right,top,bottom}=rect,between=x>left&&x<right;
+    if(between&&Math.abs(y-top)<5||
+     y>=top&&y<=bottom&&(Math.abs(x-left)<5||Math.abs(x-right)<5)||
+     between&&Math.abs(y-bottom)<5&&Math.abs(x-(left+right)/2)>20)return true;
+   }
    if(farm.bakery?.level&&Math.abs(x-bakery.x)<101&&y>bakery.y-66&&y<bakery.y-2)return true;
    if(farm.bakery?.dairyLevel&&Math.abs(x-dairy.x)<63&&y>dairy.y-48&&y<dairy.y)return true;
    return Boolean(farm.bakery?.coopLevel&&Math.abs(x-coop.x)<48&&y>coop.y-39&&y<coop.y);
   }
 
   hit(x,y){
+   for(const [id,actors] of [["dairy",this.cows],["coop",this.hens]]){
+    const rect=pens[id],building=this[id].sprite;
+    if(building.visible&&(building.getBounds().contains(x,y)||actors.some(({sprite})=>sprite.visible&&sprite.getBounds().contains(x,y))||
+     x>=rect.left-8&&x<=rect.right+8&&y>=rect.top-10&&y<=rect.bottom+8||
+     this.indicators[id].getBounds().contains(x,y)))return id;
+   }
+   if(this.house.main.getBounds().contains(x,y)||this.house.wings.some(sprite=>sprite.visible&&sprite.getBounds().contains(x,y)))return "house";
    if(this.bakeryLabel.visible&&Math.abs(x-bakery.x)<114&&y>bakery.y-191&&y<bakery.y+16)return "bakery";
-   if([this.dairy,this.coop].some(({sprite})=>sprite.visible&&sprite.getBounds().contains(x,y)))return "livestock";
    return null;
   }
  }
