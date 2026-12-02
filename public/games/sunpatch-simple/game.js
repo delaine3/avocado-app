@@ -70,6 +70,7 @@ const marketUI=window.SunpatchMarketUI.mount({
  onGoMarket:()=>scene?.goToMarket()
 });
 function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen();}
+marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
 }
@@ -839,8 +840,19 @@ class LittleFarm extends Phaser.Scene{
  fitCamera(){
   const w=this.scale.width,h=this.scale.height;
   if(!w||!h)return;
-  const narrow=w<620,short=h<530;
   const topEdge=$("fieldTools").getBoundingClientRect().bottom;
+  const camera=this.cameras.main;
+  if(w<=570&&h>=600&&marketUI.isOpen()&&marketUI.dialog.dataset.mode==="counter"){
+   // Keep the stall and the customer line in the window above the mobile counter sheet.
+   const visibleTop=topEdge+8,sheetTop=h*.45-10;
+   const zoom=Math.min((w-26)/480,(sheetTop-visibleTop)/430);
+   if(zoom>=.2){
+    camera.setZoom(zoom);
+    camera.centerOn(MARKET.x+36,485+(h-visibleTop-sheetTop)/(2*zoom));
+    return;
+   }
+  }
+  const narrow=w<620,short=h<530;
   const topInset=Math.min(h*.32,topEdge+10);
   const bottomInset=Math.min(h*.36,h-$("footer").getBoundingClientRect().top+13);
   const selectedField=rules.FIELDS[this.fieldPage];
@@ -856,7 +868,6 @@ class LittleFarm extends Phaser.Scene{
    left:centerX-w/(2*zoom)+34,right:centerX+w/(2*zoom)-34,
    top:centerY-safeHeight/(2*zoom)+90,bottom:centerY+safeHeight/(2*zoom)-13
   };
-  const camera=this.cameras.main;
   camera.setZoom(zoom);
   camera.centerOn(centerX,centerY+(bottomInset-topInset)/(2*zoom));
   camera.setBackgroundColor("#a9cd7b");
@@ -1347,6 +1358,7 @@ class LittleFarm extends Phaser.Scene{
   this.pointerDrag=null;
   this.input.keyboard?.resetKeys();
   marketUI.open(message);
+  this.fitCamera();
  }
  updateMarket(t,dt,now,active){
   if(active){
