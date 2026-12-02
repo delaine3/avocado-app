@@ -1,0 +1,230 @@
+/* Sunpatch Market counter and farm-side stock forecast. */
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const rules=window.SunpatchSimple,market=window.SunpatchMarket;
+const CROP_ORDER=Object.keys(rules.CROPS);
+const TABS={orders:"Orders",stock:"Stock",staff:"Staff"};
+
+function text(node,value){
+ if(node.textContent!==value)node.textContent=value;
+}
+function attribute(node,name,value){
+ if(node.getAttribute(name)!==value)node.setAttribute(name,value);
+}
+function make(tag,className,value){
+ const node=document.createElement(tag);
+ if(className)node.className=className;
+ if(value)node.textContent=value;
+ return node;
+}
+function itemList(items){
+ return CROP_ORDER.filter(id=>items[id]>0).map(id=>{
+  const crop=rules.CROPS[id];
+  return `${crop.icon} ${items[id]} ${items[id]===1?crop.singular:crop.plural}`;
+ }).join(" · ");
+}
+function lowStock(row){return row.stock>0&&row.stock<=2;}
+
+function mount({getFarm,onChange,onGoMarket}){
+ const dialog=$("marketDialog"),demandButton=$("marketDemand"),queue=$("marketOrders");
+ const message=$("marketMessage"),stockRows=$("marketStockRows");
+ const cards=new Map();
+ let counter=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false;
+
+ function showMessage(value){
+  message.hidden=!value;
+  text(message,value||"");
+ }
+ function run(action){
+  if(!counter||!dialog.open)return;
+  const result=action(getFarm());
+  if(result.ok)onChange(result);
+  render();
+  showMessage(result.message);
+ }
+ function selectTab(next){
+  if(tab!==next)confirmDismiss=false;
+  tab=next;
+  for(const [id,suffix] of Object.entries(TABS)){
+   $("market"+suffix+"Tab").setAttribute("aria-pressed",String(id===next));
+   $("market"+suffix+"Panel").hidden=id!==next;
+  }
+  render();
+ }
+ function show(atCounter,note){
+  if(!getFarm()?.market)return;
+  if(!dialog.open&&document.querySelector("dialog[open]"))return;
+  counter=atCounter;
+  dialog.dataset.mode=counter?"counter":"forecast";
+  confirmDismiss=false;
+  showMessage(note);
+  selectTab(counter?"orders":"stock");
+  if(!dialog.open)dialog.showModal();
+  render();
+ }
+ function addOrder(order){
+  const card=make("article","market-order");
+  card.dataset.marketOrder=order.id;
+  const header=make("div","market-order-header");
+  const avatar=make("span","market-order-portrait");
+  avatar.setAttribute("aria-hidden","true");
+  const who=make("div","market-order-who");
+  const name=make("h3");
+  name.id=`marketCustomer-${order.id}`;
+  const kind=make("p","market-order-kind");
+  who.append(name,kind);
+  card.setAttribute("aria-labelledby",name.id);
+  const clock=make("span","market-order-clock");
+  header.append(avatar,who,clock);
+  const request=make("p","market-request");
+  const availability=make("p","market-order-status");
+  const actions=make("div","market-order-actions");
+  const serve=make("button");
+  serve.type="button";
+  serve.dataset.marketAction="serve";
+  serve.addEventListener("click",()=>run(farm=>market.serve(farm,order.id)));
+  actions.append(serve);
+  const incentives={};
+  for(const [id,details] of Object.entries(market.INCENTIVES)){
+   const button=make("button","secondary",`${details.label} · ${details.price} 🪙`);
+   button.type="button";
+   button.dataset.marketAction=id;
+   button.title=`Adds ${details.extraMs/1000} seconds of patience`;
+   button.addEventListener("click",()=>run(farm=>market.incentivize(farm,order.id,id)));
+   incentives[id]=button;
+   actions.append(button);
+  }
+  card.append(header,request,availability,actions);
+  queue.append(card);
+  const view={card,avatar,name,kind,clock,request,availability,actions,serve,incentives};
+  cards.set(order.id,view);
+  return view;
+ }
+ function renderOrders(farm){
+  const {orders,stock,clock}=farm.market;
+  $("marketQueueEmpty").hidden=orders.length>0;
+  const active=new Set(orders.map(order=>order.id));
+  for(const [id,view] of cards){
+   if(active.has(id))continue;
+   if(view.card.contains(document.activeElement))$("marketOrdersTab").focus();
+   view.card.remove();
+   cards.delete(id);
+  }
+  for(const order of orders){
+   const view=cards.get(order.id)||addOrder(order);
+   if(view.avatarIndex!==order.avatar){
+    view.avatar.style.backgroundPosition=`${order.avatar*100/3}% 50%`;
+    view.avatarIndex=order.avatar;
+   }
+   text(view.name,order.name);
+   text(view.kind,order.kind==="bulk"?"Shop order · Bulk":"Household");
+   text(view.request,itemList(order.items));
+   const seconds=Math.max(0,Math.ceil((order.dueAt-clock)/1000));
+   text(view.clock,`${seconds}s`);
+   attribute(view.clock,"title",`${seconds} seconds of patience left`);
+   attribute(view.clock,"data-urgent",String(seconds<=15));
+   const missing={};
+   for(const [crop,quantity] of Object.entries(order.items)){
+    if(quantity>(stock[crop]||0))missing[crop]=quantity-(stock[crop]||0);
+   }
+   const summary=itemList(missing);
+   const incentive=market.INCENTIVES[order.incentive];
+   const reward=counter?"":` · ${order.reward} coins`;
+   const receipt=incentive?` · ${incentive.receipt}`:"";
+   text(view.availability,(summary?`Needs ${summary}`:"Ready to serve")+reward+receipt);
+   view.actions.hidden=!counter;
+   view.serve.disabled=!counter||!market.canServe(farm,order.id);
+   text(view.serve,`Serve · ${order.reward} coins`);
+   attribute(view.serve,"aria-label",`Serve ${order.name} for ${order.reward} coins`);
+   for(const [id,button] of Object.entries(view.incentives)){
+    button.hidden=!counter||Boolean(incentive);
+    button.disabled=!counter||!market.canIncentivize(farm,order.id,id);
+    const {label,price,extraMs}=market.INCENTIVES[id];
+    attribute(button,"aria-label",`${label} for ${order.name}, ${price} coins. Adds ${extraMs/1000} seconds.`);
+   }
+  }
+ }
+ function renderStock(farm,demand){
+  const key=JSON.stringify(demand);
+  if(stockKey!==key){
+   stockKey=key;
+   wholesalePayout=market.wholesaleValue(farm);
+   stockRows.replaceChildren(...demand.map(row=>{
+    const crop=rules.CROPS[row.crop];
+    const entry=make("tr");
+    const name=make("th",null,`${crop.icon} ${crop.name}`);
+    name.scope="row";
+    const balance=make("td",null,row.shortage?`Short ${row.shortage}`:row.surplus?`Surplus ${row.surplus}`:"Even");
+    balance.dataset.tone=row.shortage?"short":row.surplus?"surplus":"neutral";
+    entry.append(name,make("td",null,`${row.stock}${lowStock(row)?" · Low":""}`),make("td",null,String(row.requested)),balance);
+    return entry;
+   }));
+  }
+  $("marketWholesale").hidden=!counter||!wholesalePayout;
+  $("sellMarketSurplus").disabled=!counter||!wholesalePayout;
+  text($("sellMarketSurplus"),wholesalePayout?`Sell surplus · ${wholesalePayout} coins`:"Sell surplus");
+ }
+ function renderStaff(farm,now){
+  const {name,hirePrice,dailyWage}=market.MARKET_WORKER;
+  const status=market.status(farm,now);
+  const hired=farm.market.worker.hired;
+  text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
+   status==="unpaid"?`${name} is off shift. You’re running the counter.`:"You’re running the counter");
+  text($("marketStaffPay"),hired?`${dailyWage} coins each 24-hour shift while you play`:
+   `${hirePrice} coins to hire ${name} · ${dailyWage} coins per shift`);
+  const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
+  hire.hidden=!counter||hired;
+  hire.disabled=!counter||!market.canHire(farm,now);
+  text(hire,`Hire ${name} · ${hirePrice+dailyWage} coins`);
+  dismiss.hidden=!counter||!hired;
+  text(dismiss,confirmDismiss?`Confirm dismissal of ${name}`:`Dismiss ${name}`);
+ }
+ function render(events=[]){
+  const farm=getFarm();
+  if(!farm?.market)return;
+  const demand=market.demand(farm);
+  const shortage=demand.reduce((max,row)=>row.shortage>(max?.shortage||0)?row:max,null);
+  const low=demand.find(lowStock);
+  const surplus=demand.reduce((max,row)=>row.surplus>(max?.surplus||0)?row:max,null);
+  const focus=shortage||low||surplus;
+  const crop=focus&&rules.CROPS[focus.crop];
+  demandButton.disabled=false;
+  attribute(demandButton,"data-tone",shortage?"short":low?"low":surplus?"surplus":"neutral");
+  text(demandButton,shortage?`Need ${crop.icon} ×${shortage.shortage}`:
+   low?`Low ${crop.icon} ×${low.stock}`:surplus?`Extra ${crop.icon} ×${surplus.surplus}`:"Market stock");
+  const signal=shortage?`Market demand. ${crop.name}, ${shortage.shortage} short.`:
+   low?`Market stock is low. ${crop.name}, ${low.stock} left.`:
+   surplus?`Market stock. ${crop.name}, ${surplus.surplus} in surplus.`:"";
+  attribute(demandButton,"aria-label",signal||"Market stock and demand");
+  text($("marketSignal"),signal);
+  if(!dialog.open)return;
+  const count=farm.market.orders.length;
+  const now=Date.now();
+  const onDuty=market.status(farm,now)==="working";
+  text($("marketSummary"),`${count} waiting · ${counter?(onDuty?`${market.MARKET_WORKER.name} serving`:"At the counter"):"Market forecast"}`);
+  $("marketGo").hidden=counter;
+  if(tab==="orders")renderOrders(farm);
+  if(tab==="stock")renderStock(farm,demand);
+  if(tab==="staff")renderStaff(farm,now);
+  const update=events.findLast?.(event=>event.type==="expired"||event.type==="served");
+  if(update?.message)showMessage(update.message);
+ }
+
+ for(const [id,suffix] of Object.entries(TABS))$("market"+suffix+"Tab").addEventListener("click",()=>selectTab(id));
+ demandButton.addEventListener("click",()=>show(false));
+ $("closeMarket").addEventListener("click",()=>dialog.close());
+ $("marketGo").addEventListener("click",()=>{dialog.close();onGoMarket();});
+ $("hireMarketWorker").addEventListener("click",()=>run(farm=>market.hire(farm,Date.now())));
+ $("dismissMarketWorker").addEventListener("click",()=>{
+  if(!confirmDismiss){confirmDismiss=true;render();return;}
+  confirmDismiss=false;
+  run(market.dismiss);
+ });
+ $("sellMarketSurplus").addEventListener("click",()=>run(market.wholesale));
+ render();
+ return {dialog,open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
+}
+
+window.SunpatchMarketUI={mount};
+})();

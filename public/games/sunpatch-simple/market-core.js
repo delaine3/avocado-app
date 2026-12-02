@@ -1,0 +1,255 @@
+/* Sunpatch market orders, inventory, customer patience, and shift wages. */
+(function(root){
+"use strict";
+const rules=typeof module==="object"&&module.exports?require("./core.js"):root.SunpatchSimple;
+const cropIds=Object.keys(rules.CROPS);
+const MAX_STOCK=1000000;
+const MAX_ORDERS=3;
+const ARRIVAL_MS=14000;
+const SERVICE_MS=2100;
+const MARKET_WORKER={name:"Rosa",hirePrice:325,dailyWage:48};
+const INCENTIVES={
+ tea:{label:"Offer tea",receipt:"Tea offered",price:4,extraMs:28000},
+ voucher:{label:"Give a voucher",receipt:"Voucher offered",price:9,extraMs:55000}
+};
+const CUSTOMERS=[
+ {name:"Nora",kind:"household",patience:82000,avatar:0},
+ {name:"Luis",kind:"household",patience:61000,avatar:1},
+ {name:"Priya",kind:"bulk",patience:118000,avatar:2},
+ {name:"Min",kind:"household",patience:104000,avatar:3},
+ {name:"Gabriel",kind:"bulk",patience:92000,avatar:1},
+ {name:"Samira",kind:"household",patience:73000,avatar:2}
+];
+
+function number(value,min,max,fallback){
+ return Number.isSafeInteger(value)&&value>=min&&value<=max?value:fallback;
+}
+function inventory(raw,max){
+ const stock={};
+ for(const crop of cropIds){
+  const count=number(raw?.[crop],1,max,0);
+  if(count)stock[crop]=count;
+ }
+ return stock;
+}
+function sum(items){return Object.values(items).reduce((total,count)=>total+count,0);}
+function value(items){
+ return Object.entries(items).reduce((total,[crop,count])=>total+rules.CROPS[crop].unitValue*count,0);
+}
+function orderFor(id,customer,items,createdAt,dueAt,incentive=""){
+ const {name,kind,avatar}=CUSTOMERS[customer];
+ const reward=Math.ceil(value(items)*(kind==="bulk"?1.28:1.12));
+ return {id,customer,name,kind,avatar,items,createdAt,dueAt,incentive,reward};
+}
+function initial(){
+ return {clock:0,stock:{},orders:[orderFor(1,0,{carrot:1},0,CUSTOMERS[0].patience)],
+  nextOrderId:2,nextArrivalAt:ARRIVAL_MS,nextServiceAt:0,served:0,missed:0,worker:{hired:false,paidUntil:0}};
+}
+function normalize(raw){
+ const market=initial();
+ if(!raw||typeof raw!=="object")return market;
+ market.clock=number(raw.clock,0,Number.MAX_SAFE_INTEGER,0);
+ market.stock=inventory(raw.stock,MAX_STOCK);
+ market.nextOrderId=number(raw.nextOrderId,2,Number.MAX_SAFE_INTEGER,2);
+ market.nextArrivalAt=number(raw.nextArrivalAt,0,Number.MAX_SAFE_INTEGER,market.clock);
+ market.nextServiceAt=number(raw.nextServiceAt,0,Number.MAX_SAFE_INTEGER,market.clock);
+ market.served=number(raw.served,0,Number.MAX_SAFE_INTEGER,0);
+ market.missed=number(raw.missed,0,Number.MAX_SAFE_INTEGER,0);
+ if(raw.worker?.hired===true){
+  market.worker={hired:true,paidUntil:number(raw.worker.paidUntil,0,8.64e15,0)};
+ }
+ if(Array.isArray(raw.orders)){
+  const seen=new Set();
+  market.orders=[];
+  for(const rawOrder of raw.orders.slice(0,MAX_ORDERS)){
+   const id=number(rawOrder?.id,1,Number.MAX_SAFE_INTEGER-1,0);
+   const customer=number(rawOrder?.customer,0,CUSTOMERS.length-1,-1);
+   const items=inventory(rawOrder?.items,36);
+   const createdAt=number(rawOrder?.createdAt,0,market.clock,0);
+   const dueAt=number(rawOrder?.dueAt,createdAt+1,Number.MAX_SAFE_INTEGER,0);
+   if(!id||seen.has(id)||customer<0||!dueAt||!sum(items))continue;
+   const incentive=Object.hasOwn(INCENTIVES,rawOrder.incentive)?rawOrder.incentive:"";
+   market.orders.push(orderFor(id,customer,items,createdAt,dueAt,incentive));
+   market.nextOrderId=Math.max(market.nextOrderId,id+1);
+   seen.add(id);
+  }
+ }
+ return market;
+}
+
+function nextCustomer(farm,id,orders){
+ const found=orders.map(order=>order.customer);
+ const bulkEligible=farm.unlocked>=5||farm.harvests>=8||farm.carrier>=2;
+ const start=(id-1)%CUSTOMERS.length;
+ for(let offset=0;offset<CUSTOMERS.length;offset++){
+  const index=(start+offset)%CUSTOMERS.length;
+  if(!found.includes(index)&&(bulkEligible||CUSTOMERS[index].kind==="household"))return index;
+ }
+ return 0;
+}
+function nextOrder(farm,market){
+ const id=market.nextOrderId++;
+ const customer=nextCustomer(farm,id,market.orders);
+ const {kind,patience}=CUSTOMERS[customer];
+ const crops=cropIds.filter(crop=>rules.hasCrop(farm,crop));
+ const crop=crops[(id-1)%crops.length];
+ const size=kind==="bulk"?Math.min(12,3+Math.floor(farm.unlocked/4)+id%3):
+  farm.unlocked<3&&farm.carrier===0?1:1+id%Math.min(4,Math.max(2,farm.carrier+1));
+ const items={[crop]:size};
+ if(kind==="bulk"&&crops.length>1&&id%2===0){
+  items[crops[id%crops.length]]=Math.max(1,Math.floor(size/2));
+ }
+ return orderFor(id,customer,items,market.clock,market.clock+patience);
+}
+function orderById(farm,orderId){
+ const id=typeof orderId==="string"?Number(orderId):orderId;
+ return farm.market.orders.find(order=>order.id===id);
+}
+function ready(farm,order){
+ return !!order&&farm.market.clock<order.dueAt&&
+  Object.entries(order.items).every(([crop,count])=>(farm.market.stock[crop]||0)>=count);
+}
+function canServe(farm,orderId){return ready(farm,orderById(farm,orderId));}
+function removeStock(stock,items){
+ for(const [crop,count] of Object.entries(items)){
+  stock[crop]-=count;
+  if(!stock[crop])delete stock[crop];
+ }
+}
+function serve(farm,orderId){
+ const market=farm.market;
+ const order=orderById(farm,orderId);
+ if(!order||market.clock>=order.dueAt)return {ok:false,message:"This customer has left."};
+ if(!ready(farm,order))return {ok:false,message:`Bring the rest of ${order.name}’s order to the market.`};
+ removeStock(market.stock,order.items);
+ market.orders=market.orders.filter(candidate=>candidate!==order);
+ market.served++;
+ market.nextArrivalAt=Math.min(market.nextArrivalAt,market.clock+(market.orders.length?4500:450));
+ farm.coins+=order.reward;
+ return {ok:true,action:"serve",order,count:sum(order.items),earned:order.reward,
+  message:`Served ${order.name} · ${order.reward} coins`};
+}
+function deposit(farm){
+ const count=rules.totalProduce(farm);
+ if(!count)return {ok:false,message:"Harvest produce to stock the market."};
+ const cargo=rules.normalizeInventory(farm.carriedByCrop,farm.carried);
+ const loaded=rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
+ for(const [crop,amount] of Object.entries(loaded))cargo[crop]=(cargo[crop]||0)+amount;
+ const stock=farm.market.stock;
+ if(Object.entries(cargo).some(([crop,amount])=>(stock[crop]||0)+amount>MAX_STOCK)){
+  return {ok:false,message:"Clear space in the market before adding more produce."};
+ }
+ for(const [crop,amount] of Object.entries(cargo))stock[crop]=(stock[crop]||0)+amount;
+ farm.carried=farm.loaded=0;
+ farm.carriedByCrop={};
+ farm.loadedByCrop={};
+ return {ok:true,action:"deposit",count,cargo,message:`Stocked the market with ${count} ${count===1?"item":"items"}`};
+}
+function demand(farm){
+ const {clock,orders,stock}=farm.market;
+ const requested={};
+ for(const order of orders){
+  if(order.dueAt<=clock)continue;
+  for(const [crop,count] of Object.entries(order.items))requested[crop]=(requested[crop]||0)+count;
+ }
+ return cropIds.filter(crop=>rules.hasCrop(farm,crop)||stock[crop]||requested[crop]).map(crop=>{
+  const available=stock[crop]||0,wanted=requested[crop]||0;
+  return {crop,stock:available,requested:wanted,shortage:Math.max(0,wanted-available),surplus:Math.max(0,available-wanted)};
+ });
+}
+function wholesaleDetails(farm){
+ const items=Object.fromEntries(demand(farm).filter(row=>row.surplus).map(row=>[row.crop,row.surplus]));
+ const earned=Object.entries(items).reduce((total,[crop,count])=>total+count*Math.floor(rules.CROPS[crop].unitValue*.7),0);
+ return {items,count:sum(items),earned};
+}
+function wholesaleValue(farm){return wholesaleDetails(farm).earned;}
+function wholesale(farm){
+ const {items,count,earned}=wholesaleDetails(farm);
+ if(!count)return {ok:false,message:"Current orders need all your market stock."};
+ removeStock(farm.market.stock,items);
+ farm.coins+=earned;
+ return {ok:true,action:"wholesale",count,earned,cargo:items,message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} coins`};
+}
+
+function canIncentivize(farm,orderId,incentiveId="tea"){
+ const order=orderById(farm,orderId);
+ const incentive=Object.hasOwn(INCENTIVES,incentiveId)?INCENTIVES[incentiveId]:null;
+ return !!order&&!!incentive&&farm.market.clock<order.dueAt&&!order.incentive&&
+  farm.coins>=incentive.price+rules.seedReserve(farm);
+}
+function incentivize(farm,orderId,incentiveId="tea"){
+ const order=orderById(farm,orderId);
+ if(!order||farm.market.clock>=order.dueAt)return {ok:false,message:"This customer has left."};
+ if(order.incentive)return {ok:false,message:`${order.name} is already waiting longer.`};
+ const incentive=Object.hasOwn(INCENTIVES,incentiveId)?INCENTIVES[incentiveId]:null;
+ if(!incentive)return {ok:false,message:"Choose an incentive first."};
+ if(!canIncentivize(farm,orderId,incentiveId))return {ok:false,message:`Save ${incentive.price+rules.seedReserve(farm)} coins to offer this incentive.`};
+ farm.coins-=incentive.price;
+ order.incentive=incentiveId;
+ order.dueAt+=incentive.extraMs;
+ return {ok:true,action:"incentivize",order,spent:incentive.price,message:`${order.name} will wait ${incentive.extraMs/1000} seconds longer.`};
+}
+
+function status(farm,now=Date.now()){
+ const {worker}=farm.market;
+ if(!worker.hired)return "player";
+ return worker.paidUntil>now?"working":"unpaid";
+}
+function canHire(farm){
+ return !farm.market.worker.hired&&farm.coins>=MARKET_WORKER.hirePrice+MARKET_WORKER.dailyWage+rules.seedReserve(farm);
+}
+function hire(farm,now=Date.now()){
+ const {name,hirePrice,dailyWage}=MARKET_WORKER;
+ if(farm.market.worker.hired)return {ok:false,message:`${name} is already hired.`};
+ const cost=hirePrice+dailyWage;
+ if(!canHire(farm))return {ok:false,message:`Save ${cost+rules.seedReserve(farm)} coins to hire ${name}.`};
+ farm.coins-=cost;
+ farm.market.worker={hired:true,paidUntil:now+rules.WORKER_DAY_MS};
+ farm.market.nextServiceAt=farm.market.clock+SERVICE_MS;
+ return {ok:true,action:"hire",spent:cost,message:`${name} hired for the market`};
+}
+function dismiss(farm){
+ if(!farm.market.worker.hired)return {ok:false,message:"You’re already running the market."};
+ farm.market.worker={hired:false,paidUntil:0};
+ return {ok:true,action:"dismiss",message:`${MARKET_WORKER.name} dismissed`};
+}
+function tick(farm,deltaMs,now=Date.now()){
+ const events=[];
+ if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
+ const market=farm.market;
+ market.clock+=Math.floor(deltaMs);
+ market.orders=market.orders.filter(order=>{
+  if(order.dueAt>market.clock)return true;
+  market.missed++;
+  events.push({type:"expired",order,message:`${order.name} left without their order.`});
+  return false;
+ });
+ const {name,dailyWage}=MARKET_WORKER;
+ if(status(farm,now)==="unpaid"&&farm.coins>=dailyWage+rules.seedReserve(farm)){
+  farm.coins-=dailyWage;
+  market.worker.paidUntil=now+rules.WORKER_DAY_MS;
+  events.push({type:"payroll",spent:dailyWage,message:`Paid ${name} ${dailyWage} coins for today’s shift.`});
+ }
+ if(status(farm,now)==="working"&&market.clock>=market.nextServiceAt){
+  const order=market.orders.find(candidate=>ready(farm,candidate));
+  if(order){
+   const result=serve(farm,order.id);
+   market.nextServiceAt=market.clock+SERVICE_MS;
+   events.push({type:"served",worker:name,...result});
+  }
+ }
+ const queueSize=farm.unlocked>=6?3:farm.unlocked>=2?2:1;
+ if(market.clock>=market.nextArrivalAt&&market.orders.length<queueSize){
+  const order=nextOrder(farm,market);
+  market.orders.push(order);
+  market.nextArrivalAt=market.clock+ARRIVAL_MS;
+  events.push({type:"arrival",order,message:`${order.name} placed an order.`});
+ }
+ return {changed:events.length>0,events};
+}
+
+const api={MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,serve,canServe,canIncentivize,
+ incentivize,hire,canHire,dismiss,status,demand,wholesale,wholesaleValue,wholesaleDetails};
+if(typeof module==="object"&&module.exports)module.exports=api;
+root.SunpatchMarket=api;
+})(typeof window!=="undefined"?window:globalThis);

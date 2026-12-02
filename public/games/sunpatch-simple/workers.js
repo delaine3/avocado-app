@@ -13,9 +13,7 @@
   {rim:0xa27033,front:0xdca252,side:0xb4773b,band:0xe2ba6d}
  ];
  const MARKERS={
-  available:{color:0x41672d,symbol:"+",label:"Hire"},
-  working:{color:0x526248,symbol:"···",label:"Crew"},
-  unpaid:{color:0x8b532e,symbol:"!",label:"Crew"}
+  available:{color:0x41672d,symbol:"+",label:"Hire"}
  };
 
  function fieldPoints(field){

@@ -120,6 +120,8 @@
     .station-controls button:hover:not(:disabled), #settingsBtn:hover { background: #faeac3; }
     .station-controls button:disabled { opacity: .6; }
     .station-controls button[hidden] { display: none; }
+    #fieldWorkerBtn { width: 44px; padding: 0; font-size: 18px; }
+    #fieldWorkerBtn[data-attention="true"] { background: #f6e1a8; }
     #upgradePrice { display: block; font-size: 11px; font-weight: 650; }
     #loadBtn:not(:disabled) { background: #f8dca0; }
 
@@ -192,6 +194,47 @@
     .crate-stock { padding: 8px 10px; border-radius: 10px; background: #f2e7c9; font-weight: 800; }
     #resetError { color: #8a3e2b; }
 
+    #fieldTools #marketDemand {
+      margin-inline-start: auto;
+      background: #fff8e8;
+      white-space: nowrap;
+    }
+    #fieldTools #marketDemand[data-tone="short"], #fieldTools #marketDemand[data-tone="low"] { color: #65371f; background: #fae8ba; border-color: #c5a46a; }
+    #marketSignal { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    #fieldTools #marketDemand[data-tone="surplus"] { background: #eaf0d3; border-color: #aab886; }
+    #marketDialog { width: min(550px, calc(100% - 22px)); }
+    .market-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .market-heading h2 { margin: 0; }
+    #marketDialog .market-heading p { margin: 3px 0 0; color: #596744; }
+    #marketDialog #closeMarket { flex: none; width: 44px; padding: 0; font-size: 21px; }
+    .market-tabs { display: grid; grid-template-columns: repeat(3,1fr); gap: 5px; margin: 13px 0 11px; }
+    #marketDialog .market-tabs button { padding-inline: 6px; }
+    #marketDialog .market-tabs button[aria-pressed="false"] { background: #f4ead0; border-color: var(--rim); color: var(--ink); }
+    #marketMessage { padding: 7px 10px; border-radius: 9px; background: #e7edcf; }
+    .market-order { border: 1px solid var(--rim); padding: 9px; border-radius: 12px; background: #fffcf1; }
+    .market-order + .market-order { margin-top: 7px; }
+    .market-order-header { display: flex; gap: 8px; align-items: center; }
+    .market-order-who { min-width: 0; flex: 1; }
+    .market-order h3 { margin: 0; font-size: 15px; line-height: 1.25; }
+    #marketDialog .market-order-kind { margin: 2px 0 0; color: #596744; font-size: 12px; }
+    .market-order-portrait { flex: 0 0 44px; height: 44px; border-radius: 9px; background: #e6ebc8 url('/games/sunpatch-simple/sprites/worker_portraits.webp') no-repeat; background-size: 400% 100%; }
+    .market-order-clock { align-self: flex-start; padding: 2px 6px; border-radius: 6px; background: #edf1d5; color: #3c552f; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .market-order-clock[data-urgent="true"] { background: #f9e0b3; color: #733f28; }
+    #marketDialog .market-request { margin: 6px 0 3px; font-weight: 800; }
+    #marketDialog .market-order-status { margin: 0; color: #596744; font-size: 12px; }
+    .market-order-actions { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+    .market-order-actions[hidden] { display: none; }
+    #marketDialog .market-order-actions button { padding-inline: 9px; font-size: 12px; }
+    .market-stock { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; font-variant-numeric: tabular-nums; }
+    .market-stock th, .market-stock td { padding: 7px 3px; border-bottom: 1px solid var(--rim); }
+    .market-stock th { font-weight: 800; }
+    .market-stock [data-tone="short"] { color: #853f26; font-weight: 800; }
+    .market-stock [data-tone="surplus"] { color: #355831; font-weight: 800; }
+    .market-staff-profile { display: flex; gap: 10px; align-items: center; }
+    .market-staff-portrait { flex: 0 0 65px; height: 65px; border-radius: 12px; background: #e6ebc8 url('/games/sunpatch-simple/sprites/market_frames.webp') no-repeat 100% 0; background-size: 400% 100%; }
+    #marketStaffStatus { font-weight: 800; }
+    #marketDialog #marketGo { margin-top: 12px; width: 100%; }
+
     #loading, #fatal {
       position: absolute;
       z-index: 20;
@@ -211,7 +254,13 @@
       .station-controls button { padding-inline: 7px; }
     }
 
+    @media (max-width: 570px) and (min-height: 520px) {
+      #marketDialog[data-mode="counter"] { margin: auto auto max(10px, env(safe-area-inset-bottom)); max-height: 55vh; }
+      #marketDialog[data-mode="counter"]::backdrop { background: #293c274a; }
+    }
+
     @media (max-width: 420px) {
+      #fieldNav { column-gap: 4px; }
       #fieldNav button { padding-inline: 6px; }
     }
 
@@ -227,7 +276,10 @@
   </style>
   <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
   <script defer src="/games/sunpatch-simple/core.js"></script>
+  <script defer src="/games/sunpatch-simple/market-core.js"></script>
   <script defer src="/games/sunpatch-simple/workers.js"></script>
+  <script defer src="/games/sunpatch-simple/market-ui.js"></script>
+  <script defer src="/games/sunpatch-simple/market-scene.js"></script>
   <script defer src="/games/sunpatch-simple/game.js"></script>
 </head>
 <body>
@@ -255,16 +307,18 @@
     </select>
   </nav>
   <div id="fieldTools" role="group" aria-label="Field actions">
-    <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" hidden>＋ Hire worker</button>
     <button type="button" id="fieldCrateBtn" aria-haspopup="dialog">📦 Crate</button>
     <button type="button" id="seedLicensesBtn" aria-haspopup="dialog" hidden>🌱 Unlock seeds</button>
+    <button type="button" id="marketDemand" aria-label="Market demand" aria-haspopup="dialog" disabled>Market demand</button>
+    <span id="marketSignal" role="status"></span>
   </div>
   <div id="feedback" role="status" aria-live="polite"></div>
   <footer id="footer" aria-label="Farm controls">
     <div class="status"><span id="beds">Beds 1 / 24</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span></div>
     <div class="station-controls">
+      <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" aria-label="Field worker" hidden>👤</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
-      <button type="button" id="sellBtn" disabled>Sell</button>
+      <button type="button" id="sellBtn" disabled>Market</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
         <span id="upgradePrice">35 coins</span>
@@ -304,8 +358,22 @@
     <p id="crateMessage" role="status" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="collectBtn" disabled>Collect</button>
+      <button type="button" id="loadCrateBtn" hidden disabled>Load vehicle</button>
       <button type="button" id="upgradeCrateBtn" class="secondary">Upgrade crate</button>
+      <button type="button" id="haulerBtn" class="secondary" aria-haspopup="dialog" hidden>Hire hauler</button>
       <button type="button" id="closeCrate" class="secondary" autofocus>Back</button>
+    </div>
+  </dialog>
+  <dialog id="hauler" class="farm-dialog" aria-labelledby="haulerTitle">
+    <h2 id="haulerTitle">Crate hauler</h2>
+    <p>Automatically loads produce from the current field’s crate while your vehicle is parked there.</p>
+    <p id="haulerPay" class="field-label"></p>
+    <p id="haulerStatus"></p>
+    <p id="haulerMessage" role="status" hidden></p>
+    <div class="dialog-actions">
+      <button type="button" id="hireHaulerBtn" hidden>Hire hauler</button>
+      <button type="button" id="dismissHaulerBtn" class="danger" hidden>Dismiss hauler</button>
+      <button type="button" id="closeHauler" class="secondary" autofocus>Back to crate</button>
     </div>
   </dialog>
   <dialog id="seedLicenses" class="farm-dialog" aria-labelledby="seedLicensesTitle">
@@ -314,6 +382,44 @@
     <div id="seedLicenseList"></div>
     <p id="seedLicenseMessage" role="status" hidden></p>
     <button type="button" id="closeSeeds" class="secondary" autofocus>Back</button>
+  </dialog>
+  <dialog id="marketDialog" class="farm-dialog" aria-labelledby="marketTitle">
+    <header class="market-heading">
+      <div><h2 id="marketTitle">Sunpatch Market</h2><p id="marketSummary"></p></div>
+      <button type="button" id="closeMarket" class="secondary" aria-label="Close market" autofocus>×</button>
+    </header>
+    <nav class="market-tabs" aria-label="Market sections">
+      <button type="button" id="marketOrdersTab" aria-controls="marketOrdersPanel" aria-pressed="true">Orders</button>
+      <button type="button" id="marketStockTab" aria-controls="marketStockPanel" aria-pressed="false">Stock</button>
+      <button type="button" id="marketStaffTab" aria-controls="marketStaffPanel" aria-pressed="false">Attendant</button>
+    </nav>
+    <p id="marketMessage" role="status" hidden></p>
+    <section id="marketOrdersPanel" aria-labelledby="marketOrdersTab">
+      <p id="marketQueueEmpty" hidden>No customers are waiting. More shoppers will arrive soon.</p>
+      <div id="marketOrders"></div>
+    </section>
+    <section id="marketStockPanel" aria-labelledby="marketStockTab" hidden>
+      <table class="market-stock">
+        <thead><tr><th scope="col">Crop</th><th scope="col">Stock</th><th scope="col">Queued</th><th scope="col">Balance</th></tr></thead>
+        <tbody id="marketStockRows"></tbody>
+      </table>
+      <div id="marketWholesale" hidden>
+        <p>Sell extra stock at a discount. Produce needed for current orders stays on the shelf.</p>
+        <button type="button" id="sellMarketSurplus" class="secondary" disabled>Sell surplus</button>
+      </div>
+    </section>
+    <section id="marketStaffPanel" aria-labelledby="marketStaffTab" hidden>
+      <div class="market-staff-profile">
+        <span class="market-staff-portrait" aria-hidden="true"></span>
+        <div><p id="marketStaffStatus"></p><p id="marketStaffPay"></p></div>
+      </div>
+      <p>A paid attendant serves orders as soon as the market has enough stock.</p>
+      <div class="dialog-actions">
+        <button type="button" id="hireMarketWorker" hidden>Hire Rosa</button>
+        <button type="button" id="dismissMarketWorker" class="danger" hidden>Dismiss Rosa</button>
+      </div>
+    </section>
+    <button type="button" id="marketGo" hidden>Go to market</button>
   </dialog>
   <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
     <h2 id="resetTitle">Reset this farm?</h2>
@@ -330,8 +436,9 @@
       <li>Pick a seed from the emoji menu. Tap a bed to plant, water, or pick.</li>
       <li>Finish harvests to qualify for new crops. Pay once to unlock each crop for any field.</li>
       <li>Hire from the ＋ in an eligible field. A paid worker tends that field and fills its crate.</li>
-      <li>Collect from a field’s crate and sell at the market. Each crate has its own upgrades.</li>
-      <li>Use Load at your parked vehicle to free your basket and keep picking.</li>
+      <li>Load the crate into your vehicle in one trip or hire a hauler from the crate.</li>
+      <li>Tap a field name to travel there. Your vehicle comes with you.</li>
+      <li>Bring produce to the market and serve waiting customers to earn coins.</li>
     </ol>
     <p>Drag or use the arrow keys to steer. With the map focused, press Enter to work the nearest bed.</p>
     <button type="button" id="closeGuide">Back to the farm</button>
