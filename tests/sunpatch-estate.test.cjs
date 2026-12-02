@@ -93,6 +93,7 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  assert.equal(farm.bakery.livestock.dairy.automatic,false);
  assert.equal(farm.bakery.livestock.coop.stored,0);
  const overdue=NOW+rules.WORKER_DAY_MS*5;
+ farm.dayClock=overdue;
  farm.coins=rules.SEED_COST;
  assert.equal(bakery.staffStatus(farm,"dairy",overdue),"unpaid");
  const unpaid=bakery.tick(farm,26000,overdue);
@@ -102,8 +103,8 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  farm.coins+=500;
  assert.ok(bakery.tick(farm,100,overdue).events.some(event=>event.type==="staff-paid"));
  assert.equal(farm.bakery.pantry.milk,4);
- assert.equal(farm.ledger[new Date(overdue).toISOString().slice(0,10)].wages,bakery.STAFF.dairy.dailyWage);
- assert.equal(farm.bakery.staff.dairy.paidUntil,overdue+rules.WORKER_DAY_MS);
+ assert.equal(farm.ledger[rules.ledgerDay(farm)].wages,bakery.STAFF.dairy.dailyWage);
+ assert.equal(farm.bakery.staff.dairy.paidUntil,rules.dayEnd(overdue));
  assert.equal(bakery.tick(farm,100,overdue).events.some(event=>event.type==="staff-paid"),false);
 });
 
@@ -164,5 +165,5 @@ test("premium bakery customers buy licensed estate goods at a higher price",()=>
  assert.equal(bakery.canServe(farm,order.id),false);
  farm.bakery.products.pineappleTart=4;
  assert.equal(bakery.serve(farm,order.id,NOW).earned,order.reward);
- assert.equal(farm.ledger[new Date(NOW).toISOString().slice(0,10)].revenue,order.reward);
+ assert.equal(farm.ledger[rules.ledgerDay(farm)].revenue,order.reward);
 });

@@ -199,7 +199,7 @@
    if(canAct)this.clock+=dt;
    for(const [index,location] of this.fields.entries()){
     const {field,crate,crateView,markerView,home}=location;
-    const status=this.job.status(state,index,now);
+    const status=this.job.status(state,index);
     if(!this.withoutStations){
      this.drawCrate(state,index,crateView,crate,state.unlocked>field.start);
      this.drawMarker(markerView,index===this.scene.fieldPage?status:null);

@@ -210,7 +210,7 @@ function incentivize(farm,orderId,incentiveId="tea"){
  return {ok:true,action:"incentivize",order,spent:incentive.price,message:`${order.name} will wait ${incentive.extraMs/1000} seconds longer.`};
 }
 
-function status(farm,now=Date.now()){
+function status(farm,now=farm.dayClock){
  const {worker}=farm.market;
  if(!worker.hired)return "player";
  return worker.paidUntil>now?"working":"unpaid";
@@ -218,13 +218,13 @@ function status(farm,now=Date.now()){
 function canHire(farm){
  return !farm.market.worker.hired&&farm.coins>=MARKET_WORKER.hirePrice+MARKET_WORKER.dailyWage+rules.seedReserve(farm);
 }
-function hire(farm,now=Date.now()){
+function hire(farm,now=farm.dayClock){
  const {name,hirePrice,dailyWage}=MARKET_WORKER;
  if(farm.market.worker.hired)return {ok:false,message:`${name} is already hired.`};
  const cost=hirePrice+dailyWage;
  if(!canHire(farm))return {ok:false,message:`Save ${cost+rules.seedReserve(farm)} gold to hire ${name}.`};
  rules.recordCoins(farm,-hirePrice);rules.recordCoins(farm,-dailyWage,"wages",now);
- farm.market.worker={hired:true,paidUntil:now+rules.WORKER_DAY_MS};
+ farm.market.worker={hired:true,paidUntil:rules.dayEnd(now)};
  farm.market.nextServiceAt=farm.market.clock+SERVICE_MS;
  return {ok:true,action:"hire",spent:cost,message:`${name} hired for the market`};
 }
@@ -233,7 +233,15 @@ function dismiss(farm){
  farm.market.worker={hired:false,paidUntil:0};
  return {ok:true,action:"dismiss",message:`${MARKET_WORKER.name} dismissed`};
 }
-function tick(farm,deltaMs,now=Date.now()){
+function payWorker(farm,now=farm.dayClock,events=[]){
+ const {name,dailyWage}=MARKET_WORKER;
+ if(status(farm,now)!=="unpaid"||farm.coins<dailyWage+rules.seedReserve(farm))return false;
+ rules.recordCoins(farm,-dailyWage,"wages");
+ farm.market.worker.paidUntil=rules.dayEnd(now);
+ events.push({type:"payroll",spent:dailyWage,message:`Paid ${name} ${dailyWage} gold for this Sunpatch day.`});
+ return true;
+}
+function tick(farm,deltaMs,now=farm.dayClock){
  const events=[];
  if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  const market=farm.market;
@@ -244,12 +252,8 @@ function tick(farm,deltaMs,now=Date.now()){
   events.push({type:"expired",order,message:`${order.name} left without their order.`});
   return false;
  });
- const {name,dailyWage}=MARKET_WORKER;
- if(status(farm,now)==="unpaid"&&farm.coins>=dailyWage+rules.seedReserve(farm)){
-  rules.recordCoins(farm,-dailyWage,"wages",now);
-  market.worker.paidUntil=now+rules.WORKER_DAY_MS;
-  events.push({type:"payroll",spent:dailyWage,message:`Paid ${name} ${dailyWage} gold for today’s shift.`});
- }
+ const {name}=MARKET_WORKER;
+ payWorker(farm,now,events);
  if(status(farm,now)==="working"&&market.clock>=market.nextServiceAt){
   const order=market.orders.find(candidate=>ready(farm,candidate));
   if(order){
@@ -269,7 +273,7 @@ function tick(farm,deltaMs,now=Date.now()){
 }
 
 const api={MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,serve,canServe,canIncentivize,
- incentivize,hire,canHire,dismiss,status,demand,wholesale,wholesaleValue,wholesaleDetails,
+ incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchMarket=api;

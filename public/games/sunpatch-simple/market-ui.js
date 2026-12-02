@@ -87,7 +87,7 @@ function mount({getFarm,onChange,onGoMarket}){
   actions.append(serve);
   const incentives={};
   for(const [id,details] of Object.entries(market.INCENTIVES)){
-   const button=make("button","secondary",`${details.label} · ${details.price} 🪙`);
+   const button=make("button","secondary",`${details.label} · ${details.price} gold`);
    button.type="button";
    button.dataset.marketAction=id;
    button.title=`Adds ${details.extraMs/1000} seconds of patience`;
@@ -171,7 +171,7 @@ function mount({getFarm,onChange,onGoMarket}){
   const hired=farm.market.worker.hired;
   text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
    status==="unpaid"?`${name} is off shift. You’re running the counter.`:"You’re running the counter");
-  text($("marketStaffPay"),hired?`${dailyWage} gold each 24-hour shift while you play`:
+  text($("marketStaffPay"),hired?`${dailyWage} gold per Sunpatch day`:
    `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
   hire.hidden=!(counter||staffAccess)||hired;
@@ -200,7 +200,7 @@ function mount({getFarm,onChange,onGoMarket}){
   text($("marketSignal"),signal);
   if(!dialog.open)return;
   const count=farm.market.orders.length;
-  const now=Date.now();
+  const now=farm.dayClock;
   const onDuty=market.status(farm,now)==="working";
   text($("marketSummary"),`${count} waiting · ${counter?(onDuty?`${market.MARKET_WORKER.name} serving`:"At the counter"):"Market forecast"}`);
   $("marketGo").hidden=counter;
@@ -215,7 +215,7 @@ function mount({getFarm,onChange,onGoMarket}){
  demandButton.addEventListener("click",()=>show(false));
  $("closeMarket").addEventListener("click",()=>dialog.close());
  $("marketGo").addEventListener("click",()=>{dialog.close();onGoMarket();});
- $("hireMarketWorker").addEventListener("click",()=>run(farm=>market.hire(farm,Date.now()),true));
+ $("hireMarketWorker").addEventListener("click",()=>run(farm=>market.hire(farm),true));
  $("dismissMarketWorker").addEventListener("click",()=>{
   if(!confirmDismiss){confirmDismiss=true;render();return;}
   confirmDismiss=false;

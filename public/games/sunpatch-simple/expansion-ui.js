@@ -55,7 +55,7 @@
    text("planterTitle",`${worker.name} · ${rules.FIELDS[field].shortName}`);
    text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
     status==="unpaid"?"Off shift until you can cover wages.":status==="working"?"On shift. Plants empty beds in this field.":"Hire a planter who rotates through up to three crops you choose.");
-   text("planterCosts",`${coins(worker.hirePrice)} to hire · ${coins(worker.dailyWage)} per 24-hour shift. Planting uses seed money.`);
+   text("planterCosts",`${coins(worker.hirePrice)} to hire · ${coins(worker.dailyWage)} per Sunpatch day. Planting uses seed money.`);
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
    $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);

@@ -504,7 +504,7 @@ function feedAnimals(farm,id,crop){
  if(!spec.feed.includes(crop)||(farm.market.stock[crop]||0)<feedCount)return fail("Deliver enough feed crops to the market.");
  takeAmounts(farm.market.stock,{[crop]:feedCount});
  farm.bakery[spec.due]=farm.bakery.clock+tier.intervalMs;
- return {ok:true,action:"feed",pen:id,message:`Fed with ${feedCount} ${rules.CROPS[crop].plural}.`};
+ return {ok:true,action:"feed",pen:id,crop,message:`Fed with ${feedCount} ${rules.CROPS[crop].plural}.`};
 }
 function collectAnimals(farm,id){
  const {spec,pen}=livestockInfo(farm,id);
@@ -535,9 +535,9 @@ function tickLivestock(farm,id,events,now){
  }
  const worker=state.staff[id];
  if(!pen.automatic&&(!worker.hired||worker.paidUntil<=now))return;
- if(pen.stored&&collectAnimals(farm,id).ok)events.push({type:"ingredient",ingredient:spec.product});
+ if(pen.stored&&collectAnimals(farm,id).ok)events.push({type:"ingredient",ingredient:spec.product,pen:id});
  const crop=spec.feed.find(crop=>(farm.market.stock[crop]||0)>=feedCount);
- if(crop&&feedAnimals(farm,id,crop).ok)events.push({type:"feed",pen:id});
+ if(crop&&feedAnimals(farm,id,crop).ok)events.push({type:"feed",pen:id,crop});
 }
 function staffCapacity(farm){
  return {used:rules.housingUsed(farm),capacity:rules.housingCapacity(farm)};
@@ -545,7 +545,7 @@ function staffCapacity(farm){
 function validAssignment(id,value){
  return value===""||id==="baker"&&Object.hasOwn(RECIPES,value)||id==="processor"&&Object.hasOwn(PROCESSING,value);
 }
-function staffStatus(farm,id,now=Date.now()){
+function staffStatus(farm,id,now=farm.dayClock){
  if(!Object.hasOwn(STAFF,id))return "locked";
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired)return staff.paidUntil>now?"working":"unpaid";
@@ -554,16 +554,16 @@ function staffStatus(farm,id,now=Date.now()){
   Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:state.level;
  return facility&&used<capacity?"available":"locked";
 }
-function canHireStaff(farm,id,now=Date.now()){
+function canHireStaff(farm,id,now=farm.dayClock){
  if(staffStatus(farm,id,now)!=="available")return false;
  const {hirePrice,dailyWage}=STAFF[id];
  return enoughCoins(farm,hirePrice+dailyWage);
 }
-function hireStaff(farm,id,now=Date.now()){
+function hireStaff(farm,id,now=farm.dayClock){
  if(!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
  const {hirePrice,dailyWage,name}=STAFF[id];
  rules.recordCoins(farm,-hirePrice,"expenses",now);rules.recordCoins(farm,-dailyWage,"wages",now);
- farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:now+rules.WORKER_DAY_MS};
+ farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now)};
  return {ok:true,action:"hireStaff",staff:id,spent:hirePrice+dailyWage,message:`${name} started a paid shift.`};
 }
 function dismissStaff(farm,id){
@@ -580,14 +580,16 @@ function assignStaff(farm,id,value,target=12){
  staff.target=integer(Number(target),1,120,12);
  return {ok:true,action:"assignStaff",staff:id,message:value?"Work assignment saved.":"Automatic batches paused."};
 }
-function tickPayroll(farm,now,events){
+function tickPayroll(farm,now=farm.dayClock,events=[]){
+ const prior=events.length;
  for(const [id,spec] of Object.entries(STAFF)){
   const worker=farm.bakery.staff[id];
   if(!worker.hired||worker.paidUntil>now||!enoughCoins(farm,spec.dailyWage))continue;
   rules.recordCoins(farm,-spec.dailyWage,"wages",now);
-  worker.paidUntil=now+rules.WORKER_DAY_MS;
+  worker.paidUntil=rules.dayEnd(now);
   events.push({type:"staff-paid",staff:id,spent:spec.dailyWage});
  }
+ return events.length>prior;
 }
 function tickWorkshopStaff(farm,id,now,events){
  const state=farm.bakery,worker=state.staff[id];
@@ -621,7 +623,7 @@ function tickWorkshopStaff(farm,id,now,events){
   events.push({type:"staff-baking",staff:id,recipe:assignment});
  }
 }
-function tick(farm,deltaMs,now=Date.now()){
+function tick(farm,deltaMs,now=farm.dayClock){
  const state=farm.bakery,events=[];
  if(!state.level||!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  state.clock+=Math.floor(deltaMs);
@@ -657,7 +659,7 @@ function tick(farm,deltaMs,now=Date.now()){
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
  FACILITIES,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,
  PANTRY_TIERS,pantryCapacity,canUpgradePantry,upgradePantry,
- STAFF,staffStatus,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
+ STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  LIVESTOCK,livestockInfo,feedAnimals,collectAnimals,buyAnimal,automateAnimals,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,

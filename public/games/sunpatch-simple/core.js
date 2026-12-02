@@ -2,7 +2,7 @@
 (function(root){
 "use strict";
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=12, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=13, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, BAKERY_SAVE_VERSION=10, LEGACY_CRATE_CAPACITY=18;
 const HOUSE_SAVE_VERSION=11, ESTATE_SAVE_VERSION=12, LEGACY_FIELD_COUNT=4;
@@ -54,7 +54,7 @@ const CROPS={
  sugarcane:{name:"Sugarcane",singular:"sugarcane stalk",plural:"sugarcane stalks",icon:"🎋",seedCost:26,growthMs:19000,unitValue:31,yield:5,regrows:0,unlockAt:26,unlockPrice:520},
  wheat:{name:"Wheat",singular:"bundle of wheat",plural:"bundles of wheat",icon:"🌾",seedCost:10,growthMs:13500,unitValue:13,yield:6,regrows:0,unlockAt:32,unlockPrice:780}
 };
-const WORKER_DAY_MS=24*60*60*1000;
+const WORKER_DAY_MS=15*60*1000;
 const HOUSE_TIERS=[
  {name:"Farmhouse",price:0,beds:0,slots:0},
  {name:"Farmhouse & bunkroom",price:4800,beds:12,slots:1},
@@ -106,18 +106,28 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, ledger:{}, relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
  return Number.isSafeInteger(n)&&n>=min&&n<=max?n:otherwise;
 }
-function recordCoins(s,delta,kind="expenses",now=Date.now()){
- const day=new Date(now).toISOString().slice(0,10);
+function dayNumber(clock){return Math.floor(clock/WORKER_DAY_MS)+1;}
+function dayEnd(clock){return dayNumber(clock)*WORKER_DAY_MS;}
+function ledgerDay(s){return "day-"+dayNumber(s.dayClock);}
+function advanceDay(s,elapsed,active){
+ if(!active||!Number.isFinite(elapsed)||elapsed<=0)return false;
+ const before=dayNumber(s.dayClock);
+ s.dayClock+=elapsed;
+ return dayNumber(s.dayClock)!==before;
+}
+function ledgerOrder(day){return day.startsWith("day-")?1e8+Number(day.slice(4)):Number(day.replaceAll("-",""));}
+function recordCoins(s,delta,kind="expenses"){
+ const day=ledgerDay(s);
  const entry=s.ledger[day]??={revenue:0,wages:0,expenses:0};
  s.coins+=delta;
  entry[kind]+=Math.abs(delta);
- const days=Object.keys(s.ledger).sort();
+ const days=Object.keys(s.ledger).sort((a,b)=>ledgerOrder(a)-ledgerOrder(b));
  if(days.length>14)delete s.ledger[days[0]];
 }
 function upgradeHouse(s){
@@ -131,18 +141,18 @@ function housingUsed(s){
  const staff=Object.values(s.bakery?.staff||{});
  return [...(s.relief||[]),...staff].filter(worker=>worker?.hired===true).length;
 }
-function reliefStatus(s,field,now=Date.now()){
+function reliefStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field))return "locked";
  const worker=s.relief[field];
  if(worker.hired)return worker.paidUntil>now?"working":"unpaid";
  return housingUsed(s)<housingCapacity(s)?"available":"locked";
 }
-function hireRelief(s,field,now=Date.now()){
+function hireRelief(s,field,now=s.dayClock){
  if(reliefStatus(s,field,now)!=="available"||s.coins<RELIEF.hirePrice+RELIEF.dailyWage+seedReserve(s)){
   return {ok:false,message:"An open bunk and enough gold are required."};
  }
  recordCoins(s,-RELIEF.hirePrice);recordCoins(s,-RELIEF.dailyWage,"wages",now);
- s.relief[field]={hired:true,paidUntil:now+WORKER_DAY_MS};
+ s.relief[field]={hired:true,paidUntil:dayEnd(now)};
  return {ok:true,message:"Relief hand hired for "+FIELDS[field].shortName+"."};
 }
 function dismissRelief(s,field){
@@ -150,12 +160,12 @@ function dismissRelief(s,field){
  s.relief[field]=emptyWorker();
  return {ok:true,message:"Relief hand dismissed."};
 }
-function payRelief(s,now=Date.now()){
+function payRelief(s,now=s.dayClock){
  let paid=false;
  for(const [field,worker] of s.relief.entries()){
   if(reliefStatus(s,field,now)!=="unpaid"||s.coins<RELIEF.dailyWage+seedReserve(s))continue;
   recordCoins(s,-RELIEF.dailyWage,"wages",now);
-  worker.paidUntil=now+WORKER_DAY_MS;paid=true;
+  worker.paidUntil=dayEnd(now);paid=true;
  }
  return paid;
 }
@@ -232,6 +242,7 @@ function normalize(raw,now=Date.now()){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
+ if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12)s.dayClock=raw.dayClock;
  // Version 5 shipped with separate eggplant counts on master and crop inventories on the expansion branch.
  const eggplantPatch=previousVersion===CROP_SAVE_VERSION&&Object.hasOwn(raw,"carriedEggplants");
  s.coins=finite(raw.coins,0,1e8,START_COINS);
@@ -301,8 +312,8 @@ function normalize(raw,now=Date.now()){
  }
  if(previousVersion===CREW_SAVE_VERSION){
   const waterer=raw.workers?.waterer===true,picker=raw.workers?.picker===true;
-  if(waterer||picker)s.fieldWorkers[0]={hired:true,paidUntil:now+WORKER_DAY_MS};
-  if(waterer&&picker&&s.unlocked>FIELDS[1].start)s.fieldWorkers[1]={hired:true,paidUntil:now+WORKER_DAY_MS};
+  if(waterer||picker)s.fieldWorkers[0]={hired:true,paidUntil:now+1};
+  if(waterer&&picker&&s.unlocked>FIELDS[1].start)s.fieldWorkers[1]={hired:true,paidUntil:now+1};
   s.crates[0].cargo=normalizeCrateCargo(raw.workerCargo,LEGACY_CRATE_CAPACITY);
   if(crateCount(s,0)>crateCapacity(s,0))s.crates[0].level=1;
  }else if(previousVersion>=FIELD_SAVE_VERSION){
@@ -331,10 +342,14 @@ function normalize(raw,now=Date.now()){
  if(previousVersion>=HOUSE_SAVE_VERSION){
   s.farmhouse=finite(raw.farmhouse,0,HOUSE_TIERS.length-1,0);
   for(let i=0;i<FIELDS.length&&fieldOpened(s,i);i++)s.relief[i]=normalizeWorker(raw.relief?.[i]);
-  for(const [day,entry] of Object.entries(raw.ledger||{}).sort(([a],[b])=>b.localeCompare(a)).slice(0,14)){
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(day))continue;
+  for(const [day,entry] of Object.entries(raw.ledger||{}).sort(([a],[b])=>ledgerOrder(b)-ledgerOrder(a)).slice(0,14)){
+   if(!/^(?:\d{4}-\d{2}-\d{2}|day-[1-9]\d*)$/.test(day))continue;
    s.ledger[day]=Object.fromEntries(["revenue","wages","expenses"].map(key=>[key,finite(entry?.[key],0,Number.MAX_SAFE_INTEGER,0)]));
   }
+ }
+ if(previousVersion<13){
+  const staff=[...s.fieldWorkers,...s.planters,...s.relief,s.hauler,s.market?.worker,...Object.values(s.bakery?.staff||{})];
+  for(const worker of staff)if(worker?.hired)worker.paidUntil=worker.paidUntil>now?WORKER_DAY_MS:0;
  }
  rescue(s);
  return s;
@@ -436,25 +451,25 @@ function upgradeIrrigation(s,field){
  return {ok:true,action:"upgradeIrrigation",field,level:s.irrigation[field],spent:next.price,
   message:next.name+" installed in "+FIELDS[field].shortName};
 }
-function planterStatus(s,field,now=Date.now()){
+function planterStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field)||s.unlocked<PLANTERS[field].unlockAt)return "locked";
  const worker=s.planters[field];
  if(!worker.hired)return "available";
  return worker.paidUntil>now?"working":"unpaid";
 }
-function canHirePlanter(s,field,now=Date.now()){
+function canHirePlanter(s,field,now=s.dayClock){
  if(planterStatus(s,field,now)!=="available")return false;
  const {hirePrice,dailyWage}=PLANTERS[field];
  return s.coins>=hirePrice+dailyWage+seedReserve(s);
 }
-function hirePlanter(s,field,now=Date.now()){
+function hirePlanter(s,field,now=s.dayClock){
  const status=planterStatus(s,field,now);
  if(status==="locked")return {ok:false,message:"Unlock more beds to hire a planter here."};
  const {name,hirePrice,dailyWage}=PLANTERS[field],cost=hirePrice+dailyWage;
  if(status!=="available")return {ok:false,message:name+" is already hired."};
  if(!canHirePlanter(s,field,now))return {ok:false,message:"Save "+(cost+seedReserve(s))+" gold to hire "+name+"."};
  recordCoins(s,-hirePrice);recordCoins(s,-dailyWage,"wages",now);
- s.planters[field]={...emptyPlanter(),hired:true,paidUntil:now+WORKER_DAY_MS};
+ s.planters[field]={...emptyPlanter(),hired:true,paidUntil:dayEnd(now)};
  return {ok:true,action:"hirePlanter",field,spent:cost,message:name+" hired. Assign up to three crops."};
 }
 function dismissPlanter(s,field){
@@ -475,12 +490,12 @@ function assignPlanter(s,field,assignments){
  s.planters[field].cursor=0;
  return {ok:true,action:"assignPlanter",field,crops,message:crops.length?"Crop assignments saved":"Planting paused"};
 }
-function payPlanters(s,now=Date.now()){
+function payPlanters(s,now=s.dayClock){
  let changed=false;
  for(const [field,{dailyWage}] of PLANTERS.entries()){
   if(planterStatus(s,field,now)!=="unpaid"||s.coins<dailyWage+seedReserve(s))continue;
   recordCoins(s,-dailyWage,"wages",now);
-  s.planters[field].paidUntil=now+WORKER_DAY_MS;
+  s.planters[field].paidUntil=dayEnd(now);
   changed=true;
  }
  return changed;
@@ -493,7 +508,7 @@ function nextPlanterCrop(s,{crops,cursor}){
  return null;
 }
 function planterTarget(s,field,now=Date.now()){
- if(planterStatus(s,field,now)!=="working")return null;
+ if(planterStatus(s,field)!=="working")return null;
  const choice=nextPlanterCrop(s,s.planters[field]);
  if(!choice)return null;
  const start=FIELDS[field].start,end=Math.min(s.unlocked,start+STARTER_TOTAL);
@@ -503,32 +518,32 @@ function planterTarget(s,field,now=Date.now()){
  return null;
 }
 function performPlanterAction(s,field,index,now=Date.now()){
- if(planterStatus(s,field,now)!=="working"||!fieldOwnsPlot(s,field,index)||s.plots[index].phase!=="empty")return {ok:false};
+ if(planterStatus(s,field)!=="working"||!fieldOwnsPlot(s,field,index)||s.plots[index].phase!=="empty")return {ok:false};
  const worker=s.planters[field],choice=nextPlanterCrop(s,worker);
  if(!choice)return {ok:false};
  const planted=plotAction(s,index,now,choice.id);
  if(planted.ok)worker.cursor=(choice.slot+1)%worker.crops.length;
  return {...planted,field};
 }
-function fieldWorkerStatus(s,index,now=Date.now()){
+function fieldWorkerStatus(s,index,now=s.dayClock){
  if(!fieldOpened(s,index))return "locked";
  const worker=s.fieldWorkers[index];
  if(worker.hired)return worker.paidUntil>now?"working":"unpaid";
  return s.unlocked>=FIELD_WORKERS[index].unlockAt?"available":"locked";
 }
-function canHireFieldWorker(s,index,now=Date.now()){
+function canHireFieldWorker(s,index,now=s.dayClock){
  if(fieldWorkerStatus(s,index,now)!=="available")return false;
  const {hirePrice,dailyWage}=FIELD_WORKERS[index];
  return s.coins>=hirePrice+dailyWage+seedReserve(s);
 }
-function hireFieldWorker(s,index,now=Date.now()){
+function hireFieldWorker(s,index,now=s.dayClock){
  const status=fieldWorkerStatus(s,index,now);
  if(status==="locked")return {ok:false,message:"Unlock more beds to hire a worker here."};
  const worker=FIELD_WORKERS[index],price=worker.hirePrice+worker.dailyWage;
  if(status!=="available")return {ok:false,message:worker.name+" is already hired."};
  if(!canHireFieldWorker(s,index,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire "+worker.name+"."};
  recordCoins(s,-worker.hirePrice);recordCoins(s,-worker.dailyWage,"wages",now);
- s.fieldWorkers[index]={hired:true,paidUntil:now+WORKER_DAY_MS};
+ s.fieldWorkers[index]={hired:true,paidUntil:dayEnd(now)};
  return {ok:true,action:"hire",field:index,spent:price,message:worker.name+" hired"};
 }
 function dismissFieldWorker(s,index){
@@ -536,32 +551,32 @@ function dismissFieldWorker(s,index){
  s.fieldWorkers[index]=emptyWorker();
  return {ok:true,action:"dismiss",field:index,message:FIELD_WORKERS[index].name+" dismissed"};
 }
-function payFieldWorkers(s,now=Date.now()){
+function payFieldWorkers(s,now=s.dayClock){
  let changed=false;
  for(const [index,worker] of FIELD_WORKERS.entries()){
   if(fieldWorkerStatus(s,index,now)!=="unpaid"||s.coins<worker.dailyWage+seedReserve(s))continue;
   recordCoins(s,-worker.dailyWage,"wages",now);
   // Start a single new shift. Inactive days don't generate work or unpaid wages.
-  s.fieldWorkers[index].paidUntil=now+WORKER_DAY_MS;
+  s.fieldWorkers[index].paidUntil=dayEnd(now);
   changed=true;
  }
  return changed;
 }
-function haulerStatus(s,now=Date.now()){
+function haulerStatus(s,now=s.dayClock){
  if(!hasVehicle(s)||s.unlocked<HAULER.unlockAt)return "locked";
  if(!s.hauler.hired)return "available";
  return s.hauler.paidUntil>now?"working":"unpaid";
 }
-function canHireHauler(s,now=Date.now()){
+function canHireHauler(s,now=s.dayClock){
  return haulerStatus(s,now)==="available"&&s.coins>=HAULER.hirePrice+HAULER.dailyWage+seedReserve(s);
 }
-function hireHauler(s,now=Date.now()){
+function hireHauler(s,now=s.dayClock){
  const status=haulerStatus(s,now),price=HAULER.hirePrice+HAULER.dailyWage;
  if(status==="locked")return {ok:false,message:"Unlock six beds and a wheelbarrow to hire a hauler."};
  if(status!=="available")return {ok:false,message:"The hauler is already hired."};
  if(!canHireHauler(s,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire the hauler."};
  recordCoins(s,-HAULER.hirePrice);recordCoins(s,-HAULER.dailyWage,"wages",now);
- s.hauler={hired:true,paidUntil:now+WORKER_DAY_MS};
+ s.hauler={hired:true,paidUntil:dayEnd(now)};
  return {ok:true,action:"hireHauler",spent:price,message:"Hauler hired"};
 }
 function dismissHauler(s){
@@ -569,10 +584,10 @@ function dismissHauler(s){
  s.hauler=emptyWorker();
  return {ok:true,action:"dismissHauler",message:"Hauler dismissed"};
 }
-function payHauler(s,now=Date.now()){
+function payHauler(s,now=s.dayClock){
  if(haulerStatus(s,now)!=="unpaid"||s.coins<HAULER.dailyWage+seedReserve(s))return false;
  recordCoins(s,-HAULER.dailyWage,"wages",now);
- s.hauler.paidUntil=now+WORKER_DAY_MS;
+ s.hauler.paidUntil=dayEnd(now);
  return true;
 }
 function crateCount(s,index){
@@ -595,7 +610,7 @@ function upgradeCrate(s,index){
   message:FIELDS[index].shortName+" crate holds "+tier.capacity+" produce"};
 }
 function fieldWorkerTarget(s,field,now=Date.now(),relief=false){
- if((relief?reliefStatus(s,field,now):fieldWorkerStatus(s,field,now))!=="working")return null;
+ if((relief?reliefStatus(s,field):fieldWorkerStatus(s,field))!=="working")return null;
  const start=FIELDS[field].start,end=Math.min(s.unlocked,start+STARTER_TOTAL);
  const crateHasRoom=crateCount(s,field)<crateCapacity(s,field);
  let water=null;
@@ -607,7 +622,7 @@ function fieldWorkerTarget(s,field,now=Date.now(),relief=false){
  return water;
 }
 function performFieldWorkerAction(s,field,index,now=Date.now(),relief=false){
- if((relief?reliefStatus(s,field,now):fieldWorkerStatus(s,field,now))!=="working"||!fieldOwnsPlot(s,field,index))return {ok:false};
+ if((relief?reliefStatus(s,field):fieldWorkerStatus(s,field))!=="working"||!fieldOwnsPlot(s,field,index))return {ok:false};
  const plot=s.plots[index];
  if(plot.phase==="planted")return {...waterPlot(plot,now),field};
  const freeSpace=crateCapacity(s,field)-crateCount(s,field);
@@ -902,7 +917,7 @@ const api={TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VA
  haulerStatus,canHireHauler,hireHauler,dismissHauler,payHauler,crateLoadAmount,loadCrateIntoVehicle,
  CARRIERS,capacity,hasVehicle,carryCapacity,totalProduce,harvestSpace,canLoad,loadVehicle,saleValue,sellableCount,
  sellableValue,canUpgrade,canUnlock,canExpand,expand,sell,upgrade,initial,normalize,rescue,update,growthDuration,
- plotAction,nextCost,unlock,guide,facing,searchPath,canonicalCrop,normalizeInventory,seedReserve,recordCoins,HOUSE_TIERS,housingCapacity,housingUsed,RELIEF,upgradeHouse,hireRelief,dismissRelief,payRelief,reliefStatus};
+ plotAction,nextCost,unlock,guide,facing,searchPath,canonicalCrop,normalizeInventory,seedReserve,recordCoins,advanceDay,dayNumber,dayEnd,ledgerDay,ledgerOrder,HOUSE_TIERS,housingCapacity,housingUsed,RELIEF,upgradeHouse,hireRelief,dismissRelief,payRelief,reliefStatus};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);
