@@ -31,27 +31,35 @@ test("bakery builds and expands only after progression and protects seed money",
  assert.equal(state.coins,8600);
 });
 
-test("cattle and hens produce on active clocks and storage is capped",()=>{
+test("livestock need crop feed, store output, and support purchases and automation",()=>{
  const state=farm();
  assert.equal(bakery.upgradeDairy(state).ok,false);
- assert.equal(bakery.upgradeCoop(state).ok,false);
  open(state);
  assert.equal(bakery.upgradeDairy(state).spent,1350);
  assert.equal(bakery.upgradeCoop(state).spent,850);
- const dairy=bakery.DAIRY_TIERS[1],coop=bakery.COOP_TIERS[1];
- assert.equal(bakery.tick(state,coop.intervalMs-1).changed,false);
+ assert.equal(bakery.feedAnimals(state,"dairy","carrot").ok,false);
+ state.market.stock={carrot:10,corn:10};
+ assert.ok(bakery.feedAnimals(state,"dairy","carrot").ok);
+ assert.ok(bakery.feedAnimals(state,"coop","corn").ok);
+ assert.equal(bakery.feedAnimals(state,"dairy","carrot").ok,false);
+ bakery.tick(state,26000);
  assert.deepEqual(state.bakery.pantry,{});
- assert.equal(bakery.tick(state,1).events[0].ingredient,"eggs");
- assert.equal(state.bakery.pantry.eggs,coop.quantity);
- assert.equal(bakery.tick(state,dairy.intervalMs-coop.intervalMs).events[0].ingredient,"milk");
- assert.equal(state.bakery.pantry.milk,dairy.quantity);
- assert.equal(bakery.upgradeDairy(state).spent,2750);
- assert.equal(bakery.upgradeCoop(state).spent,2100);
- const improved=bakery.DAIRY_TIERS[2];
- state.bakery.pantry.milk=improved.capacity-1;
- assert.equal(bakery.tick(state,improved.intervalMs).events.find(event=>event.ingredient==="milk").count,1);
- assert.equal(state.bakery.pantry.milk,improved.capacity);
- assert.deepEqual(bakery.tick(state,0).events,[]);
+ assert.equal(state.bakery.livestock.dairy.stored,2);
+ assert.equal(state.bakery.livestock.coop.stored,3);
+ assert.ok(bakery.collectAnimals(state,"dairy").ok);
+ assert.equal(state.bakery.pantry.milk,2);
+ assert.equal(state.bakery.livestock.dairy.stored,0);
+ assert.ok(bakery.buyAnimal(state,"dairy").ok);
+ assert.equal(state.bakery.livestock.dairy.animals,2);
+ assert.ok(bakery.upgradeDairy(state).ok);
+ assert.ok(bakery.automateAnimals(state,"dairy").ok);
+ bakery.tick(state,1);
+ bakery.tick(state,22000);
+ assert.equal(state.bakery.pantry.milk,6);
+ assert.equal(state.bakery.livestock.dairy.stored,0);
+ const before=state.bakery.livestock.coop.animals;
+ bakery.tick(state,100000000);
+ assert.equal(state.bakery.livestock.coop.animals,before);
 });
 
 test("quality ingredients require purchased wheat, farm sugarcane, and dairy stock",()=>{
@@ -156,6 +164,8 @@ test("household and shop bakery orders reserve products and pay more than surplu
 test("a bakery save restores in-flight recipes, dairy progress, and pending orders",()=>{
  const state=open(farm());
  bakery.upgradeDairy(state);bakery.upgradeCoop(state);
+ state.market.stock.carrot=2;
+ bakery.feedAnimals(state,"dairy","carrot");bakery.feedAnimals(state,"coop","carrot");
  bakery.unlockRecipe(state,"blueberryPie");
  state.market.stock.blueberry=8;
  state.bakery.pantry={flour:5,sugar:4,butter:3};
@@ -167,9 +177,43 @@ test("a bakery save restores in-flight recipes, dairy progress, and pending orde
  state.bakery=restored;
  bakery.tick(state,10000);
  assert.equal(state.bakery.products.blueberryPie,2);
- assert.equal(state.bakery.pantry.eggs,3);
+ assert.equal(state.bakery.livestock.coop.stored,3);
  assert.equal(state.bakery.pantry.milk,undefined);
  bakery.tick(state,3000);
- assert.equal(state.bakery.pantry.milk,2);
+ assert.equal(state.bakery.livestock.dairy.stored,2);
  assert.deepEqual(bakery.normalize({level:0,products:{blueberryPie:500}}),bakery.initial());
+});
+
+test("v10 livestock keep upgrades, animals, pantry and their pending batch",()=>{
+ const current=farm(),old={...current,version:10,carrier:4,trailers:3,loaded:100,loadedByCrop:{carrot:100},
+  bakery:{level:2,dairyLevel:3,coopLevel:2,clock:6000,nextMilkAt:7000,nextEggAt:7500,pantry:{milk:5,eggs:4}}};
+ const state=farmRules.normalize(old);
+ assert.equal(state.version,11);
+ assert.equal(state.loaded,100);
+ assert.equal(state.bakery.dairyLevel,3);
+ assert.equal(state.bakery.coopLevel,2);
+ assert.equal(state.bakery.livestock.dairy.animals,3);
+ assert.equal(state.bakery.livestock.coop.animals,4);
+ assert.deepEqual(state.bakery.pantry,{milk:5,eggs:4});
+ bakery.tick(state,1500);
+ assert.ok(state.bakery.livestock.dairy.stored>0);
+ assert.equal(state.bakery.pantry.milk,5);
+});
+
+
+test("full animal storage stops new feeding and collection respects pantry room",()=>{
+ const state=open(farm());
+ bakery.upgradeCoop(state);
+ const {tier}=bakery.livestockInfo(state,"coop");
+ state.market.stock.corn=10;
+ state.bakery.livestock.coop.stored=tier.capacity-1;
+ assert.ok(bakery.feedAnimals(state,"coop","corn").ok);
+ bakery.tick(state,tier.intervalMs);
+ assert.equal(state.bakery.livestock.coop.stored,tier.capacity);
+ assert.equal(bakery.feedAnimals(state,"coop","corn").ok,false);
+ assert.equal(state.market.stock.corn,9);
+ state.bakery.pantry.eggs=119;
+ assert.ok(bakery.collectAnimals(state,"coop").ok);
+ assert.equal(state.bakery.pantry.eggs,120);
+ assert.equal(state.bakery.livestock.coop.stored,tier.capacity-1);
 });

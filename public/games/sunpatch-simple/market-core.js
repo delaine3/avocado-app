@@ -131,7 +131,7 @@ function serve(farm,orderId){
  market.orders=market.orders.filter(candidate=>candidate!==order);
  market.served++;
  market.nextArrivalAt=Math.min(market.nextArrivalAt,market.clock+(market.orders.length?4500:450));
- farm.coins+=order.reward;
+ rules.recordCoins(farm,order.reward,"revenue");
  return {ok:true,action:"serve",order,count:sum(order.items),earned:order.reward,
   message:`Served ${order.name} · ${order.reward} coins`};
 }
@@ -173,7 +173,7 @@ function wholesale(farm){
  const {items,count,earned}=wholesaleDetails(farm);
  if(!count)return {ok:false,message:"Current orders need all your market stock."};
  removeStock(farm.market.stock,items);
- farm.coins+=earned;
+ rules.recordCoins(farm,earned,"revenue");
  return {ok:true,action:"wholesale",count,earned,cargo:items,message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} coins`};
 }
 function nextMarketUpgrade(farm){return MARKET_TIERS[farm.market.tier+1]||null;}
@@ -186,7 +186,7 @@ function upgradeMarket(farm){
  if(!tier)return {ok:false,message:"The market hall is fully expanded."};
  if(farm.unlocked<tier.beds)return {ok:false,message:`Open ${tier.beds} beds to expand the market.`};
  if(!canUpgradeMarket(farm))return {ok:false,message:`Save ${tier.price+rules.seedReserve(farm)} coins for the market upgrade.`};
- farm.coins-=tier.price;
+ rules.recordCoins(farm,-tier.price);
  farm.market.tier++;
  return {ok:true,action:"upgrade-market",spent:tier.price,message:`${tier.name} built · ${tier.orders} customer slots`};
 }
@@ -204,7 +204,7 @@ function incentivize(farm,orderId,incentiveId="tea"){
  const incentive=Object.hasOwn(INCENTIVES,incentiveId)?INCENTIVES[incentiveId]:null;
  if(!incentive)return {ok:false,message:"Choose an incentive first."};
  if(!canIncentivize(farm,orderId,incentiveId))return {ok:false,message:`Save ${incentive.price+rules.seedReserve(farm)} coins to offer this incentive.`};
- farm.coins-=incentive.price;
+ rules.recordCoins(farm,-incentive.price);
  order.incentive=incentiveId;
  order.dueAt+=incentive.extraMs;
  return {ok:true,action:"incentivize",order,spent:incentive.price,message:`${order.name} will wait ${incentive.extraMs/1000} seconds longer.`};
@@ -223,7 +223,7 @@ function hire(farm,now=Date.now()){
  if(farm.market.worker.hired)return {ok:false,message:`${name} is already hired.`};
  const cost=hirePrice+dailyWage;
  if(!canHire(farm))return {ok:false,message:`Save ${cost+rules.seedReserve(farm)} coins to hire ${name}.`};
- farm.coins-=cost;
+ rules.recordCoins(farm,-hirePrice);rules.recordCoins(farm,-dailyWage,"wages",now);
  farm.market.worker={hired:true,paidUntil:now+rules.WORKER_DAY_MS};
  farm.market.nextServiceAt=farm.market.clock+SERVICE_MS;
  return {ok:true,action:"hire",spent:cost,message:`${name} hired for the market`};
@@ -246,7 +246,7 @@ function tick(farm,deltaMs,now=Date.now()){
  });
  const {name,dailyWage}=MARKET_WORKER;
  if(status(farm,now)==="unpaid"&&farm.coins>=dailyWage+rules.seedReserve(farm)){
-  farm.coins-=dailyWage;
+  rules.recordCoins(farm,-dailyWage,"wages",now);
   market.worker.paidUntil=now+rules.WORKER_DAY_MS;
   events.push({type:"payroll",spent:dailyWage,message:`Paid ${name} ${dailyWage} coins for today’s shift.`});
  }
