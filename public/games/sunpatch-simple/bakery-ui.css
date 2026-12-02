@@ -1,0 +1,155 @@
+#bakeryDialog {
+  --bakery-crust: #81492d;
+  --bakery-paper: #fffbef;
+  --bakery-stroke: #ddc19a;
+  width: min(660px, calc(100% - 22px));
+  max-height: calc(100% - 28px);
+  max-height: calc(100dvh - 28px);
+  padding: clamp(13px, 3vw, 21px);
+  border-color: var(--bakery-stroke);
+  background: #fff3db;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #bd9368 transparent;
+}
+
+#bakeryDialog [hidden] { display: none; }
+
+.bakery-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bakery-heading h2 { margin: 0; color: #59351f; }
+#bakeryDialog .bakery-subtitle { margin: 2px 0 0; color: #70513a; font-weight: 700; }
+#bakeryDialog .bakery-close { flex: 0 0 44px; padding: 0; font-size: 21px; }
+
+.bakery-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin-block: 12px;
+}
+
+#bakeryDialog .bakery-tabs button { padding-inline: 3px; border-radius: 9px; font-size: 14px; }
+#bakeryDialog .bakery-tabs button[aria-pressed="true"],
+#bakeryDialog button[data-bakery-action] {
+  color: #fff9eb;
+  background: var(--bakery-crust);
+  border-color: #6e3d25;
+}
+
+#bakeryDialog .bakery-notice,
+#bakeryDialog .bakery-band {
+  margin: 0 0 9px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: #543923;
+  background: #f1deb8;
+  font-weight: 800;
+}
+#bakeryDialog .bakery-notice { background: #ebeed2; color: #344528; }
+
+.bakery-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.bakery-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bakery-stroke);
+  border-radius: 13px;
+  background: var(--bakery-paper);
+}
+.bakery-card h3 { margin: 0; color: #54351f; font-size: 16px; }
+.bakery-inventory {
+  align-self: start;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #f3e5ca;
+  color: #6b442c;
+  font-size: 12px;
+  font-weight: 800;
+}
+#bakeryDialog .bakery-card p { margin: 0; }
+#bakeryDialog .bakery-detail { color: #69513c; font-size: 13px; }
+#bakeryDialog .bakery-status { color: #54633b; font-size: 13px; font-weight: 750; }
+#bakeryDialog .bakery-status[data-short="true"] { color: #8c432d; }
+.bakery-detail:empty, .bakery-status:empty { display: none; }
+
+.bakery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 4px;
+  margin-top: auto;
+}
+#bakeryDialog [data-bakery-action] { align-self: start; padding: 7px 11px; font-size: 13px; }
+
+.bakery-jobs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+.bakery-jobs:empty { display: none; }
+.bakery-jobs li { padding: 4px 8px; border-radius: 7px; background: #f7e6c7; color: #694046; }
+
+.bakery-pantry {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0 0 10px;
+}
+.bakery-pantry-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid #dfc6a0;
+  border-radius: 8px;
+  background: #f8e7ca;
+  font-size: 12px;
+}
+.bakery-pantry-item dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+.bakery-order-heading { display: flex; align-items: start; gap: 7px; }
+.bakery-order-customer { flex: 1; min-width: 0; }
+.bakery-order-customer h3 { overflow-wrap: anywhere; }
+.bakery-portrait {
+  flex: 0 0 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: #f4e0b7 url('/games/sunpatch-simple/sprites/worker_portraits.webp') no-repeat;
+  background-size: 400% 100%;
+}
+.bakery-timer {
+  padding: 3px 5px;
+  border-radius: 6px;
+  background: #ecefd7;
+  color: #405527;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.bakery-timer[data-urgent="true"] { background: #f5dab7; color: #813a23; }
+.bakery-request { font-weight: 800; }
+.bakery-order [data-bakery-action] { margin-top: 4px; }
+#bakeryOrdersPanel > .bakery-card { margin-top: 8px; }
+
+@media (max-width: 550px) {
+  .bakery-cards { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 360px) {
+  #bakeryDialog .bakery-tabs button { font-size: 12px; }
+  .bakery-pantry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -2,9 +2,9 @@
 (function(root){
 "use strict";
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=9, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=10, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
-const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, LEGACY_CRATE_CAPACITY=18;
+const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, LEGACY_CRATE_CAPACITY=18;
 const FIELDS=[
  {name:"Sunflower Meadow",shortName:"Sunflower",start:0,offsetX:0,offsetY:0,price:0},
  {name:"Clover Grove",shortName:"Clover",start:6,offsetX:0,offsetY:380,price:FIELD_PRICE},
@@ -22,13 +22,29 @@ const CARRIERS=[
  {name:"Wheelbarrow",capacity:12,price:225,icon:"🛒",vehicle:true},
  {name:"Tractor",capacity:36,price:550,icon:"🚜",vehicle:true}
 ];
+const TRAILERS=[
+ {name:"Produce trailer",price:1750,capacity:18},
+ {name:"Farm wagon",price:4200,capacity:24},
+ {name:"Heavy wagon",price:8500,capacity:30}
+];
+const TRACTOR=CARRIERS.length-1;
+const TRAILER_TOTALS=[0];
+for(const {capacity} of TRAILERS)TRAILER_TOTALS.push(TRAILER_TOTALS.at(-1)+capacity);
+const MAX_VEHICLE_CAPACITY=CARRIERS[TRACTOR].capacity+TRAILER_TOTALS.at(-1);
+const IRRIGATION=[
+ {name:"Hand watering",price:0,rate:1},
+ {name:"Dug channels",price:540,rate:.82},
+ {name:"Drip lines",price:1350,rate:.63},
+ {name:"Sprinklers",price:3000,rate:.45}
+];
 const CROPS={
  carrot:{name:"Carrots",singular:"carrot",plural:"carrots",icon:"🥕",seedCost:SEED_COST,growthMs:GROW_MS,unitValue:HARVEST_VALUE,regrows:0,unlockAt:0,unlockPrice:0},
  strawberry:{name:"Strawberries",singular:"strawberry",plural:"strawberries",icon:"🍓",seedCost:12,growthMs:9000,unitValue:19,yield:4,regrows:1,unlockAt:3,unlockPrice:38},
  blueberry:{name:"Blueberries",singular:"blueberry",plural:"blueberries",icon:"🫐",seedCost:16,growthMs:11500,unitValue:22,yield:5,regrows:1,unlockAt:6,unlockPrice:72},
  eggplant:{name:"Eggplant",singular:"eggplant",plural:"eggplants",icon:"🍆",seedCost:17,growthMs:12500,unitValue:28,yield:4,regrows:0,unlockAt:10,unlockPrice:115},
  corn:{name:"Corn",singular:"ear of corn",plural:"ears of corn",icon:"🌽",seedCost:15,growthMs:11000,unitValue:23,yield:5,regrows:0,unlockAt:14,unlockPrice:175},
- watermelon:{name:"Watermelon",singular:"watermelon",plural:"watermelons",icon:"🍉",seedCost:22,growthMs:17000,unitValue:43,yield:3,regrows:0,unlockAt:18,unlockPrice:240}
+ watermelon:{name:"Watermelon",singular:"watermelon",plural:"watermelons",icon:"🍉",seedCost:22,growthMs:17000,unitValue:43,yield:3,regrows:0,unlockAt:18,unlockPrice:240},
+ sugarcane:{name:"Sugarcane",singular:"sugarcane stalk",plural:"sugarcane stalks",icon:"🎋",seedCost:26,growthMs:19000,unitValue:31,yield:5,regrows:0,unlockAt:26,unlockPrice:520}
 };
 const WORKER_DAY_MS=24*60*60*1000;
 const FIELD_WORKERS=[
@@ -38,6 +54,13 @@ const FIELD_WORKERS=[
  {name:"Hana",hirePrice:320,dailyWage:82,unlockAt:19}
 ];
 const HAULER={name:"Hauler",hirePrice:180,dailyWage:42,unlockAt:STARTER_TOTAL};
+const PLANTERS=[
+ {name:"Ines",hirePrice:650,dailyWage:90,unlockAt:6},
+ {name:"Tariq",hirePrice:850,dailyWage:115,unlockAt:9},
+ {name:"Jin",hirePrice:1100,dailyWage:145,unlockAt:15},
+ {name:"Elena",hirePrice:1450,dailyWage:185,unlockAt:21}
+];
+const PLANTER_CROP_LIMIT=3;
 const CRATE_TIERS=[
  {capacity:12,price:0},
  {capacity:24,price:140},
@@ -50,12 +73,15 @@ const PLOTS=FIELDS.flatMap(field=>Array.from({length:STARTER_TOTAL},(_,i)=>({
 })));
 function emptyPlot(){return {phase:"empty",crop:"carrot",regrows:0,wateredAt:0,remaining:0};}
 function emptyWorker(){return {hired:false,paidUntil:0};}
+function emptyPlanter(){return {...emptyWorker(),crops:[],cursor:0};}
 function emptyCrate(){return {level:0,cargo:{}};}
 function initial(){
- return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,
+ return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,trailers:0,
   carried:0,loaded:0,carriedByCrop:{},loadedByCrop:{},rescueUsed:false,cropAccess:{},
   fieldWorkers:FIELDS.map(emptyWorker),crates:FIELDS.map(emptyCrate),
+  planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
+  bakery:root.SunpatchBakery?.initial()??null,
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -87,13 +113,17 @@ function unlockCrop(s,id){
 function cropMilestoneMessage(crop){
  return "Finish "+crop.unlockAt+" harvests to unlock "+crop.name.toLowerCase()+".";
 }
-function growthDuration(crop){return CROPS[cropId(crop?.crop??crop)].growthMs;}
+function growthDuration(crop,s,field){
+ const duration=CROPS[cropId(crop?.crop??crop)].growthMs;
+ return Math.ceil(duration*irrigationTier(s,field).rate);
+}
+function plotField(i){return Math.floor(i/STARTER_TOTAL);}
 function cropYield(s,id){return CROPS[id].yield??Math.min(12,2+Math.min(s.unlocked,STARTER_TOTAL));}
 function normalizeInventory(raw,count){
  const inventory={};
  let remaining=count;
  for(const id of CROP_IDS){
-  const amount=Math.min(remaining,finite(raw?.[id],0,CARRIERS.at(-1).capacity,0));
+  const amount=Math.min(remaining,finite(raw?.[id],0,MAX_VEHICLE_CAPACITY,0));
   if(amount){inventory[id]=amount;remaining-=amount;}
  }
  // The original save stored carrots as a count with no crop breakdown.
@@ -129,6 +159,7 @@ function normalize(raw,now=Date.now()){
   const legacy=previousVersion===3;
   const oldCarrier=finite(raw.carrier,0,(legacy?LEGACY_CAPACITIES:CARRIERS).length-1,0);
   s.carrier=Math.min(oldCarrier,CARRIERS.length-1);
+  if(previousVersion===SAVE_VERSION&&s.carrier===TRACTOR)s.trailers=finite(raw.trailers,0,TRAILERS.length,0);
   if(eggplantPatch||previousVersion<CROP_SAVE_VERSION){
    const carrots=finite(raw.carried,0,legacy?LEGACY_CAPACITIES[oldCarrier]:capacity(s),0);
    const eggplants=eggplantPatch?finite(raw.carriedEggplants,0,capacity(s)-carrots,0):0;
@@ -170,11 +201,11 @@ function normalize(raw,now=Date.now()){
  if(eggplantPatch&&s.unlocked>STARTER_TOTAL)s.unlocked=EGGPLANT_PATCH_TOTAL;
  for(const id of CROP_IDS){
   if(id==="carrot")continue;
-  const previousCrop=previousVersion<FIELD_SAVE_VERSION&&(
+  const previousCrop=id!=="sugarcane"&&previousVersion<FIELD_SAVE_VERSION&&(
    (previousVersion<CREW_SAVE_VERSION&&s.unlocked>STARTER_TOTAL&&(!eggplantPatch||id==="eggplant"))||
    (previousVersion===CREW_SAVE_VERSION&&cropMilestoneMet(s,id))||
    s.plots.some(p=>p.phase!=="empty"&&p.crop===id)||s.carriedByCrop[id]||s.loadedByCrop[id]);
-  if(previousCrop||raw.cropAccess?.[id]===true)s.cropAccess[id]=true;
+  if(previousCrop||raw.cropAccess?.[id]===true&&(id!=="sugarcane"||previousVersion===SAVE_VERSION))s.cropAccess[id]=true;
  }
  if(previousVersion===CREW_SAVE_VERSION){
   const waterer=raw.workers?.waterer===true,picker=raw.workers?.picker===true;
@@ -191,9 +222,19 @@ function normalize(raw,now=Date.now()){
    s.crates[index]={level,cargo:normalizeCrateCargo(rawCrate?.cargo,CRATE_TIERS[level].capacity)};
   }
  }
- if(previousVersion===SAVE_VERSION){
+ if(previousVersion>=MARKET_SAVE_VERSION){
   if(haulerStatus(s,now)==="available")s.hauler=normalizeWorker(raw.hauler);
   s.market=root.SunpatchMarket?.normalize(raw.market)??null;
+ }
+ if(previousVersion===SAVE_VERSION){
+  s.bakery=root.SunpatchBakery?.normalize(raw.bakery)??null;
+  for(let field=0;field<FIELDS.length&&fieldOpened(s,field);field++){
+   s.irrigation[field]=finite(raw.irrigation?.[field],0,IRRIGATION.length-1,0);
+   const saved=raw.planters?.[field];
+   if(saved?.hired!==true||planterStatus(s,field,now)==="locked")continue;
+   const crops=normalizeAssignedCrops(s,saved.crops);
+   s.planters[field]={...normalizeWorker(saved),crops,cursor:finite(saved.cursor,0,crops.length-1,0)};
+  }
  }
  rescue(s);
  return s;
@@ -208,15 +249,16 @@ function update(s,now=Date.now()){
  let changed=false;
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i];
-  if(isRipe(p,now)){
+  if(isRipe(s,i,now)){
    ripenPlot(s,p);changed=true;
   }
  }
  return changed;
 }
 function ripenPlot(s,p){p.phase="ready";p.remaining=cropYield(s,cropId(p.crop));}
-function isRipe(plot,now){
- return plot.phase==="growing"&&now-plot.wateredAt>=growthDuration(plot);
+function isRipe(s,i,now){
+ const plot=s.plots[i];
+ return plot.phase==="growing"&&now-plot.wateredAt>=growthDuration(plot,s,plotField(i));
 }
 function canPlant(s,id){return (id==="carrot"&&s.seeds>0)||s.coins>=CROPS[id].seedCost;}
 function waterPlot(p,now){
@@ -238,7 +280,8 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
  update(s,now);
  const p=s.plots[i];
  if(p.phase==="empty"){
-  const id=cropId(selected);
+  if(typeof selected!=="string"||!Object.hasOwn(CROPS,selected))return {ok:false,message:"Choose an unlocked crop to plant."};
+  const id=selected;
   const crop=CROPS[id];
   if(!hasCrop(s,id))return {ok:false,message:cropMilestoneMet(s,id)?
    "Unlock "+crop.name.toLowerCase()+" in the seed shop for "+crop.unlockPrice+" coins first.":cropMilestoneMessage(crop)};
@@ -271,6 +314,101 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
 }
 function fieldOpened(s,index){
  return Number.isInteger(index)&&Boolean(FIELDS[index]&&s.unlocked>FIELDS[index].start);
+}
+function fieldOwnsPlot(s,field,index){
+ return Number.isInteger(index)&&index>=0&&index<s.unlocked&&plotField(index)===field;
+}
+function irrigationTier(s,field){return IRRIGATION[s?.irrigation?.[field]]||IRRIGATION[0];}
+function nextIrrigation(s,field){
+ return fieldOpened(s,field)?IRRIGATION[s.irrigation[field]+1]||null:null;
+}
+function canUpgradeIrrigation(s,field){
+ const next=nextIrrigation(s,field);
+ return !!next&&s.coins>=next.price+seedReserve(s);
+}
+function upgradeIrrigation(s,field){
+ if(!fieldOpened(s,field))return {ok:false,message:"Open this field before upgrading irrigation."};
+ const next=nextIrrigation(s,field);
+ if(!next)return {ok:false,message:"This field already has sprinklers."};
+ if(!canUpgradeIrrigation(s,field))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" coins for this irrigation upgrade."};
+ s.coins-=next.price;
+ s.irrigation[field]++;
+ return {ok:true,action:"upgradeIrrigation",field,level:s.irrigation[field],spent:next.price,
+  message:next.name+" installed in "+FIELDS[field].shortName};
+}
+function planterStatus(s,field,now=Date.now()){
+ if(!fieldOpened(s,field)||s.unlocked<PLANTERS[field].unlockAt)return "locked";
+ const worker=s.planters[field];
+ if(!worker.hired)return "available";
+ return worker.paidUntil>now?"working":"unpaid";
+}
+function canHirePlanter(s,field,now=Date.now()){
+ if(planterStatus(s,field,now)!=="available")return false;
+ const {hirePrice,dailyWage}=PLANTERS[field];
+ return s.coins>=hirePrice+dailyWage+seedReserve(s);
+}
+function hirePlanter(s,field,now=Date.now()){
+ const status=planterStatus(s,field,now);
+ if(status==="locked")return {ok:false,message:"Unlock more beds to hire a planter here."};
+ const {name,hirePrice,dailyWage}=PLANTERS[field],cost=hirePrice+dailyWage;
+ if(status!=="available")return {ok:false,message:name+" is already hired."};
+ if(!canHirePlanter(s,field,now))return {ok:false,message:"Save "+(cost+seedReserve(s))+" coins to hire "+name+"."};
+ s.coins-=cost;
+ s.planters[field]={...emptyPlanter(),hired:true,paidUntil:now+WORKER_DAY_MS};
+ return {ok:true,action:"hirePlanter",field,spent:cost,message:name+" hired. Assign up to three crops."};
+}
+function dismissPlanter(s,field){
+ if(!fieldOpened(s,field)||!s.planters[field].hired)return {ok:false,message:"There is no planter to dismiss here."};
+ s.planters[field]=emptyPlanter();
+ return {ok:true,action:"dismissPlanter",field,message:PLANTERS[field].name+" dismissed"};
+}
+function normalizeAssignedCrops(s,raw){
+ return Array.isArray(raw)?[...new Set(raw.filter(crop=>hasCrop(s,crop)))].slice(0,PLANTER_CROP_LIMIT):[];
+}
+function assignPlanter(s,field,assignments){
+ if(!fieldOpened(s,field)||!s.planters[field].hired)return {ok:false,message:"Hire a planter for this field first."};
+ const crops=normalizeAssignedCrops(s,assignments);
+ if(!Array.isArray(assignments)||crops.length!==assignments.length){
+  return {ok:false,message:"Choose up to three different crops you have unlocked."};
+ }
+ s.planters[field].crops=crops;
+ s.planters[field].cursor=0;
+ return {ok:true,action:"assignPlanter",field,crops,message:crops.length?"Crop assignments saved":"Planting paused"};
+}
+function payPlanters(s,now=Date.now()){
+ let changed=false;
+ for(const [field,{dailyWage}] of PLANTERS.entries()){
+  if(planterStatus(s,field,now)!=="unpaid"||s.coins<dailyWage+seedReserve(s))continue;
+  s.coins-=dailyWage;
+  s.planters[field].paidUntil=now+WORKER_DAY_MS;
+  changed=true;
+ }
+ return changed;
+}
+function nextPlanterCrop(s,{crops,cursor}){
+ for(let offset=0;offset<crops.length;offset++){
+  const slot=(cursor+offset)%crops.length,id=crops[slot];
+  if((id==="carrot"&&s.seeds>0)||s.coins>=CROPS[id].seedCost+SEED_COST)return {id,slot};
+ }
+ return null;
+}
+function planterTarget(s,field,now=Date.now()){
+ if(planterStatus(s,field,now)!=="working")return null;
+ const choice=nextPlanterCrop(s,s.planters[field]);
+ if(!choice)return null;
+ const start=FIELDS[field].start,end=Math.min(s.unlocked,start+STARTER_TOTAL);
+ for(let i=start;i<end;i++){
+  if(s.plots[i].phase==="empty")return {index:i,action:"plant",crop:choice.id};
+ }
+ return null;
+}
+function performPlanterAction(s,field,index,now=Date.now()){
+ if(planterStatus(s,field,now)!=="working"||!fieldOwnsPlot(s,field,index)||s.plots[index].phase!=="empty")return {ok:false};
+ const worker=s.planters[field],choice=nextPlanterCrop(s,worker);
+ if(!choice)return {ok:false};
+ const planted=plotAction(s,index,now,choice.id);
+ if(planted.ok)worker.cursor=(choice.slot+1)%worker.crops.length;
+ return {...planted,field};
 }
 function fieldWorkerStatus(s,index,now=Date.now()){
  if(!fieldOpened(s,index))return "locked";
@@ -363,19 +501,18 @@ function fieldWorkerTarget(s,field,now=Date.now()){
  let water=null;
  for(let i=start;i<end;i++){
   const plot=s.plots[i];
-  if(crateHasRoom&&(plot.phase==="ready"||isRipe(plot,now)))return {index:i,action:"harvest"};
+  if(crateHasRoom&&(plot.phase==="ready"||isRipe(s,i,now)))return {index:i,action:"harvest"};
   if(!water&&plot.phase==="planted")water={index:i,action:"water"};
  }
  return water;
 }
 function performFieldWorkerAction(s,field,index,now=Date.now()){
- if(fieldWorkerStatus(s,field,now)!=="working"||!Number.isInteger(index)||
-    index<FIELDS[field].start||index>=FIELDS[field].start+STARTER_TOTAL||index>=s.unlocked)return {ok:false};
+ if(fieldWorkerStatus(s,field,now)!=="working"||!fieldOwnsPlot(s,field,index))return {ok:false};
  const plot=s.plots[index];
  if(plot.phase==="planted")return {...waterPlot(plot,now),field};
  const freeSpace=crateCapacity(s,field)-crateCount(s,field);
  if(freeSpace<=0)return {ok:false};
- if(isRipe(plot,now))ripenPlot(s,plot);
+ if(isRipe(s,index,now))ripenPlot(s,plot);
  if(plot.phase!=="ready")return {ok:false};
  const crop=cropId(plot.crop),picked=pickPlot(s,plot,crop,freeSpace,now);
  const cargo=s.crates[field].cargo;
@@ -424,7 +561,23 @@ function transferCrate(stock,recipient,room){
  }
  return {count,cargo};
 }
-function capacity(s){return CARRIERS[s.carrier].capacity;}
+function capacity(s){
+ return CARRIERS[s.carrier].capacity+(s.carrier===TRACTOR?(TRAILER_TOTALS[s.trailers]||0):0);
+}
+function nextTrailer(s){return s.carrier===TRACTOR?TRAILERS[s.trailers]||null:null;}
+function canBuyTrailer(s){
+ const next=nextTrailer(s);
+ return !!next&&s.coins>=next.price+seedReserve(s);
+}
+function buyTrailer(s){
+ if(s.carrier!==TRACTOR)return {ok:false,message:"A tractor is required to tow trailers."};
+ const next=nextTrailer(s);
+ if(!next)return {ok:false,message:"Your tractor is already towing three trailers."};
+ if(!canBuyTrailer(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" coins for this trailer."};
+ s.coins-=next.price;s.trailers++;
+ return {ok:true,action:"buyTrailer",trailers:s.trailers,capacity:capacity(s),spent:next.price,
+  message:next.name+" attached. Tractor holds "+capacity(s)+" produce."};
+}
 function hasVehicle(s){return CARRIERS[s.carrier].vehicle===true;}
 function carryCapacity(s){return hasVehicle(s)?BASKET_LIMIT:capacity(s);}
 function totalProduce(s){return s.carried+s.loaded;}
@@ -511,10 +664,11 @@ function sellGuide(s){
 }
 function guide(s,now=Date.now(),selected="carrot"){
  const plants=s.plots.slice(0,s.unlocked);
- const ready=plants.findIndex(p=>p.phase==="ready"||isRipe(p,now));
+ const ready=plants.findIndex((p,i)=>p.phase==="ready"||isRipe(s,i,now));
  const needsWater=plants.findIndex(p=>p.phase==="planted");
  const growing=plants.reduce((soonest,p,i)=>p.phase==="growing"&&(soonest<0||
-  p.wateredAt+growthDuration(p)<plants[soonest].wateredAt+growthDuration(plants[soonest]))?i:soonest,-1);
+  p.wateredAt+growthDuration(p,s,plotField(i))<
+  plants[soonest].wateredAt+growthDuration(plants[soonest],s,plotField(soonest)))?i:soonest,-1);
  const seeds=hasCrop(s,selected)?selected:"carrot";
  const empty=plants.findIndex(p=>p.phase==="empty"&&canPlant(s,seeds));
  const next=CARRIERS[s.carrier+1],cargo=totalProduce(s);
@@ -546,7 +700,7 @@ function guide(s,now=Date.now(),selected="carrot"){
  if(canUnlock(s))return {action:"unlock",icon:"➕",index:s.unlocked,label:"Unlock another bed",detail:nextCost(s)+" coins"};
  if(plantStep)return plantStep;
  if(growing>=0){
-  const plot=plants[growing],remaining=Math.max(1,Math.ceil((growthDuration(plot)-(now-plot.wateredAt))/1000));
+  const plot=plants[growing],remaining=Math.max(1,Math.ceil((growthDuration(plot,s,plotField(growing))-(now-plot.wateredAt))/1000));
   return {action:"wait",icon:"⏳",index:growing,remaining,label:plot.crop==="carrot"?"Carrots are growing":"Growing "+CROPS[cropId(plot.crop)].name.toLowerCase(),
    detail:"Ready in "+remaining+"s"};
  }
@@ -640,6 +794,9 @@ function facing(dx,dy,old="front"){
 
 const api={TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,HAULER,CRATE_TIERS,fieldOpened,
+ IRRIGATION,irrigationTier,nextIrrigation,canUpgradeIrrigation,upgradeIrrigation,
+ PLANTERS,PLANTER_CROP_LIMIT,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,
+ TRAILERS,nextTrailer,canBuyTrailer,buyTrailer,
  canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
  performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
  haulerStatus,canHireHauler,hireHauler,dismissHauler,payHauler,crateLoadAmount,loadCrateIntoVehicle,
