@@ -27,12 +27,12 @@
 
 .bakery-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
   margin-block: 12px;
 }
 
-#bakeryDialog .bakery-tabs button { padding-inline: 3px; border-radius: 9px; font-size: 14px; }
+#bakeryDialog .bakery-tabs button { padding-inline: 0; border-radius: 9px; font-size: clamp(11px, 2.9vw, 14px); }
 #bakeryDialog .bakery-tabs button[aria-pressed="true"],
 #bakeryDialog button[data-bakery-action] {
   color: #fff9eb;
@@ -67,6 +67,12 @@
   background: var(--bakery-paper);
 }
 .bakery-card h3 { margin: 0; color: #54351f; font-size: 16px; }
+.bakery-card-heading,
+.bakery-resource-label { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.bakery-card img,
+.bakery-pantry img,
+.bakery-job img { flex: none; object-fit: contain; pointer-events: none; }
+.bakery-resource-fallback { display: inline-flex; min-width: 18px; justify-content: center; font-size: 10px; font-weight: 800; }
 .bakery-inventory {
   align-self: start;
   padding: 2px 6px;
@@ -92,14 +98,22 @@
 #bakeryDialog [data-bakery-action] { align-self: start; padding: 7px 11px; font-size: 13px; }
 
 .bakery-jobs {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(155px,100%),1fr));
   gap: 6px;
   padding: 0;
   list-style: none;
 }
 .bakery-jobs:empty { display: none; }
-.bakery-jobs li { padding: 4px 8px; border-radius: 7px; background: #f7e6c7; color: #694046; }
+.bakery-jobs li { min-width: 0; padding: 6px 8px; border-radius: 7px; background: #f7e6c7; color: #5c392c; }
+.bakery-job-heading { display: flex; align-items: center; justify-content: space-between; gap: 5px; font-size: 13px; }
+.bakery-job-stage { color: #6d4f3d; }
+#bakeryDialog .bakery-tend { margin-top: 5px; }
+.bakery-facts,
+.bakery-fact { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.bakery-fact { flex-direction: column; justify-content: center; gap: 1px; min-width: 46px; padding: 3px 7px; border-radius: 6px; background: #f4ebd4; text-align: center; }
+.bakery-fact small { font-size: 10px; font-weight: 600; color: #6f5944; }
+.bakery-fact strong { font-size: 13px; font-variant-numeric: tabular-nums; color: #563a29; }
 
 .bakery-pantry {
   display: grid;
@@ -120,6 +134,8 @@
   font-size: 12px;
 }
 .bakery-pantry-item dd { margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.bakery-pantry-item dt { overflow-wrap: anywhere; }
+.bakery-pantry-item dt span { min-width: 0; }
 
 .bakery-order-heading { display: flex; align-items: start; gap: 7px; }
 .bakery-order-customer { flex: 1; min-width: 0; }
@@ -142,6 +158,10 @@
 }
 .bakery-timer[data-urgent="true"] { background: #f5dab7; color: #813a23; }
 .bakery-request { font-weight: 800; }
+.bakery-request,
+.bakery-shortage { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.bakery-item { display: inline-flex; align-items: center; gap: 2px; padding: 2px 5px; border-radius: 6px; background: #f4e7d0; }
+.bakery-shortage[data-short="true"] .bakery-item { background: #f4dac9; }
 .bakery-order [data-bakery-action] { margin-top: 4px; }
 #bakeryOrdersPanel > .bakery-card { margin-top: 8px; }
 
@@ -150,17 +170,28 @@
 }
 
 @media (max-width: 360px) {
-  #bakeryDialog .bakery-tabs button { font-size: 12px; }
+  #bakeryDialog .bakery-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bakery-pantry { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 #bakeryDialog .bakery-card { gap: 3px; padding: 8px; }
 #bakeryDialog .bakery-card h3 { font-size: 14px; }
 .bakery-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.bakery-chip { padding: 2px 5px; border-radius: 6px; background: #e5edcf; color: #3a572e; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bakery-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 5px; border-radius: 6px; background: #e5edcf; color: #3a572e; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .bakery-chip[data-ready="false"] { background: #f5dcca; color: #863d27; }
+.bakery-chip-mark { font-size: 11px; font-weight: 850; }
+.bakery-factory-formula { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 6px 0; border-top: 1px solid var(--bakery-stroke); }
+.bakery-factory-formula h4 { flex-basis: 100%; margin: 0; }
+.bakery-assignment { width: min(100%, 280px); min-height: 44px; border: 1px solid var(--bakery-stroke); border-radius: 8px; background: #f9eed6; padding-inline: 8px; color: #59351f; }
+.bakery-target-label { display: flex; align-items: center; gap: 8px; color: #59351f; font-size: 13px; }
+.bakery-stock-target { width: 75px; min-height: 44px; border: 1px solid var(--bakery-stroke); border-radius: 8px; padding: 5px 8px; background: #f9eed6; color: #59351f; font: inherit; }
+.bakery-housing-link { margin-block: 8px; }
 .bakery-recipe-detail summary { cursor: pointer; font-size: 12px; color: #704a30; min-height: 28px; padding-block: 4px; }
 .bakery-job progress, .homestead progress { display: block; width: 100%; accent-color: #567a3e; }
+@media (prefers-reduced-motion: no-preference) {
+  .bakery-job { animation: bakery-batch-in .22s ease both; }
+  @keyframes bakery-batch-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+}
 #bakeryDialog .dialog-actions { margin-block: 7px; }
 .homestead { width: min(430px, calc(100% - 24px)); }
 .homestead .bakery-heading button { min-width: 44px; padding: 0; }

@@ -27,7 +27,7 @@ test("bakery builds and expands only after progression and protects seed money",
  assert.equal(bakery.upgradeBakery(state).spent,3800);
  assert.equal(bakery.upgradeBakery(state).spent,7600);
  assert.equal(bakery.upgradeBakery(state).ok,false);
- assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3]);
+ assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3,4,6]);
  assert.equal(state.coins,8600);
 });
 
@@ -62,7 +62,7 @@ test("livestock need crop feed, store output, and support purchases and automati
  assert.equal(state.bakery.livestock.coop.animals,before);
 });
 
-test("quality ingredients require purchased wheat, farm sugarcane, and dairy stock",()=>{
+test("hand processing still supports purchased wheat, farm sugarcane, and dairy stock",()=>{
  const state=open(farm());
  assert.equal(farmRules.hasCrop(state,"wheat"),false);
  assert.equal(bakery.canProcess(state,"flour"),false);
@@ -188,7 +188,7 @@ test("v10 livestock keep upgrades, animals, pantry and their pending batch",()=>
  const current=farm(),old={...current,version:10,carrier:4,trailers:3,loaded:100,loadedByCrop:{carrot:100},
   bakery:{level:2,dairyLevel:3,coopLevel:2,clock:6000,nextMilkAt:7000,nextEggAt:7500,pantry:{milk:5,eggs:4}}};
  const state=farmRules.normalize(old);
- assert.equal(state.version,11);
+ assert.equal(state.version,12);
  assert.equal(state.loaded,100);
  assert.equal(state.bakery.dairyLevel,3);
  assert.equal(state.bakery.coopLevel,2);

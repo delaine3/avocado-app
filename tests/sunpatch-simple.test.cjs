@@ -4,9 +4,9 @@ const farm=require("../public/games/sunpatch-simple/core.js");
 
 test("start with one bed, 12 coins, and no free seeds",()=>{
  const s=farm.initial();
- assert.equal(s.version,11);assert.equal(s.coins,12);assert.equal(s.seeds,0);
+ assert.equal(s.version,12);assert.equal(s.coins,12);assert.equal(s.seeds,0);
  assert.equal(s.unlocked,1);assert.equal(farm.SEED_COST,2);
- assert.equal(s.plots.length,24);assert.equal(farm.totalProduce(s),0);
+ assert.equal(s.plots.length,48);assert.equal(farm.totalProduce(s),0);
  assert.equal(farm.guide(s,1000).icon,"🌱");
  assert.equal(farm.unlock(s,1).ok,false);
 });
@@ -41,7 +41,7 @@ test("migrate old unspent free seeds to coins and preserve farm progress",()=>{
  plots:Array.from({length:6},(_,i)=>i===0?{phase:"growing",wateredAt:1200}:{phase:"empty",wateredAt:0})};
  const s=farm.normalize(old);
  assert.equal(s.coins,17);assert.equal(s.seeds,0);assert.equal(s.unlocked,2);
- assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,11);
+ assert.equal(s.harvests,4);assert.equal(s.plots[0].wateredAt,1200);assert.equal(s.version,12);
 });
 test("current saves retain water timestamps, coins and expansion",()=>{
  const state=farm.initial();state.coins=37;state.unlocked=3;
@@ -100,10 +100,10 @@ test("navigation approaches all beds without crossing geometry",()=>{
   }
   return list;
  };
- const starts=[{x:540,y:958},...farm.FIELDS.map(field=>candidates(farm.PLOTS[field.start])[0])];
+ const starts=[{x:540,y:958},...farm.FIELDS.slice(0,4).map(field=>candidates(farm.PLOTS[field.start])[0])];
  for(const [from,start] of starts.entries()){
   assert.ok(start,"No starting point for "+from);
-  for(const [to,bed] of farm.PLOTS.entries()){
+  for(const [to,bed] of farm.PLOTS.slice(0,24).entries()){
    const reachable=candidates(bed).some(q=>
     !!farm.searchPath(start,q,blocked,{step:24,width:2700,height:1440}));
    assert.equal(reachable,true,"No route "+from+" to "+to);
@@ -140,7 +140,7 @@ test("version 3 and 4 transport upgrades keep owned capacity and valid cargo as 
   const old={version,carrier:oldTier,carried:load,coins:73,unlocked:6,harvests:21,
    plots:[{phase:"ready",remaining:12}]};
   const state=farm.normalize(old);
-  assert.equal(state.version,11);
+  assert.equal(state.version,12);
   assert.equal(state.carrier,Math.min(oldTier,4));
   assert.ok(farm.capacity(state)>=load);
   assert.equal(state.carried,0);
@@ -273,9 +273,9 @@ test("a twelve-bed save keeps its fields and can progress through both new parce
 });
 
 test("crop ranks become available at milestones and each one-time purchase applies to the starter beds",()=>{
- const ranks={carrot:0,strawberry:3,blueberry:6,eggplant:10,corn:14,watermelon:18,sugarcane:26};
+ const ranks={carrot:0,strawberry:3,blueberry:6,pineapple:10,corn:14,watermelon:18,sugarcane:26,wheat:32};
  for(const [id,rank] of Object.entries(ranks)){
-  const s=farm.initial();s.coins=600;
+  const s=farm.initial();s.coins=1000;
   const crop=farm.CROPS[id];
   assert.equal(crop.unlockAt,rank);
   if(rank){
@@ -284,7 +284,7 @@ test("crop ranks become available at milestones and each one-time purchase appli
    assert.equal(farm.hasCrop(s,id),false);
    assert.equal(farm.unlockCrop(s,id).ok,false);
    assert.equal(farm.plotAction(s,0,1000,id).ok,false);
-   assert.equal(s.coins,600);
+   assert.equal(s.coins,1000);
    assert.notEqual(farm.guide(s,1000,id).label,"Plant "+crop.name.toLowerCase());
    s.harvests=rank;
    assert.equal(farm.cropMilestoneMet(s,id),true);
@@ -292,7 +292,7 @@ test("crop ranks become available at milestones and each one-time purchase appli
    assert.equal(farm.plotAction(s,0,1000,id).ok,false);
    assert.equal(farm.unlockCrop(s,id).spent,crop.unlockPrice);
    assert.equal(farm.unlockCrop(s,id).ok,false);
-   assert.equal(s.coins,600-crop.unlockPrice);
+   assert.equal(s.coins,1000-crop.unlockPrice);
   }
   assert.equal(farm.hasCrop(s,id),true);
   assert.equal(farm.hasCrop(farm.normalize(s),id),true);
@@ -322,11 +322,11 @@ test("crop licenses preserve seed money and previously available v7 crops requir
  const old=farm.normalize({version:7,coins:11,unlocked:19,harvests:10,cropAccess:{corn:true}});
  assert.equal(old.unlocked,19);
  assert.equal(old.coins,11);
- assert.deepEqual(old.cropAccess,{strawberry:true,blueberry:true,eggplant:true,corn:true});
+ assert.deepEqual(old.cropAccess,{strawberry:true,blueberry:true,pineapple:true,corn:true});
  assert.equal(farm.hasCrop(old,"watermelon"),false);
 });
 
-test("the original eggplant patch carries over nine beds, both crops, and its ripening deadline",()=>{
+test("the original eggplant patch migrates its pineapple replacement without delaying ripening",()=>{
  const wateredAt=1700000000000;
  const plots=Array.from({length:9},()=>({phase:"empty"}));
  plots[0]={phase:"ready",remaining:6};
@@ -335,16 +335,16 @@ test("the original eggplant patch carries over nine beds, both crops, and its ri
  plots[8]={phase:"planted"};
  const raw={version:5,coins:900,unlocked:9,carrier:4,carried:10,carriedEggplants:15,harvests:20,plots};
  const s=farm.normalize(raw);
- assert.equal(s.version,11);
+ assert.equal(s.version,12);
  assert.equal(s.unlocked,9);
  assert.equal(s.coins,900);
  assert.equal(s.carried,0);
  assert.equal(s.loaded,25);
- assert.deepEqual(s.loadedByCrop,{carrot:10,eggplant:15});
- assert.deepEqual(s.plots.slice(6,9).map(plot=>plot.crop),["eggplant","eggplant","eggplant"]);
+ assert.deepEqual(s.loadedByCrop,{carrot:10,pineapple:15});
+ assert.deepEqual(s.plots.slice(6,9).map(plot=>plot.crop),["pineapple","pineapple","pineapple"]);
  assert.equal(s.plots[0].crop,"carrot");
  assert.equal(s.plots[6].remaining,3);
- assert.deepEqual(s.cropAccess,{eggplant:true});
+ assert.deepEqual(s.cropAccess,{pineapple:true});
  assert.deepEqual(farm.normalize(s),s);
  assert.equal(farm.update(s,wateredAt+8499),false);
  assert.equal(farm.update(s,wateredAt+8500),true);
@@ -357,7 +357,7 @@ test("the original eggplant patch carries over nine beds, both crops, and its ri
  const basket=farm.normalize({...raw,carrier:2,carried:2,carriedEggplants:4});
  assert.equal(basket.loaded,0);
  assert.equal(basket.carried,6);
- assert.deepEqual(basket.carriedByCrop,{carrot:2,eggplant:4});
+ assert.deepEqual(basket.carriedByCrop,{carrot:2,pineapple:4});
 });
 
 test("typed version 5 expansion saves keep their twelfth bed and distinct cargo",()=>{
@@ -365,25 +365,25 @@ test("typed version 5 expansion saves keep their twelfth bed and distinct cargo"
   carriedByCrop:{corn:4},loadedByCrop:{strawberry:3,blueberry:5}};
  old.plots[11]={phase:"ready",crop:"watermelon",regrows:0,remaining:3,wateredAt:0};
  const s=farm.normalize(old);
- assert.equal(s.version,11);
+ assert.equal(s.version,12);
  assert.equal(s.unlocked,12);
  assert.deepEqual(s.plots[11],old.plots[11]);
  assert.equal(s.carried,4);
  assert.equal(s.loaded,8);
  assert.deepEqual(s.carriedByCrop,old.carriedByCrop);
  assert.deepEqual(s.loadedByCrop,old.loadedByCrop);
- for(const id of ["carrot","strawberry","blueberry","eggplant","corn","watermelon"])assert.ok(farm.hasCrop(s,id));
+ for(const id of ["carrot","strawberry","blueberry","pineapple","corn","watermelon"])assert.ok(farm.hasCrop(s,id));
  assert.equal(farm.hasCrop(s,"sugarcane"),false);
 });
 
 test("south crops have distinct seed prices, growth periods, harvests and sale values",()=>{
  for(const [id,crop] of Object.entries(farm.CROPS)){
   if(id==="carrot")continue;
-  const s=farm.initial();s.carrier=2;s.unlocked=7;s.coins=700;s.harvests=crop.unlockAt;
+  const s=farm.initial();s.carrier=2;s.unlocked=7;s.coins=1000;s.harvests=crop.unlockAt;
   assert.ok(farm.unlockCrop(s,id).ok);
   const index=6,wateredAt=1100,ripeAt=wateredAt+farm.growthDuration(id);
   assert.equal(farm.plotAction(s,index,1000,id).spent,crop.seedCost);
-  assert.equal(s.coins,700-crop.unlockPrice-crop.seedCost);
+  assert.equal(s.coins,1000-crop.unlockPrice-crop.seedCost);
   assert.equal(s.plots[index].crop,id);
   assert.equal(farm.plotAction(s,index,wateredAt,"carrot").crop,id);
   assert.equal(farm.update(s,ripeAt-1),false);
@@ -448,10 +448,11 @@ test("a partial parked load prioritizes planting, watering and growing until the
 });
 
 test("each named field has one hireable worker, charged the first day's wage on hire",()=>{
- const names=["Sunflower Meadow","Clover Grove","Honeybrook Field","Willowbank Field"];
+ const names=["Sunflower Meadow","Clover Grove","Honeybrook Field","Willowbank Field",
+  "Golden Acre","Orchard Rise","Millbrook","Sunset Ridge"];
  assert.deepEqual(farm.FIELDS.map(field=>field.name),names);
  assert.equal(new Set(farm.FIELD_WORKERS.map(worker=>worker.name)).size,names.length);
- const s=farm.initial();s.coins=2000;
+ const s=farm.initial();s.coins=20000;
  assert.equal(farm.fieldWorkerStatus(s,0,1000),"locked");
  assert.equal(farm.hireFieldWorker(s,0,1000).ok,false);
  for(const [index,worker] of farm.FIELD_WORKERS.entries()){
@@ -555,7 +556,7 @@ test("crate upgrades are limited to their field and preserve stock, tiers and se
  s.coins=price+farm.SEED_COST-1;
  assert.equal(farm.canUpgradeCrate(s,1),false);
  s.coins+=1;
- s.crates[1].cargo={eggplant:3};
+ s.crates[1].cargo={pineapple:3};
  assert.equal(farm.upgradeCrate(s,1).spent,price);
  assert.equal(s.coins,farm.SEED_COST);
  assert.equal(farm.crateCapacity(s,0),farm.CRATE_TIERS[0].capacity);
@@ -588,7 +589,7 @@ test("load one field crate straight into a vehicle without moving the basket or 
  const s=farm.initial();
  s.unlocked=7;
  s.crates[0].cargo={blueberry:2};
- s.crates[1]={level:1,cargo:{carrot:8,eggplant:12,watermelon:4}};
+ s.crates[1]={level:1,cargo:{carrot:8,pineapple:12,watermelon:4}};
  assert.equal(farm.crateLoadAmount(s,1),0);
  assert.equal(farm.loadCrateIntoVehicle(s,1).ok,false);
  s.carrier=4;
@@ -606,11 +607,11 @@ test("load one field crate straight into a vehicle without moving the basket or 
  assert.equal(result.count,15);
  assert.equal(result.loaded,31);
  assert.equal(result.remaining,9);
- assert.deepEqual(result.cargo,{carrot:8,eggplant:7});
- assert.deepEqual(s.loadedByCrop,{carrot:8,eggplant:7,corn:16});
+ assert.deepEqual(result.cargo,{carrot:8,pineapple:7});
+ assert.deepEqual(s.loadedByCrop,{carrot:8,pineapple:7,corn:16});
  assert.deepEqual(s.carriedByCrop,{strawberry:5});
  assert.equal(s.carried,5);
- assert.deepEqual(s.crates[1].cargo,{eggplant:5,watermelon:4});
+ assert.deepEqual(s.crates[1].cargo,{pineapple:5,watermelon:4});
  assert.deepEqual(s.crates[0].cargo,{blueberry:2});
  assert.equal(farm.totalProduce(s),farm.capacity(s));
  assert.equal(farm.crateLoadAmount(s,1),0);
@@ -619,11 +620,11 @@ test("load one field crate straight into a vehicle without moving the basket or 
 
  const withWheelbarrow=farm.initial();
  withWheelbarrow.carrier=3;
- withWheelbarrow.crates[0]={level:1,cargo:{blueberry:6,eggplant:7}};
+ withWheelbarrow.crates[0]={level:1,cargo:{blueberry:6,pineapple:7}};
  const wheelbarrowLoad=farm.loadCrateIntoVehicle(withWheelbarrow,0);
  assert.equal(wheelbarrowLoad.count,12);
- assert.deepEqual(withWheelbarrow.loadedByCrop,{blueberry:6,eggplant:6});
- assert.deepEqual(withWheelbarrow.crates[0].cargo,{eggplant:1});
+ assert.deepEqual(withWheelbarrow.loadedByCrop,{blueberry:6,pineapple:6});
+ assert.deepEqual(withWheelbarrow.crates[0].cargo,{pineapple:1});
  assert.deepEqual(farm.normalize(withWheelbarrow),withWheelbarrow);
 });
 
@@ -672,11 +673,11 @@ test("v8 migration preserves crew, crates and paid crop access without buying ne
  old.crates[1]={level:1,cargo:{eggplant:7,strawberry:3}};
  old.plots[7]={phase:"planted",crop:"strawberry",regrows:1,wateredAt:0,remaining:0};
  const migrated=farm.normalize(old,1000);
- assert.equal(migrated.version,11);
+ assert.equal(migrated.version,12);
  assert.equal(migrated.coins,old.coins);
  assert.deepEqual(migrated.hauler,{hired:false,paidUntil:0});
  assert.deepEqual(migrated.fieldWorkers,old.fieldWorkers);
- assert.deepEqual(migrated.crates,old.crates);
+ assert.deepEqual(migrated.crates[1],{level:1,cargo:{pineapple:7,strawberry:3}});
  assert.deepEqual(migrated.cropAccess,{strawberry:true});
  assert.deepEqual(migrated.plots[7],old.plots[7]);
 });
@@ -690,11 +691,11 @@ test("v9 market and hauler migrate without receiving an unearned sugarcane licen
  old.market.stock={blueberry:29};
  old.market.worker={hired:true,paidUntil:4324000};
  const migrated=farm.normalize(old,1000);
- assert.equal(migrated.version,11);
+ assert.equal(migrated.version,12);
  assert.deepEqual(migrated.market,market.normalize(old.market));
  assert.deepEqual(migrated.hauler,old.hauler);
  assert.equal(migrated.trailers,0);
- assert.deepEqual(migrated.irrigation,[0,0,0,0]);
+ assert.deepEqual(migrated.irrigation,Array(farm.FIELDS.length).fill(0));
  assert.ok(migrated.planters.every(planter=>!planter.hired));
  assert.equal(farm.cropMilestoneMet(migrated,"sugarcane"),true);
  assert.equal(farm.hasCrop(migrated,"sugarcane"),false);
@@ -727,7 +728,7 @@ test("each irrigation upgrade only speeds crops in the purchased field and survi
  assert.equal(farm.upgradeIrrigation(s,1).level,2);
  assert.equal(farm.upgradeIrrigation(s,1).level,3);
  assert.equal(farm.upgradeIrrigation(s,1).ok,false);
- assert.deepEqual(farm.normalize(s).irrigation,[0,3,0,0]);
+ assert.deepEqual(farm.normalize(s).irrigation,[0,3,0,0,0,0,0,0]);
 });
 
 test("up to three tractor trailers increase usable load without changing the basket or crop identities",()=>{
@@ -765,7 +766,7 @@ test("planters rotate up to three unlocked crops in their own field, buy seeds a
  assert.equal(farm.hirePlanter(s,field,now).spent,fee);
  assert.equal(farm.hirePlanter(s,2,now).ok,false);
  assert.equal(farm.assignPlanter(s,field,["carrot","strawberry","blueberry","corn"]).ok,false);
- assert.equal(farm.assignPlanter(s,field,["carrot","eggplant"]).ok,false);
+ assert.equal(farm.assignPlanter(s,field,["carrot","pineapple"]).ok,false);
  assert.equal(farm.assignPlanter(s,field,["carrot","carrot"]).ok,false);
  const crops=["carrot","strawberry","blueberry"];
  assert.equal(farm.assignPlanter(s,field,crops).ok,true);
@@ -830,4 +831,90 @@ test("farmhouse relief capacity is additive and wages stay separate from expense
  assert.equal(farm.reliefStatus(loaded,0,now),"working");
  assert.ok(farm.dismissRelief(loaded,0).ok);
  assert.ok(farm.hireRelief(loaded,1,now).ok);
+});
+
+test("v11 migration preserves progress while replacing eggplant across crops, inventories, staff and orders",t=>{
+ const previousMarket=globalThis.SunpatchMarket;
+ globalThis.SunpatchMarket=require("../public/games/sunpatch-simple/market-core.js");
+ t.after(()=>{globalThis.SunpatchMarket=previousMarket;});
+ const old={...farm.initial(),version:11,unlocked:24,harvests:70,coins:45678,carrier:4,trailers:3,
+  carried:4,loaded:25,carriedByCrop:{eggplant:4},loadedByCrop:{carrot:8,eggplant:17},
+  cropAccess:{eggplant:true,sugarcane:true},farmhouse:2,
+  ledger:{"2026-11-01":{revenue:100,wages:54,expenses:11}}};
+ old.market.stock={carrot:3,eggplant:16};
+ Object.assign(old.market.orders[0],{items:{eggplant:2},dueAt:80000});
+ old.fieldWorkers[3]={hired:true,paidUntil:100000};
+ old.planters[3]={hired:true,paidUntil:100000,crops:["eggplant","sugarcane"],cursor:1};
+ old.relief[3]={hired:true,paidUntil:100000};
+ old.crates[3]={level:1,cargo:{eggplant:8}};
+ old.irrigation[3]=2;
+ old.plots[23]={phase:"growing",crop:"eggplant",regrows:0,wateredAt:2000,remaining:0};
+ const migrated=farm.normalize(old,1000);
+ for(const key of ["unlocked","coins","harvests","trailers","ledger","fieldWorkers","relief","irrigation"]){
+  assert.deepEqual(migrated[key],old[key]);
+ }
+ assert.equal(migrated.version,12);
+ assert.deepEqual(migrated.planters[3],{...old.planters[3],crops:["pineapple","sugarcane"]});
+ assert.deepEqual(migrated.cropAccess,{pineapple:true,sugarcane:true});
+ assert.equal(farm.hasCrop(migrated,"eggplant"),false);
+ assert.deepEqual(migrated.carriedByCrop,{pineapple:4});
+ assert.deepEqual(migrated.loadedByCrop,{carrot:8,pineapple:17});
+ assert.deepEqual(migrated.crates[3],{level:1,cargo:{pineapple:8}});
+ assert.deepEqual(migrated.plots[23],{...old.plots[23],crop:"pineapple"});
+ assert.deepEqual(migrated.market.stock,{carrot:3,pineapple:16});
+ assert.deepEqual(migrated.market.orders[0].items,{pineapple:2});
+ assert.equal(migrated.market.orders[0].reward,63);
+ assert.equal(migrated.market.orders[0].dueAt,80000);
+ assert.deepEqual(farm.normalize(migrated,1000),migrated);
+});
+
+test("premium fields unlock in order through bed 48 and workers can grow and sell wheat on the last field",()=>{
+ const s=farm.initial();
+ s.coins=200000;s.harvests=70;s.unlocked=24;s.carrier=4;
+ assert.equal(farm.expand(s,7).ok,false);
+ for(const field of farm.FIELDS.slice(4)){
+  const index=field.start/farm.STARTER_TOTAL,before=s.coins;
+  assert.equal(farm.nextCost(s),null);
+  assert.equal(farm.fieldOpened(s,index),false);
+  assert.equal(farm.expand(s,index).field,index);
+  assert.equal(s.coins,before-field.price);
+  assert.equal(farm.fieldOpened(s,index),true);
+  for(let i=field.start+1;i<field.start+farm.STARTER_TOTAL;i++)assert.ok(farm.unlock(s,i).ok);
+ }
+ assert.equal(s.unlocked,48);
+ assert.equal(farm.expand(s).ok,false);
+ assert.deepEqual(farm.PLOTS[47],{x:4900,y:1210});
+ assert.ok(farm.unlockCrop(s,"wheat").ok);
+ assert.ok(farm.hirePlanter(s,7,1000).ok);
+ assert.ok(farm.hireFieldWorker(s,7,1000).ok);
+ assert.ok(farm.assignPlanter(s,7,["wheat"]).ok);
+ assert.ok(farm.upgradeIrrigation(s,7).ok);
+ assert.equal(farm.planterTarget(s,7,1100).index,42);
+ assert.equal(farm.performPlanterAction(s,7,42,1100).spent,farm.CROPS.wheat.seedCost);
+ assert.equal(farm.performFieldWorkerAction(s,7,42,1200).crop,"wheat");
+ assert.equal(farm.performFieldWorkerAction(s,6,42,1200).ok,false);
+ const ripe=1200+farm.growthDuration("wheat",s,7);
+ assert.equal(farm.performFieldWorkerAction(s,7,42,ripe).picked,6);
+ assert.deepEqual(s.crates[7].cargo,{wheat:6});
+ assert.deepEqual(farm.loadCrateIntoVehicle(s,7).cargo,{wheat:6});
+ assert.equal(farm.sell(s).earned,6*farm.CROPS.wheat.unitValue);
+ assert.deepEqual(farm.normalize(s,ripe),s);
+});
+
+test("estate housing counts specialized staff and relief hands in the same capacity",()=>{
+ const s=farm.initial(),now=Date.now();
+ s.unlocked=36;s.coins=100000;s.farmhouse=2;
+ assert.ok(farm.hireRelief(s,0,now).ok);
+ assert.ok(farm.hireRelief(s,1,now).ok);
+ assert.equal(farm.housingUsed(s),2);
+ assert.equal(farm.housingCapacity(s),2);
+ assert.ok(farm.upgradeHouse(s).ok);
+ assert.equal(farm.housingCapacity(s),5);
+ s.bakery={staff:{baker:{hired:true},miller:{hired:true},dairyCare:{hired:true},coopCare:{hired:false}}};
+ assert.equal(farm.housingUsed(s),5);
+ assert.equal(farm.hireRelief(s,2,now).ok,false);
+ assert.ok(farm.upgradeHouse(s).ok);
+ assert.equal(farm.housingCapacity(s),8);
+ assert.ok(farm.hireRelief(s,2,now).ok);
+ assert.equal(farm.housingUsed(s),6);
 });

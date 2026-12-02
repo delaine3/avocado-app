@@ -130,18 +130,18 @@ function mount({getFarm,onChange,onGoMarket}){
    }
    const summary=itemList(missing);
    const incentive=market.INCENTIVES[order.incentive];
-   const reward=counter?"":` · ${order.reward} coins`;
+   const reward=counter?"":` · ${order.reward} gold`;
    const receipt=incentive?` · ${incentive.receipt}`:"";
    text(view.availability,(summary?`Needs ${summary}`:"Ready to serve")+reward+receipt);
    view.actions.hidden=!counter;
    view.serve.disabled=!counter||!market.canServe(farm,order.id);
-   text(view.serve,`Serve · ${order.reward} coins`);
-   attribute(view.serve,"aria-label",`Serve ${order.name} for ${order.reward} coins`);
+   text(view.serve,`Serve · ${order.reward} gold`);
+   attribute(view.serve,"aria-label",`Serve ${order.name} for ${order.reward} gold`);
    for(const [id,button] of Object.entries(view.incentives)){
     button.hidden=!counter||Boolean(incentive);
     button.disabled=!counter||!market.canIncentivize(farm,order.id,id);
     const {label,price,extraMs}=market.INCENTIVES[id];
-    attribute(button,"aria-label",`${label} for ${order.name}, ${price} coins. Adds ${extraMs/1000} seconds.`);
+    attribute(button,"aria-label",`${label} for ${order.name}, ${price} gold. Adds ${extraMs/1000} seconds.`);
    }
   }
  }
@@ -163,7 +163,7 @@ function mount({getFarm,onChange,onGoMarket}){
   }
   $("marketWholesale").hidden=!counter||!wholesalePayout;
   $("sellMarketSurplus").disabled=!counter||!wholesalePayout;
-  text($("sellMarketSurplus"),wholesalePayout?`Sell surplus · ${wholesalePayout} coins`:"Sell surplus");
+  text($("sellMarketSurplus"),wholesalePayout?`Sell surplus · ${wholesalePayout} gold`:"Sell surplus");
  }
  function renderStaff(farm,now){
   const {name,hirePrice,dailyWage}=market.MARKET_WORKER;
@@ -171,12 +171,12 @@ function mount({getFarm,onChange,onGoMarket}){
   const hired=farm.market.worker.hired;
   text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
    status==="unpaid"?`${name} is off shift. You’re running the counter.`:"You’re running the counter");
-  text($("marketStaffPay"),hired?`${dailyWage} coins each 24-hour shift while you play`:
-   `${hirePrice} coins to hire ${name} · ${dailyWage} coins per shift`);
+  text($("marketStaffPay"),hired?`${dailyWage} gold each 24-hour shift while you play`:
+   `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
   hire.hidden=!(counter||staffAccess)||hired;
   hire.disabled=!(counter||staffAccess)||!market.canHire(farm,now);
-  text(hire,`Hire ${name} · ${hirePrice+dailyWage} coins`);
+  text(hire,`Hire ${name} · ${hirePrice+dailyWage} gold`);
   dismiss.hidden=!(counter||staffAccess)||!hired;
   text(dismiss,confirmDismiss?`Confirm dismissal of ${name}`:`Dismiss ${name}`);
  }

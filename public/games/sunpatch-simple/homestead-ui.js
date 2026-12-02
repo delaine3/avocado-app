@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,resetInput}){
+function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -11,7 +11,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,resetIn
  document.body.append(dialog);
  const title=dialog.querySelector("h2"),body=dialog.querySelector("#homesteadBody"),notice=dialog.querySelector("[role=status]");
  let mode="house",previous="";
- const coins=n=>n.toLocaleString()+" coins";
+ const gold=n=>n.toLocaleString()+" gold";
+ const resource=(id,fallback)=>window.SunpatchEstateArt.icon(id,22)?.outerHTML||fallback;
  const button=(action,label,disabled=false)=>`<button type="button" data-do="${action}" ${disabled?"disabled":""}>${label}</button>`;
  const progress=(value,max,label)=>`<progress value="${value}" max="${max}" aria-label="${label}"></progress>`;
  function renderLivestock(farm){
@@ -20,34 +21,37 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,resetIn
   const affordable=price=>farm.coins>=price+rules.seedReserve(farm);
   const status=!tier?"Build a home for the animals.":due?`Preparing ${product.name.toLowerCase()}`:
    pen.stored>=tier.capacity?"Storage full":"Ready for feed";
-  return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${product.icon} ${pen.stored}/${tier?.capacity||0} stored</p>
+  const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
+  return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${resource(spec.product,product.icon)} ${pen.stored}/${tier?.capacity||0} stored</p>
    <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
-   <div class="dialog-actions">${button("collect",`Collect ${product.icon} ${pen.stored}`,!pen.stored||(farm.bakery.pantry[spec.product]||0)>=120)}
-   ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${rules.CROPS[crop].icon} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
+   <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored||(farm.bakery.pantry[spec.product]||0)>=bakery.pantryCapacity(farm))}
+   ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
    ${tier?`<p class="bakery-detail">Feed comes from market stock. ${spec.feed.map(crop=>rules.CROPS[crop].icon+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
-   <div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${coins(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
-   ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${coins(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
-   ${tier?button("automatic",pen.automatic?"Automation installed":`Automate · ${coins(spec.automation)}`,pen.automatic||level<2||!affordable(spec.automation)):""}</div>
-   ${tier&&!pen.automatic?`<p class="bakery-detail">Automation feeds from market stock and collects into the pantry. Requires a level 2 building.</p>`:""}`;
+   <div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
+   ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
+   ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}
+   ${tier?button("automatic",pen.automatic?"Automation installed":`Automate · ${gold(spec.automation)}`,pen.automatic||level<2||!affordable(spec.automation)):""}</div>
+   ${tier&&!pen.automatic?`<p class="bakery-detail">Staff can feed and collect on shift. Automation requires a level 2 building.</p>`:""}`;
  }
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
-  const hired=farm.relief[field].hired,crew=farm.relief.filter(worker=>worker.hired).length;
+  const hired=farm.relief[field].hired,crew=rules.housingUsed(farm),bunks=rules.housingCapacity(farm);
   const day=new Date().toISOString().slice(0,10),days=[...new Set([day,...Object.keys(farm.ledger)])].sort().reverse();
   const rows=days.map(key=>{
    const {revenue=0,wages=0,expenses=0}=farm.ledger[key]||{};
    return `<tr><th scope="row">${key===day?"Today":key.slice(5)}</th><td>${revenue.toLocaleString()}</td><td>${wages.toLocaleString()}</td><td>${expenses.toLocaleString()}</td><td>${(revenue-wages-expenses).toLocaleString()}</td></tr>`;
   });
-  return `<p class="bakery-band">${tier.name} · ${crew}/${tier.slots} relief bunks used</p>
-   <h3>Farm ledger</h3><table class="market-stock"><caption>Daily totals in coins · UTC</caption>
+  return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
+   <h3>Farm ledger</h3><table class="market-stock"><caption>Daily totals in gold · UTC</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
-   ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}</div>
+   ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Specialists")}</div>
+   <h3>Production</h3><div class="dialog-actions">${button("bakeryBook","Recipe book")}${button("factories","Workshops")}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
-    button("hire",`Hire · ${coins(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,relief!=="available"||farm.coins<rules.RELIEF.hirePrice+rules.RELIEF.dailyWage+rules.seedReserve(farm))}
-   ${next?button("upgrade",`${next.name} · ${coins(next.price)}`,farm.unlocked<next.beds||farm.coins<next.price+rules.seedReserve(farm)):""}</div>
-   <p class="bakery-detail">Relief wage ${coins(rules.RELIEF.dailyWage)} per 24-hour shift.${next?` Next upgrade requires ${next.beds} beds.`:""}</p>`;
+    button("hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,relief!=="available"||farm.coins<rules.RELIEF.hirePrice+rules.RELIEF.dailyWage+rules.seedReserve(farm))}
+   ${next?button("upgrade",`${next.name} · ${gold(next.price)}`,farm.unlocked<next.beds||farm.coins<next.price+rules.seedReserve(farm)):""}</div>
+   <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.${next?` Next tier: ${next.slots} bunks at ${next.beds} beds.`:""}</p>`;
  }
  function render(){
   if(!dialog.open)return;
@@ -79,7 +83,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,resetIn
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
   if(!action)return;
-  const links={workers,planters,hauler,market};
+  const links={workers,planters,hauler,market,bakeryBook,factories,staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
   }
