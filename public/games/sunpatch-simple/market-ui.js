@@ -3,7 +3,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const rules=window.SunpatchSimple,market=window.SunpatchMarket;
-const CROP_ORDER=Object.keys(rules.CROPS);
+const CROP_ORDER=market.goods,production=rules.production;
 const TABS={orders:"Orders",stock:"Stock",staff:"Staff"};
 
 function text(node,value){
@@ -20,15 +20,18 @@ function make(tag,className,value){
 }
 function itemList(items){
  return CROP_ORDER.filter(id=>items[id]>0).map(id=>{
-  const crop=rules.CROPS[id];
+  const crop=production.product(id);
   return `${crop.icon} ${items[id]} ${items[id]===1?crop.singular:crop.plural}`;
  }).join(" · ");
 }
 function lowStock(row){return row.stock>0&&row.stock<=2;}
 
-function mount({getFarm,onChange,onGoMarket}){
+function mount({getFarm,onChange,onGoMarket,onContracts}){
  const dialog=$("marketDialog"),demandButton=$("marketDemand"),queue=$("marketOrders");
- const message=$("marketMessage"),stockRows=$("marketStockRows");
+ const message=$("marketMessage"),stockRows=$("marketStockRows"),contracts=make("button","secondary","Commercial orders");
+ contracts.type="button";contracts.hidden=true;
+ contracts.addEventListener("click",()=>{dialog.close();onContracts();});
+ message.before(contracts);
  const cards=new Map();
  let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false;
 
@@ -119,7 +122,16 @@ function mount({getFarm,onChange,onGoMarket}){
    }
    text(view.name,order.name);
    text(view.kind,order.kind==="bulk"?"Shop order · Bulk":"Household");
-   text(view.request,itemList(order.items));
+   const request=itemList(order.items);
+   if(view.request.dataset.items!==request){
+    view.request.dataset.items=request;
+    view.request.replaceChildren(...Object.entries(order.items).map(([id,qty])=>{
+     const chip=make("span","production-market-item"),resource=window.SunpatchEstateArt.icon(id,22);
+     if(resource)chip.append(resource);
+     chip.append(qty+" "+production.product(id)[qty===1?"singular":"plural"]);
+     return chip;
+    }));
+   }
    const seconds=Math.max(0,Math.ceil((order.dueAt-clock)/1000));
    text(view.clock,`${seconds}s`);
    attribute(view.clock,"title",`${seconds} seconds of patience left`);
@@ -130,13 +142,13 @@ function mount({getFarm,onChange,onGoMarket}){
    }
    const summary=itemList(missing);
    const incentive=market.INCENTIVES[order.incentive];
-   const reward=counter?"":` · ${order.reward} gold`;
+   const payout=market.orderReward(farm,order),reward=counter?"":` · ${payout} gold`;
    const receipt=incentive?` · ${incentive.receipt}`:"";
    text(view.availability,(summary?`Needs ${summary}`:"Ready to serve")+reward+receipt);
    view.actions.hidden=!counter;
    view.serve.disabled=!counter||!market.canServe(farm,order.id);
-   text(view.serve,`Serve · ${order.reward} gold`);
-   attribute(view.serve,"aria-label",`Serve ${order.name} for ${order.reward} gold`);
+   text(view.serve,`Serve · ${payout} gold`);
+   attribute(view.serve,"aria-label",`Serve ${order.name} for ${payout} gold`);
    for(const [id,button] of Object.entries(view.incentives)){
     button.hidden=!counter||Boolean(incentive);
     button.disabled=!counter||!market.canIncentivize(farm,order.id,id);
@@ -146,18 +158,21 @@ function mount({getFarm,onChange,onGoMarket}){
   }
  }
  function renderStock(farm,demand){
-  const key=JSON.stringify(demand);
+  const key=JSON.stringify([demand,market.wholesaleValue(farm),farm.production.lots.market]);
   if(stockKey!==key){
    stockKey=key;
    wholesalePayout=market.wholesaleValue(farm);
    stockRows.replaceChildren(...demand.map(row=>{
-    const crop=rules.CROPS[row.crop];
+    const crop=production.product(row.crop);
     const entry=make("tr");
-    const name=make("th",null,`${crop.icon} ${crop.name}`);
+    const name=make("th",null,crop.name);
+    const icon=window.SunpatchEstateArt.icon(row.crop,21);if(icon)name.prepend(icon);
     name.scope="row";
     const balance=make("td",null,row.shortage?`Short ${row.shortage}`:row.surplus?`Surplus ${row.surplus}`:"Even");
     balance.dataset.tone=row.shortage?"short":row.surplus?"surplus":"neutral";
-    entry.append(name,make("td",null,`${row.stock}${lowStock(row)?" · Low":""}`),make("td",null,String(row.requested)),balance);
+    const grades=production.grades(farm,"market",row.crop);
+    const detail=Object.entries(grades).filter(([grade])=>grade!=="standard").map(([grade,count])=>count+" "+grade).join(" · ");
+    entry.append(name,make("td",null,`${row.stock}${lowStock(row)?" · Low":""}${detail?" · "+detail:""}`),make("td",null,String(row.requested)),balance);
     return entry;
    }));
   }
@@ -188,7 +203,7 @@ function mount({getFarm,onChange,onGoMarket}){
   const low=demand.find(lowStock);
   const surplus=demand.reduce((max,row)=>row.surplus>(max?.surplus||0)?row:max,null);
   const focus=shortage||low||surplus;
-  const crop=focus&&rules.CROPS[focus.crop];
+  const crop=focus&&production.product(focus.crop);
   demandButton.disabled=false;
   attribute(demandButton,"data-tone",shortage?"short":low?"low":surplus?"surplus":"neutral");
   text(demandButton,shortage?`Need ${crop.icon} ×${shortage.shortage}`:
@@ -199,6 +214,7 @@ function mount({getFarm,onChange,onGoMarket}){
   attribute(demandButton,"aria-label",signal||"Market stock and demand");
   text($("marketSignal"),signal);
   if(!dialog.open)return;
+  contracts.hidden=farm.unlocked<24;
   const count=farm.market.orders.length;
   const now=farm.dayClock;
   const onDuty=market.status(farm,now)==="working";

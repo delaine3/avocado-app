@@ -1,7 +1,7 @@
 /* The office and field notices share quotes from the business rules. */
 (function(){
 "use strict";
-const rules=window.SunpatchSimple,ops=rules.operations,business=rules.business;
+const rules=window.SunpatchSimple,ops=rules.operations,business=rules.business,production=rules.production;
 const coin=amount=>window.SunpatchPolish.gold(amount).outerHTML;
 const path="/games/sunpatch-simple/sprites/";
 const atlas={
@@ -28,9 +28,9 @@ function mount({getFarm,onChange,onOpen,resetInput}){
  const button=(id,label)=>`<button type="button" data-notice="${id}">${label}</button>`;
  function tick(farm,available){
   if(!available||dialog.open||farm.dayClock<after)return;
-  const asset=business.nextAlert(farm),report=business.nextIncident(farm);
-  if(!asset&&!report)return;
-  item=asset&&(asset.stage>=2||!report)?{asset}:{report};
+  const asset=business.nextAlert(farm),report=business.nextIncident(farm),cert=production.nextCertificate(farm);
+  if(!asset&&!report&&!cert)return;
+  item=asset&&asset.stage>=3?{asset}:report?.serious?{report}:cert?{cert}:asset&&(asset.stage>=2||!report)?{asset}:{report};
   if(item.asset){
    const direct=farm.coins>=asset.service+rules.seedReserve(farm);
    const deal=business.supplierQuote(farm,asset.service);
@@ -42,6 +42,12 @@ function mount({getFarm,onChange,onOpen,resetInput}){
     <div class="dialog-actions">${direct?button("service",asset.broken?"Authorize repair":"Service now"):""}
     ${deal.eligible?button("terms","Negotiate"):!direct?button("finance","Funding options"):""}
     ${button("inspect","Inspect equipment")}${button("remind","Remind me later")}${button("ignore","Ignore")}</div>`;
+  }else if(item.cert){
+   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${cert.name}</h2>
+    <p>${cert.grace?"Renewal grace period":cert.active?"Renewal approaching":"Check compliance"} · Day ${cert.until}</p>
+    <p>Inspection ${coin(cert.fee)} · +${Math.round((production.PREMIUM[cert.grade]-1)*100)}% · ${cert.buyer}</p>
+    <ul class="business-checklist">${cert.checks.map(([label,met])=>`<li>${met?"✓":"○"} ${label}</li>`).join("")}</ul>
+    <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`;
   }else{
    dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious?"Urgent incident":"Incident report"}</h2>
     <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
@@ -55,7 +61,7 @@ function mount({getFarm,onChange,onOpen,resetInput}){
  }
  function act(action){
   if(!item)return;
-  const farm=getFarm(),{asset,report}=item;
+  const farm=getFarm(),{asset,report,cert}=item;
   let next;
   if(asset){
    if(action==="service"){
@@ -66,6 +72,9 @@ function mount({getFarm,onChange,onOpen,resetInput}){
     if(action==="inspect")next=["service",asset.id];
     if(action==="terms"||action==="finance")next=["terms","service|"+asset.id];
    }
+  }else if(cert){
+   production.certNotice(farm,cert.id,cert.stage);
+   if(action==="standards")next=["standards",cert.id];
   }else{
    business.seeIncident(farm,report.id);
    if(action==="incident")next=["incidents",String(report.id)];

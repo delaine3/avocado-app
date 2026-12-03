@@ -291,6 +291,7 @@
   <link rel="stylesheet" href="/games/sunpatch-simple/polish.css">
   <link rel="stylesheet" href="/games/sunpatch-simple/kitchen.css">
   <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
+  <script defer src="/games/sunpatch-simple/production-core.js"></script>
   <script defer src="/games/sunpatch-simple/business-core.js"></script>
   <script defer src="/games/sunpatch-simple/operations-core.js"></script>
   <script defer src="/games/sunpatch-simple/core.js"></script>
@@ -307,6 +308,7 @@
   <script defer src="/games/sunpatch-simple/polish.js"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js"></script>
   <script defer src="/games/sunpatch-simple/operations-ui.js"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js"></script>
   <script defer src="/games/sunpatch-simple/game.js"></script>
 </head>
@@ -389,11 +391,7 @@
     <h2 id="planterTitle">Field planter</h2>
     <p id="planterShift"></p>
     <p id="planterCosts"></p>
-    <div id="planterCrops" role="group" aria-label="Assign up to three crops" hidden>
-      <select data-planter-crop aria-label="First assigned crop"></select>
-      <select data-planter-crop aria-label="Second assigned crop"></select>
-      <select data-planter-crop aria-label="Third assigned crop"></select>
-    </div>
+    <div id="planterCrops" role="group" aria-label="Select up to three crops" hidden></div>
     <p id="planterMessage" role="status" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="hirePlanterBtn" hidden>Hire planter</button>

@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,resetInput}){
+function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,play,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -22,14 +22,27 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const status=!tier?"Build a home for the animals.":due?`Preparing ${product.name.toLowerCase()}`:
    pen.stored>=tier.capacity?"Storage full":"Ready for feed";
   const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
+  const quality=level=>"Wheat + "+(level>=3?"maintained equipment":"training or equipment grade");
+  const stationBatch=level=>mode==="dairy"?level*4+3:level*5+6+rules.operations.condition(farm,mode).grade*3;
   const upgrade=next?`<small>Animals ${limit} → ${spec.limits[level+1]} · Storage ${tier?.capacity||0} → ${next.capacity}
-   · Batch ${tier?.quantity||0} → ${next.quantity} base · ${(tier?.intervalMs||0)/1000}s → ${next.intervalMs/1000}s</small>
+   · Batch ${tier?.quantity||0} → ${next.quantity} base · Manual pickup ${tier?stationBatch(level):0} → ${stationBatch(level+1)} per tap · ${(tier?.intervalMs||0)/1000}s → ${next.intervalMs/1000}s</small>
    <small>Staff for full speed ${tier? (tier.staff||1):0} → ${next.staff||1} · Routine service ${gold(rules.operations.routinePrice(mode,level+1))}${next.staff>(tier?.staff||1)?` · Assistant base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)}/day`:""}</small>`:"";
   return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${resource(spec.product,product.icon)} ${pen.stored}/${tier?.capacity||0} stored</p>
    <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
-   <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored||(farm.bakery.pantry[spec.product]||0)>=bakery.pantryCapacity(farm))}
+   ${tier?button("play","Work station"):""}
+   <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored)}
    ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
    ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
+   ${tier?`<div class="production-stats"><label>Staff sends ${resource(spec.product,product.icon)} to
+     <select data-routing>${Object.entries(rules.production.ROUTES).map(([id,label])=>
+      `<option value="${id}"${farm.production.routing[mode]===id?" selected":""}>${label}</option>`).join("")}</select>
+     </label></div>`:""}
+   ${tier?`<div class="dialog-actions">
+     ${button("stock-market","Pantry → market",!(farm.bakery.pantry[spec.product]||0))}
+     ${button("reserve-market","Reserve → market",!(farm.production.reserve[spec.product]||0))}
+     ${button("reserve-pantry","Reserve → bakery",!(farm.production.reserve[spec.product]||0))}
+     </div>`:""}
+   ${tier?`<small>Premium: ${quality(level)} · See Standards for certification and prices.</small>`:""}
    ${upgrade}<div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
    ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
    ${tier?button("maintenance","Service"):""}
@@ -88,7 +101,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
   if(!action)return;
-  const links={maintenance:()=>operations("service",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
@@ -96,7 +109,10 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
   const animalActions={upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
-   collect:bakery.collectAnimals,animal:bakery.buyAnimal};
+   collect:bakery.collectAnimals,animal:bakery.buyAnimal,
+   "stock-market":(farm,id)=>rules.production.transferLivestock(farm,bakery.LIVESTOCK[id].product,"pantry","market",240),
+   "reserve-market":(farm,id)=>rules.production.transferReserve(farm,bakery.LIVESTOCK[id].product,"market",240),
+   "reserve-pantry":(farm,id)=>rules.production.transferReserve(farm,bakery.LIVESTOCK[id].product,"pantry",240)};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);
   notice.textContent=result.message;notice.hidden=false;
@@ -111,7 +127,12 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   }
   render();
  });
- return {open,render,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};
+ dialog.addEventListener("change",event=>{
+  if(!event.target.hasAttribute("data-routing"))return;
+  const result=rules.production.setRouting(getFarm(),mode,event.target.value);
+  if(result.ok){onChange(result);render();}
+ });
+ return {open,render,department:()=>dialog.open&&mode!=="house"?mode:"",isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};
 }
 window.SunpatchHomesteadUI={mount};
 })();

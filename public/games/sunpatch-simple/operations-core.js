@@ -10,6 +10,12 @@ const UPGRADES=[
  {name:"Estate tractor rebuild",price:38500,description:"Faster haulage and a renewed tractor",speed:1.48,loading:.45,wear:.55}
 ];
 const WORK_DELAYS={field:3700,relief:4300,planter:4200,hauler:2500,market:2100,baker:1500,counter:1500,processor:1500};
+const DRIVERS={
+ local:{name:"Local tractor contractor",price:950,capacity:18,travel:16500,rest:6500,trips:16,fields:1,beds:12},
+ commercial:{name:"Commercial hauler",price:2850,capacity:48,travel:8000,rest:3500,trips:38,fields:1,beds:12},
+ estate:{name:"Estate logistics crew",price:6700,capacity:110,travel:5200,rest:2400,trips:65,fields:3,beds:30}
+};
+const WEAR_RATES=[.80,.60,.44];
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
@@ -42,17 +48,19 @@ function create(rules){
   const state=initial();
   for(const id of Object.keys(assets(farm))){
    const item=raw?.equipment?.[id];
-   if(item)state.equipment[id]={wear:bound(item.wear,100),age:bound(item.age,10000),grade:bound(item.grade,2)};
+   if(item)state.equipment[id]={wear:bound(item.wear,100),age:bound(item.age,10000),grade:bound(item.grade,2),
+    ...(Number.isFinite(item.carry)&&item.carry>0&&item.carry<1?{carry:item.carry}:{})};
   }
   for(const [i] of rules.FIELDS.entries()){
    const dose=raw?.fertilizer?.[i];
-   if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,FERTILIZER_USES),until:bound(dose.until,1e12)};
+   if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,FERTILIZER_USES),until:bound(dose.until,1e12),...(dose.organic===true?{organic:true}:{})};
   }
   state.tractor=farm.carrier===4?bound(raw?.tractor,UPGRADES.length):0;
   const driver=raw?.driver;
   if(driver?.day===rules.dayNumber(farm.dayClock)){
    state.driver={day:driver.day,field:Number.isInteger(driver.field)&&rules.fieldOpened(farm,driver.field)?driver.field:-1,
-    arrival:bound(driver.arrival,1e12)};
+    arrival:bound(driver.arrival,1e12),tier:Object.hasOwn(DRIVERS,driver.tier)?driver.tier:"commercial",
+    trips:bound(driver.trips,65)};
   }
   for(const {key,worker} of roster(farm)){
    const saved=raw?.staff?.[key];
@@ -61,17 +69,17 @@ function create(rules){
   }
   return state;
  }
- function fertilizer(farm,field){
+ function fertilizer(farm,field,organic=false){
   const saved=farm.operations.fertilizer[field];
   const beds=Math.max(0,Math.min(rules.STARTER_TOTAL,farm.unlocked-(rules.FIELDS[field]?.start??Infinity)));
-  return {price:180+field*85+beds*12,remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
+  return {price:Math.ceil((180+field*85+beds*12)*(organic?1.55:1)),remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
    daysLeft:saved?Math.max(0,rules.dayNumber(saved.until)-rules.dayNumber(farm.dayClock)):0,
    expired:Boolean(saved&&(saved.until<=farm.dayClock||!saved.remaining)),available:beds>=3};
  }
- function fertilize(farm,field,method="cash"){
-  const info=fertilizer(farm,field);
-  if(!info.available||info.remaining||!rules.business.purchase(farm,info.price,null,method))return failure("Choose an unfertilized field with at least three beds.");
-  farm.operations.fertilizer[field]={remaining:FERTILIZER_USES,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS};
+ function fertilize(farm,field,method="cash",organic=false){
+  const info=fertilizer(farm,field,organic);
+  if(!info.available||info.remaining||organic&&!rules.production.certification(farm,"organic").active||!rules.business.purchase(farm,info.price,"fertilizer",method,"Fertilizer · "+rules.FIELDS[field].shortName))return failure("Choose an unfertilized field with at least three beds.");
+  farm.operations.fertilizer[field]={remaining:FERTILIZER_USES,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS,...(organic?{organic:true}:{})};
   return success("Fertilizer applied.");
  }
  function useFertilizer(farm,field){
@@ -91,6 +99,15 @@ function create(rules){
   item.age=Math.min(10000,item.age+amount);
   item.wear=Math.min(100,item.wear+Math.max(1,Math.round(amount*ageFactor*(1-.18*item.grade))));
  }
+ function use(farm,id,amount,scale=1){
+  const item=farm.operations.equipment[id]??={wear:0,age:0,grade:0};
+  const rate=WEAR_RATES[item.grade]*(1+Math.min(.45,item.age/1200));
+  const wear=(item.carry||0)+amount*rate*scale;
+  const whole=Math.floor(wear);
+  item.carry=wear-whole;
+  item.age=Math.min(10000,item.age+amount);
+  item.wear=Math.min(100,item.wear+whole);
+ }
  function serviceInfo(farm,id){
   const asset=assets(farm)[id];
   if(!asset)return null;
@@ -104,7 +121,7 @@ function create(rules){
   if(action==="replace"&&!asset.age)return failure("This equipment has no accumulated use.");
   if(action==="service"&&asset.condition===100)return failure("This equipment is already serviced.");
   if(action==="upgrade"&&asset.grade===2)return failure("This equipment is fully upgraded.");
-  if(!rules.business.purchase(farm,asset[action],"maintenance",method))return failure("Keep enough funds for seeds and this service.");
+  if(!rules.business.purchase(farm,asset[action],asset.broken&&action==="service"?"repairs":"maintenance",method,asset.name+" "+(asset.broken&&action==="service"?"repair":action)))return failure("Keep enough funds for seeds and this service.");
   farm.operations.equipment[id]={wear:0,age:action==="service"?asset.age:0,grade:asset.grade+Number(action==="upgrade")};
   delete farm.business.alerts[id];
   return success(asset.name+" is ready.");
@@ -131,31 +148,43 @@ function create(rules){
  function recordTrip(farm,distance){
   if(farm.carrier!==4||distance<20)return false;
   const amount=Math.max(1,Math.round(distance/650*tractor(farm).wear));
-  wear(farm,"tractor",amount);
-  if(farm.trailers)wear(farm,"trailers",amount);
+  use(farm,"tractor",amount);
+  if(farm.trailers)use(farm,"trailers",amount);
   return true;
  }
  function driverActive(farm){return farm.operations.driver.day===rules.dayNumber(farm.dayClock);}
- function hireDriver(farm){
-  if(farm.unlocked<12||!farm.market||driverActive(farm)||!spend(farm,DRIVER_PRICE))return failure("A daily contract is unavailable.");
-  farm.operations.driver={day:rules.dayNumber(farm.dayClock),field:-1,arrival:0};
+ function driverQuote(farm,id){
+  if(!Object.hasOwn(DRIVERS,id))return null;
+  const spec=DRIVERS[id],time=rules.dayEnd(farm.dayClock)-farm.dayClock;
+  const fieldStock=rules.FIELDS.map((field,index)=>({name:field.shortName,count:rules.crateCount(farm,index)})).filter(field=>field.count);
+  const trips=Math.min(spec.trips,Math.max(0,Math.floor((time+spec.rest-1)/(spec.travel+spec.rest))));
+  return {...spec,trips,throughput:trips*spec.capacity,fieldStock,waiting:fieldStock.reduce((sum,field)=>sum+field.count,0)};
+ }
+ function hireDriver(farm,id="commercial"){
+  const quote=driverQuote(farm,id);
+  if(!quote||!quote.trips||farm.unlocked<quote.beds||!farm.market||driverActive(farm)||
+   !spend(farm,quote.price,{category:"otherExpense",label:quote.name+" day hire"}))return failure("A daily contract is unavailable.");
+  farm.operations.driver={day:rules.dayNumber(farm.dayClock),field:-1,arrival:0,tier:id,trips:0};
   return success("Driver hired until dawn.");
  }
  function tickDriver(farm,deliver){
   const driver=farm.operations.driver;
-  if(!driverActive(farm))return false;
+  if(!driverActive(farm)||farm.dayClock<driver.arrival)return false;
+  const tier=DRIVERS[driver.tier]||DRIVERS.commercial;
+  const candidates=rules.FIELDS.map((_,index)=>index).filter(index=>rules.crateCount(farm,index)>0)
+   .sort((a,b)=>rules.crateCount(farm,b)-rules.crateCount(farm,a));
   if(driver.field!==-1){
-   if(farm.dayClock<driver.arrival)return false;
-   const count=deliver(farm,driver.field,DRIVER_CAPACITY);
-   const delayed=count>0&&rules.business.recordTask(farm,"driver",{value:count*20});
-   driver.field=-1;driver.arrival=Math.floor(farm.dayClock)+(delayed?7500:3500);
+   let amount=deliver(farm,driver.field,tier.capacity);
+   for(const field of candidates.filter(index=>index!==driver.field).slice(0,tier.fields-1)){
+    if(amount<tier.capacity)amount+=deliver(farm,field,tier.capacity-amount);
+   }
+   const delayed=amount>0&&rules.business.recordTask(farm,"driver",{value:amount*20});
+   driver.field=-1;driver.arrival=Math.floor(farm.dayClock)+tier.rest+(delayed?4000:0);
+   driver.trips=(driver.trips||0)+1;
    return true;
   }
-  if(farm.dayClock<driver.arrival)return false;
-  const field=rules.FIELDS.reduce((best,_,index)=>rules.crateCount(farm,index)>(best<0?0:rules.crateCount(farm,best))?index:best,-1);
-  if(field===-1)return false;
-  driver.field=field;
-  driver.arrival=Math.floor(farm.dayClock)+8000;
+  if(!candidates.length||(driver.trips||0)>=tier.trips||farm.dayClock+tier.travel>=rules.dayEnd(farm.dayClock))return false;
+  driver.field=candidates[0];driver.arrival=Math.floor(farm.dayClock)+tier.travel;
   return true;
  }
  function roster(farm){
@@ -200,7 +229,7 @@ function create(rules){
  function pay(farm,key,worker,base,now){
   const wage=payInfo(farm,key,base).wage;
   if(!worker.hired||worker.paidUntil>now||farm.coins<wage+rules.seedReserve(farm))return 0;
-  rules.recordCoins(farm,-wage,"wages");worker.paidUntil=rules.dayEnd(now);
+  rules.recordCoins(farm,-wage,"wages",{category:"wages",label:"Payroll · "+(roster(farm).find(row=>row.key===key)?.spec.name||"Staff")});worker.paidUntil=rules.dayEnd(now);
   const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};
   stats.shifts++;
   return wage;
@@ -216,21 +245,21 @@ function create(rules){
   if(!entry)return failure("Choose an employee on shift.");
   const {trained}=payInfo(farm,entry.key,entry.spec.dailyWage);
   if(!entry.worker.hired||entry.status!=="working"||trained>=2||
-    !spend(farm,trainingPrice(entry.spec.dailyWage,trained)))return failure("Training needs an on-shift worker and available funds.");
+    !spend(farm,trainingPrice(entry.spec.dailyWage,trained),{category:"training",label:entry.spec.name+" work practice"}))return failure("Training needs an on-shift worker and available funds.");
   const stats=farm.operations.staff[entry.key]??={shifts:0,trained:0,trainingUntil:0};
   stats.trained++;
   stats.trainingUntil=Math.floor(farm.dayClock)+Math.round(60000*efficiency(farm,"house"));
   return success(entry.spec.name+" is training.");
  }
- function spend(farm,price){
+ function spend(farm,price,detail){
   if(farm.coins<price+rules.seedReserve(farm))return false;
-  rules.recordCoins(farm,-price);
+  rules.recordCoins(farm,-price,"expenses",detail);
   return true;
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,serviceInfo,service,efficiency,
-  routinePrice,tractor,upgradeTractor,recordTrip,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+ return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+  routinePrice,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial};

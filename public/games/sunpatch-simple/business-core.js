@@ -105,20 +105,21 @@ function create(rules){
   const keys=Object.keys(farm.business.days);
   if(keys.length>14)delete farm.business.days[keys.sort((a,b)=>rules.ledgerOrder(a)-rules.ledgerOrder(b))[0]];
  }
- function expense(farm,amount,kind){
+ function expense(farm,amount,kind,label){
   if(!canPay(farm,amount))return false;
-  rules.recordCoins(farm,-amount);
-  if(kind)entry(farm,kind,amount);
+  rules.recordCoins(farm,-amount,"expenses",{category:kind,label});
+  if(kind)entry(farm,kind==="repairs"?"maintenance":kind==="supplier"?"repayments":kind,amount);
   return true;
  }
  function cashIn(farm,amount,kind){
   farm.coins+=amount;
+  rules.production.recent(farm,amount,"finance",{category:kind});
   entry(farm,kind,amount);
  }
  function score(farm){
   const {repayments,missed,settlements,relationships,reports}=farm.business;
   const aged=reports.filter(report=>!report.resolution&&report.day+2<day(farm)).length;
-  return Math.min(100,Math.max(0,50+Math.min(18,relationships*2)+Math.min(26,repayments*4)+Math.min(12,settlements*2)-missed*6-aged*4));
+  return Math.min(100,Math.max(0,50+Math.min(14,Math.floor(((farm.market?.served||0)+(farm.bakery?.sold||0))/6))+Math.min(12,(farm.production?.commercial.done||0)*3)-Math.min(10,(farm.production?.commercial.missed||0)*2)-Math.min(8,Math.floor(((farm.market?.missed||0)+(farm.bakery?.missed||0))/20))+Math.min(18,relationships*2)+Math.min(26,repayments*4)+Math.min(12,settlements*2)-missed*6-aged*4));
  }
  function overdue(farm){return farm.business.loans.some(loan=>loan.overdue>0);}
  function premium(farm){return farm.unlocked>=24&&score(farm)>=68&&!overdue(farm);}
@@ -155,20 +156,20 @@ function create(rules){
  }
  function supplierQuote(farm,price){
   const established=score(farm)>=70;
-  const deposit=Math.ceil(price*(established ? .28 : .38)),total=Math.ceil(price*(established ? 1.09 : 1.13)),balance=total-deposit;
+  const deposit=Math.ceil(price*(established ? .28 : farm.production.pressure==="struggling" ? .30 : .38)),total=Math.ceil(price*(established ? 1.09 : 1.13)),balance=total-deposit;
   const checks=[["18 unlocked beds",farm.unlocked>=18],["Two cash service or supply purchases",farm.business.relationships>=2],
    ["Reputation 50+",score(farm)>=50],["No overdue accounts",!overdue(farm)],["Supplier credit available",!farm.business.loans.some(loan=>loan.id==="supplier")],
    ["Minimum deposit available",canPay(farm,deposit)]];
   return {deposit,total,balance,payment:Math.ceil(balance/3),checks,eligible:checks.every(([,met])=>met)};
  }
- function purchase(farm,price,category,method="cash"){
+ function purchase(farm,price,category,method="cash",label){
   if(method==="terms"){
    const offer=supplierQuote(farm,price);
-   if(!offer.eligible||!expense(farm,offer.deposit,category))return false;
+   if(!offer.eligible||!expense(farm,offer.deposit,category,label))return false;
    farm.business.loans.push({id:"supplier",balance:offer.balance,payment:offer.payment,due:day(farm)+1,overdue:0,reviewed:0,extended:false});
    return true;
   }
-  if(method!=="cash"||!expense(farm,price,category))return false;
+  if(method!=="cash"||!expense(farm,price,category,label))return false;
   farm.business.relationships=Math.min(100,farm.business.relationships+1);
   return true;
  }
@@ -208,7 +209,7 @@ function create(rules){
   const loan=farm.business.loans.find(candidate=>candidate.id===id);
   if(!loan)return fail("This account is already settled.");
   const amount=full?loan.balance:Math.min(loan.balance,loan.payment);
-  if(!expense(farm,amount,"repayments"))return fail("Keep enough cash for seeds and this payment.");
+  if(!expense(farm,amount,id==="supplier"?"supplier":"repayments"))return fail("Keep enough cash for seeds and this payment.");
   loan.balance-=amount;
   loan.overdue=0;
   if(!loan.balance){
@@ -263,7 +264,7 @@ function create(rules){
   cashIn(farm,sale.proceeds,"assetSales");
   if(sale.payoff){
    const loan=farm.business.loans.find(item=>item.id===id);
-   rules.recordCoins(farm,-sale.payoff);
+   rules.recordCoins(farm,-sale.payoff,"expenses",{category:"repayments",label:"Lien payoff · "+sale.name});
    entry(farm,"repayments",sale.payoff);
    closeAccount(farm,loan);
   }
@@ -273,7 +274,7 @@ function create(rules){
   const config=POLICIES[id],policy=farm.business.policies[id];
   if(!config||farm.unlocked<18||policy?.renew)return fail("This policy is unavailable.");
   const date=day(farm),alreadyPaid=policy?.paidDay===date;
-  if(!alreadyPaid&&!expense(farm,config.premium,"premiums"))return fail("The premium exceeds available cash.");
+  if(!alreadyPaid&&!expense(farm,config.premium,"premiums",config.name))return fail("The premium exceeds available cash.");
   farm.business.policies[id]={renew:true,paidDay:date,began:alreadyPaid?policy.began:date};
   return ok("Policy enrolled. Cover starts the next active day.");
  }
@@ -292,7 +293,7 @@ function create(rules){
   let changed=false;
   for(const [id,policy] of Object.entries(farm.business.policies)){
    if(!policy.renew||policy.paidDay===date)continue;
-   if(expense(farm,POLICIES[id].premium,"premiums"))policy.paidDay=date;
+   if(expense(farm,POLICIES[id].premium,"premiums",POLICIES[id].name))policy.paidDay=date;
    else policy.renew=false;
    changed=true;
   }
@@ -327,7 +328,7 @@ function create(rules){
   const row=ops().roster(farm).find(candidate=>candidate.key===key);
   if(!row||row.status!=="working")return fail("Choose an employee on shift.");
   const info=courseInfo(farm,key,row.spec.dailyWage);
-  if(info.current.level===2||!expense(farm,info.cost))return fail("This course is complete or over budget.");
+  if(info.current.level===2||!expense(farm,info.cost,"training",info.next.course))return fail("This course is complete or over budget.");
   farm.business.courses[key]={level:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
   return ok(info.next.course+" training started.");
  }
@@ -336,7 +337,7 @@ function create(rules){
   if(!config||farm.unlocked<18||understaffed||asset&&ops().condition(farm,asset).condition<=35)return null;
   const exposure=farm.business.exposure[key]??={routine:0,food:0};
   const performance=metrics(farm,key);
-  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+performance.risk);
+  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk-Number(farm.production.pressure==="struggling")));
   exposure.food=Math.min(8000,exposure.food+performance.foodRisk);
   const date=day(farm),serious=exposure.food>=8000&&farm.bakery.level>=3;
   if(!serious&&exposure.routine<INCIDENT_THRESHOLD)return null;
@@ -392,7 +393,7 @@ function create(rules){
    cashIn(farm,payment,"claims");
    report.claim=payment;
   }
-  expense(farm,price,"incidents");
+  expense(farm,price,"incidents","Incident · "+quote.department+" · "+quote.employee);
   report.paid=price;
   report.resolution=action;
   farm.business.settlements=Math.min(100,farm.business.settlements+1);

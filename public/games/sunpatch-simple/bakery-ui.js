@@ -88,7 +88,7 @@ function card(title,glyph,resource){
  return {element,heading,summary,details,status,row};
 }
 
-function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
+function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}){
  const dialog=make("dialog","farm-dialog bakery-dialog");
  dialog.id="bakeryDialog";
  dialog.setAttribute("aria-labelledby","bakeryTitle");
@@ -213,7 +213,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
   const service=make("button","secondary","Service");
   service.type="button";
   service.addEventListener("click",()=>{dialog.close();onService(id);});
-  entry.row.append(upgrade,service);
+  const station=make("button","secondary","Work station");
+  station.type="button";
+  station.addEventListener("click",()=>{dialog.close();onProduction(id);});
+  entry.row.append(upgrade,service,station);
   entry.element.append(work,queue);
   factoryGrid.append(entry.element);
   const recipes={};
@@ -232,7 +235,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
    work.append(row);
    recipes[product]={inputs,facts,start};
   }
-  factoryCards[id]={...entry,upgrade,service,work,queue,recipes};
+  factoryCards[id]={...entry,upgrade,service,station,work,queue,recipes};
  }
 
  const staffSummary=make("p","bakery-band");
@@ -442,9 +445,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
    const condition=window.SunpatchSimple.operations.condition(farm,id);
    setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${farm.business.suspended[id]?"Paused":condition.label}`:"Construction site");
    entry.service.hidden=!tier;
+   entry.station.hidden=!tier||!["mill","sugarworks"].includes(id);
    setText(entry.service,condition.broken?"Repair":"Service");
    setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
-    next?`Queue ${tier?.queue||0} → ${next.queue} · Output bonus +${tier?.bonus||0} → +${next.bonus} · Run time ${Math.round((tier?.rate||1)*100)}% → ${Math.round(next.rate*100)}%${next.bonus===3?` · Unstaffed: 20% longer · Operator base wage ${gold(bakery.STAFF.processor.dailyWage)}/day`:""}`:"Fully upgraded");
+    next?`Queue ${tier?.queue||0} → ${next.queue} · Output bonus +${tier?.bonus||0} → +${next.bonus} · Run time ${Math.round((tier?.rate||1)*100)}% → ${Math.round(next.rate*100)}%${next.bonus===3?` · Premium with maintained equipment · 25% less wear per run · Unstaffed: 20% longer · Operator base wage ${gold(bakery.STAFF.processor.dailyWage)}/day`:""}`:"Fully upgraded");
    entry.upgrade.hidden=!next;
    entry.upgrade.disabled=!next||!bakery.canUpgradeFactory(farm,id);
    if(next)setText(entry.upgrade,`${tier?"Upgrade":"Build"} · ${gold(next.price)}`);
@@ -551,8 +555,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
    entry.availability.setAttribute("aria-label",missing?"Still needed":"Ready");
    if(!missing)setText(entry.availability,"Ready");
    entry.button.disabled=!bakery.canServe(farm,order.id);
-   entry.button.setAttribute("aria-label",`Serve ${order.name} for ${gold(order.reward)}`);
-   setText(entry.button,`Serve · ${gold(order.reward)}`);
+   entry.button.setAttribute("aria-label",`Serve ${order.name} for ${gold(bakery.orderReward(farm,order))}`);
+   setText(entry.button,`Serve · ${gold(bakery.orderReward(farm,order))}`);
   }
   const overflow=bakery.wholesaleDetails(farm);
   surplus.element.hidden=!overflow.count;

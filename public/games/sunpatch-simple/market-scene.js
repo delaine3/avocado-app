@@ -9,7 +9,7 @@
  const waitingSpots=[{x:1222,y:579},{x:1290,y:632},{x:1207,y:684},{x:1302,y:714},{x:1141,y:639}];
 
  class CustomerLine{
-  constructor(scene,{entry=arrival,stops=waitingSpots,catalog=rules.CROPS}={}){
+  constructor(scene,{entry=arrival,stops=waitingSpots,catalog={...rules.CROPS,...rules.production.PRODUCTS}}={}){
    this.scene=scene;
    this.actors=new Map();
    this.entry=entry;this.stops=stops;this.catalog=catalog;

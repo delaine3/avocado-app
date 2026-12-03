@@ -59,13 +59,14 @@ function mount({getFarm,onChange,onManage}){
     <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
    </div>
    <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
+   <button class="kitchen-quality-toggle" type="button" data-kitchen="quality" aria-pressed="false">Use highest grades</button>
    <p class="kitchen-status" role="status" aria-live="polite"></p>
   </div>`;
  const find=selector=>dialog.querySelector(selector);
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
   recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf"),
   wallet=find(".kitchen-wallet"),status=find(".kitchen-status");
- let selected="";
+ let selected="",useBest=false;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>item.from==="market"?farm.market.stock[item.id]||0:farm.bakery.pantry[item.id]||0;
  function update(node,key,build){
@@ -115,6 +116,9 @@ function mount({getFarm,onChange,onManage}){
  function render(){
   if(!dialog.open)return;
   const farm=getFarm(),state=farm.bakery,tier=bakery.BAKERY_TIERS[state.level];
+  const qualityButton=find("[data-kitchen=quality]");
+  qualityButton.setAttribute("aria-pressed",String(useBest));
+  qualityButton.textContent=useBest?"Highest grades first":"Standard lots first";
   if(!tier)return;
   const owned=Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]);
   if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
@@ -157,14 +161,18 @@ function mount({getFarm,onChange,onManage}){
    return [picture(selected,40),name,details,polish.gold(recipe.bakeFee),stock];
   });
   const counts=inputs.map(item=>stock(farm,item));
-  update(ingredients,JSON.stringify([selected,phase,added,counts]),()=>inputs.map((item,i)=>{
+  const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
+  update(ingredients,JSON.stringify([selected,phase,added,counts,lots,useBest]),()=>inputs.map((item,i)=>{
    const {id,qty}=item,complete=added.includes(i),available=counts[i]>=qty;
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    const button=touch("pour",i,`Add ${qty} ${name}`,"kitchen-ingredient");
    button.disabled=complete||!available||phase!=="ingredients";
    button.dataset.added=String(complete);
    button.dataset.missing=String(!available&&!complete);
-   button.title=complete?`${name} in bowl`:`${counts[i]}/${qty} ${name}`;
+   const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
+   const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
+   button.title=complete?`${name} in bowl`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
+   if(grade&&!complete)button.dataset.quality=grade;
    const chip=make("span","kitchen-quantity");
    chip.append(picture(id,34),make("b","",complete?"✓":String(qty)));button.append(chip);
    return button;
@@ -202,14 +210,17 @@ function mount({getFarm,onChange,onManage}){
    if(job)window.append(picture(job.recipe,41));
    const meter=make("progress","kitchen-oven-progress");meter.max=1;meter.hidden=!job;
    meter.setAttribute("aria-label","Bake progress");
-   button.append(window,make("span","kitchen-oven-label",label),meter);
+   button.append(window,make("span","kitchen-oven-label",label+(job?.grade&&ready?" · "+job.grade:"")),meter);
    return button;
   }));
   stages.forEach((stage,index)=>{if(stage)ovens.children[index].querySelector("progress").value=stage.progress;});
 
-  update(shelf,JSON.stringify(state.products),()=>Object.entries(state.products).filter(([,count])=>count>0).map(([id,count])=>{
+  update(shelf,JSON.stringify([state.products,farm.production.lots.baked]),()=>Object.entries(state.products).filter(([,count])=>count>0).map(([id,count])=>{
    const item=touch("stock",id,`${count} ${bakery.RECIPES[id].name} on the rack`,"kitchen-stock kitchen-quantity");
    item.append(picture(id,46),make("b","",String(count)));
+   const lots=rules.production.grades(farm,"baked",id);
+   const quality=Object.entries(lots).filter(([grade])=>grade!=="standard").map(([grade,qty])=>qty+" "+grade).join(" · ");
+   if(quality){item.title+=" · "+quality;item.append(make("small","kitchen-shelf-grade",quality));}
    return item;
   }));
  }
@@ -222,9 +233,10 @@ function mount({getFarm,onChange,onManage}){
   if(action==="exit"){dialog.close();return;}
   if(action==="manage"){dialog.close();onManage(value);return;}
   let result;
+  if(action==="quality"){useBest=!useBest;render();return;}
   if(action==="recipe")choose(value);
   if(action==="pour"){
-   result=bakery.prepareIngredient(farm,selected,Number(value));
+   result=bakery.prepareIngredient(farm,selected,Number(value),useBest);
    if(result.ok){fly(bakery.recipeInputs(selected)[Number(value)].id,button,mix,true);note("");}
   }
   if(action==="mix"){
@@ -299,7 +311,7 @@ function mount({getFarm,onChange,onManage}){
  }
  document.body.append(dialog);
  return {open,render,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();},
-  reset(){selected="";note("");}};
+  reset(){selected="";useBest=false;note("");}};
 }
 window.SunpatchKitchen={mount};
 })();
