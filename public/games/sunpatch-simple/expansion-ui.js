@@ -11,8 +11,17 @@
   if(element.textContent!==value)element.textContent=value;
  }
 
- function mount({getFarm,getField,onChange,openBakery,resetInput}){
+ function mount({getFarm,getField,onChange,openBakery,openOperations,resetInput}){
   const upgrades=$("farmUpgrades"),planter=$("planterDialog");
+  const shortcuts=document.createElement("div");
+  shortcuts.className="dialog-actions";
+  for(const [tab,label] of [["fields","Fields & fertilizer"],["transport","Tractor & driver"]]){
+   const shortcut=document.createElement("button");
+   shortcut.type="button";shortcut.textContent=label;shortcut.className="secondary";
+   shortcut.addEventListener("click",()=>{upgrades.close();openOperations(tab,String(field));});
+   shortcuts.append(shortcut);
+  }
+  upgrades.querySelector("#farmUpgradeMessage").before(shortcuts);
   const slots=Array.from(planter.querySelectorAll("[data-planter-crop]"));
   let field=0,choicesKey="",confirmDismiss=false;
 
@@ -54,8 +63,9 @@
    const worker=rules.PLANTERS[field],job=farm.planters[field],status=rules.planterStatus(farm,field);
    text("planterTitle",`${worker.name} · ${rules.FIELDS[field].shortName}`);
    text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
-    status==="unpaid"?"Off shift until you can cover wages.":status==="working"?"On shift. Plants empty beds in this field.":"Hire a planter who rotates through up to three crops you choose.");
-   text("planterCosts",`${coins(worker.hirePrice)} to hire · ${coins(worker.dailyWage)} per Sunpatch day. Planting uses seed money.`);
+    status==="training"?"Training":status==="unpaid"?"Off shift":status==="working"?"On shift":"Choose crops after hiring.");
+   const wage=rules.operations.payInfo(farm,"planter:"+field,worker.dailyWage).currentWage;
+   text("planterCosts",job.hired?`${coins(wage)} / day · Choose 1–3 crops`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
    $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);

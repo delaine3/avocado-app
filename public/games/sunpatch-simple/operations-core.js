@@ -1,0 +1,225 @@
+/* Usage-based service, staff development, and daily contracts. */
+(function(root){
+"use strict";
+const FACTORIES={mill:["Flour mill",900],sugarworks:["Sugarworks",1050],
+ gristmill:["Gristmill",1000],creamery:["Creamery",1200]};
+const UPGRADES=[
+ {name:"Estate engine",price:8500,description:"25% faster trips",speed:1.25,loading:1,wear:1},
+ {name:"Hydraulic loader",price:14700,description:"Faster crate and basket loading",speed:1.25,loading:.55,wear:1},
+ {name:"Heavy-duty suspension",price:23800,description:"Less wear on the tractor and trailers",speed:1.25,loading:.55,wear:.66},
+ {name:"Estate tractor rebuild",price:38500,description:"Faster haulage and a renewed tractor",speed:1.48,loading:.45,wear:.55}
+];
+const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
+const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
+function initial(){
+ return {fertilizer:{},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0}};
+}
+function create(rules){
+ function assets(farm){
+  const result={};
+  const add=(id,name,price)=>{result[id]={id,name,price};};
+  if(farm.farmhouse)add("house","Farmhouse & bunks",600);
+  if(farm.market?.tier)add("market","Market fixtures",440+farm.market.tier*240);
+  if(farm.carrier===4)add("tractor","Tractor",1000);
+  if(farm.trailers)add("trailers","Trailer set",420+farm.trailers*240);
+  for(const [field,name] of rules.FIELDS.entries())if(farm.irrigation[field])add("irrigation:"+field,name.shortName+" irrigation",240+farm.irrigation[field]*160);
+  if(farm.bakery?.level){
+   add("bakery","Bakery equipment",690);
+   const bakery=root.SunpatchBakery;
+   if(bakery)for(let i=0;i<bakery.BAKERY_TIERS[farm.bakery.level].slots;i++)add("oven:"+i,"Oven "+(i+1),560+i*90);
+   if(farm.bakery.dairyLevel)add("dairy","Dairy equipment",620+farm.bakery.dairyLevel*200);
+   if(farm.bakery.coopLevel)add("coop","Coop equipment",440+farm.bakery.coopLevel*180);
+   for(const [id,[name,price]] of Object.entries(FACTORIES))if(farm.bakery.factories[id]?.tier)add(id,name,price);
+  }
+  return result;
+ }
+ function normalize(raw,farm){
+  const state=initial();
+  for(const id of Object.keys(assets(farm))){
+   const item=raw?.equipment?.[id];
+   if(item)state.equipment[id]={wear:bound(item.wear,100),age:bound(item.age,10000),grade:bound(item.grade,2)};
+  }
+  for(const [i] of rules.FIELDS.entries()){
+   const dose=raw?.fertilizer?.[i];
+   if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,FERTILIZER_USES),until:bound(dose.until,1e12)};
+  }
+  state.tractor=farm.carrier===4?bound(raw?.tractor,UPGRADES.length):0;
+  const driver=raw?.driver;
+  if(driver?.day===rules.dayNumber(farm.dayClock)){
+   state.driver={day:driver.day,field:Number.isInteger(driver.field)&&rules.fieldOpened(farm,driver.field)?driver.field:-1,
+    arrival:bound(driver.arrival,1e12)};
+  }
+  for(const {key,worker} of roster(farm)){
+   const saved=raw?.staff?.[key];
+   if(saved&&worker.hired)state.staff[key]={shifts:bound(saved.shifts,100000),trained:bound(saved.trained,2),
+    trainingUntil:bound(saved.trainingUntil,1e12)};
+  }
+  return state;
+ }
+ function fertilizer(farm,field){
+  const saved=farm.operations.fertilizer[field];
+  const beds=Math.max(0,Math.min(rules.STARTER_TOTAL,farm.unlocked-(rules.FIELDS[field]?.start??Infinity)));
+  return {price:180+field*85+beds*12,remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
+   daysLeft:saved?Math.max(0,rules.dayNumber(saved.until)-rules.dayNumber(farm.dayClock)):0,
+   expired:Boolean(saved&&(saved.until<=farm.dayClock||!saved.remaining)),available:beds>=3};
+ }
+ function fertilize(farm,field){
+  const info=fertilizer(farm,field);
+  if(!info.available||info.remaining||!spend(farm,info.price))return failure("Choose an unfertilized field with at least three beds.");
+  farm.operations.fertilizer[field]={remaining:FERTILIZER_USES,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS};
+  return success("Fertilizer applied.");
+ }
+ function useFertilizer(farm,field){
+  if(!fertilizer(farm,field).remaining)return false;
+  farm.operations.fertilizer[field].remaining--;
+  return true;
+ }
+ function condition(farm,id){
+  const item=farm?.operations?.equipment[id];
+  const wear=item?.wear||0;
+  return {condition:100-wear,age:item?.age||0,grade:item?.grade||0,broken:wear>=100,
+   label:wear>=100?"Broken":wear>=85?"Critical":wear>=65?"Poor":wear>=40?"Needs service":wear>=18?"Good":"Excellent"};
+ }
+ function wear(farm,id,amount){
+  const item=farm.operations.equipment[id]??={wear:0,age:0,grade:0};
+  const ageFactor=1+Math.min(.45,item.age/1200);
+  item.age=Math.min(10000,item.age+amount);
+  item.wear=Math.min(100,item.wear+Math.max(1,Math.round(amount*ageFactor*(1-.18*item.grade))));
+ }
+ function serviceInfo(farm,id){
+  const asset=assets(farm)[id];
+  if(!asset)return null;
+  const state=condition(farm,id);
+  return {...asset,...state,service:Math.round(asset.price*(state.broken?3.2:state.condition<=35?1.65:1)),
+   replace:Math.round(asset.price*6),upgrade:Math.round(asset.price*(8+state.grade*4))};
+ }
+ function service(farm,id,action){
+  const asset=serviceInfo(farm,id);
+  if(!asset||!["service","replace","upgrade"].includes(action))return failure("Choose equipment to service.");
+  if(action==="service"&&asset.condition===100)return failure("This equipment is already serviced.");
+  if(action==="upgrade"&&asset.grade===2)return failure("This equipment is fully upgraded.");
+  if(!spend(farm,asset[action]))return failure("Keep enough funds for seeds and this service.");
+  farm.operations.equipment[id]={wear:0,age:action==="service"?asset.age:0,grade:asset.grade+Number(action==="upgrade")};
+  return success(asset.name+" is ready.");
+ }
+ function efficiency(farm,id){
+  const item=condition(farm,id);
+  return (item.condition<=35?1.25:1)*(1-.08*item.grade);
+ }
+ function tractor(farm){
+  const level=farm.operations.tractor;
+  return {...(UPGRADES[level-1]||{speed:1,loading:1,wear:1}),level,next:UPGRADES[level]||null,
+   broken:condition(farm,"tractor").broken};
+ }
+ function upgradeTractor(farm){
+  const {next,level}=tractor(farm);
+  if(farm.carrier!==4||!next||!spend(farm,next.price))return failure("Save for the next tractor upgrade.");
+  farm.operations.tractor++;
+  if(level===UPGRADES.length-1){
+   const grade=condition(farm,"tractor").grade;
+   farm.operations.equipment.tractor={wear:0,age:0,grade};
+  }
+  return success(next.name+" fitted.");
+ }
+ function recordTrip(farm,distance){
+  if(farm.carrier!==4||distance<20)return false;
+  const amount=Math.max(1,Math.round(distance/650*tractor(farm).wear));
+  wear(farm,"tractor",amount);
+  if(farm.trailers)wear(farm,"trailers",amount);
+  return true;
+ }
+ function driverActive(farm){return farm.operations.driver.day===rules.dayNumber(farm.dayClock);}
+ function hireDriver(farm){
+  if(farm.unlocked<12||!farm.market||driverActive(farm)||!spend(farm,DRIVER_PRICE))return failure("A daily contract is unavailable.");
+  farm.operations.driver={day:rules.dayNumber(farm.dayClock),field:-1,arrival:0};
+  return success("Driver hired until dawn.");
+ }
+ function tickDriver(farm,deliver){
+  const driver=farm.operations.driver;
+  if(!driverActive(farm))return false;
+  if(driver.field!==-1){
+   if(farm.dayClock<driver.arrival)return false;
+   deliver(farm,driver.field,DRIVER_CAPACITY);
+   driver.field=-1;driver.arrival=Math.floor(farm.dayClock)+3500;
+   return true;
+  }
+  if(farm.dayClock<driver.arrival)return false;
+  const field=rules.FIELDS.reduce((best,_,index)=>rules.crateCount(farm,index)>(best<0?0:rules.crateCount(farm,best))?index:best,-1);
+  if(field===-1)return false;
+  driver.field=field;
+  driver.arrival=Math.floor(farm.dayClock)+8000;
+  return true;
+ }
+ function roster(farm){
+  const bakery=root.SunpatchBakery,market=root.SunpatchMarket;
+  const rows=[];
+  const add=(key,worker,spec,role,workplace,assignment,status,hire,dismiss)=>{
+   rows.push({key,worker,spec,role,workplace,assignment,status,hire,dismiss});
+  };
+  for(const [i,field] of rules.FIELDS.entries()){
+   add("field:"+i,farm.fieldWorkers[i],rules.FIELD_WORKERS[i],"Field worker",field.shortName,[],
+    rules.fieldWorkerStatus(farm,i),()=>rules.hireFieldWorker(farm,i),()=>rules.dismissFieldWorker(farm,i));
+   add("planter:"+i,farm.planters[i],rules.PLANTERS[i],"Planter",field.shortName,farm.planters[i].crops,
+    rules.planterStatus(farm,i),()=>rules.hirePlanter(farm,i),()=>rules.dismissPlanter(farm,i));
+   add("relief:"+i,farm.relief[i],{...rules.RELIEF,name:"Relief hand"},"Relief",field.shortName,[],
+    rules.reliefStatus(farm,i),()=>rules.hireRelief(farm,i),()=>rules.dismissRelief(farm,i));
+  }
+  add("hauler",farm.hauler,rules.HAULER,"Hauler","Field crates",[],rules.haulerStatus(farm),()=>rules.hireHauler(farm),()=>rules.dismissHauler(farm));
+  if(market&&farm.market)add("market",farm.market.worker,market.MARKET_WORKER,"Market attendant","Market",[],
+   farm.market.worker.hired?market.status(farm):"available",()=>market.hire(farm),()=>market.dismiss(farm));
+  if(bakery&&farm.bakery)for(const [id,spec] of Object.entries(bakery.STAFF)){
+   const worker=farm.bakery.staff[id];
+   const workplace=spec.workplace||{dairy:"Dairy",coop:"Chicken coop",baker:"Bakery",processor:"Workshops"}[id];
+   if(worker)add("bakery:"+id,worker,spec,spec.role,workplace,worker.assignment?[worker.assignment]:[],
+    bakery.staffStatus(farm,id),()=>bakery.hireStaff(farm,id),()=>bakery.dismissStaff(farm,id));
+  }
+  return rows;
+ }
+ function payInfo(farm,key,base){
+  const stats=farm.operations.staff[key]||{shifts:0,trained:0,trainingUntil:0};
+  const stage=RAISES.filter(days=>stats.shifts>=days).length;
+  const current=RAISES.filter(days=>stats.shifts-1>=days).length;
+  return {...stats,wage:Math.round(base*(1+stage*.08)),currentWage:Math.round(base*(1+current*.08)),
+   raiseReady:stage>current,next:RAISES[stage]||0,
+   nextWage:stage<RAISES.length?Math.round(base*(1+(stage+1)*.08)):0};
+ }
+ function startEmployment(farm,key){farm.operations.staff[key]={shifts:1,trained:0,trainingUntil:0};}
+ function dismiss(farm,key){delete farm.operations.staff[key];}
+ function pay(farm,key,worker,base,now){
+  const wage=payInfo(farm,key,base).wage;
+  if(!worker.hired||worker.paidUntil>now||farm.coins<wage+rules.seedReserve(farm))return 0;
+  rules.recordCoins(farm,-wage,"wages");worker.paidUntil=rules.dayEnd(now);
+  const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};
+  stats.shifts++;
+  return wage;
+ }
+ function shift(farm,key,worker,now=farm.dayClock){
+  if(worker.paidUntil<=now)return "unpaid";
+  return (farm.operations.staff[key]?.trainingUntil||0)>now?"training":"working";
+ }
+ function trainedRate(farm,key){return 1-.1*(farm.operations.staff[key]?.trained||0);}
+ function trainingPrice(base,level){return 450+base*(5+level*3);}
+ function train(farm,entry){
+  const {trained}=payInfo(farm,entry.key,entry.spec.dailyWage);
+  if(!entry.worker.hired||entry.status!=="working"||trained>=2||
+    !spend(farm,trainingPrice(entry.spec.dailyWage,trained)))return failure("Training needs an on-shift worker and available funds.");
+  const stats=farm.operations.staff[entry.key]??={shifts:0,trained:0,trainingUntil:0};
+  stats.trained++;
+  stats.trainingUntil=Math.floor(farm.dayClock)+Math.round(60000*efficiency(farm,"house"));
+  return success(entry.spec.name+" is training.");
+ }
+ function spend(farm,price){
+  if(farm.coins<price+rules.seedReserve(farm))return false;
+  rules.recordCoins(farm,-price);
+  return true;
+ }
+ function failure(message){return {ok:false,message};}
+ function success(message){return {ok:true,message};}
+ return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,serviceInfo,service,efficiency,
+  tractor,upgradeTractor,recordTrip,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  pay,shift,trainedRate,trainingPrice,train,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
+}
+const api={create,initial};
+if(typeof module==="object"&&module.exports)module.exports=api;
+root.SunpatchOperations=api;
+})(typeof window!=="undefined"?window:globalThis);

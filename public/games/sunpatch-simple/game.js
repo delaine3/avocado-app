@@ -3,6 +3,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const rules=window.SunpatchSimple;
+const ops=rules?.operations;
 const marketRules=window.SunpatchMarket;
 const bakeryRules=window.SunpatchBakery;
 const expansionScene=window.SunpatchExpansionScene;
@@ -14,7 +15,7 @@ const workerDialog=$("workers");
 const crateDialog=$("fieldCrate");
 const haulerDialog=$("hauler");
 const seedDialog=$("seedLicenses");
-if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
+if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchOperationsUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
  $("loading").style.display="none";$("fatal").style.display="flex";
  $("fatalText").textContent="The game files did not load. Please reload.";return;
 }
@@ -89,7 +90,7 @@ const marketUI=window.SunpatchMarketUI.mount({
  },
  onGoMarket:()=>scene?.goToMarket()
 });
-let returnToKitchen=false;
+let returnToKitchen=false,returnFromService=false;
 function onBakeryChange(result){
  if(result.action==="bake"||result.action==="upgradeBakery"||result.action==="tendBake")scene?.buildingEffect("bakery",result.action==="upgradeBakery"?"✨":"♨");
  if(result.order&&result.earned)scene?.bakeryCustomers?.depart(result.order.id,false);
@@ -98,11 +99,15 @@ function onBakeryChange(result){
 }
 const bakeryUI=window.SunpatchBakeryUI.mount({
  getFarm:()=>state,onLivestock:id=>{returnToKitchen=false;homestead.open(id);},
- onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},onChange:onBakeryChange
+ onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},
+ onService:id=>{returnToKitchen=false;operationsUI.open("service",id);},onChange:onBakeryChange
 });
 const kitchen=window.SunpatchKitchen.mount({
  getFarm:()=>state,onChange:onBakeryChange,
- onManage:tab=>{returnToKitchen=true;bakeryUI.open(tab);}
+ onManage:(tab,id)=>{
+  if(tab==="service"){returnFromService=true;operationsUI.open(tab,id);return;}
+  returnToKitchen=true;bakeryUI.open(tab);
+ }
 });
 bakeryUI.dialog.addEventListener("close",()=>{
  if(returnToKitchen){returnToKitchen=false;kitchen.open();}
@@ -117,8 +122,18 @@ function openBakery(tab,id){
  if(!tab&&state.bakery.level)kitchen.open();
  else bakeryUI.open(tab,id);
 }
+const operationsUI=window.SunpatchOperationsUI.mount({
+ getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
+ onChange(){save();scene?.drawBeds();renderHUD();},
+ onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
+ onWorkplace(id){
+  if(id.startsWith("planter:"))expansionUI.openPlanter(Number(id.split(":")[1]));
+  else if(id.startsWith("bakery:"))openBakery("staff",id.split(":")[1]);
+  else homestead.open(id);
+ }
+});
 const expansionUI=window.SunpatchExpansionUI.mount({
- getFarm:()=>state,getField:()=>scene?.fieldPage??0,openBakery,resetInput,
+ getFarm:()=>state,getField:()=>scene?.fieldPage??0,openBakery,openOperations:operationsUI.open,resetInput,
  onChange(){save();scene?.drawBeds();renderHUD();}
 });
 const homestead=window.SunpatchHomesteadUI.mount({
@@ -129,7 +144,7 @@ const homestead=window.SunpatchHomesteadUI.mount({
  market:()=>marketUI.openStaff(),
  bakeryBook:()=>openBakery("kitchen"),
  staff:(id)=>openBakery("staff",id),
- factories:()=>openBakery("factories"),
+ factories:()=>openBakery("factories"),operations:operationsUI.open,
  onChange(result){
   save();renderHUD();
   const badge={feed:"🌾",collectAnimal:result.pen==="dairy"?"🥛":"🥚",buyAnimal:"✨"}[result.action]||"✨";
@@ -138,7 +153,7 @@ const homestead=window.SunpatchHomesteadUI.mount({
   scene?.buildingEffect(result.building,badge,product);
  }
 });
-function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
+function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -164,8 +179,8 @@ function openSaved(next){
   if(restart){
    dialogs.forEach(dialog=>{if(dialog.open)dialog.close();});
    marketUI.close();
-   returnToKitchen=false;
-   kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
+   returnToKitchen=false;returnFromService=false;
+   operationsUI.close();kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
    scene.restoreFarmStart();
   }
   scene.resetTransport();
@@ -265,7 +280,7 @@ function renderWorkerDialog(now){
  setText("workersTitle",worker.name);
  setText("workerField",rules.FIELDS[field].name);
  $("workerPortrait").style.backgroundPosition=`${(field%4)*100/3}% 50%`;
- setText("workerPay",hired?`${worker.dailyWage} gold per Sunpatch day`:
+ setText("workerPay",hired?`${ops.payInfo(state,"field:"+field,worker.dailyWage).currentWage} gold per Sunpatch day`:
   `${worker.hirePrice} gold to hire · ${worker.dailyWage} gold per Sunpatch day`);
  const nextPay=state.fieldWorkers[field].paidUntil;
  const statusText=status==="working"?`On shift until the end of Day ${rules.dayNumber(Math.max(0,nextPay-1))}.`:
@@ -299,7 +314,7 @@ function renderCrateDialog(){
 function renderHaulerDialog(now=state.dayClock){
  const {hirePrice,dailyWage}=rules.HAULER,status=rules.haulerStatus(state,now);
  const hired=state.hauler.hired;
- setText("haulerPay",`${hirePrice} gold to hire · ${dailyWage} gold per Sunpatch day`);
+ setText("haulerPay",state.hauler.hired?`${ops.payInfo(state,"hauler",dailyWage).currentWage} gold per Sunpatch day`:`${hirePrice} gold to hire · ${dailyWage} gold per Sunpatch day`);
  const detail=status==="working"?`On shift until the end of Day ${rules.dayNumber(Math.max(0,state.hauler.paidUntil-1))}.`:
   status==="unpaid"?"Off shift. The next shift starts when you can cover wages while playing.":
   `Includes this day’s wages.`;
@@ -315,6 +330,7 @@ function renderHUD(){
  scene?.lightBuildings(windows);
  const hasVehicle=rules.hasVehicle(state);
  const total=rules.totalProduce(state);
+ const broken=state.carrier===4&&ops.tractor(state).broken;
  setText("beds",`Beds ${state.unlocked} / ${rules.TOTAL}`);
  setText("carry",`${state.carrier?"Basket":"Produce"} ${state.carried} / ${rules.carryCapacity(state)}`);
  const equipment=rules.CARRIERS[state.carrier];
@@ -325,17 +341,20 @@ function renderHUD(){
   button.hidden=index===0?state.unlocked<rules.STARTER_TOTAL:state.unlocked<field.start;
   button.disabled=!scene||scene.vehicleActive||(!owned&&!rules.canExpand(state,index));
   button.setAttribute("aria-pressed",String(owned&&(scene?.fieldPage??0)===index));
-  button.setAttribute("aria-label",owned?field.name:`Buy ${field.name} for ${field.price} gold`);
-  setText(id,owned?field.shortName:`${field.shortName} · ${field.price} gold`);
+  const fertilized=owned&&ops.fertilizer(state,index).remaining;
+  button.setAttribute("aria-label",owned?field.name+(fertilized?`, ${fertilized} fertilized cycles`:""):`Buy ${field.name} for ${field.price} gold`);
+  setText(id,owned?field.shortName+(fertilized?" 🌿":""):`${field.shortName} · ${field.price} gold`);
  });
  renderSeeds();
  renderFieldActions(scene?.fieldPage??0);
  const route=scene?.destination?.kind;
- const movingCargo=scene?.vehicleActive||route==="board-vehicle"||route==="load-vehicle";
+ const movingCargo=scene?.vehicleActive||route==="board-vehicle"||route==="load-vehicle"||route==="unload-vehicle";
  const next=rules.CARRIERS[state.carrier+1];
  $("loadBtn").hidden=!hasVehicle;
- $("loadBtn").disabled=!scene||movingCargo||!rules.canLoad(state);
- $("loadBtn").setAttribute("aria-label",`Load ${equipment.name.toLowerCase()}`);
+ $("loadBtn").disabled=!scene||movingCargo||(broken?!state.loaded||state.carried>=rules.carryCapacity(state):!rules.canLoad(state));
+ setText("loadBtn",broken?"Unload":"Load");
+ $("loadBtn").setAttribute("aria-label",broken?"Unload stalled tractor into basket":`Load ${equipment.name.toLowerCase()}`);
+ $("vehicleLoad").title=state.carrier===4?ops.condition(state,"tractor").label:"";
  $("sellBtn").disabled=!scene||movingCargo;
  $("sellBtn").setAttribute("aria-label",total?`Take ${total} produce to market`:"Go to market");
  $("upgradeBtn").hidden=!next;
@@ -350,7 +369,7 @@ function renderHUD(){
  if(scene)scene.updateStations();
  marketUI.render();
  bakeryUI.render();kitchen.render();
- expansionUI.render();homestead.render();
+ expansionUI.render();homestead.render();operationsUI.render();
 }
 function showFieldDialog(dialog,field){
  if(modalOpen()||!scene||!rules.FIELDS[field]||state.unlocked<=rules.FIELDS[field].start)return;
@@ -516,7 +535,7 @@ class LittleFarm extends Phaser.Scene{
   this.fieldPage=0;
   this.facing="front";this.sideFlipped=false;this.isWalking=false;this.walkCycle=0;
   this.route=[];this.destination=null;this.pointerDrag=null;
-  this.vehicleActive=false;this.vehicleField=0;this.vehicleParkedAt=FIELD_TRANSIT[0].bay;
+  this.vehicleActive=false;this.tripDistance=0;this.vehicleField=0;this.vehicleParkedAt=FIELD_TRANSIT[0].bay;
   this.bedViews=[];this.hero=null;this.shadow=null;
   this.actionPoseUntil=0;this.tintClock=0;this.stuckTime=0;
   this.payrollAt=0;
@@ -573,6 +592,8 @@ class LittleFarm extends Phaser.Scene{
    .setOrigin(.5,FARMER_GROUND).setScale(FARMER_SCALE).setDepth(this.heroY+9);
   this.parkedVehicle=this.add.image(0,0,"carry","wheelbarrow-park")
    .setScale(FARMER_SCALE).setVisible(false);
+  this.contractVehicle=this.add.image(0,0,"carry","tractor-park").setOrigin(.5,1).setScale(.39).setTint(0xf4cd9a).setVisible(false);
+  this.contractSign=this.add.text(0,0,"🚜",{fontSize:"25px",stroke:"#654c2f",strokeThickness:4}).setOrigin(.5).setVisible(false);
   this.parkedShadow=this.add.ellipse(0,0,110,18,0x405d2f,.18).setVisible(false);
   const cargoSprites=()=>Array.from({length:3},()=>this.add.image(0,0,"carrotArt",7)
    .setOrigin(.5,.9).setVisible(false));
@@ -954,7 +975,7 @@ class LittleFarm extends Phaser.Scene{
    const next=i===state.unlocked&&i%rules.STARTER_TOTAL!==0;
    const planted=open&&plot.phase==="planted";
    const growing=open&&plot.phase==="growing",ready=open&&plot.phase==="ready";
-   const duration=rules.growthDuration(plot.crop,state,Math.floor(i/rules.STARTER_TOTAL));
+   const duration=rules.growthDuration(plot,state,Math.floor(i/rules.STARTER_TOTAL));
    const ratio=growing?Phaser.Math.Clamp((now-plot.wateredAt)/duration,0,1):0;
    const specialty=plot.crop!=="carrot"&&Boolean(rules.CROPS[plot.crop]);
    const frame=specialty?0:ready?Math.min(8,plot.remaining)-1:growing?(ratio<.53?2:3):planted?1:0;
@@ -1003,7 +1024,10 @@ class LittleFarm extends Phaser.Scene{
   this.pointerDrag=null;
   this.input.keyboard?.resetKeys();
   this.heroX=gate.x;this.heroY=gate.y;
-  this.vehicleField=page;this.vehicleParkedAt=bay;
+  if(!(state.carrier===4&&ops.tractor(state).broken)){
+   if(state.carrier===4&&ops.recordTrip(state,Math.hypot(this.vehicleParkedAt.x-bay.x,this.vehicleParkedAt.y-bay.y)))save();
+   this.vehicleField=page;this.vehicleParkedAt=bay;
+  }
   this.facing="front";this.sideFlipped=false;
   this.actionType=null;this.actionPoseUntil=0;
   this.keepHeroOnPath();
@@ -1160,6 +1184,7 @@ class LittleFarm extends Phaser.Scene{
  }
  resetTransport(){
   this.vehicleActive=false;
+  this.tripDistance=0;
   this.vehicleField=this.fieldPage;
   this.vehicleParkedAt=FIELD_TRANSIT[this.vehicleField].bay;
   this.vehicleFlipped=false;
@@ -1304,12 +1329,17 @@ class LittleFarm extends Phaser.Scene{
  goToMarket(){
   if(this.vehicleActive||this.destination?.kind==="board-vehicle")return;
   const marketDistance=Math.hypot(this.heroX-MARKET.approach.x,this.heroY-MARKET.approach.y);
-  if(rules.hasVehicle(state)&&(this.vehicleParkedAt!==MARKET_VEHICLE_BAY||marketDistance>136)){
+  if(rules.hasVehicle(state)&&!(state.carrier===4&&ops.tractor(state).broken)&&(this.vehicleParkedAt!==MARKET_VEHICLE_BAY||marketDistance>136)){
    this.goToVehicle("board-vehicle");return;
   }
   this.goToStation("market",MARKET);
  }
  goToLoad(resumeBed){
+  if(state.carrier===4&&ops.tractor(state).broken){
+   if(state.loaded)this.goToVehicle("unload-vehicle");
+   else operationsUI.open("service","tractor");
+   return;
+  }
   if(!rules.canLoad(state)){
    feedback(state.loaded>=rules.capacity(state)?"Take the full load to market.":"Pick some produce to load here.");
    return;
@@ -1331,6 +1361,8 @@ class LittleFarm extends Phaser.Scene{
   this.renderHUD();
  }
  startMarketDrive(){
+  if(state.carrier===4&&ops.tractor(state).broken){this.goToMarket();return;}
+  this.tripDistance=0;
   this.heroX=this.vehicleParkedAt.x;this.heroY=this.vehicleParkedAt.y;
   const route=this.marketDriveRoute();
   if(!route){feedback("Try approaching by the path.");return;}
@@ -1358,11 +1390,13 @@ class LittleFarm extends Phaser.Scene{
  arriveAtMarket(){
   this.vehicleActive=false;
   this.cancelWalk();
-  if(rules.hasVehicle(state)){
+  if(rules.hasVehicle(state)&&!(state.carrier===4&&ops.tractor(state).broken)){
    this.vehicleField=0;this.vehicleParkedAt=MARKET_VEHICLE_BAY;
    this.heroX=MARKET.approach.x;this.heroY=MARKET.approach.y;
    this.facing="back";
   }
+  if(ops.recordTrip(state,this.tripDistance))save();
+  this.tripDistance=0;
   this.viewField(0);
   this.fitCamera();
   this.drawHeroPose();
@@ -1481,6 +1515,11 @@ class LittleFarm extends Phaser.Scene{
   }
   this.cancelWalk();
   if(!intent||intent.kind==="walk")return;
+  if(intent.kind==="unload-vehicle"){
+   const result=rules.unloadTractor(state);
+   if(result.ok){save();renderHUD();}
+   feedback(result.message);return;
+  }
   if(intent.kind==="load-vehicle"||intent.kind==="board-vehicle"){
    const packed=rules.loadVehicle(state);
    if(packed.ok){
@@ -1571,7 +1610,7 @@ class LittleFarm extends Phaser.Scene{
  sellAtMarket(){
   let message="";
   if(rules.totalProduce(state)){
-   const delivery=marketRules.deposit(state);
+   const delivery=marketRules.deposit(state,state.carrier===4&&ops.tractor(state).broken&&this.vehicleParkedAt!==MARKET_VEHICLE_BAY);
    message=delivery.message;
    if(delivery.ok){
     save();this.renderHUD();this.drawBeds();this.drawHeroPose();
@@ -1620,17 +1659,17 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="expired")this.bakeryCustomers.depart(event.order.id,true);
      if(event.type==="staff-served"){
       this.bakeryCustomers.depart(event.order.id,false);
-      this.estate.staffAction("baker",Object.keys(event.order.items)[0],t);
+      this.estate.staffAction(event.staff,Object.keys(event.order.items)[0],t);
       if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
      if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
      if(event.type==="process-start")this.estate.staffAction("processor",event.product,t);
-     if(event.type==="ingredient")this.estate.staffAction(event.pen,event.ingredient,t);
+     if(event.type==="ingredient")this.estate.staffAction(event.staff,event.ingredient,t);
      if(event.type==="processed")this.buildingEffect(event.facility,"✨",event.product);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
      if(event.type==="feed"){
       this.expansions.feed(event.pen,event.crop,t);
-      this.estate.staffAction(event.pen,event.crop,t);
+      this.estate.staffAction(event.staff,event.crop,t);
      }
      if(event.type==="livestock-ready"||event.type==="ingredient")this.buildingEffect(event.pen,"",event.pen==="dairy"?"milk":"eggs");
     }
@@ -1722,7 +1761,7 @@ class LittleFarm extends Phaser.Scene{
    const crop=produce[i%produce.length]||"carrot",carrot=crop==="carrot";
    const item=this.add.image(startX,startY,cropTexture(crop),carrot?7:crop+"-produce")
     .setScale(.11).setDepth(2000);
-   this.tweens.addCounter({from:0,to:1,duration:340,delay:i*50,ease:"Sine.InOut",
+   this.tweens.addCounter({from:0,to:1,duration:340*(state.carrier===4?ops.tractor(state).loading:1),delay:i*50,ease:"Sine.InOut",
     onUpdate:tween=>{
      const progress=tween.getValue();
      item.setPosition(Phaser.Math.Linear(startX,spot.x,progress),
@@ -1739,6 +1778,8 @@ class LittleFarm extends Phaser.Scene{
   });
   const visible=hasVehicle&&!this.vehicleActive;
   this.parkedVehicle.setVisible(visible);
+  const tractor=state.carrier===4?ops.tractor(state):null;
+  this.parkedVehicle.setTint(tractor?.broken?0xc2b5a1:tractor?.level===4?0xffda96:tractor?.level?0xdff0ba:0xffffff);
   this.parkedShadow.setVisible(visible);
   if(!visible)return;
   const {x,y}=this.vehicleParkedAt;
@@ -1798,8 +1839,21 @@ class LittleFarm extends Phaser.Scene{
   this.drawParkedVehicle(gear);
   if(showMixedCargo)this.drawVehicleCargo(gear,this.hero,this.facing);
   this.drawHandCargo(showHandCargo);
+  this.hero.setTint(driving&&state.carrier===4&&ops.tractor(state).level?0xffe0a7:0xffffff);
   this.expansions?.draw(state,this.time.now);
   this.estate?.update(state,this.time.now);
+ }
+ drawContract(){
+  const driver=state.operations.driver,field=driver.field;
+  const show=ops.driverActive(state)&&field>=0;
+  this.contractVehicle.setVisible(show);this.contractSign.setVisible(show);
+  if(!show)return;
+  const gate=FIELD_TRANSIT[field].lane;
+  const progress=Phaser.Math.Clamp(1-(driver.arrival-state.dayClock)/8000,0,1);
+  const x=Phaser.Math.Linear(gate.x,MARKET_VEHICLE_BAY.x,Math.max(0,(progress-.18)/.82));
+  const y=progress<.18?Phaser.Math.Linear(gate.y,533,progress/.18):533;
+  this.contractVehicle.setPosition(x,y).setDepth(y+2).setFlipX(true);
+  this.contractSign.setPosition(x,y-55).setDepth(y+3);
  }
  update(t,delta){
   const dt=Math.min(50,delta);
@@ -1817,8 +1871,10 @@ class LittleFarm extends Phaser.Scene{
   const paused=modalOpen();
   const focused=document.hasFocus();
   const dawn=rules.advanceDay(state,Math.min(1000,delta),focused);
+  if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
+  this.drawContract();
   const crewActive=!paused&&focused;
-  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()));
+  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()));
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
    const fieldPaid=rules.payFieldWorkers(state);
@@ -1855,7 +1911,9 @@ class LittleFarm extends Phaser.Scene{
   if(length>.03){
    const startX=this.heroX,startY=this.heroY;
    const kind=this.destination?.kind;
-   const speed=this.vehicleActive?(state.carrier===4?1320:1060):free?330:
+   const tractor=state.carrier===4&&this.vehicleActive?ops.tractor(state):null;
+   const speed=this.vehicleActive?(tractor?1320*tractor.speed/ops.efficiency(state,"tractor")/
+    (state.trailers?ops.efficiency(state,"trailers"):1):1060):free?330:
     kind==="walk"?455:kind==="market"||kind==="board-vehicle"?880:620;
    const step=free?speed*dt/1000:Math.min(length,speed*dt/1000);
    let nx=startX+dx/length*step,ny=startY+dy/length*step;
@@ -1871,6 +1929,7 @@ class LittleFarm extends Phaser.Scene{
     else if(this.canStep(this.heroX,ny))this.heroY=ny;
    }
    const movedX=this.heroX-startX,movedY=this.heroY-startY;
+   if(this.vehicleActive)this.tripDistance+=Math.hypot(movedX,movedY);
    if(Math.hypot(movedX,movedY)>.01){
     this.isWalking=true;this.walkCycle+=dt;
     this.drawHeroPose(movedX,movedY);

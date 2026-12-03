@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,resetInput}){
+function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -29,6 +29,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
    <div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
    ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
+   ${tier?button("maintenance","Service"):""}
    ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}</div>
    ${pen.equipment?`<p class="bakery-detail">${spec.equipmentName} · 30% shorter batches with staff</p>`:""}`;
  }
@@ -41,6 +42,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return `<tr><th scope="row">${key.startsWith("day-")?"Day "+key.slice(4):key}</th><td>${revenue.toLocaleString()} gold</td><td>${wages.toLocaleString()} gold</td><td>${expenses.toLocaleString()} gold</td><td>${(revenue-wages-expenses).toLocaleString()} gold</td></tr>`;
   });
   return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
+   <div class="dialog-actions">${button("operations","Farm office")}${button("hr","Staff & bunks")}</div>
    <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
@@ -83,7 +85,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
   if(!action)return;
-  const links={workers,planters,hauler,market,bakeryBook,factories,dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={maintenance:()=>operations("service",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
