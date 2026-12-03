@@ -7,7 +7,7 @@
 .gold-amount { display:inline-flex;align-items:center;gap:.22em;vertical-align:middle;white-space:nowrap; }
 .gold-amount::after { content:attr(data-value);font-variant-numeric:tabular-nums; }
 .gold-icon {width:1.05em;height:1.05em;object-fit:contain;}
-.gold-readable { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.gold-readable { position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;color:transparent;font-size:0; }
 .gold-flight {position:fixed;z-index:30;pointer-events:none;}
 .production-flow {display:grid;grid-template-columns:minmax(68px,1fr) 35px minmax(36px,1fr);align-items:center;
  gap:6px;min-height:38px;padding:3px 8px;border-radius:10px;background:#eeddbb;overflow:hidden; }

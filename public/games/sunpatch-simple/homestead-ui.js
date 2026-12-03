@@ -26,12 +26,11 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
    <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored||(farm.bakery.pantry[spec.product]||0)>=bakery.pantryCapacity(farm))}
    ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
-   ${tier?`<p class="bakery-detail">Feed comes from market stock. ${spec.feed.map(crop=>rules.CROPS[crop].icon+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
+   ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
    <div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
    ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
-   ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}
-   ${tier?button("automatic",pen.automatic?"Automation installed":`Automate · ${gold(spec.automation)}`,pen.automatic||level<2||!affordable(spec.automation)):""}</div>
-   ${tier&&!pen.automatic?`<p class="bakery-detail">Staff can feed and collect on shift. Automation requires a level 2 building.</p>`:""}`;
+   ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}</div>
+   ${pen.equipment?`<p class="bakery-detail">${spec.equipmentName} · 30% shorter batches with staff</p>`:""}`;
  }
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
@@ -46,7 +45,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
    ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Specialists")}</div>
-   <h3>Production</h3><div class="dialog-actions">${button("bakeryBook","Recipe book")}${button("factories","Workshops")}</div>
+   <h3>Production</h3><div class="dialog-actions">${button("bakeryBook","Recipe book")}${button("factories","Workshops")}
+   ${farm.bakery.level?button("dairy","Dairy")+button("coop","Chicken coop"):""}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
     button("hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,relief!=="available"||farm.coins<rules.RELIEF.hirePrice+rules.RELIEF.dailyWage+rules.seedReserve(farm))}
@@ -83,14 +83,15 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
   if(!action)return;
-  const links={workers,planters,hauler,market,bakeryBook,factories,staff:()=>staff(mode==="house"?undefined:mode)};
+  const links={workers,planters,hauler,market,bakeryBook,factories,dairy:()=>open("dairy"),coop:()=>open("coop"),
+   staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
   }
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
   const animalActions={upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
-   collect:bakery.collectAnimals,animal:bakery.buyAnimal,automatic:bakery.automateAnimals};
+   collect:bakery.collectAnimals,animal:bakery.buyAnimal};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);
   notice.textContent=result.message;notice.hidden=false;

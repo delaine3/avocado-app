@@ -14,7 +14,7 @@ const workerDialog=$("workers");
 const crateDialog=$("fieldCrate");
 const haulerDialog=$("hauler");
 const seedDialog=$("seedLicenses");
-if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
+if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
  $("loading").style.display="none";$("fatal").style.display="flex";
  $("fatalText").textContent="The game files did not load. Please reload.";return;
 }
@@ -89,21 +89,34 @@ const marketUI=window.SunpatchMarketUI.mount({
  },
  onGoMarket:()=>scene?.goToMarket()
 });
+let returnToKitchen=false;
+function onBakeryChange(result){
+ if(result.action==="bake"||result.action==="upgradeBakery"||result.action==="tendBake")scene?.buildingEffect("bakery",result.action==="upgradeBakery"?"✨":"♨");
+ if(result.order&&result.earned)scene?.bakeryCustomers?.depart(result.order.id,false);
+ if(result.earned&&!kitchen.isOpen())polish.reward(document.activeElement);
+ save();renderHUD();
+}
 const bakeryUI=window.SunpatchBakeryUI.mount({
- getFarm:()=>state,onLivestock:id=>homestead.open(id),onFarmhouse:()=>homestead.open("house"),
- onChange(result){
-  if(result.action==="bake"||result.action==="upgradeBakery"||result.action==="tendBake")scene?.buildingEffect("bakery",result.action==="upgradeBakery"?"✨":"♨");
-  if(result.order&&result.earned)scene?.bakeryCustomers?.depart(result.order.id,false);
-  if(result.earned)polish.reward(document.activeElement);
-  save();renderHUD();
- }
+ getFarm:()=>state,onLivestock:id=>{returnToKitchen=false;homestead.open(id);},
+ onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},onChange:onBakeryChange
+});
+const kitchen=window.SunpatchKitchen.mount({
+ getFarm:()=>state,onChange:onBakeryChange,
+ onManage:tab=>{returnToKitchen=true;bakeryUI.open(tab);}
+});
+bakeryUI.dialog.addEventListener("close",()=>{
+ if(returnToKitchen){returnToKitchen=false;kitchen.open();}
 });
 function resetInput(){
  if(!scene)return;
  scene.pointerDrag=null;
  scene.input.keyboard?.resetKeys();
 }
-function openBakery(tab,id){resetInput();bakeryUI.open(tab,id);}
+function openBakery(tab,id){
+ resetInput();
+ if(!tab&&state.bakery.level)kitchen.open();
+ else bakeryUI.open(tab,id);
+}
 const expansionUI=window.SunpatchExpansionUI.mount({
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,openBakery,resetInput,
  onChange(){save();scene?.drawBeds();renderHUD();}
@@ -125,7 +138,7 @@ const homestead=window.SunpatchHomesteadUI.mount({
   scene?.buildingEffect(result.building,badge,product);
  }
 });
-function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
+function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -151,7 +164,8 @@ function openSaved(next){
   if(restart){
    dialogs.forEach(dialog=>{if(dialog.open)dialog.close();});
    marketUI.close();
-   bakeryUI.close();expansionUI.close();homestead.close();
+   returnToKitchen=false;
+   kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
    scene.restoreFarmStart();
   }
   scene.resetTransport();
@@ -202,7 +216,7 @@ function renderSeeds(){
  }
  if(seedSelect.value!==selectedCrop)seedSelect.value=selectedCrop;
  const selected=rules.CROPS[selectedCrop];
- seedSelect.title=`${selected.name} · ${selected.seedCost} gold`;
+ seedSelect.title=selected.name;
  seedSelect.setAttribute("aria-label",`Choose seeds. ${selected.name}, ${selected.seedCost} gold`);
  const unowned=cropOrder.filter(id=>!rules.hasCrop(state,id));
  const available=unowned.filter(id=>rules.cropMilestoneMet(state,id));
@@ -335,7 +349,7 @@ function renderHUD(){
  $("bakeryBtn").hidden=state.bakery.level===0;
  if(scene)scene.updateStations();
  marketUI.render();
- bakeryUI.render();
+ bakeryUI.render();kitchen.render();
  expansionUI.render();homestead.render();
 }
 function showFieldDialog(dialog,field){
@@ -1033,7 +1047,8 @@ class LittleFarm extends Phaser.Scene{
   const northLeft=narrow?(field===rules.FIELDS[0]?250:352):52;
   const left=(south?(narrow?383:155):northLeft)+field.offsetX;
   const right=(south?1313:1351)+field.offsetX;
-  const top=south?906:short?256:narrow?191:86,bottom=south?1390:short?967:1010;
+  const top=south?906:this.fieldPage===expansionScene.livestockField?144:short?256:narrow?191:86;
+  const bottom=south?1390:short?967:1010;
   const safeHeight=h-topInset-bottomInset;
   const zoom=Math.min((w-16)/(right-left),safeHeight/(bottom-top),1.5);
   const centerX=(left+right)/2,centerY=(top+bottom)/2;
@@ -1571,7 +1586,8 @@ class LittleFarm extends Phaser.Scene{
   if(!this.nightLights)return;
   const business=state.bakery;
   for(const [id,lights] of Object.entries(this.nightLights)){
-   const owned=id==="house"||id==="market"||(id==="bakery"?business.level:business[ id==="coop"?"coopLevel":"dairyLevel"]);
+   const owned=id==="house"||id==="market"||(id==="bakery"?business.level:
+    rules.fieldOpened(state,expansionScene.livestockField)&&business[id==="coop"?"coopLevel":"dairyLevel"]);
    const phase=(state.dayClock%rules.WORKER_DAY_MS)/rules.WORKER_DAY_MS;
    const sunset=Math.max(0,1-Math.abs(phase-.72)*10);
    lights.shade.setVisible(Boolean(owned)).setAlpha(.12*sunset).setScale(1+.58*sunset,.85);
@@ -1605,9 +1621,9 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="staff-served"){
       this.bakeryCustomers.depart(event.order.id,false);
       this.estate.staffAction("baker",Object.keys(event.order.items)[0],t);
-      if(this.fieldPage===2&&!bakeryUI.isOpen())polish.reward($("stage"));
+      if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
-     if(event.type==="staff-baking"||event.type==="staff-tended")this.estate.staffAction("baker",event.recipe,t);
+     if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
      if(event.type==="process-start")this.estate.staffAction("processor",event.product,t);
      if(event.type==="ingredient")this.estate.staffAction(event.pen,event.ingredient,t);
      if(event.type==="processed")this.buildingEffect(event.facility,"✨",event.product);
@@ -1622,7 +1638,7 @@ class LittleFarm extends Phaser.Scene{
      save();this.marketSavedAt=state.market.clock;
     }
     if(changes.changed||baking.changed){
-     this.renderHUD();marketUI.render(changes.events);bakeryUI.render(baking.events);
+     this.renderHUD();marketUI.render(changes.events);bakeryUI.render(baking.events);kitchen.events(baking.events);
     }
    }
   }
@@ -1802,7 +1818,7 @@ class LittleFarm extends Phaser.Scene{
   const focused=document.hasFocus();
   const dawn=rules.advanceDay(state,Math.min(1000,delta),focused);
   const crewActive=!paused&&focused;
-  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||homestead.isOpen()));
+  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()));
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
    const fieldPaid=rules.payFieldWorkers(state);
