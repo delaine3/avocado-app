@@ -85,13 +85,6 @@
 .kitchen-cooling {padding:5px 7px;min-height:76px;background:#f9db9f;border-bottom-width:9px;font-size:12px;}
 .kitchen-shelf {display:flex;flex-wrap:wrap;justify-content:start;min-height:51px;background:linear-gradient(transparent 78%,#b47847 78% 87%,#ffe1ac 87%);}
 .kitchen-stock {padding:0;border:0;background:none;min-height:44px;min-width:44px;}
-.kitchen-assistant {position:absolute;right:20%;bottom:3px;pointer-events:none;z-index:2;transition:transform .32s ease;}
-.kitchen-assistant .kitchen-person {width:49px;height:43px;box-shadow:0 3px #9465438f;}
-.kitchen-assistant[data-task=prep] {transform:translateX(-115px);}
-.kitchen-assistant[data-task=oven] {transform:translate(-40px,-15px);}
-.kitchen-assistant[data-task=shelf] {transform:translate(40px,-8px);}
-.kitchen-assistant[data-task=counter] {transform:translate(-62px,-65px);}
-.kitchen-carry {position:absolute;right:-16px;bottom:-3px;}
 .kitchen-recipe-bar {display:flex;justify-content:center;gap:5px;padding:6px 10px;overflow-x:auto;background:#f9dfab;border-top:4px solid #af7951;touch-action:pan-x;}
 .kitchen-recipe {display:grid;place-items:center;flex:none;min-width:47px;min-height:47px;padding:1px;border:2px solid #d19860;background:#fff1cd;border-radius:10px;}
 .kitchen-recipe[aria-pressed=true] {background:#f5ce80;border-color:#a66a32;box-shadow:inset 0 0 0 2px #fff1a3;}
@@ -120,7 +113,6 @@
  .kitchen-person {width:49px;height:48px;}
  .kitchen-order {padding-inline:0;}
  .kitchen-order img {width:clamp(23px,7vw,34px);height:auto;}
- .kitchen-assistant {right:16%;bottom:11px;}
  .kitchen-recipe-bar {justify-content:safe center;}
 }
 @media (max-width:365px) {
@@ -147,15 +139,12 @@
  .kitchen-recipe-bar {padding-block:4px;}
  .kitchen-recipe {min-height:44px;min-width:44px;}
 }
-@media (prefers-reduced-motion:reduce){.kitchen-assistant{transition:none;}}
 .kitchen-ingredients {grid-template-columns:repeat(3,minmax(43px,1fr));}
 .kitchen-ingredient {min-height:48px;}
 .kitchen-mixer {touch-action:none;user-select:none;}
 .kitchen-batter {position:absolute;z-index:1;display:flex;justify-content:center;align-items:center;inset:-8px 3px auto;height:24px;pointer-events:none;}
 .kitchen-batter img {object-fit:contain;margin-inline:-2px;}
 .kitchen-stir-track {display:none;position:absolute;z-index:2;inset:-13px -4px auto;height:30px;border-radius:50%;pointer-events:none;}
-.kitchen-mixer[data-stirring] .kitchen-stir-track {display:block;background:conic-gradient(#fbdf8b calc(var(--mix,0)*1turn),#72553b55 0);mask:radial-gradient(ellipse,transparent 65%,#000 71%);}
-.kitchen-mixer[data-stirring] .kitchen-batter {transform:translateX(calc((var(--mix,0) - .5)*12px)) rotate(calc(var(--mix,0)*260deg));}
 .kitchen-oven[data-stage=broken] {border-color:#8e473c;background:#cc957e;}
 .kitchen-oven[data-stage=broken] .kitchen-oven-window::before {content:"⚒";color:#f6d8b4;}
 @media (max-width:640px){
@@ -163,7 +152,6 @@
  .kitchen-ingredient {padding:1px;}
  .kitchen-ingredient img {width:31px;height:31px;}
 }
-@media (prefers-reduced-motion:reduce){.kitchen-mixer[data-stirring] .kitchen-batter {transform:none;}}
 .kitchen-splash {position:fixed;z-index:51;width:24px;height:17px;pointer-events:none;opacity:0;
  background:radial-gradient(circle at 25% 30%,var(--food) 0 3px,transparent 4px),
  radial-gradient(circle at 70% 56%,var(--food) 0 3px,transparent 4px),
@@ -174,3 +162,8 @@
 .kitchen-splash[data-food=pour],.kitchen-splash[data-food=cream] {--food:#fff0d0;scale:.75 1.7;}
 .kitchen-splash[data-food=crack] {--food:#ebaa45;scale:1.3 .8;}
 .kitchen-splash[data-food=melt] {--food:#f8cb68;scale:1.3 .65;}
+.kitchen-mixer:enabled .kitchen-stir-track {display:block;background:conic-gradient(#fbd36b calc(var(--mix,0)*1turn),#97724f50 0);mask:radial-gradient(ellipse,transparent 64%,#000 71%);}
+.kitchen-mixer[data-stirs] .kitchen-batter {opacity:calc(1 - var(--mix,0)*.9);}
+.kitchen-mixer[data-stirs] .kitchen-bowl::before {background:color-mix(in srgb,#f2d290,#c48146 calc(var(--mix,0)*100%));}
+.kitchen-mixer:enabled .kitchen-whisk {position:absolute;z-index:3;top:-20px;right:20px;width:7px;height:24px;border-radius:4px;background:#ad7451;transform:rotate(22deg);pointer-events:none;}
+.kitchen-whisk::after {content:"";position:absolute;top:17px;left:-5px;width:13px;height:13px;border:2px double #f6ede1;border-radius:45%;background:repeating-linear-gradient(90deg,transparent 0 3px,#d4baa3 3px 4px);}

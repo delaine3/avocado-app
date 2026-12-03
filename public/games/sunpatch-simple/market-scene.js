@@ -103,7 +103,7 @@
    if(!active)return;
    if(!this.job){
     if(time<this.nextLoad)return;
-    this.nextLoad=time+2500*rules.operations.trainedRate(farm,"hauler")*(farm.carrier===4?rules.operations.tractor(farm).loading:1);
+    this.nextLoad=time+rules.operations.WORK_DELAYS.hauler*rules.operations.trainedRate(farm,"hauler")*(farm.carrier===4?rules.operations.tractor(farm).loading:1);
     const start=scene.crew.crateStation(field).approach;
     const blocked=(x,y)=>scene.blocked(x,y);
     const ends=[{x:bay.x-38,y:bay.y+12},{x:bay.x+38,y:bay.y+12},bay];
@@ -134,7 +134,10 @@
    if(route.length)return;
    this.reset();
    const result=rules.loadCrateIntoVehicle(farm,field);
-   if(result.ok)this.onLoad(result);
+   if(result.ok){
+    if(rules.business.recordTask(farm,"hauler",{value:result.count*20,asset:farm.carrier===4?"tractor":""}))this.nextLoad=time+4200;
+    this.onLoad(result);
+   }
   }
 
   reset(){

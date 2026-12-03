@@ -7,10 +7,10 @@
  const WORKER_SPEED=300;
  const WORKER_ART=["maya","mateo","amina","hana"];
  const JOBS={
-  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:3700,key:"field"},
+  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:rules.operations.WORK_DELAYS.field,key:"field"},
   relief:{status:rules.reliefStatus,target:(farm,field,now)=>rules.fieldWorkerTarget(farm,field,now,true),
-   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),delay:4300,key:"relief"},
-  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:4200,key:"planter"}
+   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),delay:rules.operations.WORK_DELAYS.relief,key:"relief"},
+  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:rules.operations.WORK_DELAYS.planter,key:"planter"}
  };
  const CRATE_FINISHES=[
   {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},

@@ -34,19 +34,19 @@
    const nextIrrigation=rules.nextIrrigation(farm,field);
    text("irrigationTitle",`${andField.shortName} irrigation`);
    text("irrigationCurrent",irrigation.rate<1?`${irrigation.name} · ${shorter(irrigation)}% less growing time`:irrigation.name);
-   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${shorter(nextIrrigation)}% less growing time`:"Fully upgraded");
+   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${Math.round(irrigation.rate*100)}% → ${Math.round(nextIrrigation.rate*100)}% growth time · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
    text("upgradeIrrigationBtn",nextIrrigation?coins(nextIrrigation.price):"Maxed");
    $("upgradeIrrigationBtn").disabled=!rules.canUpgradeIrrigation(farm,field);
 
    const trailer=rules.nextTrailer(farm),hasTractor=rules.CARRIERS[farm.carrier].name==="Tractor";
    text("trailerCurrent",hasTractor?`${farm.trailers} / ${rules.TRAILERS.length} attached · Holds ${rules.capacity(farm)}`:"Buy a tractor to attach trailers");
-   text("trailerNext",trailer?`${trailer.name} · +${trailer.capacity} produce`:hasTractor?"Fully upgraded":"36 → 54 → 78 → 108 produce");
+   text("trailerNext",trailer?`${trailer.name} · ${rules.capacity(farm)} → ${rules.capacity(farm)+trailer.capacity} produce · Service ${coins(rules.operations.routinePrice("trailers",farm.trailers+1))}`:hasTractor?"Fully upgraded":"36 → 54 → 78 → 108 produce");
    text("buyTrailerBtn",trailer?coins(trailer.price):hasTractor?"Maxed":"Locked");
    $("buyTrailerBtn").disabled=!rules.canBuyTrailer(farm);
 
    const currentMarket=market.MARKET_TIERS[farm.market.tier],nextMarket=market.nextMarketUpgrade(farm);
    text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots`);
-   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${nextMarket.orders} slots${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
+   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${currentMarket.orders} → ${nextMarket.orders} slots · Service ${coins(rules.operations.routinePrice("market",farm.market.tier+1))}${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
    text("upgradeMarketBtn",nextMarket?coins(nextMarket.price):"Maxed");
    $("upgradeMarketBtn").disabled=!market.canUpgradeMarket(farm);
 

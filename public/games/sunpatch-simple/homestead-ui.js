@@ -22,12 +22,15 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const status=!tier?"Build a home for the animals.":due?`Preparing ${product.name.toLowerCase()}`:
    pen.stored>=tier.capacity?"Storage full":"Ready for feed";
   const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
+  const upgrade=next?`<small>Animals ${limit} → ${spec.limits[level+1]} · Storage ${tier?.capacity||0} → ${next.capacity}
+   · Batch ${tier?.quantity||0} → ${next.quantity} base · ${(tier?.intervalMs||0)/1000}s → ${next.intervalMs/1000}s</small>
+   <small>Staff for full speed ${tier? (tier.staff||1):0} → ${next.staff||1} · Routine service ${gold(rules.operations.routinePrice(mode,level+1))}${next.staff>(tier?.staff||1)?` · Assistant base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)}/day`:""}</small>`:"";
   return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${resource(spec.product,product.icon)} ${pen.stored}/${tier?.capacity||0} stored</p>
    <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
    <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored||(farm.bakery.pantry[spec.product]||0)>=bakery.pantryCapacity(farm))}
    ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
    ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
-   <div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
+   ${upgrade}<div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
    ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
    ${tier?button("maintenance","Service"):""}
    ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}</div>

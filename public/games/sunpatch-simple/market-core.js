@@ -11,7 +11,7 @@ const MARKET_TIERS=[
 ];
 const MAX_ORDERS=MARKET_TIERS.at(-1).orders;
 const ARRIVAL_MS=14000;
-const SERVICE_MS=2100;
+const SERVICE_MS=rules.operations.WORK_DELAYS.market;
 const MARKET_WORKER={name:"Rosa",hirePrice:325,dailyWage:48};
 const INCENTIVES={
  tea:{label:"Offer tea",receipt:"Tea offered",price:4,extraMs:28000},
@@ -266,6 +266,7 @@ function tick(farm,deltaMs,now=farm.dayClock){
   if(order){
    const result=serve(farm,order.id);
    market.nextServiceAt=market.clock+Math.round(SERVICE_MS*rules.operations.trainedRate(farm,"market")*rules.operations.efficiency(farm,"market"));
+   if(rules.business.recordTask(farm,"market",{value:result.earned,asset:"market"}))market.nextServiceAt+=2500;
    events.push({type:"served",worker:name,...result});
   }
  }

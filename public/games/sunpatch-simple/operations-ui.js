@@ -2,8 +2,8 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,ops=rules.operations;
-const polish=window.SunpatchPolish,art=window.SunpatchEstateArt;
-const tabs={overview:"Overview",staff:"Staff",fields:"Fields",transport:"Transport",service:"Service"};
+const polish=window.SunpatchPolish,art=window.SunpatchEstateArt,business=rules.business;
+const tabs={overview:"Overview",staff:"Staff",fields:"Fields",transport:"Transport",service:"Service",finance:"Finance",incidents:"Incidents"};
 const statusNames={working:"On shift",training:"Training",unpaid:"Off shift",available:"Vacancy",locked:"Locked"};
 const coin=amount=>polish.gold(amount).outerHTML;
 const resource=id=>art.icon(id,23)?.outerHTML||"";
@@ -21,7 +21,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
   <p class="bakery-notice" aria-live="polite"></p>`;
  document.body.append(dialog);
  const content=dialog.querySelector(".operations-content"),notice=dialog.querySelector("[aria-live]");
- let tab="overview",target="",previous="",confirmDismiss="",showVacancies=false;
+ let tab="overview",target="",previous="",confirmDismiss="",confirmSale="",showVacancies=false;
  const affordable=(farm,cost)=>farm.coins>=cost+rules.seedReserve(farm);
  function status(label){return `<span class="operations-badge">${label}</span>`;}
  function card(title,details,actions="",id=""){
@@ -38,10 +38,15 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
    site.condition<=35?"Efficiency reduced.":site.condition<=60?"Service due after regular use.":"";
   return card(site.name,`<div class="operations-state" data-condition="${severity}">${status(site.label)}
    <meter min="0" max="100" value="${site.condition}" aria-label="${site.name} condition"></meter></div>
-   ${explanation?`<small>${explanation}</small>`:""}<small>Usage ${site.age} · Equipment grade ${site.grade+1}</small>`,
+   ${explanation?`<small>${explanation}</small>`:""}<small>Usage ${site.age} · Equipment grade ${site.grade+1}</small>
+   <small>Condition ${site.condition}% → 100% · Replacement resets usage</small>
+   ${site.grade<2?`<small>Upgrade: wear factor ${100-site.grade*18}% → ${82-site.grade*18}% · Delay factor ${100-site.grade*8}% → ${92-site.grade*8}%</small>`:""}`,
    button("service",id,(site.broken?"Repair":"Service")+" "+coin(site.service),site.condition===100||!affordable(farm,site.service))+
    button("replace",id,"Replace "+coin(site.replace),!site.age||!affordable(farm,site.replace))+
-   (site.grade<2?button("upgrade",id,"Upgrade "+coin(site.upgrade),!affordable(farm,site.upgrade)):""),id);
+   (site.grade<2?button("upgrade",id,"Upgrade "+coin(site.upgrade),!affordable(farm,site.upgrade)):"")+
+   (site.condition<100?button("alert","terms|service|"+id,"Service terms"):"")+
+   (site.age?button("alert","terms|replace|"+id,"Replacement terms"):"")+
+   (business.canSuspend(id)?button("suspend",id,farm.business.suspended[id]?"Resume":"Pause operation"):""),id);
  }
  function renderOverview(farm){
   const alerts=[];
@@ -73,6 +78,12 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
    if(row.status==="unpaid")alerts.push({rank:2,label:row.spec.name+" · off shift",tab:"staff",id:row.key});
    if(info.raiseReady)alerts.push({rank:3,label:row.spec.name+" · raise next shift",tab:"staff",id:row.key});
   }
+  for(const loan of farm.business.loans){
+   if(loan.overdue||loan.due<=rules.dayNumber(farm.dayClock)+1)alerts.push({rank:loan.overdue?0:1,
+    label:loan.overdue?"Payment overdue":"Payment due next day",tab:"finance",id:loan.id});
+  }
+  for(const report of farm.business.reports.filter(item=>!item.resolution))
+   alerts.push({rank:report.serious?0:2,label:"Incident · "+business.incidentQuote(farm,report.id).department,tab:"incidents",id:String(report.id)});
   alerts.sort((a,b)=>a.rank-b.rank);
   const {revenue=0,wages=0,expenses=0}=farm.ledger[rules.ledgerDay(farm)]||{};
   return `<div class="operations-summary"><div>Sales ${coin(revenue)}</div><div>Wages ${coin(wages)}</div>
@@ -91,17 +102,121 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
     const {key,worker,spec,role,workplace,assignment}=row;
     const pay=ops.payInfo(farm,key,spec.dailyWage);
     const due=pay.raiseReady?"Next shift "+coin(pay.wage):pay.next?`Raised after ${pay.next} shifts ${coin(pay.nextWage)}`:"Top wage tier";
-    const canAssign=key.startsWith("planter:")||["bakery:baker","bakery:processor"].includes(key);
+    const skill=business.metrics(farm,key),canAssign=key.startsWith("planter:")||["bakery:baker","bakery:processor"].includes(key);
     return card(spec.name,`<small>${role} · ${workplace}</small>${status(statusNames[row.status])}
      <small>${coin(worker.hired?pay.currentWage:spec.dailyWage)} / day ${worker.hired?` · ${pay.shifts} shifts · Training ${pay.trained}/2`:""}</small>
-     ${worker.hired?`<small>${due}</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
+     ${worker.hired?`<small>${due}</small><small>Work delay ${Math.round(skill.speed*100)}% · Exposure ${skill.risk} per task</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
      worker.hired?
       (canAssign?button("workplace",key,"Assignment"): "")+
-      (pay.trained<2?button("train",key,"Train "+coin(ops.trainingPrice(spec.dailyWage,pay.trained)),
-       row.status!=="working"||!affordable(farm,ops.trainingPrice(spec.dailyWage,pay.trained))):"")+
+      button("alert","training|"+key,"Training")+
+      (farmHistory(worker,key,farm)?button("alert","incidents|"+key,"History"):"")+
       button("dismiss",key,confirmDismiss===key?"Confirm dismissal":"Dismiss"):
       button("hire",key,"Hire "+coin(spec.hirePrice+spec.dailyWage),row.status!=="available"||!affordable(farm,spec.hirePrice+spec.dailyWage)),key);
    }).join("");
+ }
+ function farmHistory(worker,key,farm){
+  return worker.hired&&farm.business.reports.some(report=>report.worker===key);
+ }
+ function checks(list){
+  return `<details><summary>Eligibility</summary><ul class="business-checklist">${list.map(([label,met])=>
+   `<li data-met="${met}">${met?"✓":"○"} ${label}</li>`).join("")}</ul></details>`;
+ }
+ function renderTraining(farm){
+  const row=ops.roster(farm).find(row=>row.key===target);
+  if(!row?.worker.hired)return "<p>Choose a hired employee.</p>";
+  const wage=row.spec.dailyWage,pay=ops.payInfo(farm,row.key,wage);
+  const {current,next,nextPractice,cost,duration}=business.courseInfo(farm,row.key,wage);
+  const rate=ratio=>Math.round(ratio*100)+"%";
+  const generalCost=ops.trainingPrice(wage,pay.trained),generalTime=Math.round(60000*ops.efficiency(farm,"house"));
+  const baseDelay=ops.WORK_DELAYS[row.key.startsWith("relief:")?"relief":business.role(row.key)];
+  const seconds=ms=>(ms/1000).toLocaleString(undefined,{maximumFractionDigits:2})+"s";
+  return `<h3>${row.spec.name} · ${row.role}</h3>`+
+   card("Work practice",`<small>Work delay ${rate(current.speed)} → ${rate(nextPractice.speed)}</small>
+    ${baseDelay?`<small>${seconds(baseDelay*current.speed)} → ${seconds(baseDelay*nextPractice.speed)} base action delay</small>`:""}
+    <small>Routine exposure ${current.risk} → ${nextPractice.risk} per task · ${seconds(generalTime)} off shift</small>`,
+    button("train",row.key,"Train "+coin(generalCost),row.status!=="working"||pay.trained>=2||!affordable(farm,generalCost)))+
+   card(current.course,`<small>Routine exposure per task ${current.risk} → ${next.risk}</small>
+    ${current.foodRisk?`<small>Food handling exposure ${current.foodRisk} → ${next.foodRisk}</small>`:""}
+    <small>${seconds(duration)} off shift · Completed ${current.level}/2</small>`,
+    button("course",row.key,"Train "+coin(cost),row.status!=="working"||current.level>=2||!affordable(farm,cost)));
+ }
+ function renderIncidents(farm){
+  const reports=[...farm.business.reports].reverse().filter(report=>!target||/^\d+$/.test(target)||report.worker===target);
+  return reports.length?reports.map(item=>{
+   const report=business.incidentQuote(farm,item.id),id=String(report.id);
+   const [action,label]=report.serious?["compensation","Pay compensation"]:
+    ["market","counter"].includes(report.type)?["refund","Refund customer"]:["replace","Cover replacement"];
+   const course=ops.roster(farm).find(row=>row.key===report.worker)?.worker.hired;
+   return card(report.department+" · "+report.employee,`<small>Day ${report.day} · ${report.serious?"Serious food handling":"Operational error"}</small>
+    <p>${report.issue} ${report.consequence}</p><small>Relevant training · ${report.course}</small>
+    <small>${report.resolution?"Closed · "+report.resolution+" "+coin(report.paid):"Outstanding "+coin(report.amount)}
+    ${report.claim?" · Reimbursed "+coin(report.claim):""}</small>`,
+    (report.resolution?"":button("resolution",id+"|"+action,label+" "+coin(report.amount),!affordable(farm,report.amount))+
+     (report.offer?button("resolution",id+"|settlement","Settle "+coin(report.offer),!affordable(farm,report.offer)):"")+
+     (report.directCover?button("resolution",id+"|"+action+"|insured","Settle with cover "+coin(report.amount-report.directCover),
+      !affordable(farm,report.amount-report.directCover)):"")+
+     (!affordable(farm,report.amount)?button("alert","finance|","Funding options"):""))+
+    (report.claimable?button("claim",id,"Claim "+coin(report.claimable)):"")+
+    (course?button("alert","training|"+report.worker,"Training"):""),id);
+  }).join(""):"<p>No incidents recorded.</p>";
+ }
+ function renderFinance(farm){
+  const key=rules.ledgerDay(farm),totals=farm.ledger[key]||{},today=farm.business.days[key]||{};
+  const outstanding=farm.business.loans.reduce((sum,loan)=>sum+loan.balance,0);
+  const summary={Cash:farm.coins,Sales:totals.revenue||0,Payroll:totals.wages||0,
+   "Operating costs":Math.max(0,(totals.expenses||0)-(today.maintenance||0)-(today.incidents||0)-(today.premiums||0)-(today.repayments||0)),
+   Maintenance:today.maintenance||0,Incidents:today.incidents||0,Premiums:today.premiums||0,
+   Repayments:today.repayments||0,Claims:today.claims||0,"Asset sales":today.assetSales||0,"New financing":today.finance||0,
+   "Net operations":(totals.revenue||0)+(today.claims||0)-(totals.wages||0)-(totals.expenses||0)+(today.repayments||0),
+   Outstanding:outstanding};
+  return `<h3>Day ${rules.dayNumber(farm.dayClock)} · Reputation ${business.score(farm)}/100</h3>
+   <div class="operations-summary business-finance">${Object.entries(summary).map(([label,amount])=>`<div>${label} ${coin(amount)}</div>`).join("")}</div>
+   <details><summary>Daily history</summary>${Object.entries(farm.ledger).sort(([a],[b])=>rules.ledgerOrder(b)-rules.ledgerOrder(a)).map(([date,entry])=>
+    `<small>${date.replace("day-","Day ")} · Sales ${coin(entry.revenue)} · Payroll ${coin(entry.wages)} · Expenses ${coin(entry.expenses)}</small>`).join("")}</details>
+   <h3>Accounts</h3>${farm.business.loans.map(loan=>{
+    const posted=loan.id==="supplier"?"Supplier account":business.collateral(farm).find(asset=>asset.id===loan.id)?.name;
+    return card(posted,`<small>Balance ${coin(loan.balance)} · Next payment ${coin(Math.min(loan.balance,loan.payment))} · Day ${loan.due}</small>
+     <small>${loan.overdue?"Overdue since Day "+loan.overdue+" · New credit paused":"Collateral stays in use"}</small>`,
+     button("payment",loan.id,"Pay installment",!affordable(farm,Math.min(loan.balance,loan.payment)))+
+     button("settle",loan.id,"Pay balance",!affordable(farm,loan.balance))+
+     (loan.overdue&&!loan.extended?button("restructure",loan.id,"Extend schedule"):""),loan.id);
+   }).join("")||"<p>No open accounts.</p>"}
+   <h3>Asset-backed financing</h3>${business.collateral(farm).map(({id})=>{
+    const offer=business.financeQuote(farm,id);
+    return card(offer.name,`<small>Receive ${coin(offer.principal)} · Interest ${offer.rate}% · Total ${coin(offer.total)}</small>
+     <small>Up to ${coin(offer.payment)} at dawn on each of the next four days.</small>
+     <small>Asset pledged until payoff. Missed payments restrict new credit. One extension available.</small>${checks(offer.checks)}`,
+     button("borrow",id,"Accept financing",!offer.eligible),id);
+   }).join("")||"<p>Eligible collateral appears here after expansion.</p>"}
+   <h3>Asset sales</h3>${["trailers","tractor","dairy","coop"].map(id=>{
+    const sale=business.saleQuote(farm,id);
+    if(!sale)return "";
+    return card(sale.name,`<small>Original price ${coin(sale.original)} · Sale proceeds ${coin(sale.proceeds)}</small>
+     <small>${sale.effect}</small>
+     ${sale.payoff?`<small>Lien payoff ${coin(sale.payoff)} · Cash after payoff ${coin(Math.max(0,sale.net))}</small>`:""}
+     ${sale.eligible?"":`<small>${sale.net<0?"Proceeds cannot cover the lien.":"Unload surplus cargo or wait for the current batch."}</small>`}`,
+     button("sale",id,confirmSale===id?"Confirm sale":"Sell asset",!sale.eligible),id);
+   }).join("")||"<p>No eligible assets to sell.</p>"}
+   <h3>Insurance</h3>${Object.entries(business.POLICIES).map(([id,policy])=>{
+    const current=farm.business.policies[id];
+    return card(policy.name,`<small>${coin(policy.premium)} / day · Deductible ${coin(policy.deductible)} · Limit ${coin(policy.limit)} per claim</small>
+     <small>${business.covered(farm,id)?"Covered today":current?.renew?"Waiting until dawn":"Inactive"}. Covers eligible incidents during paid cover. Routine wear and prior incidents excluded.</small>`,
+     current?.renew?button("cancelPolicy",id,"Stop renewal"):button("enroll",id,"Enroll",farm.unlocked<18||!affordable(farm,policy.premium)),id);
+   }).join("")}`;
+ }
+ function renderTerms(farm){
+  const [action,id]=target.split("|");
+  const site=action==="fertilize"?null:ops.serviceInfo(farm,id);
+  const price=action==="fertilize"?ops.fertilizer(farm,Number(id)).price:site?.[action];
+  if(!price)return "<p>Choose an eligible expense.</p>";
+  const offer=business.supplierQuote(farm,price);
+  const title=site?.name||"Field fertilizer";
+  return card(title,`<small>Standard price ${coin(price)}</small>
+   <small>Deposit ${coin(offer.deposit)} · Total ${coin(offer.total)}</small>
+   <small>Up to ${coin(offer.payment)} on each of the next three active days</small>
+   <small>Work begins immediately. Missed payments pause new agreements.</small>${checks(offer.checks)}`,
+   button("terms",target,"Accept supplier terms",!offer.eligible)+button("alert","finance|","Other funding options")+
+   (site&&business.canSuspend(id)?button("suspend",id,farm.business.suspended[id]?"Resume":"Pause operation"):""));
  }
  function renderFields(farm){
   return rules.FIELDS.map(({shortName},index)=>{
@@ -110,7 +225,8 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
    const message=info.remaining?`🌿 ${info.remaining} cycles · ${info.daysLeft}d`:info.expired?"Fertilizer spent":"Unfertilized";
    return card(shortName,`${status(message)}<small>20% faster growth · +1 per harvest</small>`,
     button("fertilize",index,"Fertilize "+coin(info.price),!info.available||info.remaining>0||!affordable(farm,info.price))+
-    (farm.irrigation[index]?button("alert","service|irrigation:"+index,"Irrigation service"):""),String(index));
+    (farm.irrigation[index]?button("alert","service|irrigation:"+index,"Irrigation service"):"")+
+    (info.available&&!info.remaining&&farm.unlocked>=18?button("alert","terms|fertilize|"+index,"Supplier terms"):""),String(index));
   }).join("");
  }
  function renderTransport(farm){
@@ -118,25 +234,30 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
   return card("Tractor & driver",`<small>${active?(driver.field>=0?"Hauling from "+rules.FIELDS[driver.field].shortName:"Waiting for full or partial field crates"):"Delivers field crates to shared market stock."}</small>
    ${status(active?"On shift until dawn":"Day hire")}`,
    button("driver","","Hire "+coin(ops.DRIVER_PRICE),active||farm.unlocked<12||!affordable(farm,ops.DRIVER_PRICE)))+
-   (farm.carrier===4?card(tractor.name||"Farm tractor",`<small>${tractor.next?.description||"Fully upgraded"}</small>`,
+   (farm.carrier===4?card(tractor.name||"Farm tractor",tractor.next?`<small>${tractor.next.description}</small>
+     <small>Travel speed ${tractor.speed}× → ${tractor.next.speed}× · Loading time ${tractor.loading}× → ${tractor.next.loading}×</small>
+     <small>Wear per trip ${tractor.wear}× → ${tractor.next.wear}× · Trailer capacity stays ${rules.capacity(farm)}</small>`:"<small>Fully upgraded</small>",
     (tractor.next?button("tractor","",tractor.next.name+" "+coin(tractor.next.price),!affordable(farm,tractor.next.price)):"")+
     button("alert","service|tractor","Tractor service")+(farm.trailers?button("alert","service|trailers","Trailer service"):"")):"");
  }
  function render(){
   if(!dialog.open)return;
   const farm=getFarm();
-  const views={overview:renderOverview,staff:renderStaff,fields:renderFields,transport:renderTransport};
+  const views={overview:renderOverview,staff:renderStaff,fields:renderFields,transport:renderTransport,finance:renderFinance,incidents:renderIncidents,training:renderTraining,terms:renderTerms};
   const html=views[tab]?views[tab](farm):Object.keys(ops.assets(farm)).map(id=>serviceCard(farm,id)).join("");
   const result=html||"<p>Equipment appears here after you buy it.</p>";
   if(result===previous)return;
   previous=result;
   const focus=content.contains(document.activeElement)?{...document.activeElement.dataset}:null;
+  const expanded=content.dataset.view===tab?Array.from(content.querySelectorAll("details"),el=>el.open):[];
+  content.dataset.view=tab;
   content.innerHTML=result;
+  content.querySelectorAll("details").forEach((el,index)=>{if(expanded[index])el.open=true;});
   dialog.querySelectorAll("[data-op=tab]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.value===tab)));
   if(focus) [...content.querySelectorAll("button")].find(el=>el.dataset.op===focus.op&&el.dataset.value===focus.value)?.focus({preventScroll:true});
  }
  function select(next,id=""){
-  tab=Object.hasOwn(tabs,next)?next:"overview";target=id;confirmDismiss="";previous="";
+  tab=Object.hasOwn(tabs,next)||["training","terms"].includes(next)?next:"overview";target=id;confirmDismiss="";confirmSale="";previous="";
   if(tab==="staff")showVacancies=!ops.roster(getFarm()).some(row=>row.worker.hired);
   render();
   const card=[...content.querySelectorAll("[data-item]")].find(el=>el.dataset.item===target);
@@ -157,12 +278,32 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
   if(op==="tab"){select(value);return;}
   if(op==="vacancies"){showVacancies=!showVacancies;target="";render();return;}
   if(op==="alert"){
-   const [next,id]=value.split("|");
+   const [next,...parts]=value.split("|"),id=parts.join("|");
    if(next==="workplace"){dialog.close();onWorkplace(id);return;}
    select(next,id);return;
   }
   if(op==="workplace"){dialog.close();onWorkplace(value);return;}
   let result;
+  if(op==="borrow")result=business.borrow(farm,value);
+  if(op==="payment"||op==="settle")result=business.payLoan(farm,value,op==="settle");
+  if(op==="restructure")result=business.restructure(farm,value);
+  if(op==="claim")result=business.claim(farm,value);
+  if(op==="enroll")result=business.enroll(farm,value);
+  if(op==="cancelPolicy")result=business.cancelPolicy(farm,value);
+  if(op==="course")result=business.train(farm,value);
+  if(op==="suspend")result=business.suspend(farm,value);
+  if(op==="terms"){
+   const [kind,id]=value.split("|");
+   result=kind==="fertilize"?ops.fertilize(farm,Number(id),"terms"):ops.service(farm,id,kind,"terms");
+  }
+  if(op==="resolution"){
+   const [id,action,insured]=value.split("|");
+   result=business.resolve(farm,id,action,insured==="insured");
+  }
+  if(op==="sale"){
+   if(confirmSale!==value){confirmSale=value;render();return;}
+   confirmSale="";result=business.sellAsset(farm,value);
+  }
   if(op==="fertilize")result=ops.fertilize(farm,Number(value));
   if(op==="driver")result=ops.hireDriver(farm);
   if(op==="tractor")result=ops.upgradeTractor(farm);
