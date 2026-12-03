@@ -11,6 +11,10 @@ const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
 function action(id,label,disabled=false){
  return `<button type="button" data-production="${id}" ${disabled?"disabled":""}>${label}</button>`;
 }
+function guarded(farm,id,label,reasons=[],cost=0){
+ const quote=rules.affordability(farm,cost,reasons);
+ return action(id,label,!quote.ok)+(quote.ok?"":window.SunpatchPolish.blockerContent(farm,cost,reasons).outerHTML);
+}
 function gradeLine(farm,location,id){
  const lots=production.grades(farm,location,id);
  return Object.entries(lots).map(([grade,count])=>`${count} ${grade}`).join(" · ");
@@ -50,7 +54,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
     <option value="reserve"${destination==="reserve"?" selected":""}>Reserve</option></select></label>
     <span class="production-receptacle">${icon(id,30)}</span></div>
     <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining):"Ready for feed"}</p>
-    <div class="dialog-actions">${spec.feed.map(crop=>action("feed:"+crop,`${icon(crop,23)} ×${feedCount}`,Boolean(due)||(farm.market.stock[crop]||0)<feedCount)+(due?"":(farm.market.stock[crop]||0)<feedCount?`<small class="action-blockers">Need ${feedCount-(farm.market.stock[crop]||0)} more ${rules.CROPS[crop].name}</small>`:"")).join("")}</div></details>`;
+    <div class="dialog-actions">${spec.feed.map(crop=>guarded(farm,"feed:"+crop,`${icon(crop,23)} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))).join("")}</div></details>`;
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
@@ -71,23 +75,22 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    const lack=n-(production.stock(farm,from)[key]||0);
    if(lack>0)reasons.push(`Need ${lack} more ${rules.CROPS[key]?.name||bakery.INGREDIENTS[key].name}`);
   }
-  const blockers=window.SunpatchPolish.blockerContent(farm,quote.price,reasons);
+  const collection=bakery.factoryCollectionBlockers(farm,mode);
   const station=(name,body,cls)=>`<section class="workshop-station ${cls}"><strong>${name}</strong>${body}</section>`;
   return `<div class="workshop-floor" data-tier="${site.tier}" data-running="${Boolean(job&&!job.ready&&!stopped&&!heat)}">
    ${station(parts[0],ingredients.map(([from,key,n])=>action("input:"+from+":"+key+":"+n,icon(key,49)+
     `<span>${rules.production.stock(farm,from)[key]||0}/${n}</span>`)).join(""),"production-input")}
    ${station(parts[1],`<div class="workshop-hopper">${staged?icon(input,37):""}</div>`+
-    action("stage",staged?"Loaded":"Load",Boolean(staged)||!bakery.canStartProcess(farm,id)),"workshop-feed")}
+    guarded(farm,"stage",staged?"Loaded":"Load",staged?["Hopper already loaded"]:reasons,staged?0:quote.price),"workshop-feed")}
    ${station(parts[2],`<div class="workshop-wheel" aria-hidden="true">⚙</div><span>${phase}</span>`+
-    action("run",mode==="creamery"?(id==="butter"?"Start churn":"Start separator"):"Start",!staged||!bakery.canStartProcess(farm,id)),"production-machine-wrap")}
+    guarded(farm,"run",mode==="creamery"?(id==="butter"?"Start churn":"Start separator"):"Start",staged?reasons:["Load the hopper first",...reasons],quote.price),"production-machine-wrap")}
    ${station(parts[3],`<div class="workshop-vessel">${mode==="sugarworks"?'<span class="cane-juice"></span>':icon(job?.product||id,40)}</div>`+
     (mode==="sugarworks"?action("heat","Heat juice",!heat||stopped):""),"workshop-transfer")}
-   ${station(parts[4],icon(job?.product||id,62)+action("collect","Collect",!job?.ready),"production-receptacle")}
+   ${station(parts[4],icon(job?.product||id,62)+guarded(farm,"collect","Collect",collection),"production-receptacle")}
    </div>
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
    · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}</p>
-   ${blockers.textContent?blockers.outerHTML:""}
    ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
