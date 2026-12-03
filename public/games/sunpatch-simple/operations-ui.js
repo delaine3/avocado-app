@@ -40,7 +40,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
   return card(site.name,`<div class="operations-state" data-condition="${severity}">${status(site.label)}
    <meter min="0" max="100" value="${site.condition}" aria-label="${site.name} condition"></meter></div>
    ${explanation?`<small>${explanation}</small>`:""}<small>Usage ${site.age} · Equipment grade ${site.grade+1}</small>
-   <small>Condition ${site.condition}% → 100% · Replacement resets usage</small>
+   <small>Condition ${site.condition}% → 100% · One active day protected · Replacement resets usage</small>
    ${site.grade<2?`<small>Upgrade: wear factor ${Math.round(ops.WEAR_RATES[site.grade]*100)}% → ${Math.round(ops.WEAR_RATES[site.grade+1]*100)}% · Delay factor ${100-site.grade*8}% → ${92-site.grade*8}%</small>`:""}`,
    button("service",id,(site.broken?"Repair":"Service")+" "+coin(site.service),site.condition===100||!affordable(farm,site.service))+
    button("replace",id,"Replace "+coin(site.replace),!site.age||!affordable(farm,site.replace))+

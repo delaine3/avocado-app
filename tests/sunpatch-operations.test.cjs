@@ -128,7 +128,7 @@ test("tractor wear comes from trips and a breakdown preserves cargo and trailers
  assert.equal(ops.tractor(farm).speed,1.25);
  assert.equal(ops.tractor(farm).loading,.55);
  assert.ok(ops.upgradeTractor(farm).ok);
- ops.recordTrip(farm,3000);
+ for(let i=0;i<4;i++)ops.recordTrip(farm,3000);
  assert.ok(ops.condition(farm,"tractor").condition<100);
  assert.ok(ops.condition(farm,"trailers").condition<100);
  const before=ops.condition(farm,"tractor").condition;
@@ -272,4 +272,38 @@ test("bakery preparation consumes individual ingredients, survives reload, and n
  assert.ok(bakery.prepareIngredient(farm,id,1).ok);
  assert.ok(bakery.cancelPrep(farm));
  assert.equal(farm.bakery.pantry.flour,3);
+});
+
+test("maintenance grace persists and normal failures are staggered even under load",()=>{
+ const farm=estate();
+ ops.wear(farm,"tractor",70);
+ assert.ok(ops.service(farm,"tractor","service").ok);
+ const safe=roundTrip(farm);
+ ops.use(safe,"tractor",1000);
+ assert.equal(ops.condition(safe,"tractor").condition,100);
+ rules.advanceDay(safe,ops.WEAR_GRACE_MS,true);
+ safe.production.pressure="struggling";
+ for(const asset of ["tractor","trailers"])safe.operations.equipment[asset]={wear:99,age:100,grade:0};
+ ops.use(safe,"tractor",20);
+ assert.equal(ops.condition(safe,"tractor").broken,true);
+ ops.use(safe,"trailers",20);
+ assert.equal(ops.condition(safe,"trailers").condition,1);
+ const restored=roundTrip(safe);
+ rules.advanceDay(restored,ops.WEAR_GRACE_MS,true);
+ ops.use(restored,"trailers",20);
+ assert.equal(ops.condition(restored,"trailers").broken,false);
+ rules.advanceDay(restored,ops.WEAR_GRACE_MS,true);
+ ops.use(restored,"trailers",20);
+ assert.equal(ops.condition(restored,"trailers").broken,true);
+});
+
+test("routine wear ignores farm wealth and moderate warnings stay on the dashboard",()=>{
+ const farm=estate(),rich=estate();
+ rich.coins*=10;rich.production.pressure="thriving";
+ for(const state of [farm,rich])for(let i=0;i<160;i++)ops.use(state,"tractor",1);
+ assert.deepEqual(farm.operations.equipment.tractor,rich.operations.equipment.tractor);
+ assert.equal(rules.business.nextAlert(farm).id,"tractor");
+ assert.equal(rules.business.nextAlert(farm,true),null);
+ ops.use(farm,"tractor",100);
+ assert.equal(rules.business.nextAlert(farm,true).id,"tractor");
 });

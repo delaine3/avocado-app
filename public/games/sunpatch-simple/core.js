@@ -173,7 +173,6 @@ function payRelief(s,now=s.dayClock){
  let changed=false;
  for(const [field,worker] of s.relief.entries()){
   if(operations.pay(s,"relief:"+field,worker,RELIEF.dailyWage,now)){
-   if(s.farmhouse)operations.use(s,"house",1);
    changed=true;
   }
  }
