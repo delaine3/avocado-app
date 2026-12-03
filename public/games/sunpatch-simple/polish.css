@@ -124,3 +124,26 @@
 @keyframes milk-fill {from {transform:scaleY(0);} to {transform:scaleY(1);}}
 @media(prefers-reduced-motion:reduce){.dairy-bench[data-working=true] .milk-stream,
  .production-bench[data-phase=grinding] .production-input img,.production-bench[data-phase=crushing] .production-input img {animation:none;}}
+
+.guide-task-badge {position:fixed;z-index:20;left:50%;bottom:88px;transform:translateX(-50%);width:max-content;max-width:94vw;
+ display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:6px 9px;background:#fff3ce;
+ color:#51351f;border:2px solid #87613a;border-radius:12px;box-shadow:0 4px 10px #37271940;}
+.guide-task-badge[hidden] {display:none;}
+dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;margin:8px auto 0;}
+.guide-task button,.guide-task-badge button {min-height:44px;margin:3px;}
+.workshop-room {width:min(920px,96vw);max-width:96vw;background:#fff0ce;}
+.workshop-floor {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;padding:15px;border-radius:14px;border:3px solid #946943;
+ background:repeating-linear-gradient(90deg,#e0b681 0 41px,#d4a675 42px 44px);}
+.workshop-station {min-width:0;min-height:146px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:5px;
+ padding:7px 4px;background:#f5d49c;border:2px solid #a57449;border-radius:10px;box-shadow:0 5px #80503255;text-align:center;}
+.workshop-station button {max-width:100%;padding-inline:5px;}
+.workshop-hopper {width:72%;height:41px;background:linear-gradient(#775039 30%,#ae784b 32%);clip-path:polygon(0 0,100% 0,70% 100%,30% 100%);}
+.workshop-wheel {font-size:55px;line-height:1;color:#705344;}
+.workshop-vessel {padding:8px;border:3px solid #a6764f;border-radius:6px 6px 12px 12px;background:#d9975e;}
+.workshop-floor[data-tier="2"] .workshop-feed,.workshop-floor[data-tier="3"] .workshop-feed {background:repeating-linear-gradient(#e7c68f 0 11px,#b89363 12px 14px);}
+.workshop-floor[data-tier="3"] .production-machine-wrap,.workshop-floor[data-tier="3"] .production-receptacle {border:4px solid #7e765c;background:#e4d5ac;}
+.workshop-floor[data-running="true"] .workshop-wheel {animation:workshop-spin 2s linear infinite;}
+.workshop-floor[data-running="true"] .workshop-transfer .workshop-vessel {animation:production-hum .8s ease-in-out infinite;}
+@keyframes workshop-spin {to {transform:rotate(360deg);}}
+@media(max-width:630px){.workshop-floor {grid-template-columns:repeat(3,minmax(0,1fr));padding:7px;gap:5px;}.workshop-station {min-height:112px;}}
+@media(prefers-reduced-motion:reduce){.workshop-floor[data-running="true"] :is(.workshop-wheel,.workshop-vessel) {animation:none;}}

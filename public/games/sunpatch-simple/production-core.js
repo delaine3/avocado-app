@@ -20,7 +20,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"pantry",coop:"pantry"},reserve:{},feed:{},milkingAt:0,standards:{},staged:{},alerts:{},
+ return {lots:{},routing:{dairy:"pantry",coop:"pantry"},reserve:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -174,7 +174,7 @@ function create(rules){
   const condition=opts().condition(farm,facility);
   if(lot.organic&&lot.organic===sum(lot)&&certification(farm,"organic").active&&condition.condition>=70)return "organic";
   const tier=farm.bakery.factories[facility].tier;
-  const skill=rules.business.metrics(farm,"bakery:processor").level;
+  const skill=rules.business.metrics(farm,"bakery:"+(specs().operator(farm,facility)||"processor")).level;
   return condition.condition>=65&&(lot.premium||lot.organic||lot.certified||tier>=3||condition.grade||skill)?"premium":"standard";
  }
  function recipeGrade(farm,lot,worker=""){
@@ -302,7 +302,14 @@ function create(rules){
    const stage=integer(raw.alerts?.[id],2);
    if(stage)state.alerts[id]=stage;
   }
-  for(const id of ["mill","sugarworks","dairy"])if(raw.staged?.[id]===true)state.staged[id]=true;
+  for(const id of ["mill","sugarworks","creamery","gristmill","dairy"]){
+   const staged=raw.staged?.[id];
+   if(staged===true||specs().FACILITIES[id]?.products.includes(staged))state.staged[id]=staged;
+  }
+  for(const [id,site] of Object.entries(specs().FACILITIES)){
+   const request=raw.delegated?.[id],amount=integer(request?.amount,120),remaining=integer(request?.remaining,120);
+   if(amount&&remaining&&site.products.includes(request.product))state.delegated[id]={product:request.product,amount,remaining};
+  }
   state.milkingAt=integer(raw.milkingAt,Math.floor(farm.dayClock)+2000);
   state.days=Array.isArray(raw.days)?raw.days.filter(row=>Number.isSafeInteger(row?.day)&&row.day>0&&row.day<day(farm)&&
    ["revenue","net","cash","departments","stress"].every(key=>Number.isSafeInteger(row[key]))).slice(-5):[];

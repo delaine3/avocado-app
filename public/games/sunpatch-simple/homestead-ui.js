@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,play,resetInput}){
+function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,play,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -68,6 +68,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
     button("hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,relief!=="available"||farm.coins<rules.RELIEF.hirePrice+rules.RELIEF.dailyWage+rules.seedReserve(farm))}
+   ${next&&farm.unlocked<next.beds?button("require-beds",`Open ${next.beds} beds`):""}
    ${next?button("upgrade",`${next.name} · ${gold(next.price)}`,farm.unlocked<next.beds||farm.coins<next.price+rules.seedReserve(farm)):""}</div>
    <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.${next?` Next tier: ${next.slots} bunks at ${next.beds} beds.`:""}</p>`;
  }
@@ -100,6 +101,11 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  }
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
+  if(action==="require-beds"){
+   const next=rules.HOUSE_TIERS[getFarm().farmhouse+1];
+   if(next)onRequirement({type:"beds",amount:next.beds},{view:"house"},next.name);
+   return;
+  }
   if(!action)return;
   const links={play:()=>play(mode),maintenance:()=>operations("service",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};

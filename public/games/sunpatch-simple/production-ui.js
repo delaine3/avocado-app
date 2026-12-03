@@ -5,8 +5,8 @@ const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
-const livestock=["coop","dairy"],workshops={mill:"flour",sugarworks:"sugar"};
-const names={coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks"};
+const livestock=["coop","dairy"],workshops={mill:"flour",sugarworks:"sugar",creamery:"cream",gristmill:"cornmeal"};
+const names={coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
 const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
 function action(id,label,disabled=false){
  return `<button type="button" data-production="${id}" ${disabled?"disabled":""}>${label}</button>`;
@@ -15,7 +15,7 @@ function gradeLine(farm,location,id){
  const lots=production.grades(farm,location,id);
  return Object.entries(lots).map(([grade,count])=>`${count} ${grade}`).join(" · ");
 }
-function mount({getFarm,onChange,onManage,resetInput}){
+function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
@@ -24,7 +24,7 @@ function mount({getFarm,onChange,onManage,resetInput}){
   <section class="production-worktop"></section><p aria-live="polite" class="bakery-notice"></p>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
- let mode="",previous="",destination="pantry";
+ let mode="",previous="",destination="pantry",product="";
  function renderAnimals(farm){
   const {pen,spec,tier,level,due,feedCount}=bakery.livestockInfo(farm,mode);
   const id=spec.product,dairy=mode==="dairy",jars=level*4+3;
@@ -53,23 +53,34 @@ function mount({getFarm,onChange,onManage,resetInput}){
     <div class="dialog-actions">${spec.feed.map(crop=>action("feed:"+crop,`${icon(crop,23)} ×${feedCount}`,Boolean(due)||(farm.market.stock[crop]||0)<feedCount)).join("")}</div></details>`;
  }
  function renderFactory(farm){
-  const id=workshops[mode],quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
+  const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
   const stopped=farm.business.suspended[mode]||rules.operations.condition(farm,mode).broken;
-  const phase=job?.ready?"Ready":job?(stopped?"Paused":mode==="mill"?"Grinding":
-   farm.bakery.clock-job.startedAt<(job.dueAt-job.startedAt)*.44?"Crushing":"Boiling"):"Idle";
-  const ingredients=[...Object.entries(quote.crops),...Object.entries(quote.ingredients)];
-  const resource=mode==="mill"?"wheat":"sugarcane";
-  return `<div class="production-bench" data-phase="${phase.toLowerCase()}" data-working="${Boolean(job&&!job.ready&&!stopped)}">
-   <div class="production-input">${icon(resource,59)}<small>${ingredients.reduce((sum,[,n])=>sum+n,0)} per batch</small></div>
-   <div class="production-machine-wrap">${window.SunpatchBusinessUI.sprite(mode)}<strong>${phase}</strong>${mode==="sugarworks"&&phase==="Boiling"?'<span class="cane-juice" aria-label="Cane juice boiling"></span>':""}${job?`<progress max="${job.dueAt-job.startedAt}"
-    aria-label="Batch progress"></progress>`:""}</div>
-   <div class="production-receptacle">${icon(id,59)} <small>×${job?.count||quote.count} ${job?.grade||""}</small></div></div>
-   <p>${coin(quote.price)} per run · ${seconds(quote.durationMs)} · pantry ${farm.bakery.pantry[id]||0}</p>
-   <div class="dialog-actions">
-   ${!staged?action("stage",mode==="mill"?"Pour wheat into hopper":"Load sugarcane",!bakery.canStartProcess(farm,id)):
-    action("run","Start machine",!bakery.canStartProcess(farm,id))}
-   ${action("collect","Collect "+bakery.INGREDIENTS[id].name,!job?.ready)}</div>`;
+  const heat=bakery.needsHeat(farm,job);
+  const parts={mill:["Wheat store","Hopper","Millstones","Sifter","Flour sacks"],
+   sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
+   creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
+   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"]}[mode];
+  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?"Separating":"Grinding":"Idle";
+  const input=Object.keys(quote.crops)[0]||Object.keys(quote.ingredients)[0];
+  const ingredients=[...Object.entries(quote.crops).map(([id,n])=>["market",id,n]),...Object.entries(quote.ingredients).map(([id,n])=>["pantry",id,n])];
+  const station=(name,body,cls)=>`<section class="workshop-station ${cls}"><strong>${name}</strong>${body}</section>`;
+  return `<div class="workshop-floor" data-tier="${site.tier}" data-running="${Boolean(job&&!job.ready&&!stopped&&!heat)}">
+   ${station(parts[0],ingredients.map(([from,key,n])=>action("input:"+from+":"+key+":"+n,icon(key,49)+
+    `<span>${rules.production.stock(farm,from)[key]||0}/${n}</span>`)).join(""),"production-input")}
+   ${station(parts[1],`<div class="workshop-hopper">${staged?icon(input,37):""}</div>`+
+    action("stage",staged?"Loaded":"Load",Boolean(staged)||!bakery.canStartProcess(farm,id)),"workshop-feed")}
+   ${station(parts[2],`<div class="workshop-wheel" aria-hidden="true">⚙</div><span>${phase}</span>`+
+    action("run",mode==="creamery"?(id==="butter"?"Start churn":"Start separator"):"Start",!staged||!bakery.canStartProcess(farm,id)),"production-machine-wrap")}
+   ${station(parts[3],`<div class="workshop-vessel">${mode==="sugarworks"?'<span class="cane-juice"></span>':icon(job?.product||id,40)}</div>`+
+    (mode==="sugarworks"?action("heat","Heat juice",!heat||stopped):""),"workshop-transfer")}
+   ${station(parts[4],icon(job?.product||id,62)+action("collect","Collect",!job?.ready),"production-receptacle")}
+   </div>
+   ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
+   <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
+   · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}</p>
+   ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
+
  function render(){
   if(!dialog.open)return;
   const farm=getFarm(),html=livestock.includes(mode)?renderAnimals(farm):renderFactory(farm);
@@ -109,13 +120,22 @@ function mount({getFarm,onChange,onManage,resetInput}){
    if(verb==="manage")onManage(mode);
    return;
   }
-  const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:workshops[mode];
+  const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:product;
+  if(verb.startsWith("product:")){product=verb.slice(8);render();return;}
+  if(verb.startsWith("input:")){
+   const [,from,key,amount]=verb.split(":");
+   if((production.stock(farm,from)[key]||0)<Number(amount))
+    onRequirement({type:"resource",id:key,from,amount:Number(amount)},{view:"station",id:mode,product},names[mode]+" · "+(rules.CROPS[key]?.name||bakery.INGREDIENTS[key].name));
+   else {const result=bakery.stageFactory(farm,mode,product);notice.textContent=result.message;if(result.ok){onChange(result);animate(key,event.clientX,event.clientY);}}
+   return;
+  }
   let result;
   if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5));
   if(verb==="select"){farm.production.staged.dairy=true;result={ok:true,message:"Cows selected."};}
   if(verb==="pump"){farm.production.milkingAt=Math.floor(farm.dayClock)+950;result={ok:true,message:"Milking station started."};}
-  if(verb==="stage")result=bakery.stageFactory(farm,mode);
-  if(verb==="run")result=bakery.runFactory(farm,mode);
+  if(verb==="stage")result=bakery.stageFactory(farm,mode,product);
+  if(verb==="heat")result=bakery.heatFactory(farm);
+  if(verb==="run")result=bakery.runFactory(farm,mode,true);
   if(verb==="collect"||verb==="nest"){
    if(pen){
     const {level}=bakery.livestockInfo(farm,mode);
@@ -131,12 +151,15 @@ function mount({getFarm,onChange,onManage,resetInput}){
    if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?(mode==="mill"?"wheat":"sugarcane"):id,event.clientX,event.clientY);
   }
  });
- function open(id){
+ function open(id,requested,directed){
   if(dialog.open||document.querySelector("dialog[open]")||!Object.hasOwn(names,id))return false;
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
   mode=id;previous="";notice.textContent="";
-  destination=farm.production.routing[id]==="manual"?"reserve":farm.production.routing[id]||"pantry";
+  const staged=farm.production.staged[id];
+  product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
+  dialog.classList.toggle("workshop-room",!livestock.includes(id));
+  destination=directed||(farm.production.routing[id]==="manual"?"reserve":farm.production.routing[id]||"pantry");
   dialog.querySelector("h2").textContent=names[id];
   dialog.querySelector(".production-building").innerHTML=window.SunpatchBusinessUI.sprite(id);
   resetInput();dialog.showModal();render();

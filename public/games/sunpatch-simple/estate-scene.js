@@ -46,7 +46,7 @@
    this.scene=scene;
    this.visible=false;
    this.layouts=Object.fromEntries(Object.entries(factories).map(([id,point])=>[id,this.build(id,point)]));
-   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
+   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
     const picture=scene.add.image(0,0,"workerArt",art+"-front-idle").setOrigin(.5,.91).setScale(.38).setVisible(false);
     const shadow=scene.add.ellipse(0,0,38,11,0x536546,.22).setVisible(false);
     const carry=scene.add.image(0,0,"estate-resource-wheat").setDisplaySize(23,23).setVisible(false);
@@ -89,11 +89,12 @@
     const visible=window.SunpatchSimple.fieldOpened(farm,details.field);
     this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time,visible,id,window.SunpatchSimple.operations.condition(farm,id).broken,farm.business.suspended[id]);
    }
-   const target=bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
    for(const [id,view] of Object.entries(this.staff)){
-    const atFactory=id==="processor"&&this.layouts[target]?.visible;
+    const target=bakery.STAFF[id].facility||bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
+    const workshop=Boolean(bakery.STAFF[id].facility)||id==="processor";
+    const atFactory=workshop&&this.layouts[target]?.visible;
     const anchor=atFactory?anchors[target]:positions[id];
-    const working=bakery.staffStatus(farm,id)==="working"&&
+    const working=bakery.staffStatus(farm,id)==="working"&&(!workshop||atFactory)&&
      (!id.startsWith("dairy")&&!id.startsWith("coop")||window.SunpatchSimple.fieldOpened(farm,livestock.livestockField));
     view.picture.setVisible(working);view.shadow.setVisible(working);
     if(!working){view.carry.setVisible(false);continue;}

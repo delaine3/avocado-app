@@ -6,11 +6,11 @@ const bakery=require("../public/games/sunpatch-simple/bakery-core.js");
 
 function estate(){
  const s=farm.initial();
- s.unlocked=48;s.harvests=110;s.carrier=4;s.coins=400000;s.farmhouse=4;
+ s.unlocked=48;s.harvests=110;s.carrier=4;s.coins=400000;s.farmhouse=5;
  for(let i=0;i<4;i++)bakery.upgradeBakery(s);
  for(let i=0;i<4;i++)bakery.upgradeDairy(s);
  for(let i=0;i<3;i++)bakery.upgradeCoop(s);
- bakery.upgradeFactory(s,"mill");
+ for(const id of Object.keys(bakery.FACILITIES))bakery.upgradeFactory(s,id);
  return s;
 }
 function hireAll(s){

@@ -11,7 +11,7 @@ const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;
 function button(action,value,label,disabled=false){
  return `<button type="button" data-op="${action}" data-value="${value}" ${disabled?"disabled":""}>${label}</button>`;
 }
-function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
+function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
@@ -66,9 +66,8 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
   }
   for(const [id,{name}] of Object.entries(bakery.FACILITIES)){
    if(farm.bakery.factories[id].tier>=3&&
-    (bakery.staffStatus(farm,"processor")!=="working"||
-     bakery.PROCESSING[farm.bakery.staff.processor.assignment]?.facility!==id)){
-    alerts.push({rank:2,label:name+" · operator improves speed",tab:"staff",id:"bakery:processor"});
+    !bakery.operator(farm,id)){
+    alerts.push({rank:2,label:name+" · operator improves speed",tab:"staff",id:"bakery:"+(bakery.operatorIds().find(key=>bakery.STAFF[key].facility===id)||"processor")});
    }
   }
   for(const [field,{shortName}] of rules.FIELDS.entries()){
@@ -103,7 +102,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
     const {key,worker,spec,role,workplace,assignment}=row;
     const pay=ops.payInfo(farm,key,spec.dailyWage);
     const due=pay.raiseReady?"Next shift "+coin(pay.wage):pay.next?`Raised after ${pay.next} shifts ${coin(pay.nextWage)}`:"Top wage tier";
-    const skill=business.metrics(farm,key),canAssign=key.startsWith("planter:")||["bakery:baker","bakery:processor"].includes(key);
+    const skill=business.metrics(farm,key),canAssign=key.startsWith("planter:")||(key==="bakery:baker"||bakery.operatorIds().includes(key.slice(7)));
     return card(spec.name,`<small>${role} · ${workplace}</small>${status(statusNames[row.status])}
      <small>${coin(worker.hired?pay.currentWage:spec.dailyWage)} / day ${worker.hired?` · ${pay.shifts} shifts · Training ${pay.trained}/2`:""}</small>
      ${worker.hired?`<small>${due}</small><small>Work delay ${Math.round(skill.speed*100)}% · Exposure ${skill.risk} per task</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
@@ -233,10 +232,18 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
    if(!rules.fieldOpened(farm,index))return "";
    const info=ops.fertilizer(farm,index);
    const message=info.remaining?`${farm.operations.fertilizer[index]?.organic?"Organic":"🌿"} ${info.remaining} cycles · ${info.daysLeft}d`:info.expired?"Fertilizer spent":"Unfertilized";
-   return card(shortName,`${status(message)}<small>20% faster growth · +1 per harvest</small>`,
+   const approved=ops.fertilizer(farm,index,true);
+   const growing=[...new Set(farm.plots.slice(rules.FIELDS[index].start,rules.FIELDS[index].start+rules.STARTER_TOTAL)
+    .filter(plot=>plot.phase!=="empty").map(plot=>plot.crop))];
+   const crops=rules.fieldPlan(farm,index).length?rules.fieldPlan(farm,index):growing.length?growing:["carrot"];
+   const values=crops.map(id=>`<small>${resource(id)} ${rules.CROPS[id].name} · Standard ${coin(production.proceeds(id,{standard:1}))}
+    → Premium ${coin(production.proceeds(id,{premium:1}))} → Organic ${coin(production.proceeds(id,{organic:1}))}</small>`).join("");
+   return card(shortName,`${status(message)}<small>Both doses: 20% faster growth · +1 per harvest</small>
+    <small>Standard ${coin(info.price)} → Premium grade · Approved ${coin(approved.price)} → Organic grade with active certification</small>
+    <small>Approved fertilizer buys organic qualification and sale grade. Growth and yield are the same.</small>${values}`,
     button("fertilize",index,"Fertilize "+coin(info.price),!info.available||info.remaining>0||!affordable(farm,info.price))+
     (production.certification(farm,"organic").active?button("organic",index,"Approved fertilizer "+coin(ops.fertilizer(farm,index,true).price),
-     !info.available||info.remaining>0||!affordable(farm,ops.fertilizer(farm,index,true).price)):"")+
+     !info.available||info.remaining>0||!affordable(farm,ops.fertilizer(farm,index,true).price)):button("alert","standards|organic","Organic requirements"))+
     (farm.irrigation[index]?button("alert","service|irrigation:"+index,"Irrigation service"):"")+
     (info.available&&!info.remaining&&farm.unlocked>=18?button("alert","terms|fertilize|"+index,"Supplier terms"):""),String(index));
   }).join("");
@@ -260,6 +267,11 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
     (tractor.next?button("tractor","",tractor.next.name+" "+coin(tractor.next.price),!affordable(farm,tractor.next.price)):"")+
     button("alert","service|tractor","Tractor service")+(farm.trailers?button("alert","service|trailers","Trailer service"):"")):"");
  }
+ const standardsRoutes={
+  organic:[{type:"beds",amount:18},{type:"irrigation",amount:1}],
+  range:[{type:"building",id:"coop",amount:3},{type:"condition",id:"coop",amount:75}],
+  dairy:[{type:"building",id:"dairy",amount:4},{type:"trainedDairy",id:"bakery:dairy",amount:1},{type:"condition",id:"dairy",amount:80}]
+ };
  function renderStandards(farm){
   return Object.keys(production.STANDARDS).map(id=>{
    const line=production.certification(farm,id);
@@ -269,7 +281,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
     <small>${line.products} · Buyer: ${line.buyer}</small>
     <small>${production.product(example).name} ${coin(ordinary)} → ${coin(premium)} · ${line.term} active days per inspection</small>
     <small>${id==="organic"?"Approved fertilizer costs 55% more. Animals need organic feed. All bakery inputs must qualify.":
-     id==="range"?"Wheat feed. Stocking limit 70% to qualify.":"Wheat feed, trained staff and maintained equipment."}</small>${checks(line.checks)}`,
+     id==="range"?"Wheat feed. Stocking limit 70% to qualify.":"Wheat feed, trained staff and maintained equipment."}</small>${checks(line.checks)}<div class="dialog-actions">${line.checks.map(([label,pass],index)=>!pass&&standardsRoutes[id]?.[index]?button("standard-requirement",id+"|"+index,label):"").join("")}</div>`,
     button("certify",id,(line.until?"Renew":"Apply")+" "+coin(line.fee),!line.canRenew||!affordable(farm,line.fee)),id);
   }).join("");
  }
@@ -328,6 +340,11 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,resetInput}){
    select(next,id);return;
   }
   if(op==="workplace"){dialog.close();onWorkplace(value);return;}
+  if(op==="standard-requirement"){
+   const [id,index]=value.split("|"),check=standardsRoutes[id]?.[index];
+   if(check)onRequirement(check,{view:"office",tab:"standards",id},production.certification(farm,id).name);
+   return;
+  }
   let result;
   if(op==="borrow")result=business.borrow(farm,value);
   if(op==="payment"||op==="settle")result=business.payLoan(farm,value,op==="settle");
