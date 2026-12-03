@@ -88,7 +88,7 @@ function card(title,glyph,resource){
  return {element,heading,summary,details,status,row};
 }
 
-function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}){
+function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,onRequirement}){
  const dialog=make("dialog","farm-dialog bakery-dialog");
  dialog.id="bakeryDialog";
  dialog.setAttribute("aria-labelledby","bakeryTitle");
@@ -260,7 +260,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
   setText(entry.details,`Per farm day · ${gold(role.dailyWage)}`);
   entry.row.append(hire,dismiss);
   let assignment=null,target=null;
-  if(id==="baker"||id==="processor"){
+  if(id==="baker"||bakery.operatorIds().includes(id)){
    assignment=make("select","bakery-assignment");
    assignment.dataset.bakeryAssignment=id;
    assignment.setAttribute("aria-label",id==="baker"?"Assign recipe":"Assign product");
@@ -273,7 +273,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
    };
    assignment.addEventListener("change",assign);
    entry.element.append(assignment);
-   if(id==="processor"){
+   if(bakery.operatorIds().includes(id)){
     target=make("input","bakery-stock-target");
     target.type="number";
     target.min="1";
@@ -437,6 +437,14 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
   }
  }
 
+ function requirement(entry,requirement,origin,label){
+  const key=JSON.stringify([requirement,origin,label]);
+  if(entry.dataset.requirement===key)return;
+  entry.dataset.requirement=key;
+  const button=make("button","secondary",label);
+  button.type="button";button.onclick=()=>onRequirement(requirement,origin,label);
+  entry.replaceChildren(button);
+ }
  function renderFactories(farm){
   const state=farm.bakery;
   for(const [id,entry] of Object.entries(factoryCards)){
@@ -445,10 +453,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
    const condition=window.SunpatchSimple.operations.condition(farm,id);
    setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${farm.business.suspended[id]?"Paused":condition.label}`:"Construction site");
    entry.service.hidden=!tier;
-   entry.station.hidden=!tier||!["mill","sugarworks"].includes(id);
+   entry.station.hidden=!tier;
    setText(entry.service,condition.broken?"Repair":"Service");
-   setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
+   if(state.level&&!(next?.beds>farm.unlocked))setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
     next?`Queue ${tier?.queue||0} → ${next.queue} · Output bonus +${tier?.bonus||0} → +${next.bonus} · Run time ${Math.round((tier?.rate||1)*100)}% → ${Math.round(next.rate*100)}%${next.bonus===3?` · Premium with maintained equipment · 25% less wear per run · Unstaffed: 20% longer · Operator base wage ${gold(bakery.STAFF.processor.dailyWage)}/day`:""}`:"Fully upgraded");
+   if(!state.level||next?.beds>farm.unlocked)requirement(entry.status,!state.level?{type:"building",id:"bakery",amount:1}:
+    {type:"beds",amount:next.beds},{view:"upgrade",id},!state.level?"Build the bakery first":`Requires ${next.beds} beds`);
+   else delete entry.status.dataset.requirement;
    entry.upgrade.hidden=!next;
    entry.upgrade.disabled=!next||!bakery.canUpgradeFactory(farm,id);
    if(next)setText(entry.upgrade,`${tier?"Upgrade":"Build"} · ${gold(next.price)}`);
@@ -465,7 +476,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
      recipe.facts.dataset.facts=key;
      compactFacts(recipe.facts,facts);
     }
-    recipe.start.disabled=!bakery.canStartProcess(farm,product);
+    recipe.start.disabled=false;
+    setText(recipe.start,bakery.operator(farm,id)?"Delegate batch":"Open work station");
    }
   }
  }
@@ -489,7 +501,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
     if(document.activeElement!==entry.target)entry.target.value=worker.target;
    }
    const options=id==="baker"?Object.entries(bakery.RECIPES).filter(([key])=>state.licenses[key]):
-    Object.entries(bakery.INGREDIENTS).filter(([key])=>state.factories[bakery.PROCESSING[key]?.facility]?.tier);
+    Object.entries(bakery.INGREDIENTS).filter(([key])=>state.factories[bakery.PROCESSING[key]?.facility]?.tier&&(!bakery.STAFF[id].facility||bakery.STAFF[id].facility===bakery.PROCESSING[key]?.facility));
    const key=options.map(([value])=>value).join(",");
    if(entry.assignment.dataset.choices!==key){
     const idle=make("option","",id==="baker"?"Serve orders only":"No batch assigned");
@@ -588,7 +600,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
    ].filter(Boolean).join(" · ");
    const status=gate?`Requires ${gate}`:isPantry?"":!isOven&&!state.level?"Build the bakery to open the pantry.":
     !isOven&&owns?(clock?`⏳ ${seconds(clock-state.clock)}`:"Manage feeding in Supplies"):"";
-   setText(entry.status,status);
+   if(gate||!isOven&&!isPantry&&!state.level)requirement(entry.status,next?.beds>farm.unlocked?{type:"beds",amount:next.beds}:
+    next?.harvests>farm.harvests?{type:"harvests",amount:next.harvests}:{type:"building",id:"bakery",amount:next?.bakeryLevel||1},
+    {view:"upgrade",id},status);
+   else {delete entry.status.dataset.requirement;setText(entry.status,status);}
    entry.button.hidden=!next;
    entry.button.disabled=!next||!upgrade.canBuy(farm);
    setText(entry.button,next?`${owns?"Upgrade":isOven?"Build bakery":id==="dairy"?"Build dairy":"Build coop"} · ${gold(next.price)}`:"");
@@ -652,6 +667,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
   if(!button)return;
   const {bakeryTab,bakeryAction,id}=button.dataset;
   if(bakeryTab){selectTab(bakeryTab);return;}
+  if(bakeryAction==="start-process"){
+   const farm=getFarm(),quote=bakery.factoryQuote(farm,id),operator=bakery.operator(farm,quote.facility);
+   if(!operator){dialog.close();onProduction(quote.facility,id);return;}
+   onRequirement({type:"resource",id,from:"pantry",amount:(farm.bakery.pantry[id]||0)+quote.count},
+    {view:"upgrade",id:quote.facility},"Make "+bakery.INGREDIENTS[id].name);
+   return;
+  }
   const action=actions[bakeryAction];
   if(!action||!dialog.open)return;
   const result=action(getFarm(),id);
@@ -680,7 +702,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction}
   if(!dialog.open)dialog.showModal();
   dialog.scrollTop=0;
   render();
-  const card=tab==="factories"?factoryCards[id]:tab==="staff"?staffCards[id]:null;
+  const card=tab==="factories"?factoryCards[id]:tab==="staff"?staffCards[id]:tab==="upgrades"?upgradeCards[id]:null;
   if(card){
    card.element.focus({preventScroll:true});
    card.element.scrollIntoView({block:"nearest"});

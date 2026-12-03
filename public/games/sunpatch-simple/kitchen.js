@@ -27,7 +27,7 @@ function picture(id,size=38){return art.icon(id,size);}
 const ingredientMotion={
  flour:"dust",sugar:"crystals",cornmeal:"grain",milk:"pour",cream:"cream",eggs:"crack",butter:"melt"
 };
-function mount({getFarm,onChange,onManage}){
+function mount({getFarm,onChange,onManage,onRequirement}){
  const dialog=make("dialog","kitchen-room");
  dialog.id="kitchenRoom";
  dialog.setAttribute("aria-labelledby","kitchenTitle");
@@ -166,7 +166,7 @@ function mount({getFarm,onChange,onManage}){
    const {id,qty}=item,complete=added.includes(i),available=counts[i]>=qty;
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    const button=touch("pour",i,`Add ${qty} ${name}`,"kitchen-ingredient");
-   button.disabled=complete||!available||phase!=="ingredients";
+   button.disabled=complete||phase!=="ingredients";
    button.dataset.added=String(complete);
    button.dataset.missing=String(!available&&!complete);
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
@@ -236,6 +236,12 @@ function mount({getFarm,onChange,onManage}){
   if(action==="quality"){useBest=!useBest;render();return;}
   if(action==="recipe")choose(value);
   if(action==="pour"){
+   const input=bakery.recipeInputs(selected)[Number(value)];
+   if(stock(farm,input)<input.qty){
+    onRequirement({type:"resource",id:input.id,from:input.from,amount:input.qty},
+     {view:"kitchen",id:selected},bakery.RECIPES[selected].name+" · "+(rules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id].name));
+    return;
+   }
    result=bakery.prepareIngredient(farm,selected,Number(value),useBest);
    if(result.ok){fly(bakery.recipeInputs(selected)[Number(value)].id,button,mix,true);note("");}
   }
@@ -304,8 +310,9 @@ function mount({getFarm,onChange,onManage}){
   }
   render();
  });
- function open(){
+ function open(recipe){
   if(dialog.open||document.querySelector("dialog[open]")||!getFarm().bakery.level)return;
+  if(recipe&&getFarm().bakery.licenses[recipe])choose(recipe);
   dialog.showModal();
   render();
  }

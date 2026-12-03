@@ -311,7 +311,7 @@ function create(rules){
  }
  function profile(key){
   const [group,role]=key.split(":");
-  if(group==="bakery")return {baker:"baker",counter:"counter",processor:"processor",dairy:"dairy",dairyHand:"dairy",coop:"coop",coopHand:"coop"}[role];
+  if(group==="bakery")return role.endsWith("Operator")?"processor":{baker:"baker",counter:"counter",processor:"processor",dairy:"dairy",dairyHand:"dairy",coop:"coop",coopHand:"coop"}[role];
   return group==="relief"?"field":group;
  }
  function metrics(farm,key,extra=0,practice=0){

@@ -101,10 +101,11 @@ const bakeryUI=window.SunpatchBakeryUI.mount({
  getFarm:()=>state,onLivestock:id=>{returnToKitchen=false;homestead.open(id);},
  onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},
  onService:id=>{returnToKitchen=false;operationsUI.open("service",id);},
- onProduction:id=>{returnToKitchen=false;productionRoom.open(id);},onChange:onBakeryChange
+ onRequirement:(...args)=>guided.begin(...args),
+ onProduction:(id,product)=>{returnToKitchen=false;productionRoom.open(id,product);},onChange:onBakeryChange
 });
 const kitchen=window.SunpatchKitchen.mount({
- getFarm:()=>state,onChange:onBakeryChange,
+ getFarm:()=>state,onChange:onBakeryChange,onRequirement:(...args)=>guided.begin(...args),
  onManage:(tab,id)=>{
   if(tab==="service"){returnFromService=true;operationsUI.open(tab,id);return;}
   returnToKitchen=true;bakeryUI.open(tab);
@@ -124,6 +125,7 @@ function openBakery(tab,id){
  else bakeryUI.open(tab,id);
 }
 const operationsUI=window.SunpatchOperationsUI.mount({
+ onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
@@ -134,7 +136,7 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  }
 });
 const productionRoom=window.SunpatchProductionUI.mount({
- getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
+ onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
  onManage:id=>["dairy","coop"].includes(id)?homestead.open(id):openBakery("factories",id)
 });
 const notices=window.SunpatchBusinessUI.mount({
@@ -145,6 +147,7 @@ const expansionUI=window.SunpatchExpansionUI.mount({
  onChange(){save();scene?.drawBeds();renderHUD();}
 });
 const homestead=window.SunpatchHomesteadUI.mount({
+ onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  workers:()=>showFieldDialog(workerDialog,scene.fieldPage),
  planters:()=>expansionUI.openPlanter(scene.fieldPage),
@@ -161,7 +164,44 @@ const homestead=window.SunpatchHomesteadUI.mount({
   scene?.buildingEffect(result.building,badge,product);
  }
 });
-function modalOpen(){return dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||Boolean(productionRoom.active())||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
+function closeGuidedView(){
+ returnToKitchen=false;returnFromService=false;
+ document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
+}
+const guided=window.SunpatchGuidance.mount({
+ getFarm:()=>state,close:closeGuidedView,onChange(){save();renderHUD();},
+ canReturn:()=>!scene?.vehicleActive&&!scene?.pointerDrag&&!scene?.destination,
+ open(step){
+  if(step.view==="kitchen"){if(state.bakery.licenses[step.id])kitchen.open(step.id);return;}
+  if(step.view==="station"){if(!productionRoom.open(step.id,step.product,step.destination))openBakery("factories",step.id);return;}
+  if(step.view==="upgrade"){
+   if(["dairy","coop"].includes(step.id))homestead.open(step.id);
+   else openBakery(bakeryRules.FACILITIES[step.id]?"factories":"upgrades",step.id);
+   return;
+  }
+  if(step.view==="house"){homestead.open("house");return;}
+  if(step.view==="office"){operationsUI.open(step.tab,step.id);return;}
+  if(step.view==="supplies"){openBakery("supplies");return;}
+  if(step.view==="seeds"){showSeedDialog();return;}
+  if(step.view==="market"){scene?.goToMarket();return;}
+  if(step.view==="beds"){
+   const index=state.unlocked;
+   if(index>=rules.TOTAL)return;
+   const field=Math.floor(index/rules.STARTER_TOTAL);
+   if(rules.fieldOpened(state,field))scene?.travelToField(field);
+   else document.getElementById(fieldButtons[field])?.focus();
+   return;
+  }
+  if(step.field!==undefined){
+   scene?.travelToField(step.field);
+   if(step.id&&rules.hasCrop(state,step.id)){selectedCrop=step.id;renderSeeds();}
+   if(step.view==="crate")showFieldDialog(crateDialog,step.field);
+   if(step.view==="planter")expansionUI.openPlanter(step.field);
+   scene?.drawBeds();
+  }
+ }
+});
+function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||Boolean(productionRoom.active())||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -188,7 +228,7 @@ function openSaved(next){
    dialogs.forEach(dialog=>{if(dialog.open)dialog.close();});
    marketUI.close();
    returnToKitchen=false;returnFromService=false;
-   productionRoom.close();notices.close();operationsUI.close();kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
+   guided.reset();productionRoom.close();notices.close();operationsUI.close();kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
    scene.restoreFarmStart();
   }
   scene.resetTransport();
@@ -390,7 +430,7 @@ function renderHUD(){
  if(scene)scene.updateStations();
  marketUI.render();
  bakeryUI.render();kitchen.render();
- expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();
+ expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();guided.tick();
 }
 function showFieldDialog(dialog,field){
  if(modalOpen()||!scene||!rules.FIELDS[field]||state.unlocked<=rules.FIELDS[field].start)return;
@@ -1012,6 +1052,10 @@ class LittleFarm extends Phaser.Scene{
    if(open||next){
     shade.fillStyle(0x4d5831,.2);
     shade.fillEllipse(x+2,y+14,179,75);
+    const requirement=guided.top()?.requirement;
+    if(requirement?.type==="resource"&&requirement.from==="market"&&plot.crop===requirement.id&&plot.phase!=="empty"){
+     shade.lineStyle(5,0xffe975).strokeRoundedRect(x-91,y-53,182,104,14);
+    }
    }
    if(growing){
     progress.fillStyle(0x436335,.8);progress.fillRoundedRect(x-40,y+46,80,8,4);
@@ -1684,7 +1728,7 @@ class LittleFarm extends Phaser.Scene{
       if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
      if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
-     if(event.type==="process-start")this.estate.staffAction("processor",event.product,t);
+     if(event.type==="process-start")this.estate.staffAction(event.staff||"processor",event.product,t);
      if(event.type==="ingredient")this.estate.staffAction(event.staff,event.ingredient,t);
      if(event.type==="processed")this.buildingEffect(event.facility,"✨",event.product);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
