@@ -103,7 +103,7 @@
    if(!active)return;
    if(!this.job){
     if(time<this.nextLoad)return;
-    this.nextLoad=time+2500;
+    this.nextLoad=time+2500*rules.operations.trainedRate(farm,"hauler")*(farm.carrier===4?rules.operations.tractor(farm).loading:1);
     const start=scene.crew.crateStation(field).approach;
     const blocked=(x,y)=>scene.blocked(x,y);
     const ends=[{x:bay.x-38,y:bay.y+12},{x:bay.x+38,y:bay.y+12},bay];

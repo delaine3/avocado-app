@@ -7,10 +7,10 @@
  const WORKER_SPEED=300;
  const WORKER_ART=["maya","mateo","amina","hana"];
  const JOBS={
-  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:3700},
+  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:3700,key:"field"},
   relief:{status:rules.reliefStatus,target:(farm,field,now)=>rules.fieldWorkerTarget(farm,field,now,true),
-   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),delay:4300},
-  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:4200}
+   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),delay:4300,key:"relief"},
+  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:4200,key:"planter"}
  };
  const CRATE_FINISHES=[
   {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},
@@ -253,7 +253,7 @@
    const target=worker.target;
    worker.target=-1;
    const result=this.job.perform(state,index,target,now);
-   worker.nextJob=this.clock+(result.ok?this.job.delay:650);
+   worker.nextJob=this.clock+(result.ok?this.job.delay*rules.operations.trainedRate(state,this.job.key+":"+index):650);
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
     worker.cueUntil=this.clock+900;

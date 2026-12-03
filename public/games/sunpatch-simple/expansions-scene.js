@@ -190,18 +190,21 @@
    this.bakery=building(scene,bakery,"bakery",255);
    this.dairy=building(scene,dairy,"dairy",164);
    this.coop=building(scene,coop,"coop",142);
+   this.wings=Object.fromEntries(Object.entries({dairy,coop}).map(([id,point])=>[id,[-1,1].map(side=>
+    building(scene,{x:point.x+side*75,y:point.y-14},id,id==="dairy"?92:77))]));
    this.market=building(scene,{x:1172,y:493},"market-awning",388);
    this.bakeryLabel=label(scene,bakery.x,bakery.y-67);
    this.bakerySite=scene.add.graphics().setDepth(442);
-   this.cows=[{x:3062,y:361},{x:3140,y:355},{x:3226,y:366},{x:3088,y:412},{x:3201,y:414}].map((point,index)=>{
+   this.cows=[{x:3062,y:361},{x:3140,y:355},{x:3226,y:366},{x:3058,y:407},{x:3217,y:406},
+    {x:3138,y:407},{x:3083,y:433},{x:3167,y:432},{x:3235,y:436}].map((point,index)=>{
     const sprite=scene.add.image(point.x,point.y,art,"cow").setOrigin(.5,298/320)
      .setDisplaySize(78,78).setFlipX(Boolean(index)).setDepth(point.y).setVisible(false);
     const shadow=scene.add.ellipse(point.x,point.y-1,index?60:70,14,0x5e693b,.28)
      .setDepth(point.y-2).setVisible(false);
     return {sprite,shadow,x:point.x,y:point.y};
    });
-   this.hens=Array.from({length:8},(_,i)=>{
-    const x=3382+i%4*56,y=345+Math.floor(i/4)*49;
+   this.hens=Array.from({length:16},(_,i)=>{
+    const x=3382+i%4*56,y=[345,389,416,438][Math.floor(i/4)];
     const sprite=scene.textures.get("estateArt").has("hen")
      ?scene.add.image(x,y,"estateArt","hen").setDisplaySize(38,38).setFlipX(i%2===1)
      :scene.add.text(x,y,"🐔",{fontSize:"24px"});
@@ -240,7 +243,8 @@
    for(const [id,view] of Object.entries(this.indicators)){
     if(id==="house")continue;
     const {pen,tier,due}=window.SunpatchBakery.livestockInfo(farm,id);
-    const badge=pen.stored?String(pen.stored):due?"⏳":"🌾";
+    const broken=farmRules.operations.condition(farm,id).broken;
+    const badge=pen.stored?String(pen.stored):broken?"⚒":due?"⏳":"🌾";
     if(view.text!==badge)view.setText(badge);
     view.setX(this.anchor(id).x+(pen.stored?10:0)).setVisible(districtVisible&&Boolean(tier));
     this.animalProduct[id].setY(view.y).setVisible(view.visible&&pen.stored>0);
@@ -263,7 +267,7 @@
    this.drawTrailers(farm);
    const animate=time-this.lastMist>=90;
    this.irrigation.forEach((view,field)=>{
-    const level=farmRules.fieldOpened(farm,field)?farm.irrigation[field]:-1;
+    const level=farmRules.fieldOpened(farm,field)?(farmRules.operations.condition(farm,"irrigation:"+field).broken?0:farm.irrigation[field]):-1;
     if(level!==view.tier)drawIrrigation(view,level);
     if(level>=3&&animate)drawSprinklers(view,time);
    });
@@ -290,8 +294,16 @@
    this.yard.setVisible(districtVisible);
    setBuilding(this.dairy,districtVisible&&(dairyLevel?"dairy":null),126+dairyLevel*8);
    setBuilding(this.coop,districtVisible&&(coopLevel?"coop":null),96+coopLevel*9);
-   const houseSize=[225,235,245,272,291][farm.farmhouse];
-   this.house.main.setDisplaySize(houseSize,houseSize).setTint([0xffffff,0xffffff,0xfff3d8,0xffe8a8,0xe9f3dd][farm.farmhouse]);
+   const buildingColors=[0xffffff,0xffffff,0xffffff,0xffedc9,0xe7f1c8,0xffdc95];
+   for(const [id,level,wingStart] of [["dairy",dairyLevel,4],["coop",coopLevel,3]]){
+    this[id].sprite.setTint(buildingColors[level]);
+    this.wings[id].forEach((wing,index)=>{
+     setBuilding(wing,districtVisible&&level>=wingStart+index?id:null,id==="dairy"?105:92);
+     wing.sprite.setTint(buildingColors[level]);
+    });
+   }
+   const houseSize=[225,235,245,272,291,303,316][farm.farmhouse];
+   this.house.main.setDisplaySize(houseSize,houseSize).setTint([0xffffff,0xffffff,0xfff3d8,0xffe8a8,0xe9f3dd,0xffedc9,0xffdc95][farm.farmhouse]);
    this.house.wings.forEach((sprite,index)=>sprite.setVisible(farm.farmhouse>index));
    this.indicators.house.setPosition(house.x,house.y-159-farm.farmhouse*10).setText(farmRules.HOUSE_TIERS[farm.farmhouse].name);
    this.indicators.dairy.setY(dairy.y-121);
@@ -325,6 +337,7 @@
    let capacity=farmRules.CARRIERS[4].capacity;
    const crops=Object.entries(farm.loadedByCrop).filter(([,quantity])=>quantity>0).map(([crop])=>crop);
    this.trailers.forEach((view,index)=>{
+    view.sprite.setTint(farmRules.operations.condition(farm,"trailers").broken?0xc3b3a0:trailerColors[index]);
     if(index>=count){this.hideTrailer(view);return;}
     const distance=105+index*trailerSpacing;
     const point=driving?towPoint(this.trail,lead,distance):
@@ -365,7 +378,7 @@
   anchor(id){return {dairy,coop,house,bakery}[id]||house;}
 
   blocked(farm,x,y){
-   if(Math.abs(x-house.x)<(farm.farmhouse?134:90)&&y>house.y-50&&y<house.y+1)return true;
+   if(Math.abs(x-house.x)<(farm.farmhouse>=5?152:farm.farmhouse?134:90)&&y>house.y-50&&y<house.y+1)return true;
    if(farm.bakery?.level&&Math.abs(x-bakery.x)<101&&y>bakery.y-66&&y<bakery.y-2)return true;
    if(!farmRules.fieldOpened(farm,livestockField))return false;
    for(const [id,rect] of Object.entries(pens)){

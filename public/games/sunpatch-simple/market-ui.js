@@ -170,8 +170,8 @@ function mount({getFarm,onChange,onGoMarket}){
   const status=market.status(farm,now);
   const hired=farm.market.worker.hired;
   text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
-   status==="unpaid"?`${name} is off shift. You’re running the counter.`:"You’re running the counter");
-  text($("marketStaffPay"),hired?`${dailyWage} gold per Sunpatch day`:
+   status==="training"?`${name} is training`:status==="unpaid"?`${name} is off shift`:"You’re running the counter");
+  text($("marketStaffPay"),hired?`${rules.operations.payInfo(farm,"market",dailyWage).currentWage} gold per Sunpatch day`:
    `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
   hire.hidden=!(counter||staffAccess)||hired;

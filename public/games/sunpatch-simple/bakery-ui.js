@@ -88,7 +88,7 @@ function card(title,glyph,resource){
  return {element,heading,summary,details,status,row};
 }
 
-function mount({getFarm,onChange,onLivestock,onFarmhouse}){
+function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
  const dialog=make("dialog","farm-dialog bakery-dialog");
  dialog.id="bakeryDialog";
  dialog.setAttribute("aria-labelledby","bakeryTitle");
@@ -210,7 +210,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
   queue.setAttribute("aria-label",`${factory.name} batches in progress`);
   entry.element.tabIndex=-1;
   entry.element.dataset.bakeryFactory=id;
-  entry.row.append(upgrade);
+  const service=make("button","secondary","Service");
+  service.type="button";
+  service.addEventListener("click",()=>{dialog.close();onService(id);});
+  entry.row.append(upgrade,service);
   entry.element.append(work,queue);
   factoryGrid.append(entry.element);
   const recipes={};
@@ -229,7 +232,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
    work.append(row);
    recipes[product]={inputs,facts,start};
   }
-  factoryCards[id]={...entry,upgrade,work,queue,recipes};
+  factoryCards[id]={...entry,upgrade,service,work,queue,recipes};
  }
 
  const staffSummary=make("p","bakery-band");
@@ -436,7 +439,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
   for(const [id,entry] of Object.entries(factoryCards)){
    const config=bakery.FACILITIES[id],factory=state.factories[id];
    const tier=config.tiers[factory.tier],next=config.tiers[factory.tier+1];
-   setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · Tier ${factory.tier}`:"Construction site");
+   const condition=window.SunpatchSimple.operations.condition(farm,id);
+   setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${condition.label}`:"Construction site");
+   entry.service.hidden=!tier;
+   setText(entry.service,condition.broken?"Repair":"Service");
    setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
     next?`Next tier · ${next.queue} batch slots`:"Fully upgraded");
    entry.upgrade.hidden=!next;
@@ -465,7 +471,9 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
   setText(staffSummary,`Bunks ${capacity.used} / ${capacity.capacity}`);
   for(const [id,entry] of Object.entries(staffCards)){
    const status=bakery.staffStatus(farm,id),worker=state.staff[id];
-   const labels={working:"On shift",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
+   const wage=window.SunpatchSimple.operations.payInfo(farm,"bakery:"+id,bakery.STAFF[id].dailyWage).currentWage;
+   setText(entry.details,`Per farm day · ${gold(wage)}`);
+   const labels={working:"On shift",training:"Training",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
    setText(entry.status,labels[status]||status);
    entry.hire.hidden=worker.hired;
    entry.hire.disabled=!bakery.canHireStaff(farm,id);
