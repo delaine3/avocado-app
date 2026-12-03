@@ -83,3 +83,44 @@
 .business-checklist {padding-inline-start:1.25rem;margin-block:6px;font-size:.81rem;}
 .business-checklist [data-met=false] {color:#823c2d;}
 .business-finance {margin-bottom:9px;}
+
+#planterCrops:not([hidden]) {display:flex;flex-wrap:wrap;gap:6px;}
+#planterCrops button {display:flex;align-items:center;gap:5px;min-height:44px;}
+#planterCrops [aria-pressed=true] {background:#d5e397;color:#324529;box-shadow:inset 0 0 0 2px #75914f;}
+.field-plan {display:flex;align-items:center;justify-content:center;min-height:12px;line-height:1;color:#8b744b;font-size:11px;gap:1px;}
+#fieldRail button {white-space:nowrap;}
+#fieldRail [aria-pressed=true] .field-plan {color:#fff3bf;}
+.field-plan img {object-fit:contain;}
+.production-room {width:min(590px,calc(100% - 16px));}
+.production-room button {min-height:44px;}
+.production-worktop {display:grid;gap:9px;}
+.production-stats {display:flex;flex-wrap:wrap;gap:7px;align-items:center;}
+.production-bench,.production-nests {display:flex;align-items:center;gap:9px;justify-content:space-around;padding:12px;
+ border:3px solid #a27349;border-radius:13px;background:#efcb90;box-shadow:inset 0 3px #ffdfab;}
+.production-nests {display:grid;grid-template-columns:repeat(auto-fit,minmax(102px,1fr));}
+.production-nests button {background:#a77947;color:#fff9dc;display:grid;place-items:center;padding:4px;}
+.production-nest {background:#6f482b;border:3px solid #e1b465;border-radius:12px;width:68px;height:52px;
+ display:grid;place-items:center;box-shadow:inset 0 -12px #c99c58;}
+.production-bench>div {min-width:0;display:grid;place-items:center;gap:4px;}
+.production-bench small {text-align:center;}
+.production-bench progress {width:80px;accent-color:#8ca94b;}
+.production-bench[data-working=true] .production-machine-wrap .business-sprite,
+.production-bench[data-working=true] .milk-equipment img {animation:production-hum 1s ease-in-out infinite;}
+@keyframes production-hum {50% {transform:translateY(-3px) rotate(2deg);}}
+.production-flight {position:fixed;z-index:50;pointer-events:none;object-fit:contain;}
+.production-market-item {display:inline-flex;align-items:center;gap:3px;margin-inline-end:6px;}
+.production-feed {display:grid;gap:4px;list-style:none;padding:0;}
+.production-feed li {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px;background:#fff3d8;border-radius:6px;}
+@media(prefers-reduced-motion:reduce){.production-bench[data-working=true] .production-machine-wrap .business-sprite,
+.production-bench[data-working=true] .milk-equipment img {animation:none;}}
+.milk-equipment {position:relative;}
+.milk-stream {display:none;position:absolute;z-index:1;left:52%;top:53%;width:5px;height:37px;
+ border-radius:3px;background:linear-gradient(#fff1d5,#fff9ee);transform-origin:top;}
+.dairy-bench[data-working=true] .milk-stream {display:block;animation:milk-fill .45s ease-out both;}
+.cane-juice {display:inline-block;width:35px;height:15px;border:2px solid #874c31;border-radius:2px 2px 10px 10px;
+ background:radial-gradient(circle at 28% 45%,#ffe38a 0 2px,transparent 3px),
+ radial-gradient(circle at 65% 45%,#ffe38a 0 3px,transparent 4px),#cb8541;}
+.production-bench[data-phase=grinding] .production-input img,.production-bench[data-phase=crushing] .production-input img {animation:production-hum 1.3s ease-in-out infinite;}
+@keyframes milk-fill {from {transform:scaleY(0);} to {transform:scaleY(1);}}
+@media(prefers-reduced-motion:reduce){.dairy-bench[data-working=true] .milk-stream,
+ .production-bench[data-phase=grinding] .production-input img,.production-bench[data-phase=crushing] .production-input img {animation:none;}}

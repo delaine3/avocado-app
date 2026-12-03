@@ -167,3 +167,7 @@
 .kitchen-mixer[data-stirs] .kitchen-bowl::before {background:color-mix(in srgb,#f2d290,#c48146 calc(var(--mix,0)*100%));}
 .kitchen-mixer:enabled .kitchen-whisk {position:absolute;z-index:3;top:-20px;right:20px;width:7px;height:24px;border-radius:4px;background:#ad7451;transform:rotate(22deg);pointer-events:none;}
 .kitchen-whisk::after {content:"";position:absolute;top:17px;left:-5px;width:13px;height:13px;border:2px double #f6ede1;border-radius:45%;background:repeating-linear-gradient(90deg,transparent 0 3px,#d4baa3 3px 4px);}
+.kitchen-shelf-grade {position:absolute;top:100%;left:0;white-space:nowrap;font-size:10px;font-weight:bold;color:#644025;}
+.kitchen-quality-toggle {align-self:flex-start;background:#f2deab;color:#624b2c;border:1px solid #ac8c55;
+ border-radius:8px;margin:3px 8px;padding:4px 8px;min-height:40px;font-size:12px;}
+.kitchen-quality-toggle[aria-pressed=true],.kitchen-ingredient[data-quality] {box-shadow:inset 0 0 0 2px #8f9e52;}

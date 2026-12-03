@@ -115,7 +115,7 @@
    view.building.setTint(broken||suspended?0xcfbfb0:0xffffff);
    const level=site?.tier||0;
    const job=site?.jobs?.[0];
-   const active=Boolean(!broken&&!suspended&&job&&job.startedAt<=clock);
+   const active=Boolean(!broken&&!suspended&&job&&!job.ready&&job.startedAt<=clock);
    const {yard,shadow,building,name,sign,badge,meter,workshop,rotor}=view;
    for(const part of [yard,shadow,building,name,sign,badge,meter,workshop])part.setVisible(visible);
    rotor?.setVisible(visible&&Boolean(level));
@@ -138,7 +138,7 @@
     building.setDisplaySize(size,size).setAlpha(level?1:.5);
     sign.setFillStyle(level?tone:0x736f50,.94);
    }
-   const status=!level?"+ Build":broken?"⚒ Repair":suspended?"Ⅱ Paused":job?`• ${Math.max(0,Math.ceil((job.dueAt-clock)/1000))}s`:
+   const status=!level?"+ Build":broken?"⚒ Repair":suspended?"Ⅱ Paused":job?.ready?"✓ Collect":job?`• ${Math.max(0,Math.ceil((job.dueAt-clock)/1000))}s`:
     stock?`✓ ${stock}`:"★".repeat(level);
    if(badge.text!==status)badge.setText(status);
    meter.clear();workshop.clear();
