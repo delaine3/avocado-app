@@ -221,13 +221,14 @@ function create(rules){
   const shortages=(farm.market.orders||[]).filter(order=>Object.entries(order.items).some(([id,qty])=>(farm.market.stock[id]||0)<qty)).length;
   const backlog=Object.values(opts().assets(farm)).filter(asset=>opts().condition(farm,asset.id).condition<=35).length+
    farm.business.reports.filter(report=>!report.resolution).length;
+  const broken=Object.keys(farm.operations.equipment).filter(id=>opts().condition(farm,id).broken).length;
   const overdue=farm.business.loans.some(loan=>loan.overdue),due=farm.business.loans.reduce((acc,loan)=>acc+Math.min(loan.balance,loan.payment),0);
   farm.production.days.push({day:date,revenue:ledger.revenue,net:ledger.revenue-ledger.expenses-ledger.wages,
-   cash:farm.coins,departments,stress:backlog+Number(overdue)*2+Number(due>farm.coins/2)+Number(unstaffed>=2)+Number(shortages>=4&&farm.coins<6000)});
+   cash:farm.coins,departments,stress:backlog+broken*2+Number(overdue)*2+Number(due>farm.coins/2)+Number(unstaffed>=2)+Number(shortages>=4&&farm.coins<6000)});
   farm.production.days=farm.production.days.slice(-5);
   const window=farm.production.days.slice(-3);
   if(window.length<3)return;
-  const strained=window.filter(row=>(row.cash<2200&&row.net<250)||(row.stress>=3&&row.cash<8000)).length;
+  const strained=window.filter(row=>(row.cash<2200&&row.net<250)||row.stress>=3).length;
   const thriving=window.filter(row=>row.cash>=12000&&row.net>=600&&row.revenue>=1700&&row.departments>=3&&row.stress<=1).length;
   farm.production.pressure=strained>=2?"struggling":thriving>=2?"thriving":"stable";
  }

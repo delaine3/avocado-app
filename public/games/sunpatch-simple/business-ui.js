@@ -28,7 +28,7 @@ function mount({getFarm,onChange,onOpen,resetInput}){
  const button=(id,label)=>`<button type="button" data-notice="${id}">${label}</button>`;
  function tick(farm,available){
   if(!available||dialog.open||farm.dayClock<after)return;
-  const asset=business.nextAlert(farm),report=business.nextIncident(farm),cert=production.nextCertificate(farm);
+  const asset=business.nextAlert(farm,true),report=business.nextIncident(farm),cert=production.nextCertificate(farm);
   if(!asset&&!report&&!cert)return;
   item=asset&&asset.stage>=3?{asset}:report?.serious?{report}:cert?{cert}:asset&&(asset.stage>=2||!report)?{asset}:{report};
   if(item.asset){
@@ -79,7 +79,7 @@ function mount({getFarm,onChange,onOpen,resetInput}){
    business.seeIncident(farm,report.id);
    if(action==="incident")next=["incidents",String(report.id)];
   }
-  after=farm.dayClock+5000;
+  after=farm.dayClock+(asset?90000:5000);
   close();onChange();
   if(next)onOpen(...next);
  }

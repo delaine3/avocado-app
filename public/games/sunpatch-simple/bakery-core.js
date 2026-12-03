@@ -791,7 +791,6 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
   const spent=rules.operations.pay(farm,"bakery:"+id,worker,spec.dailyWage,now);
   if(spent){
    events.push({type:"staff-paid",staff:id,spent});
-   if(farm.farmhouse)rules.operations.use(farm,"house",1);
   }
  }
  return events.length>prior;

@@ -15,11 +15,12 @@ const DRIVERS={
  commercial:{name:"Commercial hauler",price:2850,capacity:48,travel:8000,rest:3500,trips:38,fields:1,beds:12},
  estate:{name:"Estate logistics crew",price:6700,capacity:110,travel:5200,rest:2400,trips:65,fields:3,beds:30}
 };
-const WEAR_RATES=[.80,.60,.44];
+const WEAR_RATES=[.28,.17,.09];
+const WEAR_GRACE_MS=15*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {fertilizer:{},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0}};
+ return {fertilizer:{},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
 }
 function create(rules){
  function routinePrice(id,level){
@@ -46,9 +47,11 @@ function create(rules){
  }
  function normalize(raw,farm){
   const state=initial();
+  state.nextBreakdownAt=bound(raw?.nextBreakdownAt,1e12);
   for(const id of Object.keys(assets(farm))){
    const item=raw?.equipment?.[id];
    if(item)state.equipment[id]={wear:bound(item.wear,100),age:bound(item.age,10000),grade:bound(item.grade,2),
+    ...(bound(item.protectedUntil,1e12)?{protectedUntil:item.protectedUntil}:{}),
     ...(Number.isFinite(item.carry)&&item.carry>0&&item.carry<1?{carry:item.carry}:{})};
   }
   for(const [i] of rules.FIELDS.entries()){
@@ -101,12 +104,19 @@ function create(rules){
  }
  function use(farm,id,amount,scale=1){
   const item=farm.operations.equipment[id]??={wear:0,age:0,grade:0};
+  if(item.wear>=100||item.protectedUntil>farm.dayClock)return;
   const rate=WEAR_RATES[item.grade]*(1+Math.min(.45,item.age/1200));
   const wear=(item.carry||0)+amount*rate*scale;
   const whole=Math.floor(wear);
   item.carry=wear-whole;
   item.age=Math.min(10000,item.age+amount);
-  item.wear=Math.min(100,item.wear+whole);
+  const total=item.wear+whole;
+  if(total>=100){
+   if(farm.dayClock<farm.operations.nextBreakdownAt){item.wear=99;return;}
+   const hardship=farm.production.pressure==="struggling"||farm.business.loans.some(loan=>loan.overdue);
+   farm.operations.nextBreakdownAt=Math.floor(farm.dayClock)+WEAR_GRACE_MS*(hardship?2:1);
+  }
+  item.wear=Math.min(100,total);
  }
  function serviceInfo(farm,id){
   const asset=assets(farm)[id];
@@ -122,7 +132,7 @@ function create(rules){
   if(action==="service"&&asset.condition===100)return failure("This equipment is already serviced.");
   if(action==="upgrade"&&asset.grade===2)return failure("This equipment is fully upgraded.");
   if(!rules.business.purchase(farm,asset[action],asset.broken&&action==="service"?"repairs":"maintenance",method,asset.name+" "+(asset.broken&&action==="service"?"repair":action)))return failure("Keep enough funds for seeds and this service.");
-  farm.operations.equipment[id]={wear:0,age:action==="service"?asset.age:0,grade:asset.grade+Number(action==="upgrade")};
+  farm.operations.equipment[id]={wear:0,age:action==="service"?asset.age:0,grade:asset.grade+Number(action==="upgrade"),protectedUntil:Math.floor(farm.dayClock)+WEAR_GRACE_MS};
   delete farm.business.alerts[id];
   return success(asset.name+" is ready.");
  }
@@ -141,7 +151,7 @@ function create(rules){
   farm.operations.tractor++;
   if(level===UPGRADES.length-1){
    const grade=condition(farm,"tractor").grade;
-   farm.operations.equipment.tractor={wear:0,age:0,grade};
+   farm.operations.equipment.tractor={wear:0,age:0,grade,protectedUntil:Math.floor(farm.dayClock)+WEAR_GRACE_MS};
   }
   return success(next.name+" fitted.");
  }
@@ -259,7 +269,7 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial};

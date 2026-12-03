@@ -131,10 +131,11 @@ function create(rules){
   return {...site,stage:site.broken?4:site.condition<=15?3:site.condition<=35?2:1,issue,consequence,downtime,
    repair:Math.round(site.price*3.2)};
  }
- function nextAlert(farm){
+ function nextAlert(farm,popup=false){
   return Object.keys(farm.operations.equipment).map(id=>alertInfo(farm,id)).filter(alert=>{
     if(!alert)return false;
     const saved=farm.business.alerts[alert.id];
+    if(popup&&alert.stage<(farm.production.pressure==="struggling"?3:2)&&!saved?.remindAt)return false;
     return !saved||alert.stage>saved.stage||saved.remindAt>0&&saved.remindAt<=farm.dayClock;
    }).sort((a,b)=>b.stage-a.stage||a.condition-b.condition)[0]||null;
  }
