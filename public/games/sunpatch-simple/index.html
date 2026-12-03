@@ -347,7 +347,7 @@
   </div>
   <div id="feedback" role="status" aria-live="polite"></div>
   <footer id="footer" aria-label="Farm controls">
-    <div class="status"><span id="beds">Beds 1 / 48</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span></div>
+    <div class="status"><span id="beds">Beds 1 / 48</span><span id="carry">Produce 0 / 1</span><span id="vehicleLoad" hidden></span><button id="transportRepair" type="button" hidden>Repair transport</button></div>
     <div class="station-controls">
       <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" aria-label="Field worker" hidden>👤</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
@@ -404,6 +404,7 @@
   <dialog id="settings" class="farm-dialog" aria-labelledby="settingsTitle">
     <h2 id="settingsTitle">Farm settings</h2>
     <p id="settingsEquipment"></p>
+    <button type="button" id="manageTransport" class="secondary">Transport & repair</button>
     <p id="seedProgress" hidden></p>
     <div class="dialog-actions">
       <button type="button" id="helpBtn" class="secondary" autofocus>How to play</button>

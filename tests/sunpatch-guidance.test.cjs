@@ -91,6 +91,8 @@ test("dedicated operators work independently, pause at their active stations and
  farm.market.stock={wheat:35,sugarcane:35};
  assert.ok(bakery.hireStaff(farm,"millOperator").ok);
  assert.ok(bakery.hireStaff(farm,"sugarOperator").ok);
+ assert.ok(bakery.assignStaff(farm,"millOperator","flour").ok);
+ assert.ok(bakery.assignStaff(farm,"sugarOperator","sugar").ok);
  bakery.tick(farm,10,0,false,"mill");
  assert.equal(farm.bakery.factories.mill.jobs.length,0);
  assert.equal(farm.bakery.factories.sugarworks.jobs.length,1);

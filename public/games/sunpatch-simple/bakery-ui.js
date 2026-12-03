@@ -216,7 +216,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const station=make("button","secondary","Work station");
   station.type="button";
   station.addEventListener("click",()=>{dialog.close();onProduction(id);});
-  entry.row.append(upgrade,service,station);
+  const staffing=make("button","secondary","Workshop staff");
+  staffing.type="button";
+  staffing.addEventListener("click",()=>open("staff",bakery.operatorIds().find(role=>bakery.STAFF[role].facility===id)));
+  entry.row.append(upgrade,service,station,staffing);
   entry.element.append(work,queue);
   factoryGrid.append(entry.element);
   const recipes={};
@@ -235,7 +238,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    work.append(row);
    recipes[product]={inputs,facts,start};
   }
-  factoryCards[id]={...entry,upgrade,service,station,work,queue,recipes};
+  factoryCards[id]={...entry,upgrade,service,station,staffing,work,queue,recipes};
  }
 
  const staffSummary=make("p","bakery-band");
@@ -259,14 +262,14 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(entry.summary,role.purpose);
   setText(entry.details,`Per farm day · ${gold(role.dailyWage)}`);
   entry.row.append(hire,dismiss);
-  let assignment=null,target=null;
+  let assignment=null,target=null,policy=null,projection=null,resolve=null;
   if(id==="baker"||bakery.operatorIds().includes(id)){
    assignment=make("select","bakery-assignment");
    assignment.dataset.bakeryAssignment=id;
    assignment.setAttribute("aria-label",id==="baker"?"Assign recipe":"Assign product");
    const assign=()=>{
     if(target&&!target.reportValidity())return;
-    const result=bakery.assignStaff(getFarm(),id,assignment.value,target?.valueAsNumber);
+    const result=bakery.assignStaff(getFarm(),id,assignment.value,target?.valueAsNumber,policy?.value);
     if(result.ok)onChange(result);
     showMessage(result.message);
     render();
@@ -276,18 +279,41 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    if(bakery.operatorIds().includes(id)){
     target=make("input","bakery-stock-target");
     target.type="number";
-    target.min="1";
+    target.min="0";
     target.max="120";
     target.required=true;
-    const label=make("label","bakery-target-label","Target stock");
+    const label=make("label","bakery-target-label","Keep in bakery pantry");
     label.append(target);
     target.addEventListener("change",assign);
-    entry.element.append(label);
+    policy=make("select","bakery-assignment");
+    policy.setAttribute("aria-label","Pantry stock policy");
+    for(const [value,name] of [["fixed","Fixed pantry goal"],["demand","Current bakery orders"],["combined","Goal + bakery orders"]]){
+     const option=make("option","",name);option.value=value;policy.append(option);
+    }
+    policy.addEventListener("change",assign);
+    projection=make("small","bakery-detail");
+    resolve=make("button","secondary");
+    resolve.type="button";
+    resolve.onclick=()=>{
+     const work=bakery.operatorWork(getFarm(),id);
+     if(work.requirement)onRequirement(work.requirement,{view:"staff",id},role.name);
+    };
+    entry.element.append(policy,label,projection,resolve);
    }
   }
   staffGrid.append(entry.element);
-  staffCards[id]={...entry,hire,dismiss,assignment,target};
+  staffCards[id]={...entry,hire,dismiss,assignment,target,policy,projection,resolve};
  }
+
+ const automation=make("form","bakery-card");
+ automation.innerHTML='<strong>Automatic workshop spending</strong><label>Minimum cash kept <input name="reserve" type="number" min="0" max="10000000" required></label><label>Daily spending limit <input name="budget" type="number" min="0" max="10000000" required></label><small>Set either limit to 0 to disable it. Confirmed requests use their quoted costs.</small><small data-spent></small><button>Save limits</button>';
+ automation.addEventListener("submit",event=>{
+  event.preventDefault();
+  const {reserve,budget}=automation.elements,settings=getFarm().operations.workshops;
+  settings.reserve=reserve.valueAsNumber;settings.budget=budget.valueAsNumber;
+  onChange({action:"automationLimits"});showMessage("Workshop limits saved.");
+ });
+ panels.staff.prepend(automation);
 
  const orderSummary=make("p","bakery-band");
  const orderList=make("div","bakery-cards");
@@ -454,6 +480,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${farm.business.suspended[id]?"Paused":condition.label}`:"Construction site");
    entry.service.hidden=!tier;
    entry.station.hidden=!tier;
+   entry.staffing.hidden=!tier;
    setText(entry.service,condition.broken?"Repair":"Service");
    if(state.level&&!(next?.beds>farm.unlocked))setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
     next?`Queue ${tier?.queue||0} → ${next.queue} · Output bonus +${tier?.bonus||0} → +${next.bonus} · Run time ${Math.round((tier?.rate||1)*100)}% → ${Math.round(next.rate*100)}%${next.bonus===3?` · Premium with maintained equipment · 25% less wear per run · Unstaffed: 20% longer · Operator base wage ${gold(bakery.STAFF.processor.dailyWage)}/day`:""}`:"Fully upgraded");
@@ -477,12 +504,20 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
      compactFacts(recipe.facts,facts);
     }
     recipe.start.disabled=false;
-    setText(recipe.start,bakery.operator(farm,id)?"Delegate batch":"Open work station");
+    setText(recipe.start,bakery.operator(farm,id,product,true)?"Delegate batch":"Open work station");
    }
   }
  }
 
  function renderStaff(farm){
+  const spending=farm.operations.workshops;
+  for(const key of ["reserve","budget"])if(!automation.contains(document.activeElement))automation.elements[key].value=spending[key];
+  const spent=automation.querySelector("[data-spent]");
+  const paid=bakery.automationSpend(farm);
+  if(spent.dataset.paid!==String(paid)){
+   spent.dataset.paid=String(paid);
+   spent.replaceChildren("Spent today ",window.SunpatchPolish.gold(paid));
+  }
   const state=farm.bakery,capacity=bakery.staffCapacity(farm);
   setText(staffSummary,`Bunks ${capacity.used} / ${capacity.capacity}`);
   for(const [id,entry] of Object.entries(staffCards)){
@@ -497,7 +532,26 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    if(!entry.assignment)continue;
    entry.assignment.hidden=!worker.hired;
    if(entry.target){
-    entry.target.parentElement.hidden=!worker.hired;
+    entry.target.parentElement.hidden=!worker.hired||worker.policy==="demand";
+    entry.policy.hidden=!worker.hired;
+    entry.policy.value=worker.policy;
+    const work=bakery.operatorWork(farm,id),goal=bakery.stockGoal(farm,id);
+    if(worker.hired&&status==="working")setText(entry.status,work.reason+(work.facility&&id==="processor"?" · "+bakery.FACILITIES[work.facility].name:""));
+    entry.resolve.hidden=!worker.hired||!work.requirement;
+    setText(entry.resolve,work.reason);
+    entry.projection.hidden=!worker.hired||!goal;
+    if(goal){
+     const materials=goal.inputs.map(input=>number.format(input.count)+" "+(farmRules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id].name)).join(" · ");
+     const manual=bakery.factoryQuote(farm,goal.product,"");
+     const key=[manual.durationMs,goal.quote.durationMs,goal.available,goal.queued,goal.goal,goal.batches,goal.fee,materials,goal.quote.price].join("|");
+     if(entry.projection.dataset.summary!==key){
+      entry.projection.dataset.summary=key;
+      entry.projection.replaceChildren(`${goal.available} available + ${goal.queued} being made · Goal ${goal.goal}. Batch fee `,window.SunpatchPolish.gold(goal.quote.price),". ");
+      if(goal.batches)entry.projection.append(`Estimate: ${goal.batches} batches · `,window.SunpatchPolish.gold(goal.fee),` · ${materials}. `);
+      if(manual.durationMs!==goal.quote.durationMs)entry.projection.append(`Runtime ${(manual.durationMs/1000).toFixed(1)}s → ${(goal.quote.durationMs/1000).toFixed(1)}s with assigned staff. `);
+      entry.projection.append("Batches may go slightly above the reorder goal.");
+     }
+    }
     if(document.activeElement!==entry.target)entry.target.value=worker.target;
    }
    const options=id==="baker"?Object.entries(bakery.RECIPES).filter(([key])=>state.licenses[key]):
@@ -668,7 +722,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const {bakeryTab,bakeryAction,id}=button.dataset;
   if(bakeryTab){selectTab(bakeryTab);return;}
   if(bakeryAction==="start-process"){
-   const farm=getFarm(),quote=bakery.factoryQuote(farm,id),operator=bakery.operator(farm,quote.facility);
+   const farm=getFarm(),quote=bakery.factoryQuote(farm,id),operator=bakery.operator(farm,quote.facility,id,true);
    if(!operator){dialog.close();onProduction(quote.facility,id);return;}
    onRequirement({type:"resource",id,from:"pantry",amount:(farm.bakery.pantry[id]||0)+quote.count},
     {view:"upgrade",id:quote.facility},"Make "+bakery.INGREDIENTS[id].name);

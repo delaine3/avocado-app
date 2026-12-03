@@ -23,7 +23,8 @@ const POLICIES={
 };
 const CATEGORIES=["maintenance","incidents","premiums","repayments","claims","finance","assetSales"];
 const SERVICE={
- tractor:["Engine wear","Tractor travel stops. You can unload its cargo by hand.","Travel is paused until repair."],
+ tractor:["Engine wear","The farm switches to the best usable transport you own.","The tractor stays unavailable until repair."],
+ wheelbarrow:["Wheel bearings","The farm switches to a basket.","The wheelbarrow stays unavailable until repair."],
  trailers:["Wagon bearings","Towing slows down as the bearings deteriorate.","Wagons stay attached and usable."],
  bakery:["Mixer and oven fixtures","All bakery batches take longer.","The kitchen stays open."],
  mill:["Mill drive and bearings","Flour processing stops.","Queued flour resumes after repair."],
@@ -176,7 +177,7 @@ function create(rules){
  }
  function collateral(farm){
   const assets=[];
-  if(farm.carrier===4){
+  if(rules.ownsCarrier(farm,4)){
    const level=farm.operations.tractor;
    if(level)assets.push({id:"tractor",name:"Upgraded tractor",value:ops().UPGRADES.slice(0,level).reduce((sum,tier)=>sum+tier.price,550)});
    if(farm.trailers)assets.push({id:"trailers",name:"Last attached trailer",value:rules.TRAILERS[farm.trailers-1].price});
@@ -335,10 +336,10 @@ function create(rules){
  }
  function recordTask(farm,key,{value=0,asset="",understaffed=false}={}){
   const type=profile(key),config=TYPES[type];
-  if(!config||farm.unlocked<18||understaffed||asset&&ops().condition(farm,asset).condition<=35)return null;
+  if(!config||farm.unlocked<18)return null;
   const exposure=farm.business.exposure[key]??={routine:0,food:0};
   const performance=metrics(farm,key);
-  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk-Number(farm.production.pressure==="struggling")));
+  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk+Number(understaffed||Boolean(asset&&ops().condition(farm,asset).condition<=35))-Number(farm.production.pressure==="struggling")));
   exposure.food=Math.min(8000,exposure.food+performance.foodRisk);
   const date=day(farm),serious=exposure.food>=8000&&farm.bakery.level>=3;
   if(!serious&&exposure.routine<INCIDENT_THRESHOLD)return null;

@@ -132,11 +132,13 @@ test("role courses reduce actual incident exposure and training changes live mar
  assert.equal(trained.business.reports.length,0);
 });
 
-test("maintenance-related slowdown and understaffing do not attribute mistakes to staff",()=>{
+test("poor-condition machinery and understaffing do not suppress routine incidents",()=>{
  const farm=estate();
  ops.wear(farm,"tractor",68);
- assert.equal(drawIncident(farm,"hauler",{value:300,asset:"tractor"}),null);
- assert.equal(drawIncident(farm,"bakery:baker",{value:400,understaffed:true}),null);
+ assert.equal(drawIncident(estate(),"bakery:baker",{value:400,understaffed:true}).type,"baker");
+ const reduced=restore(farm);
+ assert.equal(drawIncident(reduced,"hauler",{value:300,asset:"tractor"}).type,"hauler");
+
  const first=drawIncident(farm,"field:0",{value:100});
  assert.equal(first.type,"field");
  assert.equal(drawIncident(farm,"planter:0",{value:100}),null);
@@ -147,7 +149,7 @@ test("maintenance-related slowdown and understaffing do not attribute mistakes t
  assert.ok(business.resolve(farm,first.id,"replace").ok);
  assert.equal(business.resolve(farm,first.id,"replace").ok,false);
  assert.equal(farm.coins,cash-quote.amount);
- assert.equal(restore(farm).business.reports[0].resolution,"replace");
+ assert.equal(restore(farm).business.reports.find(report=>report.id===first.id).resolution,"replace");
 });
 
 test("only a paid incident during active insurance gets one capped claim",()=>{

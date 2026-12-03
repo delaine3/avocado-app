@@ -20,7 +20,7 @@ const WEAR_GRACE_MS=15*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {fertilizer:{},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
+ return {fertilizer:{},irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
 }
 function create(rules){
  function routinePrice(id,level){
@@ -32,7 +32,8 @@ function create(rules){
   const add=(id,name,price)=>{result[id]={id,name,price};};
   if(farm.farmhouse)add("house","Farmhouse & bunks",600);
   if(farm.market?.tier)add("market","Market fixtures",routinePrice("market",farm.market.tier));
-  if(farm.carrier===4)add("tractor","Tractor",1000);
+  if(rules.ownsCarrier(farm,4))add("tractor","Tractor",1000);
+  if(rules.ownsCarrier(farm,3))add("wheelbarrow","Wheelbarrow",75);
   if(farm.trailers)add("trailers","Trailer set",routinePrice("trailers",farm.trailers));
   for(const [field,name] of rules.FIELDS.entries())if(farm.irrigation[field])add("irrigation:"+field,name.shortName+" irrigation",routinePrice("irrigation",farm.irrigation[field]));
   if(farm.bakery?.level){
@@ -47,6 +48,10 @@ function create(rules){
  }
  function normalize(raw,farm){
   const state=initial();
+  if(raw?.workshops){
+   state.workshops={reserve:bound(raw.workshops.reserve,1e7),budget:bound(raw.workshops.budget,1e7),
+    day:bound(raw.workshops.day,1e8),spent:bound(raw.workshops.spent,1e8)};
+  }
   state.nextBreakdownAt=bound(raw?.nextBreakdownAt,1e12);
   for(const id of Object.keys(assets(farm))){
    const item=raw?.equipment?.[id];
@@ -58,7 +63,11 @@ function create(rules){
    const dose=raw?.fertilizer?.[i];
    if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,FERTILIZER_USES),until:bound(dose.until,1e12),...(dose.organic===true?{organic:true}:{})};
   }
-  state.tractor=farm.carrier===4?bound(raw?.tractor,UPGRADES.length):0;
+  for(const [field] of rules.FIELDS.entries()){
+   const stamp=bound(raw?.irrigationCycles?.[field],8.64e15);
+   if(stamp)state.irrigationCycles[field]=stamp;
+  }
+  state.tractor=rules.ownsCarrier(farm,4)?bound(raw?.tractor,UPGRADES.length):0;
   const driver=raw?.driver;
   if(driver?.day===rules.dayNumber(farm.dayClock)){
    state.driver={day:driver.day,field:Number.isInteger(driver.field)&&rules.fieldOpened(farm,driver.field)?driver.field:-1,
@@ -147,7 +156,7 @@ function create(rules){
  }
  function upgradeTractor(farm){
   const {next,level}=tractor(farm);
-  if(farm.carrier!==4||!next||!spend(farm,next.price))return failure("Save for the next tractor upgrade.");
+  if(!rules.ownsCarrier(farm,4)||!next||!spend(farm,next.price))return failure("Save for the next tractor upgrade.");
   farm.operations.tractor++;
   if(level===UPGRADES.length-1){
    const grade=condition(farm,"tractor").grade;
@@ -156,7 +165,8 @@ function create(rules){
   return success(next.name+" fitted.");
  }
  function recordTrip(farm,distance){
-  if(farm.carrier!==4||distance<20)return false;
+  if(distance<20||farm.carrier<3)return false;
+  if(farm.carrier===3){use(farm,"wheelbarrow",Math.max(1,Math.round(distance/650)),.12);return true;}
   const amount=Math.max(1,Math.round(distance/650*tractor(farm).wear));
   use(farm,"tractor",amount);
   if(farm.trailers)use(farm,"trailers",amount);

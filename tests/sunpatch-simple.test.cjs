@@ -621,7 +621,7 @@ test("load one field crate straight into a vehicle without moving the basket or 
  assert.equal(s.coins,coins);
 
  const withWheelbarrow=farm.initial();
- withWheelbarrow.carrier=3;
+ withWheelbarrow.carrier=3;withWheelbarrow.ownedCarriers=[0,1,2,3];
  withWheelbarrow.crates[0]={level:1,cargo:{blueberry:6,pineapple:7}};
  const wheelbarrowLoad=farm.loadCrateIntoVehicle(withWheelbarrow,0);
  assert.equal(wheelbarrowLoad.count,12);
@@ -660,6 +660,7 @@ test("the hauler requires a vehicle and a paid shift, and can be dismissed",()=>
  assert.equal(s.coins,farm.SEED_COST);
  assert.equal(farm.payHauler(s,returnDate),false);
  assert.deepEqual(s.hauler,{hired:true,paidUntil:farm.dayEnd(returnDate)});
+ s.ownedCarriers=[0,1,2,3];
  assert.deepEqual(farm.normalize(s,returnDate),s);
  assert.equal(farm.dismissHauler(s).ok,true);
  s.coins=price;
@@ -895,13 +896,15 @@ test("premium fields unlock in order through bed 48 and workers can grow and sel
  assert.ok(farm.upgradeIrrigation(s,7).ok);
  assert.equal(farm.planterTarget(s,7,1100).index,42);
  assert.equal(farm.performPlanterAction(s,7,42,1100).spent,farm.CROPS.wheat.seedCost);
- assert.equal(farm.performFieldWorkerAction(s,7,42,1200).crop,"wheat");
+ assert.equal(farm.fieldWorkerTarget(s,7,1200).group,true);
+ assert.equal(farm.performFieldWorkerAction(s,7,42,1200).count,1);
  assert.equal(farm.performFieldWorkerAction(s,6,42,1200).ok,false);
  const ripe=1200+farm.growthDuration("wheat",s,7);
  assert.equal(farm.performFieldWorkerAction(s,7,42,ripe).picked,6);
  assert.deepEqual(s.crates[7].cargo,{wheat:6});
  assert.deepEqual(farm.loadCrateIntoVehicle(s,7).cargo,{wheat:6});
  assert.equal(farm.sell(s).earned,6*farm.CROPS.wheat.unitValue);
+ s.ownedCarriers=[0,1,2,3,4];
  assert.deepEqual(farm.normalize(s,ripe),s);
 });
 

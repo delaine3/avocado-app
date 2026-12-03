@@ -4,7 +4,9 @@
 const rules=typeof module==="object"&&module.exports?require("./core.js"):root.SunpatchSimple;
 const production=rules.production;
 const cropIds=Object.keys(rules.CROPS),goods=[...cropIds,...Object.keys(production.PRODUCTS)];
+// Keep existing stock valid while reserving a single capacity rule for future market tiers.
 const MAX_STOCK=1000000;
+function stockCapacity(){return MAX_STOCK;}
 const MARKET_TIERS=[
  {name:"Farm stand",price:0,beds:0,orders:3},
  {name:"Covered market",price:2750,beds:12,orders:4},
@@ -86,7 +88,7 @@ function normalize(raw){
 
 function nextCustomer(farm,id,orders){
  const found=orders.map(order=>order.customer);
- const bulkEligible=farm.unlocked>=5||farm.harvests>=8||farm.carrier>=2;
+ const bulkEligible=farm.unlocked>=5||farm.harvests>=8||rules.ownsCarrier(farm,2);
  const start=(id-1)%CUSTOMERS.length;
  for(let offset=0;offset<CUSTOMERS.length;offset++){
   const index=(start+offset)%CUSTOMERS.length;
@@ -101,8 +103,9 @@ function nextOrder(farm,market){
  const crops=cropIds.filter(crop=>rules.hasCrop(farm,crop));
  const livestock=[...(farm.bakery?.dairyLevel?["milk"]:[]),...(farm.bakery?.coopLevel?["eggs"]:[])];
  const crop=livestock.length&&id%4===0?livestock[Math.floor(id/4)%livestock.length]:crops[(id-1)%crops.length];
- const size=kind==="bulk"?Math.min(12,3+Math.floor(farm.unlocked/4)+id%3):
-  farm.unlocked<3&&farm.carrier===0?1:1+id%Math.min(4,Math.max(2,farm.carrier+1));
+ const thrivingBonus=farm.production.pressure==="thriving"?Math.min(5,Math.floor(farm.unlocked/12),Math.floor((market.stock[crop]||0)/6)):0;
+ const size=kind==="bulk"?Math.min(12+thrivingBonus,3+Math.floor(farm.unlocked/4)+id%3+thrivingBonus):
+  farm.unlocked<3&&!rules.ownsCarrier(farm,1)?1:1+id%(rules.ownsCarrier(farm,3)?4:rules.ownsCarrier(farm,2)?3:2);
  const items={[crop]:size};
  if(kind==="bulk"&&crops.length>1&&id%2===0){
   const second=crops[id%crops.length];
@@ -156,7 +159,7 @@ function deposit(farm,carriedOnly=false){
  const loaded=carriedOnly?{}:rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
  for(const [crop,amount] of Object.entries(loaded))cargo[crop]=(cargo[crop]||0)+amount;
  const stock=farm.market.stock;
- if(Object.entries(cargo).some(([crop,amount])=>(stock[crop]||0)+amount+(root.SunpatchBakery?.heldIngredient(farm,"market",crop)||0)>MAX_STOCK)){
+ if(Object.entries(cargo).some(([crop,amount])=>(stock[crop]||0)+amount+(root.SunpatchBakery?.heldIngredient(farm,"market",crop)||0)>stockCapacity(farm,crop))){
   return {ok:false,message:"Clear space in the market before adding more produce."};
  }
  for(const [crop,amount] of Object.entries(cargo))stock[crop]=(stock[crop]||0)+amount;
@@ -173,7 +176,7 @@ function deposit(farm,carriedOnly=false){
 function deliverCrate(farm,field,limit){
  const stock=farm.market.stock;
  const {cargo,count}=rules.transferCrate(farm.crates[field].cargo,stock,limit,crop=>
-  MAX_STOCK-(stock[crop]||0)-(root.SunpatchBakery?.heldIngredient(farm,"market",crop)||0));
+  stockCapacity(farm,crop)-(stock[crop]||0)-(root.SunpatchBakery?.heldIngredient(farm,"market",crop)||0));
  production.move(farm,"crate:"+field,"market",cargo);
  return count;
 }
@@ -309,7 +312,7 @@ function tick(farm,deltaMs,now=farm.dayClock){
  return {changed:events.length>0,events};
 }
 
-const api={MAX_STOCK,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,deliverCrate,serve,canServe,canIncentivize,
+const api={MAX_STOCK,stockCapacity,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,deliverCrate,serve,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;

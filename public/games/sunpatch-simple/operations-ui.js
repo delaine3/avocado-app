@@ -39,6 +39,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    site.condition<=35?"Efficiency reduced.":site.condition<=60?"Service due after regular use.":"";
   return card(site.name,`<div class="operations-state" data-condition="${severity}">${status(site.label)}
    <meter min="0" max="100" value="${site.condition}" aria-label="${site.name} condition"></meter></div>
+   ${site.condition<=60?`<small>${business.alertInfo(farm,id)?.issue||""}</small>`:""}
    ${explanation?`<small>${explanation}</small>`:""}<small>Usage ${site.age} · Equipment grade ${site.grade+1}</small>
    <small>Condition ${site.condition}% → 100% · One active day protected · Replacement resets usage</small>
    ${site.grade<2?`<small>Upgrade: wear factor ${Math.round(ops.WEAR_RATES[site.grade]*100)}% → ${Math.round(ops.WEAR_RATES[site.grade+1]*100)}% · Delay factor ${100-site.grade*8}% → ${92-site.grade*8}%</small>`:""}`,
@@ -126,17 +127,19 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   if(!row?.worker.hired)return "<p>Choose a hired employee.</p>";
   const wage=row.spec.dailyWage,pay=ops.payInfo(farm,row.key,wage);
   const {current,next,nextPractice,cost,duration}=business.courseInfo(farm,row.key,wage);
-  const rate=ratio=>Math.round(ratio*100)+"%";
   const generalCost=ops.trainingPrice(wage,pay.trained),generalTime=Math.round(60000*ops.efficiency(farm,"house"));
-  const baseDelay=ops.WORK_DELAYS[row.key.startsWith("relief:")?"relief":business.role(row.key)];
+  const role=business.role(row.key),baseDelay=ops.WORK_DELAYS[row.key.startsWith("relief:")?"relief":role];
+  const effect={processor:"Machine settings and rework",baker:"Batch handling and food safety",counter:"Order packing",
+   market:"Order service and accuracy",field:"Harvest handling",planter:"Seed handling",hauler:"Loading and crate handling",
+   dairy:"Feed handling",coop:"Egg collection"}[role];
   const seconds=ms=>(ms/1000).toLocaleString(undefined,{maximumFractionDigits:2})+"s";
   return `<h3>${row.spec.name} · ${row.role}</h3>`+
-   card("Work practice",`<small>Work delay ${rate(current.speed)} → ${rate(nextPractice.speed)}</small>
-    ${baseDelay?`<small>${seconds(baseDelay*current.speed)} → ${seconds(baseDelay*nextPractice.speed)} base action delay</small>`:""}
-    <small>Routine exposure ${current.risk} → ${nextPractice.risk} per task · ${seconds(generalTime)} off shift</small>`,
+   card("Work practice",`
+    ${baseDelay?`<small>${seconds(baseDelay*current.speed)} → ${seconds(baseDelay*nextPractice.speed)} between work actions</small>`:""}
+    <small>Routine error exposure ${current.risk} → ${nextPractice.risk} per task · ${seconds(generalTime)} off shift</small>`,
     button("train",row.key,"Train "+coin(generalCost),row.status!=="working"||pay.trained>=2||!affordable(farm,generalCost)))+
-   card(current.course,`<small>Routine exposure per task ${current.risk} → ${next.risk}</small>
-    ${current.foodRisk?`<small>Food handling exposure ${current.foodRisk} → ${next.foodRisk}</small>`:""}
+   card(current.course,`${effect?`<small>${effect}</small>`:""}<small>Routine error exposure per task ${current.risk} → ${next.risk}</small>
+    ${current.foodRisk?`<small>Food-handling risk points per task ${current.foodRisk} → ${next.foodRisk}</small>`:""}
     <small>${seconds(duration)} off shift · Completed ${current.level}/2</small>`,
     button("course",row.key,"Train "+coin(cost),row.status!=="working"||current.level>=2||!affordable(farm,cost)));
  }
@@ -259,13 +262,17 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   }).join("");
   const waiting=ops.driverQuote(farm,"local");
   const queue=waiting.fieldStock.map(field=>field.name+" "+field.count).join(" · ");
-  return card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
+  const carriers=rules.CARRIERS.map((carrier,id)=>rules.ownsCarrier(farm,id)?
+   button("carrier",id,carrier.name+(farm.carrier===id?" · In use":!rules.carrierUsable(farm,id)?" · Unavailable":""),farm.carrier===id||!rules.carrierUsable(farm,id)):"").join("");
+  return card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
+   ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
+   carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
    ${hired?`<small>${hired.name} · ${driver.trips||0} trips completed · on shift until dawn</small>`:"<small>Daily contracts end at dawn.</small>"}`)+options+
-   (farm.carrier===4?card(tractor.name||"Farm tractor",tractor.next?`<small>${tractor.next.description}</small>
+   (rules.ownsCarrier(farm,4)?card(tractor.name||"Farm tractor",tractor.next?`<small>${tractor.next.description}</small>
      <small>Travel speed ${tractor.speed}× → ${tractor.next.speed}× · Loading time ${tractor.loading}× → ${tractor.next.loading}×</small>
-     <small>Wear per trip ${tractor.wear}× → ${tractor.next.wear}× · Trailer capacity stays ${rules.capacity(farm)}</small>`:"<small>Fully upgraded</small>",
+     <small>Wear per trip ${tractor.wear}× → ${tractor.next.wear}× · Tractor capacity stays ${rules.capacity({...farm,carrier:4})}</small>`:"<small>Fully upgraded</small>",
     (tractor.next?button("tractor","",tractor.next.name+" "+coin(tractor.next.price),!affordable(farm,tractor.next.price)):"")+
-    button("alert","service|tractor","Tractor service")+(farm.trailers?button("alert","service|trailers","Trailer service"):"")):"");
+    button("alert","service|tractor",tractor.broken?"Repair tractor":"Tractor service")+(farm.trailers?button("alert","service|trailers","Trailer service"):"")):"");
  }
  const standardsRoutes={
   organic:[{type:"beds",amount:18},{type:"irrigation",amount:1}],
@@ -286,16 +293,18 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   }).join("");
  }
  function renderContracts(farm){
-  const order=production.contractOffer(farm);
+  const offers=production.contractOffers(farm);
   const done=farm.production.commercial.done;
-  if(!order)return card("Commercial buyers",`<small>Completed ${done} · Reputation ${business.score(farm)}/100</small>
+  if(!offers.length)return card("Commercial buyers",`<small>Completed ${done} · Reputation ${business.score(farm)}/100</small>
    <small>Qualify with 24 beds, reputation 60+, and sustained profitable trading across at least three departments.</small>`);
+  return offers.map(order=>{
   const lines=Object.entries(order.items).map(([id,qty])=>{
    const minimum=production.contractGrades(order,id),stock=production.sum(production.allocate(production.grades(farm,"market",id),qty,minimum));
    return `<small>${resource(id)} ${production.product(id).name} · ${stock}/${qty} · ${minimum}</small>`;
   }).join("");
   return card(safe(order.name),`<small>Delivery before dawn Day ${order.due} · ${coin(order.reward)}</small>${lines}`,
-   order.accepted?button("contract","fulfil","Deliver order")+button("contract","cancel","Release order"):button("contract","accept","Accept order"));
+   order.accepted?button("contract","fulfil","Deliver order")+button("contract","cancel","Release order"):button("contract","accept|"+order.key,"Accept order"));
+  }).join("");
  }
  function render(){
   if(!dialog.open)return;
@@ -367,10 +376,11 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    confirmSale="";result=business.sellAsset(farm,value);
   }
   if(op==="certify")result=production.certify(farm,value);
-  if(op==="contract")result=production.contract(farm,value);
+  if(op==="contract")result=production.contract(farm,...value.split("|"));
   if(op==="organic")result=ops.fertilize(farm,Number(value),"cash",true);
   if(op==="fertilize")result=ops.fertilize(farm,Number(value));
   if(op==="driver")result=ops.hireDriver(farm,value);
+  if(op==="carrier")result=rules.selectCarrier(farm,Number(value));
   if(op==="tractor")result=ops.upgradeTractor(farm);
   if(["service","replace","upgrade"].includes(op))result=ops.service(farm,value,op);
   if(["hire","dismiss","train"].includes(op)){
