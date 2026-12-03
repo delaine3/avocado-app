@@ -226,9 +226,9 @@
     if(this.clock<worker.nextJob)return false;
     const target=this.job.target(state,index,now);
     if(!target){worker.nextJob=this.clock+650;return false;}
-    worker.route=this.routeToBed(worker,location,target.index);
+    worker.route=target.group?this.routeToIrrigation(worker,location):this.routeToBed(worker,location,target.index);
     if(!worker.route.length){worker.nextJob=this.clock+950;return false;}
-    worker.target=target.index;
+    worker.target=target.index;worker.group=target.group;
    }
    const point=worker.route[0];
    const {sprite}=worker;
@@ -252,7 +252,8 @@
    if(worker.route.length)return distance>0;
    const target=worker.target;
    worker.target=-1;
-   const result=this.job.perform(state,index,target,now);
+   const current=worker.group?this.job.target(state,index,now):null;
+   const result=worker.group&&!current?.group?{ok:false}:this.job.perform(state,index,current?.index??target,now);
    worker.nextJob=this.clock+(result.ok?this.job.delay*rules.operations.trainedRate(state,this.job.key+":"+index):650);
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
@@ -261,6 +262,14 @@
     this.onAction(result,index,target);
    }
    return false;
+  }
+
+  routeToIrrigation(worker,{approach,home}){
+   const {sprite}=worker;
+   if(this.scene.blocked(sprite.x,sprite.y))sprite.setPosition(home.x,home.y);
+   if(Math.hypot(sprite.x-approach.x,sprite.y-approach.y)<20)return [approach];
+   return rules.searchPath({x:sprite.x,y:sprite.y},approach,(x,y)=>this.scene.blocked(x,y),
+    {width:this.scene.worldWidth,height:this.scene.worldHeight,step:26})||[];
   }
 
   routeToBed(worker,{field,home},index){

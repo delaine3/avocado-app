@@ -179,6 +179,7 @@ const guided=window.SunpatchGuidance.mount({
    else openBakery(bakeryRules.FACILITIES[step.id]?"factories":"upgrades",step.id);
    return;
   }
+  if(step.view==="staff"){openBakery("staff",step.id);return;}
   if(step.view==="house"){homestead.open("house");return;}
   if(step.view==="office"){operationsUI.open(step.tab,step.id);return;}
   if(step.view==="supplies"){openBakery("supplies");return;}
@@ -382,8 +383,8 @@ function renderHUD(){
  setText("beds",`Beds ${state.unlocked} / ${rules.TOTAL}`);
  setText("carry",`${state.carrier?"Basket":"Produce"} ${state.carried} / ${rules.carryCapacity(state)}`);
  const equipment=rules.CARRIERS[state.carrier];
- $("vehicleLoad").hidden=!hasVehicle;
- setText("vehicleLoad",`${equipment.name} ${state.loaded} / ${rules.capacity(state)}`);
+ $("vehicleLoad").hidden=!hasVehicle&&!state.loaded;
+ setText("vehicleLoad",hasVehicle?`${equipment.name} ${state.loaded} / ${rules.capacity(state)}`:`Transport cargo ${state.loaded} · take to market`);
  rules.FIELDS.forEach((field,index)=>{
   const id=fieldButtons[index],button=$(id),owned=state.unlocked>field.start;
   button.hidden=index===0?state.unlocked<rules.STARTER_TOTAL:state.unlocked<field.start;
@@ -410,7 +411,7 @@ function renderHUD(){
  renderFieldActions(scene?.fieldPage??0);
  const route=scene?.destination?.kind;
  const movingCargo=scene?.vehicleActive||route==="board-vehicle"||route==="load-vehicle"||route==="unload-vehicle";
- const next=rules.CARRIERS[state.carrier+1];
+ const next=rules.nextCarrier(state);
  $("loadBtn").hidden=!hasVehicle;
  $("loadBtn").disabled=!scene||movingCargo||(broken?!state.loaded||state.carried>=rules.carryCapacity(state):!rules.canLoad(state));
  setText("loadBtn",broken?"Unload":"Load");
@@ -425,7 +426,13 @@ function renderHUD(){
   setText("upgradePrice",`${next.price} gold`);
   $("upgradeBtn").setAttribute("aria-label",`Buy ${next.name} for ${next.price} gold. Holds ${next.capacity} produce.`);
  }
- setText("settingsEquipment",`${equipment.name} · Capacity ${rules.capacity(state)}`);
+ const unavailable=rules.CARRIERS.findLastIndex((_,id)=>id>state.carrier&&rules.ownsCarrier(state,id)&&!rules.carrierUsable(state,id));
+ const repair=$("transportRepair"),brokenAsset=unavailable===4?"tractor":unavailable===3?"wheelbarrow":"";
+ repair.hidden=!brokenAsset;
+ if(brokenAsset&&repair.dataset.asset!==brokenAsset){
+  repair.dataset.asset=brokenAsset;repair.textContent="Inspect "+rules.CARRIERS[unavailable].name.toLowerCase();
+ }
+ setText("settingsEquipment",`${unavailable>=0?rules.CARRIERS[unavailable].name+" unavailable · Using ":""}${equipment.name} · Capacity ${rules.capacity(state)}`);
  $("bakeryBtn").hidden=state.bakery.level===0;
  if(scene)scene.updateStations();
  marketUI.render();
@@ -518,6 +525,8 @@ for(const id of cropOrder){
  $("seedLicenseList").append(row);
 }
 $("loadBtn").addEventListener("click",()=>scene?.goToLoad());
+$("transportRepair").addEventListener("click",()=>operationsUI.open("service",$("transportRepair").dataset.asset));
+$("manageTransport").addEventListener("click",()=>{settingsDialog.close();operationsUI.open("transport");});
 $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestead.open();});
 $("bakeryBtn").addEventListener("click",()=>openBakery());
 $("sellBtn").addEventListener("click",()=>scene?.goToMarket());
@@ -1090,7 +1099,7 @@ class LittleFarm extends Phaser.Scene{
   this.input.keyboard?.resetKeys();
   this.heroX=gate.x;this.heroY=gate.y;
   if(!(state.carrier===4&&ops.tractor(state).unavailable)){
-   if(state.carrier===4&&ops.recordTrip(state,Math.hypot(this.vehicleParkedAt.x-bay.x,this.vehicleParkedAt.y-bay.y)))save();
+   if(ops.recordTrip(state,Math.hypot(this.vehicleParkedAt.x-bay.x,this.vehicleParkedAt.y-bay.y)))save();
    this.vehicleField=page;this.vehicleParkedAt=bay;
   }
   this.facing="front";this.sideFlipped=false;
@@ -1365,7 +1374,7 @@ class LittleFarm extends Phaser.Scene{
   this.stationImage.setVisible(canUpgrade);
   this.stationText.setVisible(canUpgrade);
   this.stationShadow.setVisible(canUpgrade);
-  if(canUpgrade)this.stationText.setText(rules.CARRIERS[state.carrier+1].name);
+  if(canUpgrade)this.stationText.setText(rules.nextCarrier(state).name);
   const stock=Object.values(state.market.stock).reduce((total,count)=>total+count,0);
   this.marketImage.setFrame(stock===0?"empty":stock<12?"stocked":"full");
   const onShift=marketRules.status(state)==="working";
@@ -1376,7 +1385,7 @@ class LittleFarm extends Phaser.Scene{
  }
  goToUpgrade(){
   if(this.vehicleActive)return;
-  if(!rules.CARRIERS[state.carrier+1])return;
+  if(!rules.nextCarrier(state))return;
   if(!rules.canUpgrade(state)){feedback("Save more gold to upgrade.");return;}
   this.travelToField(0);
   this.goToStation("upgrade",UPGRADE);
@@ -1664,7 +1673,7 @@ class LittleFarm extends Phaser.Scene{
   this.actionType=result.action;this.actionFacingX=p.x-this.heroX;
   this.actionPoseUntil=this.time.now+460;
 
-  if(result.action==="plant"&&intent.waterAfterPlant){
+  if(result.action==="plant"&&intent.waterAfterPlant&&state.plots[index].phase==="planted"){
    this.waterTask=this.time.delayedCall(260,()=>{
     this.waterTask=null;
      this.destination={kind:"farm",index,crop:intent.crop};
@@ -1728,7 +1737,7 @@ class LittleFarm extends Phaser.Scene{
       if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
      if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
-     if(event.type==="process-start")this.estate.staffAction(event.staff||"processor",event.product,t);
+     if(event.type==="process-start")this.estate.staffAction(event.staff,event.product,t,event.facility);
      if(event.type==="ingredient")this.estate.staffAction(event.staff,event.ingredient,t);
      if(event.type==="processed")this.buildingEffect(event.facility,"✨",event.product);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
@@ -1925,7 +1934,9 @@ class LittleFarm extends Phaser.Scene{
   this.tintClock+=dt;uiClock+=dt;
   if(document.hidden)return;
   const now=Date.now();
+  const carrier=state.carrier;
   if(rules.update(state,now)){
+   if(carrier!==state.carrier)feedback(`${rules.CARRIERS[carrier].name} unavailable. Using ${rules.CARRIERS[state.carrier].name} · capacity ${rules.capacity(state)}.`);
    save();this.drawBeds();renderHUD();
   }
   if(this.tintClock>=500){

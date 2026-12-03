@@ -4,7 +4,6 @@
  const rules=window.SunpatchSimple,market=window.SunpatchMarket,bakery=window.SunpatchBakery;
  const $=id=>document.getElementById(id);
  const coins=amount=>`${amount.toLocaleString()} gold`;
- const shorter=tier=>Math.round((1-tier.rate)*100);
 
  function text(id,value){
   const element=$(id);
@@ -31,8 +30,8 @@
    const andField=rules.FIELDS[field],irrigation=rules.irrigationTier(farm,field);
    const nextIrrigation=rules.nextIrrigation(farm,field);
    text("irrigationTitle",`${andField.shortName} irrigation`);
-   text("irrigationCurrent",irrigation.rate<1?`${irrigation.name} · ${shorter(irrigation)}% less growing time`:irrigation.name);
-   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${Math.round(irrigation.rate*100)}% → ${Math.round(nextIrrigation.rate*100)}% growth time · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
+   text("irrigationCurrent",`${irrigation.name} · ${irrigation.labor} · ${Math.round(irrigation.rate*100)}% growth time${rules.wateringMode(farm,field)===0&&farm.irrigation[field]?" · Broken, water by hand":""}`);
+   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${nextIrrigation.labor} · ${Math.round(irrigation.rate*100)}% → ${Math.round(nextIrrigation.rate*100)}% growth time · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
    text("upgradeIrrigationBtn",nextIrrigation?coins(nextIrrigation.price):"Maxed");
    $("upgradeIrrigationBtn").disabled=!rules.canUpgradeIrrigation(farm,field);
 

@@ -170,11 +170,11 @@ function create(rules){
   const role=Math.max(rules.business.metrics(farm,"bakery:"+pen).level,rules.business.metrics(farm,"bakery:"+pen+"Hand").level);
   return crop==="wheat"&&level>=2&&opts().condition(farm,pen).condition>=65&&(role||opts().condition(farm,pen).grade||level>=3)?"premium":"standard";
  }
- function factoryGrade(farm,facility,lot){
+ function factoryGrade(farm,facility,lot,worker=specs().operator(farm,facility)){
   const condition=opts().condition(farm,facility);
   if(lot.organic&&lot.organic===sum(lot)&&certification(farm,"organic").active&&condition.condition>=70)return "organic";
   const tier=farm.bakery.factories[facility].tier;
-  const skill=rules.business.metrics(farm,"bakery:"+(specs().operator(farm,facility)||"processor")).level;
+  const skill=worker?rules.business.metrics(farm,"bakery:"+worker).level:0;
   return condition.condition>=65&&(lot.premium||lot.organic||lot.certified||tier>=3||condition.grade||skill)?"premium":"standard";
  }
  function recipeGrade(farm,lot,worker=""){
@@ -232,28 +232,61 @@ function create(rules){
   const thriving=window.filter(row=>row.cash>=12000&&row.net>=600&&row.revenue>=1700&&row.departments>=3&&row.stress<=1).length;
   farm.production.pressure=strained>=2?"struggling":thriving>=2?"thriving":"stable";
  }
- function contractOffer(farm){
-  if(farm.production.commercial.order)return farm.production.commercial.order;
-  const {done,missed,nextDay}=farm.production.commercial,date=day(farm);
-  if(farm.unlocked<24||date<nextDay||rules.business.score(farm)<60||
-   farm.production.pressure!=="thriving"&&done===0)return null;
+ function contractCapacity(farm,id){
+  const shelf=farm.market.stock[id]||0;
+  if(id==="milk"||id==="eggs"){
+   const pen=id==="milk"?"dairy":"coop";
+   const {pen:stock,tier}=specs().livestockInfo(farm,pen);
+   const crew=specs().staffing(farm,pen);
+   return shelf+(farm.production.reserve[id]||0)+(farm.bakery.pantry[id]||0)+
+    stock.stored+(tier?Math.min(tier.capacity,tier.quantity*stock.animals)*(crew.working?3:1):0);
+  }
+  const planted=farm.plots.slice(0,farm.unlocked).filter(plot=>plot.crop===id&&plot.phase!=="empty").length;
+  const assigned=farm.planters.reduce((count,worker,field)=>count+
+   (worker.crops.includes(id)&&rules.planterStatus(farm,field)==="working"?rules.STARTER_TOTAL/worker.crops.length:0),0);
+  const crated=farm.crates.reduce((sum,crate)=>sum+(crate.cargo[id]||0),0);
+  const trainedCrew=farm.fieldWorkers.filter((_,field)=>rules.fieldWorkerStatus(farm,field)==="working").length;
+  const hauling=opts().driverActive(farm)?opts().driverQuote(farm,farm.operations.driver.tier).throughput:0;
+  const deliverable=rules.capacity(farm)*(trainedCrew?3:2)+hauling;
+  const yieldPerBed=rules.CROPS[id].yield||3;
+  const nearTerm=(farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)+crated+Math.ceil(Math.max(2,planted,assigned)*yieldPerBed*(trainedCrew?2:1));
+  return shelf+Math.min(nearTerm,Math.max(deliverable,Math.ceil(farm.unlocked/2)));
+ }
+ function contractOffers(farm){
+  if(farm.production.commercial.order)return [farm.production.commercial.order];
+  const {done,missed,nextDay}=farm.production.commercial,date=day(farm),thriving=farm.production.pressure==="thriving";
+  if(farm.unlocked<24||date<nextDay||rules.business.score(farm)<60||!thriving&&!done)return [];
   const candidates=Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id));
   const plants=candidates.length?candidates:["carrot"],extra=Math.min(done,7);
-  const type=done%4,grade=done>=6&&type===3&&certification(farm,"organic").active?"organic":done>=3&&type===2?"premium":"standard";
-  const items={[plants[(date+done)%plants.length]]:25+extra*7};
-  if(farm.bakery.dairyLevel&&type!==1)items.milk=12+extra*3;
-  if(farm.bakery.coopLevel&&type!==3)items.eggs=18+extra*4;
-  if(Object.keys(items).length===1&&plants.length>1)items[plants[(date+done+1)%plants.length]]=12+extra*2;
-  const grades={};
-  if(type===0&&done>=4&&items.eggs&&certification(farm,"range").active)grades.eggs="certified";
-  if(type===2&&done>=4&&items.milk&&certification(farm,"dairy").active)grades.milk="certified";
-  const finance=Math.ceil(Object.entries(items).reduce((total,[id,count])=>total+unit(id)*count*PREMIUM[grades[id]||grade],0)*(1.55+Math.max(0,Math.min(done-missed,8))*.025));
-  return {name:grade==="organic"?"Organic grocer":["Country hotel","Riverbend restaurants","Northside cafés","Valley distributor"][type],
-   items,grade,grades,reward:finance,due:date+3,accepted:false};
+  const recent=farm.production.days.slice(-3);
+  const revenue=recent.reduce((sum,row)=>sum+row.revenue,0)/Math.max(1,recent.length);
+  const stalls=Object.values(farm.bakery.factories).reduce((sum,site)=>sum+site.tier,0);
+  const capacityBonus=thriving?Math.min(32,Math.floor(farm.unlocked/4)+stalls+Math.floor(revenue/2000)):0;
+  const types=thriving?[done%4,(done+1)%4,(done+2)%4]:[done%4];
+  return types.map((type,index)=>{
+   const grade=done>=6&&type===3&&certification(farm,"organic").active?"organic":done>=3&&type===2?"premium":"standard";
+   const strongest=[...plants].sort((a,b)=>contractCapacity(farm,b)-contractCapacity(farm,a)).slice(0,3);
+   const crop=strongest[(date+done+index)%strongest.length];
+   const quantities={[crop]:25+extra*7+capacityBonus};
+   if(farm.bakery.dairyLevel&&type!==1)quantities.milk=12+extra*3+Math.floor(capacityBonus/2);
+   if(farm.bakery.coopLevel&&type!==3)quantities.eggs=18+extra*4+Math.floor(capacityBonus/2);
+   if(Object.keys(quantities).length===1&&plants.length>1){
+    const second=strongest.find(id=>id!==crop);
+    if(second)quantities[second]=12+extra*2+Math.floor(capacityBonus/2);
+   }
+   const items=Object.fromEntries(Object.entries(quantities).map(([id,count])=>[id,Math.min(120,count,Math.floor(contractCapacity(farm,id)*1.25))]).filter(([,count])=>count>0));
+   const grades={};
+   if(type===0&&done>=4&&items.eggs&&certification(farm,"range").active)grades.eggs="certified";
+   if(type===2&&done>=4&&items.milk&&certification(farm,"dairy").active)grades.milk="certified";
+   const finance=Math.ceil(Object.entries(items).reduce((total,[id,count])=>total+unit(id)*count*PREMIUM[grades[id]||grade],0)*(1.55+Math.max(0,Math.min(done-missed,8))*.025));
+   return {key:String(type),name:grade==="organic"?"Organic grocer":["Country hotel","Riverbend restaurants","Northside cafés","Valley distributor"][type],
+    items,grade,grades,reward:finance,due:date+3,accepted:false};
+  }).filter(offer=>offer.reward>0);
  }
+ function contractOffer(farm){return contractOffers(farm)[0]||null;}
  function contractGrades(order,id){return order.grades?.[id]||order.grade;}
- function contract(farm,action){
-  const report=contractOffer(farm),state=farm.production.commercial;
+ function contract(farm,action,key){
+  const offers=contractOffers(farm),report=key===undefined?offers[0]:offers.find(offer=>offer.key===key),state=farm.production.commercial;
   if(!report)return fail("No commercial order is available.");
   if(action==="accept"&&!report.accepted){state.order={...report,accepted:true};return ok("Commercial order accepted.");}
   if(!report.accepted||!["fulfil","cancel"].includes(action))return fail("Accept the commercial order first.");
@@ -332,7 +365,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;

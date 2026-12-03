@@ -54,7 +54,8 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
-  const stopped=farm.business.suspended[mode]||rules.operations.condition(farm,mode).broken;
+  const broken=rules.operations.condition(farm,mode).broken;
+  const stopped=farm.business.suspended[mode]||broken;
   const heat=bakery.needsHeat(farm,job);
   const parts={mill:["Wheat store","Hopper","Millstones","Sifter","Flour sacks"],
    sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
@@ -78,6 +79,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
    · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}</p>
+   ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
 
@@ -121,6 +123,10 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    return;
   }
   const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:product;
+  if(verb==="repair"){
+   onRequirement({type:"condition",id:mode,amount:1},{view:"station",id:mode,product},names[mode]+" service");
+   return;
+  }
   if(verb.startsWith("product:")){product=verb.slice(8);render();return;}
   if(verb.startsWith("input:")){
    const [,from,key,amount]=verb.split(":");

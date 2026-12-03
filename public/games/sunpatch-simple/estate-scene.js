@@ -90,7 +90,7 @@
     this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time,visible,id,window.SunpatchSimple.operations.condition(farm,id).broken,farm.business.suspended[id]);
    }
    for(const [id,view] of Object.entries(this.staff)){
-    const target=bakery.STAFF[id].facility||bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
+    const target=bakery.STAFF[id].facility||view.job?.facility||bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
     const workshop=Boolean(bakery.STAFF[id].facility)||id==="processor";
     const atFactory=workshop&&this.layouts[target]?.visible;
     const anchor=atFactory?anchors[target]:positions[id];
@@ -164,12 +164,12 @@
    return Object.entries(factories).some(([id,point])=>this.layouts[id].visible&&this.layouts[id].level>0&&
     Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5);
   }
-  staffAction(id,resource,time){
+  staffAction(id,resource,time,facility){
    const worker=this.staff[id];
    if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
    worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
    const animal=id.startsWith("dairy")||id.startsWith("coop");
-   worker.job={start:time,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
+   worker.job={start:time,facility,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
   }
   setLight(alpha){Object.values(this.layouts).forEach(view=>view.windowLight.setAlpha(alpha*.75));}
   anchor(id){return anchors[id]||null;}
