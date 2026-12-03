@@ -57,7 +57,6 @@ function mount({getFarm,onChange,onManage}){
      <div class="kitchen-oven-hood"></div><div class="kitchen-ovens"></div>
     </section>
     <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
-    <div class="kitchen-assistant" hidden aria-label="Baker on shift"><span class="kitchen-person"></span><span class="kitchen-carry"></span></div>
    </div>
    <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
    <p class="kitchen-status" role="status" aria-live="polite"></p>
@@ -65,8 +64,8 @@ function mount({getFarm,onChange,onManage}){
  const find=selector=>dialog.querySelector(selector);
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
   recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf"),
-  wallet=find(".kitchen-wallet"),staff=find(".kitchen-assistant"),status=find(".kitchen-status");
- let selected="",staffTimer=0,mixing=null;
+  wallet=find(".kitchen-wallet"),status=find(".kitchen-status");
+ let selected="";
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>item.from==="market"?farm.market.stock[item.id]||0:farm.bakery.pantry[item.id]||0;
  function update(node,key,build){
@@ -84,7 +83,6 @@ function mount({getFarm,onChange,onManage}){
  function note(message){if(status.textContent!==message)status.textContent=message;}
  function choose(id){
   if(id===selected)return;
-  stopMix();
   const farm=getFarm();
   selected=id;note("");
   if(farm.bakery.prep&&farm.bakery.prep.recipe!==id&&bakery.cancelPrep(farm))onChange({ok:true,action:"cancelPrep"});
@@ -122,7 +120,7 @@ function mount({getFarm,onChange,onManage}){
   if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
-  const added=batch?.added||[],phase=batch?.mixed?"pan":"ingredients";
+  const added=batch?.added||[],stirs=batch?.stirs||0,phase=batch?.mixed?"pan":"ingredients";
   update(wallet,String(farm.coins),()=>[polish.gold(farm.coins)]);
   update(recipes,owned.join(",")+":"+selected,()=>owned.length?owned.map(id=>{
    const button=touch("recipe",id,bakery.RECIPES[id].name,"kitchen-recipe");
@@ -171,19 +169,21 @@ function mount({getFarm,onChange,onManage}){
    chip.append(picture(id,34),make("b","",complete?"✓":String(qty)));button.append(chip);
    return button;
   }));
-  update(mix,JSON.stringify([selected,phase,added]),()=>{
+  update(mix,JSON.stringify([selected,phase,added,stirs]),()=>{
    if(!recipe)return [];
    const ready=added.length===inputs.length;
-   const station=touch("mix",undefined,craft[selected][0]+" · hold or stir","kitchen-mixer");
+   const station=touch("mix",undefined,craft[selected][0]+" · tap to mix, "+stirs+" of "+bakery.MIX_TAPS,"kitchen-mixer");
    station.dataset.phase=phase;station.disabled=phase!=="ingredients"||!ready;
    const bowl=make("span",phase==="pan"?"kitchen-pan":"kitchen-bowl");bowl.dataset.fill=String(added.length>0);
    if(phase==="pan")bowl.dataset.shape=craft[selected][2];
    else{
+    station.style.setProperty("--mix",stirs/bakery.MIX_TAPS);
+    station.dataset.stirs=stirs;
     const contents=make("span","kitchen-batter");
     contents.append(...added.map(index=>picture(inputs[index].id,17)));
-    bowl.append(contents,make("span","kitchen-stir-track"));
+    bowl.append(contents,make("span","kitchen-stir-track"),make("span","kitchen-whisk"));
    }
-   station.append(bowl,make("span","",phase==="pan"?"Tap an oven":ready?"Hold to mix":"Add ingredients"));
+   station.append(bowl,make("span","",phase==="pan"?"Tap an oven":ready?"Tap to mix · "+stirs+"/"+bakery.MIX_TAPS:"Add ingredients"));
    return [station];
   });
 
@@ -212,72 +212,7 @@ function mount({getFarm,onChange,onManage}){
    item.append(picture(id,46),make("b","",String(count)));
    return item;
   }));
-  staff.hidden=bakery.staffStatus(farm,"baker")!=="working"&&bakery.staffStatus(farm,"counter")!=="working";
  }
- function events(items){
-  if(!dialog.open)return;
-  for(const event of items){
-   if(!["baker","counter"].includes(event.staff)||event.type==="staff-paid")continue;
-   const product=event.recipe||Object.keys(event.order?.items||{})[0];
-   staff.dataset.task={ "staff-baking":"prep","staff-tended":"oven","staff-unloaded":"shelf","staff-served":"counter" }[event.type]||"";
-   const logo=product&&picture(product,31);
-   staff.lastElementChild.replaceChildren(...(logo?[logo]:[]));
-   if(event.earned)polish.reward(staff,wallet,dialog);
-   clearTimeout(staffTimer);
-   staffTimer=setTimeout(()=>{staff.dataset.task="";staff.lastElementChild.replaceChildren();},1150);
-  }
-  render();
- }
- function stopMix(){
-  if(!mixing)return;
-  cancelAnimationFrame(mixing.frame);
-  mixing.button.style.removeProperty("--mix");
-  delete mixing.button.dataset.stirring;
-  mixing=null;
- }
- function startMix(button,owner){
-  if(mixing||button.disabled)return;
-  const started=performance.now();
-  mixing={button,owner,angle:null,turn:0};
-  button.dataset.stirring="true";
-  function progress(now){
-   if(!mixing||!dialog.open||!button.isConnected){stopMix();return;}
-   const amount=Math.min(1,Math.max((now-started)/1550,Math.min((now-started)/1000,mixing.turn/(Math.PI*2))));
-   button.style.setProperty("--mix",amount);
-   if(amount<1){mixing.frame=requestAnimationFrame(progress);return;}
-   stopMix();
-   const result=bakery.mixPrep(getFarm());
-   if(result.ok){
-    onChange(result);render();
-    if(!motion.matches)mix.querySelector(".kitchen-pan")?.animate([{transform:"scale(.82)",opacity:.62},{transform:"scale(1)",opacity:1}],280);
-   }
-  }
-  mixing.frame=requestAnimationFrame(progress);
- }
- dialog.addEventListener("pointerdown",event=>{
-  const button=event.target.closest("[data-kitchen=mix]");
-  if(!button||button.disabled||!event.isPrimary||event.button!==0)return;
-  button.setPointerCapture(event.pointerId);
-  startMix(button,event.pointerId);
- });
- dialog.addEventListener("pointermove",event=>{
-  if(mixing?.owner!==event.pointerId||motion.matches)return;
-  const {left,top,width,height}=mixing.button.getBoundingClientRect();
-  const dx=event.clientX-left-width/2,dy=event.clientY-top-height/2;
-  if(Math.hypot(dx,dy)<9)return;
-  const angle=Math.atan2(dy,dx);
-  if(mixing.angle!==null)mixing.turn+=Math.abs(Math.atan2(Math.sin(angle-mixing.angle),Math.cos(angle-mixing.angle)));
-  mixing.angle=angle;
- });
- for(const name of ["pointerup","pointercancel","lostpointercapture"]){
-  dialog.addEventListener(name,event=>{if(mixing?.owner===event.pointerId)stopMix();});
- }
- dialog.addEventListener("keydown",event=>{
-  if(event.code!=="Space"||event.target.dataset.kitchen!=="mix"||event.target.disabled)return;
-  event.preventDefault();startMix(event.target,"Space");
- });
- dialog.addEventListener("keyup",event=>{if(event.code==="Space"&&mixing?.owner==="Space")stopMix();});
- dialog.addEventListener("close",stopMix);
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-kitchen]");
   if(!button||button.disabled)return;
@@ -293,7 +228,17 @@ function mount({getFarm,onChange,onManage}){
    if(result.ok){fly(bakery.recipeInputs(selected)[Number(value)].id,button,mix,true);note("");}
   }
   if(action==="mix"){
-   if(event.detail===0)startMix(button,"assistive");
+   result=bakery.mixPrep(farm);
+   if(result.ok){
+    onChange(result);render();
+    if(!motion.matches){
+     mix.querySelector(".kitchen-whisk")?.animate([
+      {transform:"translate(-19px,4px) rotate(-50deg)"},{transform:"translate(14px,-3px) rotate(35deg)"},
+      {transform:"translate(-5px,0) rotate(-18deg)"}],230);
+     const batter=mix.querySelector(".kitchen-batter,.kitchen-pan");
+     batter?.animate([{transform:"scale(.78,.94)"},{transform:"scale(1.07,.92)"},{transform:"scale(1)"}],250);
+    }
+   }
    return;
   }
   if(action==="oven"){
@@ -353,8 +298,8 @@ function mount({getFarm,onChange,onManage}){
   render();
  }
  document.body.append(dialog);
- return {open,render,events,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();},
-  reset(){stopMix();selected="";note("");}};
+ return {open,render,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();},
+  reset(){selected="";note("");}};
 }
 window.SunpatchKitchen={mount};
 })();

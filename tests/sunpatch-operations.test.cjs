@@ -235,7 +235,7 @@ test("v14 migration preserves livestock, inventory, workers, ovens, trailers and
  old.fieldWorkers[0]={hired:true,paidUntil:DAY};
  old.market.stock={corn:80};
  const farm=roundTrip(old);
- assert.equal(farm.version,15);
+ assert.equal(farm.version,16);
  assert.equal(farm.coins,old.coins);
  assert.equal(farm.dayClock,old.dayClock);
  assert.deepEqual(farm.fieldWorkers,old.fieldWorkers);
@@ -262,7 +262,7 @@ test("bakery preparation consumes individual ingredients, survives reload, and n
  farm=roundTrip(farm);
  assert.deepEqual(farm.bakery.prep.added,[0]);
  inputs.slice(1).forEach((_,index)=>assert.ok(bakery.prepareIngredient(farm,id,index+1).ok));
- assert.ok(bakery.mixPrep(farm).ok);
+ for(let tap=1;tap<=bakery.MIX_TAPS;tap++)assert.ok(bakery.mixPrep(farm).ok);
  ops.wear(farm,"oven:0",100);
  assert.equal(bakery.placePreparedBake(farm,0).ok,false);
  assert.ok(bakery.placePreparedBake(farm,1).ok);

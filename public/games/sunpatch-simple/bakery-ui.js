@@ -440,11 +440,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
    const config=bakery.FACILITIES[id],factory=state.factories[id];
    const tier=config.tiers[factory.tier],next=config.tiers[factory.tier+1];
    const condition=window.SunpatchSimple.operations.condition(farm,id);
-   setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${condition.label}`:"Construction site");
+   setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${farm.business.suspended[id]?"Paused":condition.label}`:"Construction site");
    entry.service.hidden=!tier;
    setText(entry.service,condition.broken?"Repair":"Service");
    setText(entry.status,!state.level?"Build the bakery first":next?.beds>farm.unlocked?`Requires ${next.beds} beds`:
-    next?`Next tier · ${next.queue} batch slots`:"Fully upgraded");
+    next?`Queue ${tier?.queue||0} → ${next.queue} · Output bonus +${tier?.bonus||0} → +${next.bonus} · Run time ${Math.round((tier?.rate||1)*100)}% → ${Math.round(next.rate*100)}%${next.bonus===3?` · Unstaffed: 20% longer · Operator base wage ${gold(bakery.STAFF.processor.dailyWage)}/day`:""}`:"Fully upgraded");
    entry.upgrade.hidden=!next;
    entry.upgrade.disabled=!next||!bakery.canUpgradeFactory(farm,id);
    if(next)setText(entry.upgrade,`${tier?"Upgrade":"Build"} · ${gold(next.price)}`);
@@ -563,7 +563,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
  function renderUpgrades(farm){
   const state=farm.bakery;
   for(const [id,upgrade] of Object.entries(upgrades)){
-   const entry=upgradeCards[id],tier=upgrade.tiers[state[upgrade.level]];
+   const entry=upgradeCards[id],level=state[upgrade.level],tier=upgrade.tiers[level];
    const next=upgrade.next(farm);
    const owns=Boolean(tier);
    const isOven=id==="bakery";
@@ -576,7 +576,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService}){
    const details=owns?`${tier.name} · ${capacity(tier)}`:isOven?"Open a farm-to-counter bakery.":
     id==="dairy"?"Raise cattle to produce milk for baking and butter.":"Raise hens to collect eggs while you play.";
    setText(entry.summary,details);
-   setText(entry.details,next?`Next: ${next.name} · ${capacity(next)}`:"Fully upgraded");
+   setText(entry.details,next?`Next: ${next.name} · ${capacity(next)}${isOven?` · ${tier?.slots||0} → ${next.slots} ovens · ${tier?.orderLimit||0} → ${next.orderLimit} orders · Time ${Math.round((tier?.bakeMultiplier||1)*100)}% → ${Math.round(next.bakeMultiplier*100)}% · Recommended staff ${level>=4?2:level?1:0} → ${level+1>=4?2:1}${level===3?` · Counter base wage ${gold(bakery.STAFF.counter.dailyWage)}/day`:""}`:""}`:"Fully upgraded");
    const gate=[
     next?.beds>farm.unlocked?`${farm.unlocked} / ${next.beds} beds`:"",
     next?.harvests>farm.harvests?`${farm.harvests} / ${next.harvests} harvests`:"",

@@ -283,7 +283,7 @@ test("v10 livestock keep upgrades, animals, pantry and their pending batch",()=>
  const current=farm(),old={...current,version:10,carrier:4,trailers:3,loaded:100,loadedByCrop:{carrot:100},
   bakery:{level:2,dairyLevel:3,coopLevel:2,clock:6000,nextMilkAt:7000,nextEggAt:7500,pantry:{milk:5,eggs:4}}};
  const state=farmRules.normalize(old);
- assert.equal(state.version,15);
+ assert.equal(state.version,16);
  assert.equal(state.loaded,100);
  assert.equal(state.bakery.dairyLevel,3);
  assert.equal(state.bakery.coopLevel,2);

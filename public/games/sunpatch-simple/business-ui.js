@@ -1,0 +1,87 @@
+/* The office and field notices share quotes from the business rules. */
+(function(){
+"use strict";
+const rules=window.SunpatchSimple,ops=rules.operations,business=rules.business;
+const coin=amount=>window.SunpatchPolish.gold(amount).outerHTML;
+const path="/games/sunpatch-simple/sprites/";
+const atlas={
+ expansion:{url:path+"expansion_frames.webp",width:1280,height:832},
+ estate:{url:path+"estate_frames.webp",width:1280,height:704},
+ carry:{url:path+"carry_frames.webp",width:2048,height:1320},
+ farm:{url:"/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",width:768,height:1024}
+};
+const sprites={bakery:["expansion",0,0,320,320],dairy:["expansion",320,320,320,320],coop:["expansion",640,320,320,320],
+ market:["expansion",640,0,320,320],trailers:["expansion",960,320,320,320],tractor:["carry",1110,264,356,177],
+ mill:["estate",0,0,320,320],sugarworks:["estate",320,0,320,320],gristmill:["estate",640,0,320,320],
+ creamery:["estate",960,0,320,320],house:["farm",0,0,256,256],irrigation:["farm",256,768,256,256]};
+function sprite(id){
+ const [kind,x,y,w,h]=sprites[id.split(":")[0]]||sprites.bakery;
+ const {url,width,height}=atlas[kind],scale=78/Math.max(w,h);
+ return `<span aria-hidden="true" class="business-sprite" style="width:${w*scale}px;height:${h*scale}px;background-image:url(${url});background-size:${width*scale}px ${height*scale}px;background-position:${-x*scale}px ${-y*scale}px"></span>`;
+}
+function mount({getFarm,onChange,onOpen,resetInput}){
+ const dialog=document.createElement("dialog");
+ dialog.className="farm-dialog business-notice";
+ dialog.setAttribute("aria-labelledby","businessNotice");
+ document.body.append(dialog);
+ let item=null,after=0;
+ const button=(id,label)=>`<button type="button" data-notice="${id}">${label}</button>`;
+ function tick(farm,available){
+  if(!available||dialog.open||farm.dayClock<after)return;
+  const asset=business.nextAlert(farm),report=business.nextIncident(farm);
+  if(!asset&&!report)return;
+  item=asset&&(asset.stage>=2||!report)?{asset}:{report};
+  if(item.asset){
+   const direct=farm.coins>=asset.service+rules.seedReserve(farm);
+   const deal=business.supplierQuote(farm,asset.service);
+   dialog.innerHTML=`<header class="business-header">${sprite(asset.id)}<div><h2 id="businessNotice" tabindex="-1">${asset.name}</h2>
+    <strong>${asset.label} · ${asset.condition}%</strong></div></header>
+    <p><strong>${asset.issue}</strong></p><p>${asset.consequence} ${asset.downtime}</p>
+    <div class="operations-summary"><div>${asset.broken?"Repair now":"Preventive service"} ${coin(asset.service)}</div>
+     ${asset.broken?"":`<div>After failure ${coin(asset.repair)}</div>`}</div>
+    <div class="dialog-actions">${direct?button("service",asset.broken?"Authorize repair":"Service now"):""}
+    ${deal.eligible?button("terms","Negotiate"):!direct?button("finance","Funding options"):""}
+    ${button("inspect","Inspect equipment")}${button("remind","Remind me later")}${button("ignore","Ignore")}</div>`;
+  }else{
+   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious?"Urgent incident":"Incident report"}</h2>
+    <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
+    <p>Estimated cost ${coin(report.amount)}</p><div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Dismiss")}</div>`;
+  }
+  resetInput();dialog.showModal();dialog.querySelector("#businessNotice").focus();
+ }
+ function close(){
+  if(dialog.open)dialog.close();
+  item=null;
+ }
+ function act(action){
+  if(!item)return;
+  const farm=getFarm(),{asset,report}=item;
+  let next;
+  if(asset){
+   if(action==="service"){
+    const result=ops.service(farm,asset.id,"service");
+    if(!result.ok)next=["terms","service|"+asset.id];
+   }else{
+    business.acknowledge(farm,asset.id,action==="remind"?"remind":action==="ignore"?"ignore":"inspect");
+    if(action==="inspect")next=["service",asset.id];
+    if(action==="terms"||action==="finance")next=["terms","service|"+asset.id];
+   }
+  }else{
+   business.seeIncident(farm,report.id);
+   if(action==="incident")next=["incidents",String(report.id)];
+  }
+  after=farm.dayClock+5000;
+  close();onChange();
+  if(next)onOpen(...next);
+ }
+ dialog.addEventListener("click",event=>{
+  const action=event.target.closest("[data-notice]")?.dataset.notice;
+  if(action)act(action);
+ });
+ dialog.addEventListener("cancel",event=>{event.preventDefault();act(item?.asset?"remind":"ignore");});
+ return {tick,isOpen:()=>dialog.open,close(){
+  close();after=0;
+ }};
+}
+window.SunpatchBusinessUI={mount,sprite};
+})();

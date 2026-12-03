@@ -73,3 +73,13 @@
 }
 .operations-dialog nav {flex-wrap:nowrap;overflow-x:auto;}
 .operations-dialog nav button {white-space:nowrap;padding-inline:9px;font-size:.82rem;}
+
+.business-notice {width:min(430px,calc(100% - 20px));}
+.business-header {display:flex;align-items:center;gap:14px;}
+.business-header h2,.business-notice h2 {margin:0;}
+.business-sprite {display:inline-block;flex:none;background-repeat:no-repeat;}
+.business-notice .dialog-actions {gap:6px;}
+.business-notice button {min-height:44px;}
+.business-checklist {padding-inline-start:1.25rem;margin-block:6px;font-size:.81rem;}
+.business-checklist [data-met=false] {color:#823c2d;}
+.business-finance {margin-bottom:9px;}
