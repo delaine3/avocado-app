@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const amount=/(?:🪙|🟡)\s*\+?\s*[\d,]+|[\d,]+\s+gold\b/gi;
+const amount=/(?:🪙|🟡)\s*[+\-−]?\s*\d+(?:[,\.\u00a0\u202f]\d+)*|[+\-−]?\d+(?:[,\.\u00a0\u202f]\d+)*(?:\s+gold\b|\s*🪙|[-‑]coin\b)/gi;
 const coinPath="/games/sunpatch-simple/sprites/gold_coin.webp";
 const phases=[
  [0,"Dawn",251,169,119,.19,1.02,.27],
@@ -29,6 +29,14 @@ function showDay(clock,duration){
  if(hud.firstElementChild.textContent!==symbol)hud.firstElementChild.textContent=symbol;
  return windows;
 }
+function gold(value,source){
+ const span=document.createElement("span"),spoken=document.createElement("span"),img=new Image();
+ span.className="gold-amount";span.setAttribute("role","img");
+ span.dataset.value=value.toLocaleString();span.setAttribute("aria-label",span.dataset.value+" gold");
+ spoken.className="gold-readable";spoken.textContent=source??span.dataset.value+" gold";
+ img.src=coinPath;img.alt="";img.className="gold-icon";
+ span.append(spoken,img);return span;
+}
 function decorate(node){
  if(node.nodeType!==Node.TEXT_NODE||!node.parentElement||
   node.parentElement.closest(".gold-amount,script,style,select,option,textarea,[data-no-coins]"))return;
@@ -40,14 +48,8 @@ function decorate(node){
  let start=0;
  for(const match of value.matchAll(amount)){
   result.append(value.slice(start,match.index));
-  const span=document.createElement("span"),spoken=document.createElement("span"),img=new Image();
-  span.className="gold-amount";
-  span.setAttribute("role","img");
-  span.dataset.value=Number(match[0].replace(/[^\d]/g,"")).toLocaleString();
-  span.setAttribute("aria-label",span.dataset.value+" gold");
-  spoken.className="gold-readable";spoken.textContent=match[0];
-  img.src=coinPath;img.alt="";img.className="gold-icon";
-  span.append(spoken,img);result.append(span);
+  const n=Number(match[0].replace(/[^\d]/g,""));
+  result.append(gold(/[-−]\s*\d/.test(match[0])?-n:n,match[0]));
   start=match.index+match[0].length;
  }
  result.append(value.slice(start));
@@ -87,17 +89,17 @@ function pulse(container,input,output,kind){
  if(motion.matches)setTimeout(()=>flow.remove(),850);
  else flow.addEventListener("animationend",event=>{if(event.target===flow)flow.remove();});
 }
-function reward(source){
- const target=document.getElementById("coin"),origin=source?.getBoundingClientRect();
+function reward(source,target=document.getElementById("coin"),layer=document.body){
+ const origin=source?.getBoundingClientRect();
  if(!target||!origin||motion.matches)return;
  const end=target.getBoundingClientRect();
  for(let i=0;i<3;i++){
   const piece=icon("gold",18);piece.classList.add("gold-flight");
   piece.style.left=origin.left+origin.width/2+i*8+"px";piece.style.top=origin.top+origin.height/2+"px";
-  document.body.append(piece);
+  layer.append(piece);
   piece.animate([{transform:"translate(0, 0)",opacity:1},{transform:`translate(${end.left-origin.left-origin.width/2-i*8}px, ${end.top-origin.top-origin.height/2}px) scale(.58)`,opacity:.5}],
    {duration:480+i*75,easing:"ease-in",fill:"forwards"}).finished.then(()=>piece.remove(),()=>piece.remove());
  }
 }
-window.SunpatchPolish={showDay,processStrip,pulse,reward};
+window.SunpatchPolish={gold,showDay,processStrip,pulse,reward};
 })();

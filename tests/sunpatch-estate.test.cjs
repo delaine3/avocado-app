@@ -1,5 +1,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
+const {readFileSync}=require("node:fs");
+const {runInNewContext}=require("node:vm");
 const rules=require("../public/games/sunpatch-simple/core.js");
 require("../public/games/sunpatch-simple/market-core.js");
 const bakery=require("../public/games/sunpatch-simple/bakery-core.js");
@@ -9,6 +11,39 @@ function estate(level=3){
  return {...rules.initial(),coins:200000,unlocked:48,harvests:160,
   farmhouse:rules.HOUSE_TIERS.length-1,bakery:{...bakery.initial(),level}};
 }
+
+test("livestock taps and fence collisions are confined to the Golden Acre yard",()=>{
+ const window={SunpatchSimple:rules,matchMedia:()=>({matches:false})};
+ const source=readFileSync(require.resolve("../public/games/sunpatch-simple/expansions-scene.js"),"utf8");
+ runInNewContext(source,{window});
+ const {ExpansionScenery,anchors,livestockField}=window.SunpatchExpansionScene;
+ assert.equal(rules.FIELDS[livestockField].name,"Golden Acre");
+ const scenery=Object.create(ExpansionScenery.prototype);
+ const sprite=(visible=false)=>({visible,getBounds:()=>({contains:()=>false})});
+ scenery.yard={visible:true};
+ scenery.dairy={sprite:sprite()};scenery.coop={sprite:sprite()};
+ scenery.indicators={dairy:sprite(),coop:sprite()};
+ scenery.cows=[];scenery.hens=[];
+ scenery.house={main:sprite(),wings:[]};scenery.bakeryLabel=sprite();
+ const farm=estate();
+ farm.bakery.dairyLevel=farm.bakery.coopLevel=2;
+ for(const id of ["dairy","coop"]){
+  const {x,y}=anchors[id];
+  assert.equal(scenery.hit(x,y+70),id);
+  assert.equal(scenery.blocked(farm,x,y-20),true);
+  assert.equal(scenery.blocked(farm,x,445),false,"gate stays open");
+  assert.equal(scenery.blocked(farm,x+45,445),true,"fence next to gate blocks movement");
+  assert.equal(scenery.blocked(farm,x,550),false,"through road stays open");
+ }
+ for(const [x,y] of [[1790,282],[431,230]]){
+  assert.equal(scenery.hit(x,y),null);
+  assert.equal(scenery.blocked(farm,x,y),false);
+ }
+ scenery.yard.visible=false;
+ farm.unlocked=rules.FIELDS[livestockField].start;
+ assert.equal(scenery.hit(anchors.dairy.x,anchors.dairy.y+70),null);
+ assert.equal(scenery.blocked(farm,anchors.dairy.x+45,445),false);
+});
 
 test("flour mill draws from delivered wheat first and queues subsequent batches",()=>{
  const farm=estate();
@@ -90,7 +125,7 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  assert.ok(farm.bakery.nextMilkAt>0);
  bakery.tick(farm,26000,NOW+1000);
  assert.equal(farm.bakery.pantry.milk,2);
- assert.equal(farm.bakery.livestock.dairy.automatic,false);
+ assert.equal(farm.bakery.livestock.dairy.equipment,false);
  assert.equal(farm.bakery.livestock.coop.stored,0);
  const overdue=NOW+rules.WORKER_DAY_MS*5;
  farm.dayClock=overdue;

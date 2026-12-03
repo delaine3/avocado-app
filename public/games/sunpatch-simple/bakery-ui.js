@@ -350,7 +350,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
      tend.setAttribute("aria-label",`Tend ${definition.name} in the oven`);
      setText(tend,"♨ Tend");
      tend.hidden=true;
-     item.append(tend);
+     const unload=actionButton("unload-bake",job.id);
+     unload.classList.add("bakery-unload");
+     setText(unload,"Lift tray");
+     unload.hidden=true;
+     item.append(tend,unload);
     }
     list.append(item);
    }
@@ -366,7 +370,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
    setText(item.querySelector(".bakery-timer"),seconds(job.dueAt-clock));
    const factoryStage=clock<job.startedAt?"Queued":clock>=job.dueAt?"Waiting for pantry space":"Processing";
    setText(item.querySelector(".bakery-job-stage"),stage?.label||`${factoryStage} · ×${job.count}`);
-   if(ovenState)item.querySelector(".bakery-tend").hidden=!stage?.readyToTend;
+   if(ovenState){
+    item.querySelector(".bakery-tend").hidden=!stage?.readyToTend;
+    item.querySelector(".bakery-unload").hidden=!job.manual||stage?.label!=="Ready";
+   }
   }
  }
 
@@ -378,7 +385,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
   if(rack.dataset.state!==rackKey){
    rack.dataset.state=rackKey;
    rack.replaceChildren(...Array.from({length:slots},(_,index)=>{
-    const job=state.jobs[index],slot=make("span","oven-slot"),label=make("small","",String(index+1));
+    const job=state.jobs.find(job=>job.slot===index),slot=make("span","oven-slot"),label=make("small","",String(index+1));
     slot.dataset.occupied=String(Boolean(job));
     slot.title=job?bakery.RECIPES[job.recipe].name+" · "+bakery.bakeStage(state,job).label:"Oven "+(index+1)+" empty";
     if(job){const product=window.SunpatchEstateArt.icon(job.recipe,25);if(product)slot.append(product);}
@@ -618,6 +625,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse}){
   "unlock-recipe":bakery.unlockRecipe,
   bake:bakery.bake,
   "tend-bake":bakery.tendBake,
+  "unload-bake":bakery.unloadBake,
   "buy-wheat":farm=>bakery.buySupply(farm,"wheat"),
   process:bakery.process,
   "upgrade-factory":bakery.upgradeFactory,

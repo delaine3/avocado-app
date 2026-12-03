@@ -12,7 +12,8 @@
   creamery:{field:2,x:2370,y:276,title:"Creamery",tone:0x657e81}
  };
  const anchors=Object.fromEntries(Object.entries(factories).map(([id,{x,y}])=>[id,{x,y}]));
- const positions={dairy:{x:1910,y:436},coop:{x:469,y:307},baker:{x:1990,y:476},processor:{x:503,y:468}};
+ const livestock=window.SunpatchExpansionScene;
+ const positions={dairy:{x:livestock.anchors.dairy.x,y:466},coop:{x:livestock.anchors.coop.x,y:466},baker:{x:1990,y:476},processor:{x:503,y:468}};
  const iconNames=new Set([
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","milk","butter","eggs","cream","gold",
@@ -90,7 +91,8 @@
    for(const [id,view] of Object.entries(this.staff)){
     const atFactory=id==="processor"&&this.layouts[target]?.visible;
     const anchor=atFactory?anchors[target]:positions[id];
-    const working=bakery.staffStatus(farm,id)==="working";
+    const working=bakery.staffStatus(farm,id)==="working"&&
+     (id!=="dairy"&&id!=="coop"||window.SunpatchSimple.fieldOpened(farm,livestock.livestockField));
     view.picture.setVisible(working);view.shadow.setVisible(working);
     if(!working){view.carry.setVisible(false);continue;}
     const phase=Math.floor(time/400)%4;
@@ -162,7 +164,8 @@
    const worker=this.staff[id];
    if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
    worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
-   worker.job={start:time,dx:id==="dairy"?-46:36,dy:id==="baker"?17:-18};
+   const animal=id==="dairy"||id==="coop";
+   worker.job={start:time,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
   }
   setLight(alpha){Object.values(this.layouts).forEach(view=>view.windowLight.setAlpha(alpha*.75));}
   anchor(id){return anchors[id]||null;}
