@@ -37,6 +37,50 @@ function gold(value,source){
  img.src=coinPath;img.alt="";img.className="gold-icon";
  span.append(spoken,img);return span;
 }
+let balance,deltaTimer,blockerID=0;
+function wallet(value){
+ const box=document.getElementById("farmWallet"),home=document.getElementById("walletHome");
+ const dialogs=[...document.querySelectorAll("dialog[open]")];
+ const target=dialogs.at(-1)||home;
+ if(box.parentElement!==target)target.prepend(box);
+ const count=box.querySelector("#coin"),change=box.querySelector("#walletDelta");
+ if(value===balance)return;
+ count.textContent=value.toLocaleString();
+ if(balance!==undefined){
+  const amount=value-balance;
+  change.classList.toggle("income",amount>0);
+  change.replaceChildren(gold(amount,amount>0?"+"+amount+" gold":undefined));
+  change.setAttribute("aria-label",amount>0?amount+" gold gained":(-amount)+" gold spent");
+  change.hidden=false;
+  if(!motion.matches){change.getAnimations().forEach(animation=>animation.cancel());change.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],1850); }
+  clearTimeout(deltaTimer);
+  deltaTimer=setTimeout(()=>{change.hidden=true;},1850);
+ }
+ balance=value;
+}
+function blockerContent(farm,cost,reasons=[],protectSeeds=true){
+ const info=window.SunpatchSimple.affordability(farm,cost,reasons,protectSeeds);
+ const node=document.createElement("small");
+ node.className="action-blockers";
+ if(info.shortfall)node.append(gold(info.shortfall)," short");
+ if(info.shortfall&&info.reserve)node.append(info.shortfall?" · ":"",gold(info.reserve)," reserved for seeds");
+ if(reasons.length)node.append(info.shortfall?" · ":"",reasons.join(" · "));
+ return node;
+}
+function explain(button,farm,cost=0,reasons=[],protectSeeds=true){
+ if(!button)return;
+ const note=button.nextElementSibling?.matches("[data-action-note]")?button.nextElementSibling:null;
+ const content=button.disabled&&!button.hidden?blockerContent(farm,cost,reasons,protectSeeds):null;
+ if(!content?.textContent){
+  if(note){if(button.getAttribute("aria-describedby")===note.id)button.removeAttribute("aria-describedby");note.remove();}
+  return;
+ }
+ if(note?.innerHTML===content.innerHTML)return;
+ content.dataset.actionNote="";
+ content.id=note?.id||"sunpatch-blocker-"+(++blockerID);
+ if(note)note.replaceWith(content);else button.after(content);
+ if(!button.hasAttribute("aria-describedby"))button.setAttribute("aria-describedby",content.id);
+}
 function decorate(node){
  if(node.nodeType!==Node.TEXT_NODE||!node.parentElement||
   node.parentElement.closest(".gold-amount,script,style,select,option,textarea,[data-no-coins]"))return;
@@ -101,5 +145,6 @@ function reward(source,target=document.getElementById("coin"),layer=document.bod
    {duration:480+i*75,easing:"ease-in",fill:"forwards"}).finished.then(()=>piece.remove(),()=>piece.remove());
  }
 }
-window.SunpatchPolish={gold,showDay,processStrip,pulse,reward};
+new MutationObserver(()=>{if(balance!==undefined)wallet(balance);}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
+window.SunpatchPolish={wallet,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
 })();

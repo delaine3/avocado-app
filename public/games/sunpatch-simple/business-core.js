@@ -237,9 +237,9 @@ function create(rules){
  }
  function unpledgedSale(farm,id){
   if(id==="trailers"&&farm.trailers){
-   const trailer=rules.TRAILERS[farm.trailers-1],capacity=rules.capacity(farm)-trailer.capacity;
+   const trailer=rules.TRAILERS[farm.trailers-1],capacity=rules.capacity({...farm,carrier:4})-trailer.capacity;
    return {id,name:trailer.name,original:trailer.price,proceeds:Math.floor(trailer.price*.46),
-    effect:"Tractor capacity "+rules.capacity(farm)+" → "+capacity+". Crew and other trailers stay.",
+    effect:"Tractor capacity "+rules.capacity({...farm,carrier:4})+" → "+capacity+". Crew and other trailers stay.",
     eligible:rules.totalProduce(farm)<=capacity};
   }
   if(id==="tractor"&&farm.operations.tractor){

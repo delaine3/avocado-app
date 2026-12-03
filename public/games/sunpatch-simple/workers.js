@@ -16,7 +16,10 @@
   {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},
   {rim:0x895426,front:0xd89448,side:0xaf6e38,band:0x93613b},
   {rim:0x946336,front:0xd7a15f,side:0xb27642,band:0x6d7161},
-  {rim:0xa27033,front:0xdca252,side:0xb4773b,band:0xe2ba6d}
+  {rim:0xa27033,front:0xdca252,side:0xb4773b,band:0xe2ba6d},
+  {rim:0x885b34,front:0xc39257,side:0x9c6539,band:0x4d6657},
+  {rim:0x855b36,front:0xb8804f,side:0x8c613f,band:0x385f63},
+  {rim:0x7c5437,front:0xc8905a,side:0xa16c42,band:0x728449}
  ];
  const MARKERS={
   available:{color:0x41672d,symbol:"+",label:"Hire"}
@@ -254,7 +257,7 @@
    worker.target=-1;
    const current=worker.group?this.job.target(state,index,now):null;
    const result=worker.group&&!current?.group?{ok:false}:this.job.perform(state,index,current?.index??target,now);
-   worker.nextJob=this.clock+(result.ok?this.job.delay*rules.operations.trainedRate(state,this.job.key+":"+index):650);
+   worker.nextJob=this.clock+(result.ok?this.job.delay*rules.cultivation(state,index).handling*rules.operations.trainedRate(state,this.job.key+":"+index):650);
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
     worker.cueUntil=this.clock+900;

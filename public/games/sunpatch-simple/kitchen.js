@@ -36,7 +36,6 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    <header class="kitchen-head">
     <button type="button" data-kitchen="exit" aria-label="Back to the farm" autofocus>←</button>
     <h2 id="kitchenTitle">Sunpatch Bakery</h2>
-    <div class="kitchen-wallet" aria-label="Balance"></div>
     <nav class="kitchen-tools" aria-label="Bakery management">
      <button type="button" data-kitchen="manage" data-value="kitchen" title="Recipe book" aria-label="Recipe book">▤</button>
      <button type="button" data-kitchen="manage" data-value="supplies" title="Pantry" aria-label="Pantry">▣</button>
@@ -54,7 +53,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
      <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><div class="kitchen-mixing"></div></div>
     </section>
     <section class="kitchen-oven-bank" aria-label="Ovens">
-     <div class="kitchen-oven-hood"></div><div class="kitchen-ovens"></div>
+     <div class="kitchen-oven-hood"></div><div class="kitchen-ovens"></div><div class="oven-blockers"></div>
     </section>
     <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
    </div>
@@ -65,7 +64,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  const find=selector=>dialog.querySelector(selector);
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
   recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf"),
-  wallet=find(".kitchen-wallet"),status=find(".kitchen-status");
+  status=find(".kitchen-status");
  let selected="",useBest=false;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>item.from==="market"?farm.market.stock[item.id]||0:farm.bakery.pantry[item.id]||0;
@@ -125,7 +124,6 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
   const added=batch?.added||[],stirs=batch?.stirs||0,phase=batch?.mixed?"pan":"ingredients";
-  update(wallet,String(farm.coins),()=>[polish.gold(farm.coins)]);
   update(recipes,owned.join(",")+":"+selected,()=>owned.length?owned.map(id=>{
    const button=touch("recipe",id,bakery.RECIPES[id].name,"kitchen-recipe");
    button.setAttribute("aria-pressed",String(id===selected));button.append(picture(id,42));
@@ -198,6 +196,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const jobs=Array.from({length:tier.slots},(_,i)=>state.jobs.find(job=>job.slot===i));
   const stages=jobs.map(job=>job?bakery.bakeStage(state,job):null);
   const free=bakery.freeOvens(farm);
+  const ovenBlockers=find(".oven-blockers");
+  const fees=recipe?.bakeFee||0,requirements=!free.length?["No working oven available"]:[];
+  const quote=rules.affordability(farm,fees,requirements);
+  update(ovenBlockers,JSON.stringify([phase,quote.shortfall,quote.reserve,requirements]),()=>
+   phase==="pan"&&!quote.ok?[polish.blockerContent(farm,fees,requirements)]:[]);
   update(ovens,JSON.stringify([phase,free,jobs.map((job,i)=>[job?.id,stages[i]?.label,stages[i]?.readyToTend])]),()=>jobs.map((job,i)=>{
    const stage=stages[i],ready=stage?.label==="Ready";
    const broken=!job&&!free.includes(i);
@@ -287,7 +290,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     for(const id of Object.keys(order.items))fly(id,shelf.querySelector(`[data-value="${id}"]`)||shelf,button);
     result=bakery.serve(farm,order.id);
     if(result.ok){
-     polish.reward(button,wallet,dialog);
+     polish.reward(button,document.getElementById("coin"),dialog);
      if(!motion.matches){
       const reaction=button.querySelector(".kitchen-person").cloneNode();
       const bounds=button.querySelector(".kitchen-person").getBoundingClientRect();

@@ -6,8 +6,9 @@ function create(rules,bakery){
   const key=r.id;
   switch(r.type){
    case "resource":return rules.production.stock(farm,r.from)?.[key]||0;
+   case "flock":return Number(farm.bakery.livestock.coop.animals<=Math.floor(bakery.LIVESTOCK.coop.limits[farm.bakery.coopLevel]*.7));
    case "beds":return farm.unlocked;
-   case "irrigation":return Math.max(...farm.irrigation);
+   case "irrigation":return farm.irrigation.filter(level=>level>0).length;
    case "trainedDairy":return Number(["dairy","dairyHand"].some(role=>farm.bakery.staff[role]?.hired&&
     Math.max(farm.operations.staff["bakery:"+role]?.trained||0,farm.business.courses["bakery:"+role]?.level||0)>0));
    case "harvests":return farm.harvests;
@@ -25,7 +26,8 @@ function create(rules,bakery){
  function route(farm,r){
   const id=r.id;
   if(r.type!=="resource"){
-   return {irrigation:{view:"office",tab:"fields"},trainedDairy:{view:"office",tab:"training",id},beds:{view:"beds"},harvests:{view:"beds"},building:{view:"upgrade",id},
+   return {flock:{view:"office",tab:"finance",id:"coop"},irrigation:{view:"irrigation"},trainedDairy:farm.bakery.staff.dairy.hired||farm.bakery.staff.dairyHand.hired?
+    {view:"office",tab:"training",id:farm.bakery.staff.dairy.hired?"bakery:dairy":"bakery:dairyHand"}:{view:"staff",id:"dairy"},beds:{view:"beds"},harvests:{view:"beds"},building:{view:"upgrade",id},
     certification:{view:"office",tab:"standards",id},employee:{view:"office",tab:"staff",id:"bakery:"+id},
     training:{view:"office",tab:"training",id}, condition:{view:"office",tab:"service",id},
     contracts:{view:"office",tab:"contracts"},capacity:{view:"upgrade",id:"pantry"},licence:{view:"seeds"}}[r.type];

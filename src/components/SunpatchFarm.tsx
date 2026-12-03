@@ -10,8 +10,6 @@ type Props = {
 
 export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const container = useRef<HTMLElement>(null);
-  const nativeFullScreen = useRef(false);
   const [expanded, setExpanded] = useState(false);
 
   const initialize = useCallback(() => {
@@ -27,9 +25,6 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
 
   const exitFullScreen = useCallback(() => {
     setExpanded(false);
-    if (document.fullscreenElement === container.current && document.fullscreenElement) {
-      void document.exitFullscreen?.().catch(() => undefined);
-    }
   }, []);
 
   function toggleFullScreen() {
@@ -38,8 +33,6 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
       return;
     }
     setExpanded(true);
-    // Fixed positioning provides immersive mode on iPad and where native fullscreen is unavailable.
-    void container.current?.requestFullscreen?.().catch(() => undefined);
   }
 
   useEffect(() => {
@@ -50,20 +43,11 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     function onEscape(event: KeyboardEvent) {
       if (event.key === "Escape" && expanded) exitFullScreen();
     }
-    function onFullScreenChange() {
-      const isFullScreen = Boolean(document.fullscreenElement) && document.fullscreenElement === container.current;
-      if (nativeFullScreen.current && !isFullScreen) {
-        setExpanded(false);
-      }
-      nativeFullScreen.current = isFullScreen;
-    }
     window.addEventListener("message", onMessage);
     window.addEventListener("keydown", onEscape);
-    document.addEventListener("fullscreenchange", onFullScreenChange);
     return () => {
       window.removeEventListener("message", onMessage);
       window.removeEventListener("keydown", onEscape);
-      document.removeEventListener("fullscreenchange", onFullScreenChange);
     };
   }, [exitFullScreen, expanded]);
 
@@ -75,7 +59,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   }, [expanded]);
 
   return (
-    <main ref={container}
+    <main
       className={expanded
         ? "fixed inset-0 z-[1000] flex flex-col bg-[#e4efbc]"
         : "flex min-h-0 flex-1 flex-col bg-[#e4efbc]"}>
@@ -102,8 +86,6 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
         title="Sunpatch Farm"
         src="/games/sunpatch-simple/index.html"
         onLoad={initialize}
-        allow="fullscreen"
-        allowFullScreen
         className={expanded
           ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"
           : "block h-[max(455px,calc(100dvh-130px))] w-full flex-1 border-0 bg-[#a9cd7b]"}

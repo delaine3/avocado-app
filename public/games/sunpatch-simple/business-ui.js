@@ -32,21 +32,21 @@ function mount({getFarm,onChange,onOpen,resetInput}){
   if(!asset&&!report&&!cert)return;
   item=asset&&asset.stage>=3?{asset}:report?.serious?{report}:cert?{cert}:asset&&(asset.stage>=2||!report)?{asset}:{report};
   if(item.asset){
-   const direct=farm.coins>=asset.service+rules.seedReserve(farm);
+   const direct=rules.affordability(farm,asset.service).ok;
    const deal=business.supplierQuote(farm,asset.service);
    dialog.innerHTML=`<header class="business-header">${sprite(asset.id)}<div><h2 id="businessNotice" tabindex="-1">${asset.name}</h2>
     <strong>${asset.label} · ${asset.condition}%</strong></div></header>
     <p><strong>${asset.issue}</strong></p><p>${asset.consequence} ${asset.downtime}</p>
     <div class="operations-summary"><div>${asset.broken?"Repair now":"Preventive service"} ${coin(asset.service)}</div>
      ${asset.broken?"":`<div>After failure ${coin(asset.repair)}</div>`}</div>
-    <div class="dialog-actions">${direct?button("service",asset.broken?"Authorize repair":"Service now"):""}
+    <div class="dialog-actions">${direct?button("service",asset.broken?"Authorize repair":"Service now"):window.SunpatchPolish.blockerContent(farm,asset.service).outerHTML}
     ${deal.eligible?button("terms","Negotiate"):!direct?button("finance","Funding options"):""}
     ${button("inspect","Inspect equipment")}${button("remind","Remind me later")}${button("ignore","Ignore")}</div>`;
   }else if(item.cert){
    dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${cert.name}</h2>
     <p>${cert.grace?"Renewal grace period":cert.active?"Renewal approaching":"Check compliance"} · Day ${cert.until}</p>
     <p>Inspection ${coin(cert.fee)} · +${Math.round((production.PREMIUM[cert.grade]-1)*100)}% · ${cert.buyer}</p>
-    <ul class="business-checklist">${cert.checks.map(([label,met])=>`<li>${met?"✓":"○"} ${label}</li>`).join("")}</ul>
+    <ul class="business-checklist">${cert.checks.map(([label,met,progress])=>`<li>${met?"✓":"○"} ${label} · ${progress}</li>`).join("")}</ul>
     <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`;
   }else{
    dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious?"Urgent incident":"Incident report"}</h2>

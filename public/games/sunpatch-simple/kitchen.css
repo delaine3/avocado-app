@@ -16,7 +16,6 @@
  min-height:44px;min-width:44px;font-size:21px;font-weight:800;
 }
 .kitchen-tools {display:flex;gap:4px;}
-.kitchen-wallet {padding:6px 9px;border-radius:11px;background:#ffe1a0;font-size:14px;white-space:nowrap;}
 .kitchen-customer-area {
  position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:end;padding:7px 9px 0;
  min-height:123px;background:
@@ -101,7 +100,6 @@
  .kitchen-head h2 {max-width:84px;}
  .kitchen-tools {gap:2px;}
  .kitchen-head button {font-size:19px;}
- .kitchen-wallet {padding:4px 6px;font-size:11px;}
  .kitchen-stations {grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;padding:11px 7px 7px;flex:none;}
  .kitchen-cooling {grid-column:1/-1;min-height:59px;}
  .kitchen-shelf {min-height:39px;}
