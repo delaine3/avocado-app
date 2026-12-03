@@ -140,7 +140,7 @@ function specialize(s,field,id){
  return {ok:true,message:SPECIALTIES[id].name+" selected."};
 }
 function affordability(s,cost=0,blockers=[],protectSeeds=true){
- const reserve=protectSeeds?seedReserve(s):0;
+ const reserve=protectSeeds&&cost>0?seedReserve(s):0;
  return {cost,balance:s.coins,reserve,shortfall:Math.max(0,cost+reserve-s.coins),blockers,
   ok:!blockers.length&&s.coins>=cost+reserve};
 }

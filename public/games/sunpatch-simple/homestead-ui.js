@@ -33,8 +33,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${resource(spec.product,product.icon)} ${pen.stored}/${tier?.capacity||0} stored</p>
    <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
    ${tier?button("play","Work station"):""}
-   <div class="dialog-actions">${button("collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,!pen.stored)}
-   ${tier?spec.feed.map(crop=>button("feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,!!due||pen.stored>=tier.capacity||(farmStock[crop]||0)<feedCount)).join(""):""}</div>
+   <div class="dialog-actions">${priced(farm,"collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,0,pen.stored?[]:["No products ready"])}
+   ${tier?spec.feed.map(crop=>priced(farm,"feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))).join(""):""}</div>
    ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
    ${tier?`<div class="production-stats"><label>Staff sends ${resource(spec.product,product.icon)} to
      <select data-routing>${Object.entries(rules.production.ROUTES).map(([id,label])=>

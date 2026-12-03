@@ -578,11 +578,17 @@ function heatFactory(farm){
  job.heat=true;
  return {ok:true,message:"Heating the cane juice."};
 }
+function factoryCollectionBlockers(farm,id){
+ const job=farm.bakery.factories[id]?.jobs[0];
+ if(!job)return ["No batch queued"];
+ if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
+ const room=pantryCapacity(farm)-(farm.bakery.pantry[job.product]||0)-heldIngredient(farm,"pantry",job.product);
+ return room<job.count?["Pantry needs "+(job.count-room)+" more spaces"]: [];
+}
 function collectProcess(farm,id){
  const building=farm.bakery.factories[id],job=building?.jobs[0];
- if(!job||job.dueAt>farm.bakery.clock||!job.ready)return fail("Wait for the finished batch.");
- if((farm.bakery.pantry[job.product]||0)+heldIngredient(farm,"pantry",job.product)+job.count>pantryCapacity(farm))
-  return fail("Make room in the pantry.");
+ const blockers=factoryCollectionBlockers(farm,id);
+ if(blockers.length)return fail(blockers.join(" · "));
  building.jobs.shift();
  addPantry(farm,job.product,job.count);
  production.add(farm,"pantry",job.product,{[job.grade||"standard"]:job.count});
@@ -826,10 +832,21 @@ function livestockInfo(farm,id){
  return {spec,level,pen,tier,due:state[spec.due],feedCount:Math.ceil(pen.animals/2),
   limit:spec.limits[level],remaining:Math.max(0,state[spec.due]-state.clock)};
 }
+function feedingBlockers(farm,id,crop){
+ const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id);
+ const lack=feedCount-(farm.market.stock[crop]||0);
+ return [
+  !tier?"Build the animal shelter":"",
+  !pen.animals?"Add animals first":"",
+  due?"Feeding cycle already in progress":"",
+  tier&&pen.stored>=tier.capacity?"Collect stored products first":"",
+  !spec.feed.includes(crop)?"Choose a suitable feed crop":lack>0?"Need "+lack+" more "+rules.CROPS[crop].name:""
+ ].filter(Boolean);
+}
 function feedAnimals(farm,id,crop,assisted=false){
  const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id);
- if(!tier||!pen.animals||due||pen.stored>=tier.capacity)return fail("Wait for the batch or collect stored products first.");
- if(!spec.feed.includes(crop)||(farm.market.stock[crop]||0)<feedCount)return fail("Deliver enough feed crops to the market.");
+ const blockers=feedingBlockers(farm,id,crop);
+ if(blockers.length)return fail(blockers.join(" · "));
  const organic=production.certification(farm,"organic").active&&(production.grades(farm,"market",crop).organic||0)>=feedCount;
  const lot=production.take(farm,"market",crop,feedCount,undefined,organic?"organic":"standard");
  takeAmounts(farm.market.stock,{[crop]:feedCount});
@@ -1073,11 +1090,11 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,operatorIds,operator,operatorWork,stockGoal,ingredientDemand,automationSpend,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,collectProcess,orderReward,
+ FACILITIES,operatorIds,operator,operatorWork,stockGoal,ingredientDemand,automationSpend,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,livestockInfo,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,livestockInfo,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};

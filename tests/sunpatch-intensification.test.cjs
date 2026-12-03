@@ -245,3 +245,23 @@ test("specialty counter orders select qualified lots and preserve ordinary inven
  assert.ok(market.serve(farm,offered.id).ok);
  assert.deepEqual(production.grades(farm,"market","carrot"),{standard:55,premium:45-count});
 });
+
+test("workstations explain independent blockers and free actions remain available below the seed reserve",()=>{
+ const farm=estate();
+ farm.coins=0;
+ assert.equal(rules.affordability(farm,0).ok,true);
+ farm.bakery.livestock.coop={animals:3,stored:48,equipment:false};
+ farm.bakery.nextEggAt=20000;
+ assert.deepEqual(bakery.feedingBlockers(farm,"coop","wheat"),[
+  "Feeding cycle already in progress","Collect stored products first","Need 2 more Wheat"
+ ]);
+ assert.equal(bakery.feedAnimals(farm,"coop","wheat").ok,false);
+ const factory=farm.bakery.factories.mill;
+ assert.deepEqual(bakery.factoryCollectionBlockers(farm,"mill"),["No batch queued"]);
+ factory.jobs=[{product:"flour",count:7,dueAt:0,ready:true}];
+ farm.bakery.pantry.flour=116;
+ assert.deepEqual(bakery.factoryCollectionBlockers(farm,"mill"),["Pantry needs 3 more spaces"]);
+ farm.bakery.pantry.flour=113;
+ assert.ok(bakery.collectProcess(farm,"mill").ok);
+ assert.equal(farm.bakery.pantry.flour,120);
+});
