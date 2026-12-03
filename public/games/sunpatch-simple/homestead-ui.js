@@ -14,11 +14,14 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  const gold=n=>n.toLocaleString()+" gold";
  const resource=(id,fallback)=>window.SunpatchEstateArt.icon(id,22)?.outerHTML||fallback;
  const button=(action,label,disabled=false)=>`<button type="button" data-do="${action}" ${disabled?"disabled":""}>${label}</button>`;
+ const priced=(farm,action,label,cost,reasons=[])=>{
+  const quote=rules.affordability(farm,cost,reasons);
+  return button(action,label,!quote.ok)+(quote.ok?"":window.SunpatchPolish.blockerContent(farm,cost,reasons).outerHTML);
+ };
  const progress=(value,max,label)=>`<progress value="${value}" max="${max}" aria-label="${label}"></progress>`;
  function renderLivestock(farm){
   const {spec,pen,tier,due,feedCount,limit,level}=bakery.livestockInfo(farm,mode);
   const next=spec.tiers[level+1],product=bakery.INGREDIENTS[spec.product],farmStock=farm.market.stock;
-  const affordable=price=>farm.coins>=price+rules.seedReserve(farm);
   const status=!tier?"Build a home for the animals.":due?`Preparing ${product.name.toLowerCase()}`:
    pen.stored>=tier.capacity?"Storage full":"Ready for feed";
   const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
@@ -43,8 +46,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
      ${button("reserve-pantry","Reserve → bakery",!(farm.production.reserve[spec.product]||0))}
      </div>`:""}
    ${tier?`<small>Premium: ${quality(level)} · See Standards for certification and prices.</small>`:""}
-   ${upgrade}<div class="dialog-actions">${next?button("upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,!farm.bakery.level||!affordable(next.price)):""}
-   ${tier?button("animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,pen.animals>=limit||!affordable(spec.animalPrice)):""}
+   ${upgrade}<div class="dialog-actions">${next?priced(farm,"upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[]):""}
+   ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}
    ${tier?button("maintenance","Service"):""}
    ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}</div>
    ${pen.equipment?`<p class="bakery-detail">${spec.equipmentName} · 30% shorter batches with staff</p>`:""}`;
@@ -67,9 +70,9 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    ${farm.bakery.level?button("dairy","Dairy")+button("coop","Chicken coop"):""}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
-    button("hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,relief!=="available"||farm.coins<rules.RELIEF.hirePrice+rules.RELIEF.dailyWage+rules.seedReserve(farm))}
+    priced(farm,"hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,rules.RELIEF.hirePrice+rules.RELIEF.dailyWage,relief==="available"?[]:["Field or housing requirement incomplete"])}
    ${next&&farm.unlocked<next.beds?button("require-beds",`Open ${next.beds} beds`):""}
-   ${next?button("upgrade",`${next.name} · ${gold(next.price)}`,farm.unlocked<next.beds||farm.coins<next.price+rules.seedReserve(farm)):""}</div>
+   ${next?priced(farm,"upgrade",`${next.name} · ${gold(next.price)}`,next.price,farm.unlocked<next.beds?[`Beds ${farm.unlocked} / ${next.beds}`]:[]):""}</div>
    <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.${next?` Next tier: ${next.slots} bunks at ${next.beds} beds.`:""}</p>`;
  }
  function render(){

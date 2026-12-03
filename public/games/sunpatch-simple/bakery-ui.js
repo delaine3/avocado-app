@@ -6,6 +6,11 @@ const farmRules=window.SunpatchSimple;
 const bakery=window.SunpatchBakery;
 const tabs={kitchen:"Kitchen",supplies:"Supplies",orders:"Orders",factories:"Factories",staff:"Staff",upgrades:"Upgrades"};
 const number=new Intl.NumberFormat();
+const explain=(...args)=>window.SunpatchPolish.explain(...args);
+const misses=(farm,inputs)=>inputs.flatMap(({id,from,qty})=>{
+ const lack=qty-(farmRules.production.stock(farm,from)[id]||0);
+ return lack>0?["Need "+lack+" more "+(farmRules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)]:[];
+});
 const gold=amount=>`${number.format(amount)} gold`;
 const seconds=duration=>`${Math.ceil(Math.max(0,duration)/1000)}s`;
 
@@ -435,8 +440,12 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    setText(entry.inventory,`Stock ${state.products[id]||0}`);
    entry.license.hidden=unlocked;
    entry.license.disabled=!bakery.canUnlockRecipe(farm,id);
+   explain(entry.license,farm,recipe.licensePrice,enoughLevel?[]:[`Bakery level ${state.level} / ${recipe.level}`]);
    entry.bakeButton.hidden=!unlocked;
    entry.bakeButton.disabled=!bakery.canBake(farm,id);
+   explain(entry.bakeButton,farm,recipe.bakeFee,[...misses(farm,bakery.recipeInputs(id)),
+    ...(!bakery.freeOvens(farm).length?["No usable oven free"]:[]),
+    ...((state.products[id]||0)>=bakery.finishedCapacity(farm,id)?["Finished rack full"]:[])]);
    const recipeTime=Math.round(recipe.bakeMs*(bakery.BAKERY_TIERS[state.level]?.bakeMultiplier||1));
    setText(entry.bakeButton,`Bake · ${gold(recipe.bakeFee)}`);
    const facts=enoughLevel?[[seconds(recipeTime),"Bake"],[`×${recipe.yield}`,"Batch"],[gold(recipe.unitValue),"Each"]]:null;
@@ -454,11 +463,16 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(pantryStatus,`Pantry · ${bakery.pantryCapacity(farm)} per item`);
   for(const [id,count] of Object.entries(pantryCounts))setText(count,String(state.pantry[id]||0));
   wheatButton.disabled=!bakery.canBuySupply(farm,"wheat");
+  explain(wheatButton,farm,bakery.SUPPLIES.wheat.price,[!state.level?"Build the bakery":"",bakery.pantryRoom(farm,"wheat")<bakery.SUPPLIES.wheat.quantity?"Pantry needs room for a sack":""].filter(Boolean));
 
   for(const [id,entry] of Object.entries(processingCards)){
    const facility=bakery.PROCESSING[id].facility;
    entry.element.hidden=Boolean(facility&&state.factories?.[facility]?.tier);
    entry.button.disabled=!bakery.canProcess(farm,id);
+   const formula=bakery.factoryQuote(farm,id);
+   const inputs=[...Object.entries(formula.ingredients).map(([id,qty])=>({id,qty,from:"pantry"})),
+    ...Object.entries(formula.crops).map(([id,qty])=>({id,qty,from:"market"}))];
+   explain(entry.button,farm,formula.price,[...misses(farm,inputs),...(bakery.pantryRoom(farm,id)<formula.quantity?["Pantry full"]:[])]);
    ingredientChips(entry.summary,farm,bakery.factoryQuote(farm,id));
   }
  }
@@ -489,6 +503,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    else delete entry.status.dataset.requirement;
    entry.upgrade.hidden=!next;
    entry.upgrade.disabled=!next||!bakery.canUpgradeFactory(farm,id);
+   explain(entry.upgrade,farm,next?.price||0,[!state.level?"Build the bakery":"",next?.beds>farm.unlocked?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean));
    if(next)setText(entry.upgrade,`${tier?"Upgrade":"Build"} · ${gold(next.price)}`);
    entry.work.hidden=!tier;
    renderJobs(entry.queue,factory.jobs,bakery.INGREDIENTS,state.clock);
@@ -528,6 +543,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    setText(entry.status,labels[status]||status);
    entry.hire.hidden=worker.hired;
    entry.hire.disabled=!bakery.canHireStaff(farm,id);
+   explain(entry.hire,farm,bakery.STAFF[id].hirePrice+bakery.STAFF[id].dailyWage,status==="locked"?[farmRules.housingUsed(farm)>=farmRules.housingCapacity(farm)?"No free bunk":"Relevant workplace not available"]:[]);
    entry.dismiss.hidden=!worker.hired;
    if(!entry.assignment)continue;
    entry.assignment.hidden=!worker.hired;
@@ -535,6 +551,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
     entry.target.parentElement.hidden=!worker.hired||worker.policy==="demand";
     entry.policy.hidden=!worker.hired;
     entry.policy.value=worker.policy;
+    entry.target.max=bakery.PANTRY_TIERS[state.pantryLevel].goal;
     const work=bakery.operatorWork(farm,id),goal=bakery.stockGoal(farm,id);
     if(worker.hired&&status==="working")setText(entry.status,work.reason+(work.facility&&id==="processor"?" · "+bakery.FACILITIES[work.facility].name:""));
     entry.resolve.hidden=!worker.hired||!work.requirement;
@@ -621,6 +638,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    entry.availability.setAttribute("aria-label",missing?"Still needed":"Ready");
    if(!missing)setText(entry.availability,"Ready");
    entry.button.disabled=!bakery.canServe(farm,order.id);
+   explain(entry.button,farm,0,[missing?"Rack stock incomplete":remaining<=0?"Customer left":""].filter(Boolean));
    entry.button.setAttribute("aria-label",`Serve ${order.name} for ${gold(bakery.orderReward(farm,order))}`);
    setText(entry.button,`Serve · ${gold(bakery.orderReward(farm,order))}`);
   }
@@ -642,7 +660,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const clock=id==="dairy"?state.nextMilkAt:state.nextEggAt;
    const capacity=tierInfo=>isOven?`${tierInfo.slots} ${tierInfo.slots===1?"oven":"ovens"}${
     tierInfo.bakeMultiplier<1?` · ${Math.round((1-tierInfo.bakeMultiplier)*100)}% shorter bakes`:""}`:
-    isPantry?`${tierInfo.capacity} per item`:`${tierInfo.quantity} ${ingredient} · ${seconds(tierInfo.intervalMs)}`;
+    isPantry?`${tierInfo.capacity} per item · Creamery and staffed dairy time ${Math.round(tierInfo.chilled*100)}% · Staff action delay ${Math.round(tierInfo.handling*100)}% · Pantry goals up to ${tierInfo.goal}`:`${tierInfo.quantity} ${ingredient} · ${seconds(tierInfo.intervalMs)}`;
    const details=owns?`${tier.name} · ${capacity(tier)}`:isOven?"Open a farm-to-counter bakery.":
     id==="dairy"?"Raise cattle to produce milk for baking and butter.":"Raise hens to collect eggs while you play.";
    setText(entry.summary,details);
@@ -660,6 +678,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    else {delete entry.status.dataset.requirement;setText(entry.status,status);}
    entry.button.hidden=!next;
    entry.button.disabled=!next||!upgrade.canBuy(farm);
+   explain(entry.button,farm,next?.price||0,gate?[gate]:!isOven&&!state.level?["Build the bakery"]:[]);
    setText(entry.button,next?`${owns?"Upgrade":isOven?"Build bakery":id==="dairy"?"Build dairy":"Build coop"} · ${gold(next.price)}`:"");
   }
  }
@@ -688,7 +707,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const state=farm?.bakery;
   if(!state)return;
   const tier=bakery.BAKERY_TIERS[state.level];
-  setText(subtitle,`${state.level?tier.name:"Building unopened"} · ${gold(farm.coins)}`);
+  setText(subtitle,state.level?tier.name:"Building unopened");
   if(activeTab==="kitchen")renderKitchen(farm);
   if(activeTab==="supplies")renderSupplies(farm);
   if(activeTab==="orders")renderOrders(farm);

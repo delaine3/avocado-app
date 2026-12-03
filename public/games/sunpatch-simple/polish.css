@@ -147,3 +147,21 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 @keyframes workshop-spin {to {transform:rotate(360deg);}}
 @media(max-width:630px){.workshop-floor {grid-template-columns:repeat(3,minmax(0,1fr));padding:7px;gap:5px;}.workshop-station {min-height:112px;}}
 @media(prefers-reduced-motion:reduce){.workshop-floor[data-running="true"] :is(.workshop-wheel,.workshop-vessel) {animation:none;}}
+
+#farmWallet { position: relative; display:flex; align-items:center; gap:5px; white-space:nowrap; }
+dialog > #farmWallet { position:sticky; top:0; z-index:10; width:max-content; margin:0 0 6px auto;
+ background:#355831; color:#fff8e1; border-radius:999px; }
+#walletDelta { position:absolute; right:0; top:100%; background:#651f20; color:white; padding:3px 8px; border-radius:999px; z-index:20; }
+#walletDelta.income { background:#285129; }
+#walletDelta.income::before { content:"+"; margin-right:3px; }
+@media(prefers-reduced-motion:reduce){ #walletDelta:not([hidden]) {animation:none} }
+.action-blockers { display:block; color:#8a261c; font-weight:700; font-size:.79rem; }
+.standards-rows { list-style:none; padding:0; margin:.5rem 0; display:grid; gap:4px; }
+.standards-rows li { display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px; }
+.standards-rows li[data-met="true"] { color:#335b27; }
+.standards-rows li[data-met="false"] { color:#842d22; }
+.standards-rows button { grid-column:1 / -1; width:100%; text-align:start; }
+.cultivation-blends { display:grid; gap:6px; margin:.45rem 0; }
+.cultivation-blends > div { padding:.4rem .6rem; background:#fff4db; border-radius:8px; }
+#walletHome { margin-inline-end:env(safe-area-inset-right, 0px); }
+dialog > #farmWallet { top:env(safe-area-inset-top, 0px); }

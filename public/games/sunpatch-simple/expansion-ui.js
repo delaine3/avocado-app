@@ -34,18 +34,21 @@
    text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${nextIrrigation.labor} · ${Math.round(irrigation.rate*100)}% → ${Math.round(nextIrrigation.rate*100)}% growth time · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
    text("upgradeIrrigationBtn",nextIrrigation?coins(nextIrrigation.price):"Maxed");
    $("upgradeIrrigationBtn").disabled=!rules.canUpgradeIrrigation(farm,field);
+   window.SunpatchPolish.explain($("upgradeIrrigationBtn"),farm,nextIrrigation?.price||0,nextIrrigation?[]:["Fully upgraded"]);
 
    const trailer=rules.nextTrailer(farm),hasTractor=rules.CARRIERS[farm.carrier].name==="Tractor";
    text("trailerCurrent",hasTractor?`${farm.trailers} / ${rules.TRAILERS.length} attached · Holds ${rules.capacity(farm)}`:"Buy a tractor to attach trailers");
    text("trailerNext",trailer?`${trailer.name} · ${rules.capacity(farm)} → ${rules.capacity(farm)+trailer.capacity} produce · Service ${coins(rules.operations.routinePrice("trailers",farm.trailers+1))}`:hasTractor?"Fully upgraded":"36 → 54 → 78 → 108 produce");
    text("buyTrailerBtn",trailer?coins(trailer.price):hasTractor?"Maxed":"Locked");
    $("buyTrailerBtn").disabled=!rules.canBuyTrailer(farm);
+   window.SunpatchPolish.explain($("buyTrailerBtn"),farm,trailer?.price||0,trailer?[]:[hasTractor?"All trailers attached":"Select your tractor to attach trailers"]);
 
    const currentMarket=market.MARKET_TIERS[farm.market.tier],nextMarket=market.nextMarketUpgrade(farm);
-   text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots`);
-   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${currentMarket.orders} → ${nextMarket.orders} slots · Service ${coins(rules.operations.routinePrice("market",farm.market.tier+1))}${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
+   text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots · ${currentMarket.storage}/item · ${Math.round(currentMarket.service*100)}% attendant delay`);
+   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${currentMarket.orders} → ${nextMarket.orders} slots · ${currentMarket.storage} → ${nextMarket.storage}/item · Bulk max ${currentMarket.bulk} → ${nextMarket.bulk} · Attendant delay ${Math.round(currentMarket.service*100)}% → ${Math.round(nextMarket.service*100)}% · Service ${coins(rules.operations.routinePrice("market",farm.market.tier+1))}${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
    text("upgradeMarketBtn",nextMarket?coins(nextMarket.price):"Maxed");
    $("upgradeMarketBtn").disabled=!market.canUpgradeMarket(farm);
+   window.SunpatchPolish.explain($("upgradeMarketBtn"),farm,nextMarket?.price||0,!nextMarket?["Market Hall built"]:farm.unlocked<nextMarket.beds?[`Beds ${farm.unlocked} / ${nextMarket.beds}`]:[]);
 
    text("bakeryUpgradeSummary",farm.bakery.level?bakery.BAKERY_TIERS[farm.bakery.level].name:`Build for ${coins(bakery.BAKERY_TIERS[1].price)}`);
    text("openBakeryBtn",farm.bakery.level?"Bakery":"Bakery plans");
@@ -66,6 +69,7 @@
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
    $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);
+   window.SunpatchPolish.explain($("hirePlanterBtn"),farm,worker.hirePrice+worker.dailyWage,status==="locked"?[`Beds ${farm.unlocked} / ${worker.unlockAt}`]:[]);
    $("planterCrops").hidden=!job.hired;
    $("assignPlanterBtn").hidden=!job.hired;
    $("dismissPlanterBtn").hidden=!job.hired;
@@ -87,6 +91,7 @@
     if(focused)container.querySelector(`[data-planter-crop="${focused}"]`)?.focus({preventScroll:true});
    }
    $("assignPlanterBtn").disabled=draft.join(",")===job.crops.join(",");
+   window.SunpatchPolish.explain($("assignPlanterBtn"),farm,0,["Crop plan unchanged"]);
   }
 
   function render(){
@@ -133,7 +138,7 @@
    else if(draft.length<rules.PLANTER_CROP_LIMIT)draft=[...draft,crop];
    render();
   });
-  return {render,openPlanter:showPlanter,close(){if(upgrades.open)upgrades.close();if(planter.open)planter.close();},isOpen:()=>upgrades.open||planter.open};
+  return {render,openUpgrades:showUpgrades,openPlanter:showPlanter,close(){if(upgrades.open)upgrades.close();if(planter.open)planter.close();},isOpen:()=>upgrades.open||planter.open};
  }
  window.SunpatchExpansionUI={mount};
 })();

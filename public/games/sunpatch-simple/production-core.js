@@ -124,20 +124,26 @@ function create(rules){
    cashChange:ledger.revenue-ledger.wages-ledger.expenses+(by.finance||0)+(by.claims||0)+(by.assetSales||0)};
  }
  function requirements(farm,id){
-  const bakery=farm.bakery,coop=bakery?.livestock.coop,dairy=bakery?.livestock.dairy;
-  const trained=pen=>[pen,pen+"Hand"].some(role=>bakery?.staff[role]?.hired&&
+  const bakery=farm.bakery;
+  const row=(label,value,goal,requirement,unit="",max=false)=>[label,max?value<=goal:value>=goal,
+   `${value}${unit} / ${goal}${unit}${max?" max":""}`,requirement];
+  if(id==="organic")return [
+   row("Beds",farm.unlocked,18,{type:"beds",amount:18}),
+   row("Improved irrigation",farm.irrigation.filter(level=>level>0).length,1,{type:"irrigation",amount:1})];
+  if(id==="range")return [
+   row("Henhouse level",bakery.coopLevel,3,{type:"building",id:"coop",amount:3}),
+   row("Coop condition",opts().condition(farm,"coop").condition,75,{type:"condition",id:"coop",amount:75},"%"),
+   row("Flock size",bakery.livestock.coop.animals,Math.floor(specs().LIVESTOCK.coop.limits[bakery.coopLevel]*.7),{type:"flock",id:"coop",amount:1},"",true)];
+  const trained=["dairy","dairyHand"].some(role=>bakery.staff[role]?.hired&&
    ((farm.operations.staff["bakery:"+role]?.trained||0)+(farm.business.courses["bakery:"+role]?.level||0)>=1));
-  if(id==="organic")return [["18 beds open",farm.unlocked>=18],["One improved irrigation system",farm.irrigation.some(level=>level>=1)],
-   ["Use approved inputs for each organic batch",true]];
-  if(id==="range")return [["Large henhouse or better",bakery?.coopLevel>=3],["Minimum 75% coop condition",opts().condition(farm,"coop").condition>=75],
-   ["Flock within 70% of capacity",Boolean(coop&&coop.animals<=Math.floor(specs().LIVESTOCK.coop.limits[bakery.coopLevel]*.7))]];
-  return [["Estate dairy or better",bakery?.dairyLevel>=4],["Trained dairy worker hired",trained("dairy")],
-   ["Minimum 80% dairy condition",Boolean(dairy&&opts().condition(farm,"dairy").condition>=80)]];
+  return [row("Dairy level",bakery.dairyLevel,4,{type:"building",id:"dairy",amount:4}),
+   ["Trained dairy employee",trained,trained?"Completed":"Not completed",{type:"trainedDairy",id:"bakery:dairy",amount:1}],
+   row("Dairy condition",opts().condition(farm,"dairy").condition,80,{type:"condition",id:"dairy",amount:80},"%")];
  }
  function certification(farm,id){
   const spec=STANDARDS[id],saved=farm.production.standards[id],date=day(farm),checks=requirements(farm,id);
   const ready=checks.every(([,pass])=>pass);
-  return {...spec,checks,ready,until:saved?.until||0,active:ready&&saved?.until>date,
+  return {...spec,checks,ready,until:saved?.until||0,renewalDay:saved?Math.max(1,saved.until-3):0,graceDay:saved?saved.until+2:0,active:ready&&saved?.until>date,
    canRenew:ready&&(!saved||saved.until<=date+3),grace:Boolean(saved&&saved.until<=date&&saved.until+2>=date)};
  }
  function certify(farm,id){
@@ -160,7 +166,7 @@ function create(rules){
  function certNotice(farm,id,stage){farm.production.alerts[id]=stage;}
  function cropGrade(farm,plot,worker=""){
   if(plot.organicInput&&certification(farm,"organic").active)return "organic";
-  if(plot.fertilized||worker&&rules.business.metrics(farm,worker).level>0)return "premium";
+  if(plot.fertilized&&opts().FERTILIZERS[plot.blend||"standard"].premium||worker&&rules.business.metrics(farm,worker).level>0)return "premium";
   return "standard";
  }
  function feedGrade(farm,pen,crop,lot){
@@ -198,7 +204,7 @@ function create(rules){
   if(!Object.hasOwn(PRODUCTS,id)||!["pantry","reserve"].includes(origin)||!["market","pantry","reserve"].includes(destination)||origin===destination||
    !Number.isSafeInteger(count)||count<=0)return fail("Choose where to send the stock.");
   const source=stock(farm,origin);
-  const limit=destination==="market"?root.SunpatchMarket.MAX_STOCK:destination==="reserve"?240:specs().pantryCapacity(farm);
+  const limit=destination==="market"?root.SunpatchMarket.stockCapacity(farm,id):destination==="reserve"?240:specs().pantryCapacity(farm);
   const target=stock(farm,destination);
   const room=limit-(target[id]||0)-(specs()?.heldIngredient(farm,destination,id)||0);
   const qty=Math.max(0,Math.min(count,source[id]||0,room));
@@ -248,20 +254,20 @@ function create(rules){
   const trainedCrew=farm.fieldWorkers.filter((_,field)=>rules.fieldWorkerStatus(farm,field)==="working").length;
   const hauling=opts().driverActive(farm)?opts().driverQuote(farm,farm.operations.driver.tier).throughput:0;
   const deliverable=rules.capacity(farm)*(trainedCrew?3:2)+hauling;
-  const yieldPerBed=rules.CROPS[id].yield||3;
+  const yieldPerBed=rules.FIELDS.reduce((max,_,field)=>Math.max(max,rules.cropYield(farm,id,field)),0);
   const nearTerm=(farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)+crated+Math.ceil(Math.max(2,planted,assigned)*yieldPerBed*(trainedCrew?2:1));
   return shelf+Math.min(nearTerm,Math.max(deliverable,Math.ceil(farm.unlocked/2)));
  }
  function contractOffers(farm){
   if(farm.production.commercial.order)return [farm.production.commercial.order];
   const {done,missed,nextDay}=farm.production.commercial,date=day(farm),thriving=farm.production.pressure==="thriving";
-  if(farm.unlocked<24||date<nextDay||rules.business.score(farm)<60||!thriving&&!done)return [];
+  if(farm.unlocked<24||date<nextDay||rules.business.score(farm)<(farm.market.tier===2?56:60)||!thriving&&!done)return [];
   const candidates=Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id));
   const plants=candidates.length?candidates:["carrot"],extra=Math.min(done,7);
   const recent=farm.production.days.slice(-3);
   const revenue=recent.reduce((sum,row)=>sum+row.revenue,0)/Math.max(1,recent.length);
   const stalls=Object.values(farm.bakery.factories).reduce((sum,site)=>sum+site.tier,0);
-  const capacityBonus=thriving?Math.min(32,Math.floor(farm.unlocked/4)+stalls+Math.floor(revenue/2000)):0;
+  const capacityBonus=thriving?Math.min(60,Math.floor(farm.unlocked/4)+stalls+Math.floor(revenue/2000)+farm.market.tier*4+farm.cultivation.reduce((total,level)=>total+level,0)):0;
   const types=thriving?[done%4,(done+1)%4,(done+2)%4]:[done%4];
   return types.map((type,index)=>{
    const grade=done>=6&&type===3&&certification(farm,"organic").active?"organic":done>=3&&type===2?"premium":"standard";

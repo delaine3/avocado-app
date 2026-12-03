@@ -9,18 +9,32 @@ const UPGRADES=[
  {name:"Heavy-duty suspension",price:23800,description:"Less wear on the tractor and trailers",speed:1.25,loading:.55,wear:.66},
  {name:"Estate tractor rebuild",price:38500,description:"Faster haulage and a renewed tractor",speed:1.48,loading:.45,wear:.55}
 ];
+const CARGO_BODIES=[
+ {name:"Standard tractor bed",capacity:36,price:0,loading:1,beds:0},
+ {name:"Extended produce bed",capacity:48,price:9500,loading:.94,beds:24},
+ {name:"High-sided harvest body",capacity:68,price:19500,loading:.85,beds:36},
+ {name:"Estate cargo body",capacity:96,price:31000,loading:.72,beds:48}
+];
+const FERTILIZERS={
+ standard:{name:"Standard fertilizer",price:1,rate:.8,yield:1,premium:true,beds:3},
+ growth:{name:"Growth blend",price:1.22,rate:.62,yield:0,beds:12},
+ yield:{name:"Yield blend",price:1.32,rate:.92,yield:3,beds:18},
+ quality:{name:"Quality blend",price:1.12,rate:.94,yield:0,premium:true,beds:12,doses:10},
+ estate:{name:"Estate blend",price:1.92,rate:.72,yield:3,premium:true,beds:36},
+ organic:{name:"Approved Organic",price:1.55,rate:.76,yield:2,premium:true,beds:18}
+};
 const WORK_DELAYS={field:3700,relief:4300,planter:4200,hauler:2500,market:2100,baker:1500,counter:1500,processor:1500};
 const DRIVERS={
  local:{name:"Local tractor contractor",price:950,capacity:18,travel:16500,rest:6500,trips:16,fields:1,beds:12},
- commercial:{name:"Commercial hauler",price:2850,capacity:48,travel:8000,rest:3500,trips:38,fields:1,beds:12},
- estate:{name:"Estate logistics crew",price:6700,capacity:110,travel:5200,rest:2400,trips:65,fields:3,beds:30}
+ commercial:{name:"Commercial hauler",price:2850,capacity:72,travel:8000,rest:3500,trips:38,fields:1,beds:12},
+ estate:{name:"Estate logistics crew",price:6700,capacity:180,travel:5200,rest:2400,trips:65,fields:3,beds:30}
 };
 const WEAR_RATES=[.28,.17,.09];
 const WEAR_GRACE_MS=15*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {fertilizer:{},irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
+ return {fertilizer:{},irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
 }
 function create(rules){
  function routinePrice(id,level){
@@ -61,13 +75,14 @@ function create(rules){
   }
   for(const [i] of rules.FIELDS.entries()){
    const dose=raw?.fertilizer?.[i];
-   if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,FERTILIZER_USES),until:bound(dose.until,1e12),...(dose.organic===true?{organic:true}:{})};
+   if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,52),until:bound(dose.until,1e12),...(dose.organic===true?{organic:true}:{}),...(Object.hasOwn(FERTILIZERS,dose.blend)?{blend:dose.blend}:{})};
   }
   for(const [field] of rules.FIELDS.entries()){
    const stamp=bound(raw?.irrigationCycles?.[field],8.64e15);
    if(stamp)state.irrigationCycles[field]=stamp;
   }
   state.tractor=rules.ownsCarrier(farm,4)?bound(raw?.tractor,UPGRADES.length):0;
+  state.cargoBody=rules.ownsCarrier(farm,4)?bound(raw?.cargoBody,CARGO_BODIES.length-1):0;
   const driver=raw?.driver;
   if(driver?.day===rules.dayNumber(farm.dayClock)){
    state.driver={day:driver.day,field:Number.isInteger(driver.field)&&rules.fieldOpened(farm,driver.field)?driver.field:-1,
@@ -81,18 +96,33 @@ function create(rules){
   }
   return state;
  }
- function fertilizer(farm,field,organic=false){
-  const saved=farm.operations.fertilizer[field];
+ function fertilizer(farm,field,choice=false){
+  const blend=choice===true?"organic":Object.hasOwn(FERTILIZERS,choice)?choice:"standard";
+  const spec=FERTILIZERS[blend],saved=farm.operations.fertilizer[field];
   const beds=Math.max(0,Math.min(rules.STARTER_TOTAL,farm.unlocked-(rules.FIELDS[field]?.start??Infinity)));
-  return {price:Math.ceil((180+field*85+beds*12)*(organic?1.55:1)),remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
+  const uses=FERTILIZER_USES+rules.cultivation(farm,field).doses+(spec.doses||0)+
+   (blend==="organic"&&farm.specialties[field]==="organic"?10:0);
+  const blockers=[beds<3?"Open three beds in this field":"",
+   farm.unlocked<spec.beds?`Beds ${farm.unlocked} / ${spec.beds}`:"",
+   blend==="organic"&&!rules.production.certification(farm,"organic").active?"Active Organic certification required":"",
+   saved?.remaining&&saved.until>farm.dayClock?"Current dose still active":""].filter(Boolean);
+  return {...spec,blend,uses,price:Math.ceil((180+field*85+beds*12)*spec.price),remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
    daysLeft:saved?Math.max(0,rules.dayNumber(saved.until)-rules.dayNumber(farm.dayClock)):0,
-   expired:Boolean(saved&&(saved.until<=farm.dayClock||!saved.remaining)),available:beds>=3};
+   expired:Boolean(saved&&(saved.until<=farm.dayClock||!saved.remaining)),available:beds>=3,blockers};
  }
- function fertilize(farm,field,method="cash",organic=false){
-  const info=fertilizer(farm,field,organic);
-  if(!info.available||info.remaining||organic&&!rules.production.certification(farm,"organic").active||!rules.business.purchase(farm,info.price,"fertilizer",method,"Fertilizer · "+rules.FIELDS[field].shortName))return failure("Choose an unfertilized field with at least three beds.");
-  farm.operations.fertilizer[field]={remaining:FERTILIZER_USES,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS,...(organic?{organic:true}:{})};
-  return success("Fertilizer applied.");
+ function fertilize(farm,field,method="cash",choice=false){
+  const info=fertilizer(farm,field,choice);
+  if(info.blockers.length||!rules.business.purchase(farm,info.price,"fertilizer",method,info.name+" · "+rules.FIELDS[field].shortName))return failure(info.blockers.join(" · ")||"More gold needed for fertilizer.");
+  farm.operations.fertilizer[field]={remaining:info.uses,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS,
+   ...(info.blend!=="standard"?{blend:info.blend}:{}),...(info.blend==="organic"?{organic:true}:{})};
+  return success(info.name+" applied.");
+ }
+ function cargoBody(farm){return CARGO_BODIES[farm?.operations?.cargoBody]||CARGO_BODIES[0];}
+ function upgradeCargoBody(farm){
+  const next=CARGO_BODIES[farm.operations.cargoBody+1];
+  if(!rules.ownsCarrier(farm,4)||!next||farm.unlocked<next.beds||!spend(farm,next.price,{label:next.name}))return failure("Meet the bed and cash requirements for this cargo body.");
+  farm.operations.cargoBody++;
+  return success(next.name+" fitted.");
  }
  function useFertilizer(farm,field){
   if(!fertilizer(farm,field).remaining)return false;
@@ -151,7 +181,8 @@ function create(rules){
  }
  function tractor(farm){
   const level=farm.operations.tractor;
-  return {...(UPGRADES[level-1]||{speed:1,loading:1,wear:1}),level,next:UPGRADES[level]||null,
+  const mechanical=UPGRADES[level-1]||{speed:1,loading:1,wear:1};
+  return {...mechanical,mechanicalLoading:mechanical.loading,loading:mechanical.loading*cargoBody(farm).loading,level,next:UPGRADES[level]||null,
    broken:condition(farm,"tractor").broken,unavailable:condition(farm,"tractor").broken||farm.business.suspended.tractor===true};
  }
  function upgradeTractor(farm){
@@ -279,10 +310,10 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,CARGO_BODIES,FERTILIZERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
-const api={create,initial};
+const api={create,initial,CARGO_BODIES};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchOperations=api;
 })(typeof window!=="undefined"?window:globalThis);

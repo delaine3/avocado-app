@@ -50,7 +50,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
     <option value="reserve"${destination==="reserve"?" selected":""}>Reserve</option></select></label>
     <span class="production-receptacle">${icon(id,30)}</span></div>
     <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining):"Ready for feed"}</p>
-    <div class="dialog-actions">${spec.feed.map(crop=>action("feed:"+crop,`${icon(crop,23)} ×${feedCount}`,Boolean(due)||(farm.market.stock[crop]||0)<feedCount)).join("")}</div></details>`;
+    <div class="dialog-actions">${spec.feed.map(crop=>action("feed:"+crop,`${icon(crop,23)} ×${feedCount}`,Boolean(due)||(farm.market.stock[crop]||0)<feedCount)+(due?"":(farm.market.stock[crop]||0)<feedCount?`<small class="action-blockers">Need ${feedCount-(farm.market.stock[crop]||0)} more ${rules.CROPS[crop].name}</small>`:"")).join("")}</div></details>`;
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
@@ -62,8 +62,16 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
    gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"]}[mode];
   const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?"Separating":"Grinding":"Idle";
+  const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
+   site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
+   bakery.pantryRoom(farm,id)<quote.count?"Pantry full":""].filter(Boolean);
   const input=Object.keys(quote.crops)[0]||Object.keys(quote.ingredients)[0];
   const ingredients=[...Object.entries(quote.crops).map(([id,n])=>["market",id,n]),...Object.entries(quote.ingredients).map(([id,n])=>["pantry",id,n])];
+  for(const [from,key,n] of ingredients){
+   const lack=n-(production.stock(farm,from)[key]||0);
+   if(lack>0)reasons.push(`Need ${lack} more ${rules.CROPS[key]?.name||bakery.INGREDIENTS[key].name}`);
+  }
+  const blockers=window.SunpatchPolish.blockerContent(farm,quote.price,reasons);
   const station=(name,body,cls)=>`<section class="workshop-station ${cls}"><strong>${name}</strong>${body}</section>`;
   return `<div class="workshop-floor" data-tier="${site.tier}" data-running="${Boolean(job&&!job.ready&&!stopped&&!heat)}">
    ${station(parts[0],ingredients.map(([from,key,n])=>action("input:"+from+":"+key+":"+n,icon(key,49)+
@@ -79,6 +87,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
    · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}</p>
+   ${blockers.textContent?blockers.outerHTML:""}
    ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
