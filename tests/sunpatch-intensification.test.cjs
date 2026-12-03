@@ -47,17 +47,17 @@ test("cultivation and specialization increase selected output and preserve crop 
  let farm=estate();farm.bakery.pantry.milk=20;
  for(let i=0;i<4;i++)assert.ok(rules.improveCultivation(farm,0).ok);
  assert.ok(rules.specialize(farm,0,"grain").ok);
- const wheat=rules.cropYield(farm,"wheat",0,"yield");
- assert.equal(wheat,17);
- assert.equal(rules.cropYield(farm,"strawberry",0,"yield"),13);
+ const wheat=rules.cropYield(farm,"wheat",0,"advanced");
+ assert.equal(wheat,16);
+ assert.equal(rules.cropYield(farm,"strawberry",0,"advanced"),12);
  assert.equal(rules.cropYield(farm,"watermelon",0),9);
- assert.ok(ops.fertilize(farm,0,"cash","yield").ok);
+ assert.ok(ops.fertilize(farm,0,"cash","advanced").ok);
  const plantedAt=100000;
  assert.equal(rules.plotAction(farm,0,plantedAt,"wheat").action,"plant");
  const duration=rules.growthDuration(farm.plots[0],farm,0);
- assert.equal(duration,rules.growthDuration({crop:"wheat",fertilized:true,blend:"yield"},farm,0));
+ assert.equal(duration,rules.growthDuration({crop:"wheat",fertilized:true,blend:"advanced"},farm,0));
  farm=reload(farm);
- assert.equal(farm.operations.fertilizer[0].remaining,29);
+ assert.equal(farm.operations.fertilizer[0].remaining,35);
  assert.equal(farm.plots[0].wateredAt,plantedAt);
  rules.update(farm,plantedAt+duration);
  assert.equal(farm.plots[0].remaining,wheat);
@@ -71,8 +71,8 @@ test("cultivation and specialization increase selected output and preserve crop 
 });
 
 test("all fertilizer behaviors differ and Organic adds productive, certified output",()=>{
- const farm=estate(),views=Object.keys(ops.FERTILIZERS).map(id=>ops.fertilizer(farm,0,id));
- assert.equal(new Set(views.map(spec=>[spec.rate,spec.yield,spec.uses,spec.premium].join("/"))).size,6);
+ const farm=estate(),views=ops.FERTILIZER_TIERS.map(id=>ops.fertilizer(farm,0,id));
+ assert.equal(new Set(views.map(spec=>[spec.rate,spec.yield,spec.uses,spec.premium].join("/"))).size,4);
  assert.ok(ops.fertilize(farm,0,"cash","organic").ok===false);
  assert.ok(production.certify(farm,"organic").ok);
  assert.ok(ops.fertilize(farm,0,"cash","organic").ok);
@@ -145,7 +145,7 @@ test("five-stage estate simulation tracks actual yields, bulk trips, capacity, c
   {name:"Early",beds:6,carrier:3,market:0,cultivation:0,crate:0,crop:"carrot"},
   {name:"Mid",beds:24,carrier:4,market:1,cultivation:0,crate:2,crop:"wheat"},
   {name:"Max land",beds:48,carrier:4,market:2,cultivation:0,crate:3,crop:"wheat"},
-  {name:"Advanced",beds:48,carrier:4,market:2,cultivation:2,crate:4,blend:"yield",body:1,crop:"wheat"},
+  {name:"Advanced",beds:48,carrier:4,market:2,cultivation:2,crate:4,blend:"advanced",body:1,crop:"wheat"},
   {name:"Estate",beds:48,carrier:4,market:2,cultivation:4,crate:6,blend:"estate",body:3,crop:"wheat"}
  ];
  const totals=[];
@@ -208,7 +208,7 @@ test("five-stage estate simulation tracks actual yields, bulk trips, capacity, c
   }
   t.diagnostic(`${stage.name}: ${harvest} harvest, ${trips} trips, peak crate ${peakCrate}, ${sale} grade-adjusted stock value, ${fertilizer} fertilizer, ${wages} daily field payroll, ${investment} cultivation and specialization across all fields, ${offers.length} commercial offers, ${throughput} flour/day theoretical with continuous inputs`);
  }
- assert.deepEqual(totals.map(stage=>stage.harvest),[48,144,288,624,816]);
+ assert.deepEqual(totals.map(stage=>stage.harvest),[48,144,288,576,816]);
  assert.ok(totals.at(-1).sale>totals[2].sale);
 });
 
@@ -264,4 +264,28 @@ test("workstations explain independent blockers and free actions remain availabl
  farm.bakery.pantry.flour=113;
  assert.ok(bakery.collectProcess(farm,"mill").ok);
  assert.equal(farm.bakery.pantry.flour,120);
+});
+
+test("legacy estate fertilizer remains unchanged and future tiers have monotonic productivity",()=>{
+ const old=estate();
+ old.version=17;old.operations.fertilizer[0]={blend:"estate",remaining:14,until:DAY};
+ old.plots[0]={crop:"wheat",phase:"growing",fertilized:true,blend:"estate",wateredAt:1000,remaining:0,regrows:0};
+ const farm=reload(old);
+ assert.equal(farm.operations.fertilizer[0].blend,"legacyEstate");
+ assert.equal(farm.plots[0].blend,"legacyEstate");
+ assert.equal(rules.growthDuration(farm.plots[0],farm,0),Math.ceil(rules.CROPS.wheat.growthMs*.45*.72));
+ assert.equal(ops.fertilize(farm,1,"cash","growth").ok,false);
+ const tiers=["standard","advanced","estate"].map(id=>ops.fertilizer(farm,1,id));
+ assert.ok(tiers.every((tier,i)=>!i||tier.yield>tiers[i-1].yield&&tier.rate<tiers[i-1].rate&&tier.uses>tiers[i-1].uses));
+ assert.ok(ops.fertilize(farm,1,"cash","advanced").ok);
+ assert.equal(reload(farm).operations.fertilizerPreference,"advanced");
+});
+
+test("paid market attendant pauses at the player counter and resumes when it closes",()=>{
+ const farm=estate();farm.market.stock.carrot=1;
+ assert.ok(market.hire(farm).ok);
+ assert.equal(market.tick(farm,3000,farm.dayClock,true).events.some(e=>e.type==="served"),false);
+ assert.equal(farm.market.stock.carrot,1);
+ assert.ok(market.tick(farm,3000).events.some(e=>e.type==="served"));
+ assert.equal(farm.market.stock.carrot,undefined);
 });

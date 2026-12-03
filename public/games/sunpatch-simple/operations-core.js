@@ -20,9 +20,12 @@ const FERTILIZERS={
  growth:{name:"Growth blend",price:1.22,rate:.62,yield:0,beds:12},
  yield:{name:"Yield blend",price:1.32,rate:.92,yield:3,beds:18},
  quality:{name:"Quality blend",price:1.12,rate:.94,yield:0,premium:true,beds:12,doses:10},
- estate:{name:"Estate blend",price:1.92,rate:.72,yield:3,premium:true,beds:36},
+ advanced:{name:"Advanced fertilizer",price:1.32,rate:.73,yield:2,premium:true,beds:18,doses:6},
+ estate:{name:"Estate fertilizer",price:1.70,rate:.65,yield:3,premium:true,beds:36,doses:12},
+ legacyEstate:{name:"Previous estate application",price:1.92,rate:.72,yield:3,premium:true,beds:36},
  organic:{name:"Approved Organic",price:1.55,rate:.76,yield:2,premium:true,beds:18}
 };
+const FERTILIZER_TIERS=["standard","advanced","estate","organic"];
 const WORK_DELAYS={field:3700,relief:4300,planter:4200,hauler:2500,market:2100,baker:1500,counter:1500,processor:1500};
 const DRIVERS={
  local:{name:"Local tractor contractor",price:950,capacity:18,travel:16500,rest:6500,trips:16,fields:1,beds:12},
@@ -34,7 +37,7 @@ const WEAR_GRACE_MS=15*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {fertilizer:{},irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
+ return {fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
 }
 function create(rules){
  function routinePrice(id,level){
@@ -73,6 +76,7 @@ function create(rules){
     ...(bound(item.protectedUntil,1e12)?{protectedUntil:item.protectedUntil}:{}),
     ...(Number.isFinite(item.carry)&&item.carry>0&&item.carry<1?{carry:item.carry}:{})};
   }
+  if(FERTILIZER_TIERS.includes(raw?.fertilizerPreference))state.fertilizerPreference=raw.fertilizerPreference;
   for(const [i] of rules.FIELDS.entries()){
    const dose=raw?.fertilizer?.[i];
    if(rules.fieldOpened(farm,i)&&dose)state.fertilizer[i]={remaining:bound(dose.remaining,52),until:bound(dose.until,1e12),...(dose.organic===true?{organic:true}:{}),...(Object.hasOwn(FERTILIZERS,dose.blend)?{blend:dose.blend}:{})};
@@ -112,7 +116,8 @@ function create(rules){
  }
  function fertilize(farm,field,method="cash",choice=false){
   const info=fertilizer(farm,field,choice);
-  if(info.blockers.length||!rules.business.purchase(farm,info.price,"fertilizer",method,info.name+" · "+rules.FIELDS[field].shortName))return failure(info.blockers.join(" · ")||"More gold needed for fertilizer.");
+  if(!FERTILIZER_TIERS.includes(info.blend)||info.blockers.length||!rules.business.purchase(farm,info.price,"fertilizer",method,info.name+" · "+rules.FIELDS[field].shortName))return failure(info.blockers.join(" · ")||"More gold needed for fertilizer.");
+  farm.operations.fertilizerPreference=info.blend;
   farm.operations.fertilizer[field]={remaining:info.uses,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS,
    ...(info.blend!=="standard"?{blend:info.blend}:{}),...(info.blend==="organic"?{organic:true}:{})};
   return success(info.name+" applied.");
@@ -310,7 +315,7 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,CARGO_BODIES,FERTILIZERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial,CARGO_BODIES};

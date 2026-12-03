@@ -271,7 +271,7 @@ test("v15 saves retain staff, assets and prepared food with an empty business hi
  farm.fieldWorkers[0]={hired:true,paidUntil:DAY};
  farm.operations.staff["field:0"]={shifts:13,trained:1,trainingUntil:0};
  const restored=restore(farm);
- assert.equal(restored.version,17);
+ assert.equal(restored.version,18);
  assert.equal(restored.coins,farm.coins);
  assert.equal(restored.trailers,farm.trailers);
  assert.deepEqual(restored.business.loans,[]);

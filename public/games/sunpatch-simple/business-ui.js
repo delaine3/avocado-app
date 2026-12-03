@@ -35,7 +35,7 @@ function mount({getFarm,onChange,onOpen,resetInput}){
    const direct=rules.affordability(farm,asset.service).ok;
    const deal=business.supplierQuote(farm,asset.service);
    dialog.innerHTML=`<header class="business-header">${sprite(asset.id)}<div><h2 id="businessNotice" tabindex="-1">${asset.name}</h2>
-    <strong>${asset.label} · ${asset.condition}%</strong></div></header>
+    <strong>${asset.stage===3?"Breakdown risk":asset.label} · ${asset.condition}%</strong></div></header>
     <p><strong>${asset.issue}</strong></p><p>${asset.consequence} ${asset.downtime}</p>
     <div class="operations-summary"><div>${asset.broken?"Repair now":"Preventive service"} ${coin(asset.service)}</div>
      ${asset.broken?"":`<div>After failure ${coin(asset.repair)}</div>`}</div>
@@ -51,7 +51,9 @@ function mount({getFarm,onChange,onOpen,resetInput}){
   }else{
    dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious?"Urgent incident":"Incident report"}</h2>
     <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
-    <p>Estimated cost ${coin(report.amount)}</p><div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Dismiss")}</div>`;
+    <p>Resolution cost ${coin(report.amount)}. No payment is due now. There is no forced collection. An open report reduces reputation by 4 starting Day ${report.reputationDay}.</p>
+    <p>${report.covered?"Insurance applies subject to the deductible.":"No insurance applies."} ${report.offer?"Settlement available.":""}</p>
+    <div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Defer")}</div>`;
   }
   resetInput();dialog.showModal();dialog.querySelector("#businessNotice").focus();
  }
@@ -87,7 +89,7 @@ function mount({getFarm,onChange,onOpen,resetInput}){
   const action=event.target.closest("[data-notice]")?.dataset.notice;
   if(action)act(action);
  });
- dialog.addEventListener("cancel",event=>{event.preventDefault();act(item?.asset?"remind":"ignore");});
+ dialog.addEventListener("cancel",event=>{event.preventDefault();act("ignore");});
  return {tick,isOpen:()=>dialog.open,close(){
   close();after=0;
  }};

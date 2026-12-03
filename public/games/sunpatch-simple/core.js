@@ -5,7 +5,7 @@ const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
 const operationsModule=root.SunpatchOperations||require("./operations-core.js");
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=17, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=18, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, BAKERY_SAVE_VERSION=10, LEGACY_CRATE_CAPACITY=18;
 const HOUSE_SAVE_VERSION=11, ESTATE_SAVE_VERSION=12, LEGACY_FIELD_COUNT=4;
@@ -103,9 +103,9 @@ const CROP_IDS=Object.keys(CROPS);
 const CULTIVATION=[
  {name:"Standard cultivation",price:0,beds:0,irrigation:0,yield:0,doses:0,handling:1},
  {name:"Improved soil",price:4200,beds:18,irrigation:0,yield:1,doses:0,handling:1},
- {name:"Intensive cultivation",price:9500,beds:30,irrigation:1,yield:2,doses:0,handling:.95},
- {name:"Precision farming",price:18500,beds:42,irrigation:2,yield:4,doses:6,handling:.88},
- {name:"Estate cultivation",price:32500,beds:48,irrigation:3,yield:6,doses:12,handling:.78}
+ {name:"Intensive cultivation",price:8500,beds:30,irrigation:1,yield:2,doses:0,handling:.95},
+ {name:"Precision farming",price:12000,beds:42,irrigation:2,yield:4,doses:6,handling:.88},
+ {name:"Estate cultivation",price:22000,beds:48,irrigation:3,yield:6,doses:12,handling:.78}
 ];
 const SPECIALTIES={
  none:{name:"General planting",crops:[]},
@@ -356,7 +356,7 @@ function normalize(raw,now=Date.now()){
    }
    s.plots[i]={phase:p.phase,crop:id,regrows:finite(p.regrows,0,CROPS[id].regrows,0),
     remaining:p.phase==="ready"?finite(p.remaining,1,32,quantity):0,
-    wateredAt,...(fertilized?{fertilized,...(Object.hasOwn(operations.FERTILIZERS,p.blend)?{blend:p.blend}:{}), ...(previousVersion>=17&&p.organicInput===true?{organicInput:true}:{})}: {})};
+    wateredAt,...(fertilized?{fertilized,...(Object.hasOwn(operations.FERTILIZERS,p.blend)?{blend:previousVersion<18&&p.blend==="estate"?"legacyEstate":p.blend}:{}), ...(previousVersion>=17&&p.organicInput===true?{organicInput:true}:{})}: {})};
   }
  }
  // Keep any preexisting active bed that a save has already unlocked implicitly.
@@ -417,6 +417,7 @@ function normalize(raw,now=Date.now()){
   for(const worker of staff)if(worker?.hired)worker.paidUntil=worker.paidUntil>now?WORKER_DAY_MS:0;
  }
  s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
+ if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){
@@ -474,7 +475,7 @@ function waterField(s,field,now){
  // A running drip or sprinkler cycle can wet additional beds without starting the pump again.
  if(mode===1||previous===undefined||now<previous||now-previous>=12000){
   s.operations.irrigationCycles[field]=now;
-  operations.use(s,"irrigation:"+field,1,mode>=2?.45:.75);
+  operations.use(s,"irrigation:"+field,1,mode===3?.35:mode===2?.45:.75);
  }
  return {ok:true,action:"water",field,count,picked:0,message:"Watered "+count+" beds"};
 }

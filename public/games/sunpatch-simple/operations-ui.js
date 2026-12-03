@@ -155,7 +155,8 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
     ["market","counter"].includes(report.type)?["refund","Refund customer"]:["replace","Cover replacement"];
    const course=ops.roster(farm).find(row=>row.key===report.worker)?.worker.hired;
    return card(report.department+" · "+report.employee,`<small>Day ${report.day} · ${report.serious?"Serious food handling":"Operational error"}</small>
-    <p>${report.issue} ${report.consequence}</p><small>Relevant training · ${report.course}</small>
+    <p>${report.issue} ${report.consequence}</p>
+    ${report.resolution?"":`<small>No payment is due now. There is no forced collection. An open report reduces reputation by 4 starting Day ${report.reputationDay}. ${report.covered?"Insurance applies subject to the deductible.":"No insurance applies."}</small>`}<small>Relevant training · ${report.course}</small>
     <small>${report.resolution?"Closed · "+report.resolution+" "+coin(report.paid):"Outstanding "+coin(report.amount)}
     ${report.claim?" · Reimbursed "+coin(report.claim):""}</small>`,
     (report.resolution?"":priced(farm,"resolution",id+"|"+action,label+" "+coin(report.amount),report.amount)+
@@ -242,16 +243,16 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    const planted=[...new Set(farm.plots.slice(start,start+rules.STARTER_TOTAL).filter(plot=>plot.phase!=="empty").map(plot=>plot.crop))];
    const crops=[...new Set([...rules.fieldPlan(farm,index),...planted])];
    if(!crops.length)crops.push("carrot");
-   const choices=Object.keys(ops.FERTILIZERS).map(id=>{
-    const blend=ops.fertilizer(farm,index,id),grade=id==="organic"?"organic":blend.premium?"premium":"standard";
-    const seconds=ms=>(ms/1000).toFixed(1)+"s";
-    const comparisons=crops.map(crop=>`<small>${resource(crop)} ${rules.cropYield(farm,crop,index)} → ${rules.cropYield(farm,crop,index,id)}
-      per harvest · ${seconds(rules.growthDuration(crop,farm,index))} → ${seconds(rules.growthDuration({crop,fertilized:true,blend:id},farm,index))}
-      · ${coin(production.proceeds(crop,{[grade]:1}))}/item</small>`).join("");
-    return `<div><strong>${blend.name}</strong><small>${blend.uses} doses · up to 3 active days · ${grade}</small>${comparisons}
-     ${priced(farm,"blend",index+"|"+id,"Apply "+coin(blend.price),blend.price,blend.blockers)}
-     ${id==="organic"&&!production.certification(farm,id).active?button("alert","standards|organic","Organic requirements"):""}</div>`;
-   }).join("");
+   const selected=ops.fertilizer(farm,index,farm.operations.fertilizerPreference);
+   const seconds=ms=>(ms/1000).toFixed(1)+"s";
+   const comparisons=crops.map(crop=>`<small>${resource(crop)} Harvest ${rules.cropYield(farm,crop,index)} → ${rules.cropYield(farm,crop,index,selected.blend)}
+    · Growth ${seconds(rules.growthDuration(crop,farm,index))} → ${seconds(rules.growthDuration({crop,fertilized:true,blend:selected.blend},farm,index))}</small>`).join("");
+   const choices=`<label>Fertilizer <select data-fertilizer>${ops.FERTILIZER_TIERS.map(id=>{
+    const spec=ops.FERTILIZERS[id],locked=farm.unlocked<spec.beds;
+    return `<option value="${id}" ${id===selected.blend?"selected":""} ${locked?"disabled":""}>${spec.name}${locked?" · "+spec.beds+" beds":""}</option>`;
+   }).join("")}</select></label>${comparisons}<small>${selected.uses} doses when applied</small>
+   ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+coin(selected.price),selected.price,selected.blockers)}
+   ${selected.blend==="organic"&&!production.certification(farm,"organic").active?button("alert","standards|organic","Organic requirements"):""}`;
    const specialties=Object.entries(rules.SPECIALTIES).map(([id,spec])=>`<div><small>${spec.name} · ${id==="organic"?"+10 approved doses":spec.crops.length?"+2 "+spec.crops.map(crop=>rules.CROPS[crop].name).join(", "):"No crop bonus"}</small>${
     id===farm.specialties[index]?status("Active"):priced(farm,"specialize",index+"|"+id,"Select "+coin(rules.SPECIALTY_PRICE),rules.SPECIALTY_PRICE)}</div>`).join("");
    return card(shortName,`${status(info.remaining?name+" · "+info.remaining+" doses · "+info.daysLeft+"d":info.expired?"Fertilizer spent":"Unfertilized")}
@@ -259,7 +260,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
     ${next?`<small>${next.name} · Yield +${tier.yield} → +${next.yield} · Doses +${tier.doses} → +${next.doses} · Worker delay ${Math.round(tier.handling*100)}% → ${Math.round(next.handling*100)}%</small>
      ${priced(farm,"cultivate",index,"Install "+coin(next.price),next.price,rules.cultivationBlockers(farm,index))}`:""}
     ${farm.cultivation[index]>=2?`<details><summary>Specialization · ${rules.SPECIALTIES[farm.specialties[index]].name}</summary>${specialties}</details>`:""}
-    <details><summary>Compare fertilizer blends</summary><div class="cultivation-blends">${choices}</div></details>`,
+    <div class="cultivation-blends">${choices}</div>`,
     (farm.irrigation[index]?button("alert","service|irrigation:"+index,"Irrigation service"):"")+
     (info.available&&!info.remaining&&farm.unlocked>=18?button("alert","terms|fertilize|"+index,"Supplier terms · standard dose"):""),String(index));
   }).join("");
@@ -356,6 +357,13 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   select(next,id??(next==="fields"?String(getField()):""));
  }
  dialog.addEventListener("close",onClose);
+ dialog.addEventListener("change",event=>{
+  if(!event.target.matches("[data-fertilizer]"))return;
+  const farm=getFarm(),id=event.target.value;
+  if(!ops.FERTILIZER_TIERS.includes(id)||farm.unlocked<ops.FERTILIZERS[id].beds)return;
+  farm.operations.fertilizerPreference=id;
+  onChange();render();
+ });
  dialog.addEventListener("click",event=>{
   const el=event.target.closest("[data-op]");
   if(!el||el.disabled)return;

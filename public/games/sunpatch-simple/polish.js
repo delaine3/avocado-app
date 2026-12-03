@@ -37,24 +37,39 @@ function gold(value,source){
  img.src=coinPath;img.alt="";img.className="gold-icon";
  span.append(spoken,img);return span;
 }
-let balance,deltaTimer,blockerID=0;
+let balance,deltaTimer,delta=0,blockerID=0;
+function dialogBar(dialog){
+ let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar");
+ if(bar)return bar;
+ bar=document.createElement("div");
+ bar.className="sunpatch-dialog-bar";
+ const close=document.createElement("button");
+ close.type="button";close.textContent="×";close.setAttribute("aria-label","Close this window");
+ close.onclick=()=>{
+  if(dialog.requestClose)dialog.requestClose();
+  else if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
+ };
+ bar.append(close);dialog.prepend(bar);
+ return bar;
+}
 function wallet(value){
  const box=document.getElementById("farmWallet"),home=document.getElementById("walletHome");
  const dialogs=[...document.querySelectorAll("dialog[open]")];
- const target=dialogs.at(-1)||home;
- if(box.parentElement!==target)target.prepend(box);
- const count=box.querySelector("#coin"),change=box.querySelector("#walletDelta");
+ const dialog=dialogs.at(-1);
+ const target=dialog?dialogBar(dialog):home;
+ const count=box.querySelector("#coin"),change=document.getElementById("walletDelta");
+ if(box.parentElement!==target){target.append(box);target.insertBefore(change,box);}
  if(value===balance)return;
  count.textContent=value.toLocaleString();
  if(balance!==undefined){
-  const amount=value-balance;
+  const amount=delta+=value-balance;
   change.classList.toggle("income",amount>0);
   change.replaceChildren(gold(amount,amount>0?"+"+amount+" gold":undefined));
   change.setAttribute("aria-label",amount>0?amount+" gold gained":(-amount)+" gold spent");
-  change.hidden=false;
-  if(!motion.matches){change.getAnimations().forEach(animation=>animation.cancel());change.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],1850); }
+  change.hidden=amount===0;
+  if(!motion.matches){change.getAnimations().forEach(animation=>animation.cancel());change.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],1600); }
   clearTimeout(deltaTimer);
-  deltaTimer=setTimeout(()=>{change.hidden=true;},1850);
+  deltaTimer=setTimeout(()=>{change.hidden=true;delta=0;},1600);
  }
  balance=value;
 }
