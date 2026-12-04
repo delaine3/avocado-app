@@ -354,24 +354,24 @@ test("managers report sustained shortages and genuine shared-stock conflicts wit
  assert.ok(bakery.bake(farm,"carrotCake",0,undefined,false,"bakery:baker").ok);
  const before=farm.coins;
  checkManager(farm,28000);
- assert.equal(ops.managerReports(farm).length,0);
+ assert.equal(ops.managerReports(farm,"creamery").length,0);
  checkManager(farm,6000);
- const reports=ops.managerReports(farm);
+ const reports=ops.managerReports(farm,"creamery");
  assert.ok(reports.some(report=>report.kind==="shortage"&&report.requirement.id==="milk"&&report.available===0));
  assert.deepEqual(reports.find(report=>report.kind==="conflict").people,["Ada","Celia"]);
  assert.equal(farm.coins,before);
  assert.ok(ops.dismissReport(farm,"creamery").ok);
  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
  checkManager(farm,32000);
- assert.equal(ops.managerReports(farm).some(report=>report.kind==="shortage"),false);
+ assert.equal(ops.managerReports(farm,"creamery").some(report=>report.kind==="shortage"),false);
  farm.bakery.pantry.milk=60;
  checkManager(farm,2000);
- assert.equal(ops.managerReports(farm).length,0);
+ assert.equal(ops.managerReports(farm,"creamery").length,0);
  farm.bakery.pantry.milk=0;
  checkManager(farm,34000,"creamery");
- assert.equal(ops.managerReports(farm).length,0);
+ assert.equal(ops.managerReports(farm,"creamery").length,0);
  checkManager(farm,34000);
- assert.ok(ops.managerReports(farm).some(report=>report.kind==="shortage"));
+ assert.ok(ops.managerReports(farm,"creamery").some(report=>report.kind==="shortage"));
 });
 
 test("prepaid contractor time pauses on empty crates and resumes next day at no extra cost",()=>{
@@ -462,4 +462,173 @@ test("qualified supervisors keep their regular jobs and receive one approved sup
  assert.equal(cash-farm.coins,cost);
  assert.ok(ops.releaseManager(farm,"creamery").ok);
  assert.equal(bakery.staffStatus(farm,id),"working");
+});
+
+test("Rosa serves fully stocked retail orders when the only competing contract has expired",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ farm.market.clock=6000;
+ farm.market.orders=[{id:9,name:"Asha",items:{carrot:4},dueAt:100000,reward:40}];
+ farm.market.stock.carrot=4;
+ farm.production.commercial.order={accepted:true,due:1,items:{carrot:10},grade:"standard"};
+ const result=market.tick(farm,250);
+ assert.equal(result.events.some(event=>event.type==="served"&&event.order.id===9),true);
+ assert.equal(farm.market.stock.carrot,undefined);
+});
+
+test("Rosa respects only matching-grade contract stock and resumes after explicit takeover",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ farm.market.clock=6000;
+ farm.market.orders=[{id:1,name:"Asha",items:{carrot:4},dueAt:100000,reward:40}];
+ farm.market.stock.carrot=8;
+ production.add(farm,"market","carrot",{premium:4});
+ farm.production.commercial.order={name:"Hotel",accepted:true,due:3,items:{carrot:4},grade:"premium"};
+ assert.equal(market.workerDuty(farm).pending,1);
+ assert.match(ops.employeeDuty(farm,"market","market").reason,/taken over/);
+ assert.equal(market.tick(farm,250,0,true).events.some(event=>event.type==="served"),false);
+ const events=market.tick(farm,250);
+ assert.ok(events.events.some(event=>event.type==="served"&&event.worker==="Rosa"));
+ assert.equal(production.grades(farm,"market","carrot").premium,4);
+ assert.equal(farm.market.stock.carrot,4);
+ assert.equal(ops.employeeDuty(farm,"market").last.label,"Served Asha");
+ farm.market.orders=[{id:2,name:"Devi",items:{carrot:4},dueAt:100000,reward:40}];
+ assert.match(ops.employeeDuty(farm,"market").reason,/reserved for Hotel/);
+});
+
+test("a restored market timer cannot strand staffed, stocked orders",()=>{
+ let farm=estate();
+ assert.ok(market.hire(farm).ok);
+ farm.market.orders=[{id:3,customer:0,items:{carrot:4},createdAt:0,dueAt:100000}];
+ farm.market.nextServiceAt=1e8;
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ const events=Array.from({length:20},()=>market.tick(farm,250)).flatMap(result=>result.events);
+ assert.equal(events.filter(event=>event.type==="served"&&event.order.id===3).length,1);
+});
+
+test("interviewed hires have persistent identity, real qualifications, and quoted payroll",()=>{
+ let farm=estate();
+ const key="bakery:creamOperator";
+ const [starter,expert]=ops.recruitOptions(farm,key);
+ assert.notEqual(starter.name,expert.name);
+ assert.deepEqual(starter.qualifications,["cream"]);
+ assert.deepEqual(expert.qualifications,["cream","butter"]);
+ assert.ok(starter.wage<expert.wage);
+ assert.ok(expert.levels.equipment>starter.levels.equipment);
+ const coins=farm.coins;
+ assert.ok(ops.recruit(farm,key,expert.id).ok);
+ assert.equal(coins-farm.coins,expert.fee+expert.wage);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(bakery.staffName(farm,"creamOperator"),expert.name);
+ assert.equal(ops.payInfo(farm,key,bakery.STAFF.creamOperator.dailyWage).currentWage,expert.wage);
+ const products=tick(farm,45000).filter(event=>event.type==="processed");
+ assert.ok(products.some(event=>event.product==="cream"));
+ assert.ok(products.some(event=>event.product==="butter"));
+ assert.equal(ops.recruit(farm,key,starter.id).ok,false);
+});
+
+test("anonymous managers migrate to stable named profiles with wages, reports and training history",()=>{
+ let farm=estate();
+ farm.operations.workforce.managers.creamery={worker:"",wage:275,paidUntil:DAY};
+ const quoted=ops.managerQuote(farm,"mill").external;
+ assert.ok(quoted[1].levels.supervision>quoted[0].levels.supervision);
+ assert.ok(ops.appointManager(farm,"mill",quoted[1].key).ok);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ const legacy=ops.managerProfile(farm,"creamery"),newManager=ops.managerProfile(farm,"mill");
+ assert.equal(legacy.wage,275);
+ assert.ok(legacy.name&&legacy.identity);
+ assert.notEqual(legacy.name,newManager.name);
+ assert.equal(newManager.name,quoted[1].name);
+ assert.equal(newManager.shift.label,"09:00–17:00");
+ const option=ops.managerCourse(farm,"creamery"),cash=farm.coins;
+ assert.ok(ops.trainManager(farm,"creamery").ok);
+ assert.equal(cash-farm.coins,option.price);
+ farm.dayClock=option.duration;
+ ops.managerTick(farm);
+ assert.equal(ops.managerProfile(farm,"creamery").levels.supervision,2);
+ assert.equal(ops.managerProfile(rules.normalize(JSON.parse(JSON.stringify(farm))),"creamery").name,legacy.name);
+ assert.ok(ops.releaseManager(farm,"creamery").ok);
+ const history=rules.normalize(JSON.parse(JSON.stringify(farm))).operations.workforce.managerHistory[0];
+ assert.equal(history.identity,legacy.identity);
+ assert.equal(history.levels.supervision,2);
+});
+
+test("the gaps dashboard distinguishes real day, evening and overnight coverage",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ let gaps=ops.uncovered(farm).filter(entry=>entry.place==="market");
+ assert.deepEqual(gaps.map(entry=>[entry.index,entry.current]),[[1,false],[2,false]]);
+ assert.ok(ops.hireCoverage(farm,"market",1).ok);
+ assert.ok(ops.hireCoverage(farm,"market",2).ok);
+ farm.dayClock=evening;
+ market.payWorker(farm);
+ assert.equal(ops.uncovered(farm).some(entry=>entry.place==="market"),false);
+ const eveningWorker=ops.extraStaff(farm,"market");
+ farm.dayClock=overnight;
+ market.payWorker(farm);
+ assert.notEqual(ops.extraStaff(farm,"market"),eveningWorker);
+ assert.notEqual(ops.extraStaff(farm,"market").name,eveningWorker.name);
+ farm.dayClock=DAY;
+ assert.equal(ops.extraStaff(farm,"market"),null);
+});
+
+test("eligible work stalls and critical failures surface without a manager then clear automatically",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ farm.market.orders=[{id:4,name:"Asha",items:{carrot:4},dueAt:100000,reward:40}];
+ checkManager(farm,34000);
+ assert.ok(ops.managerReports(farm,"market").some(report=>report.kind==="inactivity"&&report.manager==="Farm monitoring"));
+ market.tick(farm,5000);
+ checkManager(farm,2000);
+ assert.equal(ops.managerReports(farm,"market").length,0);
+ ops.wear(farm,"creamery",100);
+ ops.managerTick(farm);
+ assert.equal(ops.managerReports(farm,"creamery")[0].kind,"equipment");
+ assert.ok(ops.service(farm,"creamery","service").ok);
+ ops.managerTick(farm);
+ assert.equal(ops.managerReports(farm,"creamery").length,0);
+});
+
+test("a blocked leave approval gives the exact shortfall and leaves employment unchanged",()=>{
+ const farm=estate();
+ const key="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[key].shifts=9;
+ farm.coins=100;
+ const quote=ops.agencyQuote(farm,key),expected=rules.affordability(farm,quote.price).shortfall;
+ const result=ops.decideRequest(farm,key+"|leave","approve","agency");
+ assert.equal(result.ok,false);
+ assert.equal(result.shortfall,expected);
+ assert.match(result.message,/gold short/);
+ assert.equal(farm.coins,100);
+ assert.equal(ops.onLeave(farm,key),false);
+});
+
+test("field and animal duties reflect actual successful actions rather than a paid shift alone",()=>{
+ const farm=estate(),field=0;
+ assert.ok(rules.hireFieldWorker(farm,field).ok);
+ assert.ok(rules.hirePlanter(farm,field).ok);
+ assert.equal(ops.employeeDuty(farm,"planter:0").state,"blocked");
+ assert.ok(rules.assignPlanter(farm,field,["carrot"]).ok);
+ const plant=rules.planterTarget(farm,field);
+ assert.ok(rules.performPlanterAction(farm,field,plant.index).ok);
+ assert.match(ops.employeeDuty(farm,"planter:0").last.label,/Planted/);
+ assert.ok(rules.performFieldWorkerAction(farm,field,plant.index).ok);
+ assert.match(ops.employeeDuty(farm,"field:0").last.label,/Watered/);
+ const plot=farm.plots[plant.index];
+ plot.phase="ready";plot.remaining=2;
+ assert.ok(rules.performFieldWorkerAction(farm,field,plant.index).ok);
+ assert.match(ops.employeeDuty(farm,"field:0").last.label,/Harvested/);
+ assert.equal(ops.employeeDuty(farm,"field:0").state,"waiting");
+ farm.bakery.dairyLevel=2;farm.bakery.coopLevel=2;
+ farm.bakery.livestock.dairy.animals=2;farm.bakery.livestock.coop.animals=3;
+ assert.ok(bakery.hireStaff(farm,"dairy").ok);
+ assert.ok(bakery.hireStaff(farm,"coop").ok);
+ const events=tick(farm,65000);
+ for(const role of ["dairy","coop"]){
+  assert.ok(events.some(event=>event.type==="ingredient"&&event.pen===role));
+  assert.match(ops.employeeDuty(farm,"bakery:"+role).last.label,/Fed|Collected/);
+ }
 });

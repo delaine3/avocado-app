@@ -710,7 +710,7 @@ function performPlanterAction(s,field,index,now=Date.now()){
  if(planted.ok){
   worker.cursor=(choice.slot+1)%worker.crops.length;
   worker.bedCursor=(index-FIELDS[field].start+1)%STARTER_TOTAL;
-  business.recordTask(s,"planter:"+field,{value:planted.spent});
+  business.recordTask(s,"planter:"+field,{value:planted.spent,action:"Planted "+CROPS[choice.id].name});
  }
  return {...planted,field};
 }
@@ -822,7 +822,9 @@ function performFieldWorkerAction(s,field,index,now=Date.now(),relief=false){
  const plot=s.plots[index];
  if(plot.phase==="planted"){
   const mode=wateringMode(s,field);
-  return mode>=2?{ok:false}:mode===1?waterField(s,field,now):{...waterPlot(s,plot,field,now),field};
+  const result=mode>=2?{ok:false}:mode===1?waterField(s,field,now):{...waterPlot(s,plot,field,now),field};
+  if(result.ok)operations.noteAction(s,(relief?"relief:":"field:")+field, mode===1?"Watered the field":"Watered a bed");
+  return result;
  }
  const freeSpace=crateCapacity(s,field)-crateCount(s,field);
  if(freeSpace<=0)return {ok:false};
@@ -833,7 +835,7 @@ function performFieldWorkerAction(s,field,index,now=Date.now(),relief=false){
  const cargo=s.crates[field].cargo;
  cargo[crop]=(cargo[crop]||0)+picked;
  production.add(s,"crate:"+field,crop,{[grade]:picked});
- business.recordTask(s,(relief?"relief:":"field:")+field,{value:picked*CROPS[crop].unitValue});
+ business.recordTask(s,(relief?"relief:":"field:")+field,{value:picked*CROPS[crop].unitValue,action:"Harvested "+CROPS[crop].name});
  return {ok:true,action:"harvest",field,crop,picked};
 }
 function collectCrate(s,index){

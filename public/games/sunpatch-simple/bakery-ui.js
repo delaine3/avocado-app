@@ -712,6 +712,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const result=action(getFarm(),id);
   if(result.ok)onChange(result);
   render();
+  window.SunpatchPolish.actionFeedback(result);
   showMessage(result.message);
   if(result.ok&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
    const sprite=button.closest(".bakery-recipe-hero,.bakery-card,.bakery-job")?.querySelector("img");

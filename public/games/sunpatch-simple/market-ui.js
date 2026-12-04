@@ -32,8 +32,12 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
  contracts.type="button";contracts.hidden=true;
  contracts.addEventListener("click",()=>{dialog.close();onContracts();});
  message.before(contracts);
+ const takeover=make("button","secondary","Work counter yourself");
+ takeover.type="button";
+ takeover.addEventListener("click",()=>{manualCounter=!manualCounter;render();});
+ $("marketSummary").after(takeover);
  const cards=new Map();
- let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false;
+ let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false,manualCounter=false;
 
  function showMessage(value){
   message.hidden=!value;
@@ -44,6 +48,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   const result=action(getFarm());
   if(result.ok)onChange(result);
   render();
+  window.SunpatchPolish.actionFeedback(result);
   showMessage(result.message);
  }
  function selectTab(next){
@@ -58,7 +63,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
  function show(atCounter,note,staffOnly=false,manageStaff=false){
   if(!getFarm()?.market)return;
   if(!dialog.open&&document.querySelector("dialog[open]"))return;
-  counter=atCounter;staffAccess=staffOnly||manageStaff;
+  counter=atCounter;manualCounter=false;staffAccess=staffOnly||manageStaff;
   dialog.dataset.mode=counter?"counter":"forecast";
   confirmDismiss=false;
   showMessage(note);
@@ -196,12 +201,12 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   text($("sellMarketSurplus"),wholesalePayout?`Sell surplus · ${wholesalePayout} gold`:"Sell surplus");
  }
  function renderStaff(farm,now){
-  const {name,hirePrice,dailyWage}=market.MARKET_WORKER;
-  const status=market.status(farm,now);
+  const {hirePrice,dailyWage}=market.MARKET_WORKER;
+  const name=rules.operations.employeeName(farm,"market",market.MARKET_WORKER.name);
+  const duty=rules.operations.employeeDuty(farm,"market",manualCounter&&tab==="orders"?"market":"");
   const hired=farm.market.worker.hired;
-  text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
-   status==="training"?`${name} is training`:status==="unpaid"?"Shift wage unpaid":status==="closed"?"Closed · opens at 09:00":status==="offshift"?"No attendant on this shift":status==="leave"?`${name} is on leave`:"You’re running the counter");
-  text($("marketStaffPay"),hired?`${rules.operations.payInfo(farm,"market",dailyWage).currentWage} gold per Sunpatch day`:
+  text($("marketStaffStatus"),hired?`${rules.operations.employeeName(farm,"market",name,true)} · ${duty.label}${duty.reason?" · "+duty.reason:""}`:"You’re running the counter");
+  text($("marketStaffPay"),hired?`${rules.operations.workforceWage(farm,"market",rules.operations.payInfo(farm,"market",dailyWage).currentWage)} gold per Sunpatch day`:
    `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
   hire.hidden=!(counter||staffAccess)||hired;
@@ -241,7 +246,13 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   const count=farm.market.orders.length;
   const now=farm.dayClock;
   const onDuty=market.status(farm,now)==="working";
-  text($("marketSummary"),`${count} waiting · ${counter?(onDuty?`${market.MARKET_WORKER.name} serving`:"At the counter"):"Market forecast"}`);
+  takeover.hidden=!counter||tab!=="orders"||!onDuty;
+  takeover.setAttribute("aria-pressed",String(manualCounter));
+  text(takeover,manualCounter?"Hand counter back":"Work counter yourself");
+  const action=market.workerDuty(farm,now,manualCounter&&tab==="orders");
+  text($("marketSummary"),`${count} waiting · ${counter?(onDuty?
+   rules.operations.employeeName(farm,"market",market.MARKET_WORKER.name,true)+" · "+(action.reason||action.state):"At the counter"):"Market forecast"}`);
+
   $("marketGo").hidden=counter||!rules.totalProduce(farm);
   if(tab==="orders")renderOrders(farm);
   if(tab==="stock")renderStock(farm,demand);
@@ -262,7 +273,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
  });
  $("sellMarketSurplus").addEventListener("click",()=>run(market.wholesale));
  render();
- return {dialog,inspect:()=>show(false,undefined,false,true),atCounter:()=>dialog.open&&counter,openStaff:()=>show(false,undefined,true),open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
+ return {dialog,inspect:()=>show(false,undefined,false,true),atCounter:()=>dialog.open&&counter&&tab==="orders"&&manualCounter,openStaff:()=>show(false,undefined,true),open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
 }
 
 window.SunpatchMarketUI={mount};

@@ -39,7 +39,52 @@ function gold(value,source){
  img.src=coinPath;img.alt="";img.className="gold-icon";
  span.append(spoken,img);return span;
 }
-let balance,deltaTimer,delta=0,blockerID=0;
+let balance,deltaTimer,delta=0,blockerID=0,coverage=0,gaps=0,reports=0;
+const modalStack=[];
+let feedbackTimer=0;
+const shiftStrip=document.createElement("div");
+shiftStrip.className="sunpatch-shift-strip";
+shiftStrip.innerHTML='<span data-live-time></span><button type="button" data-staff-view="personal"></button><button type="button" data-staff-view="gaps"></button>';
+function topDialog(){
+ while(modalStack.length&&!modalStack.at(-1).open)modalStack.pop();
+ return modalStack.at(-1)||[...document.querySelectorAll("dialog[open]")].at(-1);
+}
+function write(node,label){if(node.textContent!==label)node.textContent=label;}
+function staffing(personal,uncovered,alerts=reports){
+ coverage=personal;gaps=uncovered;reports=alerts;
+ const dialog=topDialog();
+ if(dialog){
+  const bar=dialogBar(dialog);
+  if(shiftStrip.parentElement!==bar)bar.append(shiftStrip);
+  write(shiftStrip.querySelector("[data-live-time]"),document.querySelector("#farmDay > span").textContent);
+  write(shiftStrip.querySelector('[data-staff-view="personal"]'),"Cover "+coverage);
+  const gapButton=shiftStrip.querySelector('[data-staff-view="gaps"]');
+  write(gapButton,"Gaps "+gaps+(reports?" · !"+reports:""));
+  gapButton.setAttribute("aria-label",gaps+" uncovered positions and "+reports+" operational alerts");
+ }else shiftStrip.remove();
+}
+function actionFeedback(result, action){
+ if(!result?.message)return;
+ const host=topDialog()||document.body;
+ document.querySelector(".sunpatch-action-toast")?.remove();
+ const toast=document.createElement("aside");
+ toast.className="sunpatch-action-toast";toast.dataset.tone=result.ok?"success":"failure";
+ const copy=document.createElement("span");
+ copy.setAttribute("role",result.ok?"status":"alert");
+ copy.textContent=(result.ok?"✓ ":"! ")+result.message;
+ const close=document.createElement("button");
+ close.type="button";close.textContent="×";close.setAttribute("aria-label","Dismiss action feedback");
+ close.onclick=()=>toast.remove();
+ toast.append(copy,close);
+ if(action){
+  const link=document.createElement("button");link.type="button";link.textContent=action.label;
+  link.onclick=()=>{toast.remove();action.run();};toast.append(link);
+ }
+ host.append(toast);
+ clearTimeout(feedbackTimer);
+ if(result.ok)feedbackTimer=setTimeout(()=>toast.remove(),4600);
+}
+
 function dialogBar(dialog){
  let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar, :scope > [data-dialog-chrome] > .sunpatch-dialog-bar");
  if(bar)return bar;
@@ -56,8 +101,7 @@ function dialogBar(dialog){
 }
 function wallet(value){
  const box=document.getElementById("farmWallet"),home=document.getElementById("walletHome");
- const dialogs=[...document.querySelectorAll("dialog[open]")];
- const dialog=dialogs.at(-1);
+ const dialog=topDialog();
  const target=dialog?dialogBar(dialog):home;
  const count=box.querySelector("#coin"),change=document.getElementById("walletDelta");
  if(box.parentElement!==target){target.append(box);target.insertBefore(change,box);}
@@ -162,6 +206,16 @@ function reward(source,target=document.getElementById("coin"),layer=document.bod
    {duration:480+i*75,easing:"ease-in",fill:"forwards"}).finished.then(()=>piece.remove(),()=>piece.remove());
  }
 }
-new MutationObserver(()=>{if(balance!==undefined)wallet(balance);}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
-window.SunpatchPolish={wallet,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
+new MutationObserver(records=>{
+ let changed=false;
+ for(const {target} of records){
+  if(target.tagName!=="DIALOG")continue;
+  const index=modalStack.indexOf(target);
+  if(index!==-1)modalStack.splice(index,1);
+  if(target.open)modalStack.push(target);
+  changed=true;
+ }
+ if(changed){if(balance!==undefined)wallet(balance);staffing(coverage,gaps);}
+}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
+window.SunpatchPolish={wallet,staffing,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
 })();
