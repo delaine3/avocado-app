@@ -807,6 +807,19 @@ function livestockInfo(farm,id){
  return {spec,level,pen,tier,due:state[spec.due],feedCount:Math.ceil(pen.animals/2),
   limit:spec.limits[level],remaining:Math.max(0,state[spec.due]-state.clock)};
 }
+function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).level}={}){
+ const {spec,pen}=livestockInfo(farm,id),tier=spec.tiers[level];
+ const animals=pen.animals||spec.starter;
+ const required=tier?(tier.staff||1):0,working=staffing(farm,id).working;
+ if(!tier)return {base:0,quantity:0,storedYield:0,interval:0,pickup:0,required,working};
+ const equipment=rules.operations.condition(farm,id),quantity=tier.quantity+animals-spec.starter;
+ const interval=Math.round(tier.intervalMs*(assisted&&id==="dairy"?PANTRY_TIERS[farm.bakery.pantryLevel].chilled:1)*
+  (assisted&&pen.equipment?.7:1)*(assisted&&working<required?1.36:1)*
+  (assisted?Math.min(rules.operations.trainedRate(farm,"bakery:"+id),rules.operations.trainedRate(farm,"bakery:"+id+"Hand")):1)*
+  (equipment.broken?1.65:rules.operations.efficiency(farm,id)));
+ return {base:tier.quantity,quantity,storedYield:Math.min(tier.capacity-pen.stored,quantity),interval,
+  pickup:id==="dairy"?level*4+3:level*5+6+equipment.grade*3,required,working};
+}
 function feedStock(farm,crop){
  return (farm.market.stock[crop]||0)+(farm.production.reserve[crop]||0);
 }
@@ -836,11 +849,7 @@ function feedAnimals(farm,id,crop,assisted=false){
   takeAmounts(production.stock(farm,location),{[crop]:count});
  }
  farm.production.feed[id]=production.feedGrade(farm,id,crop,lot);
- const aid=assisted?staffing(farm,id):null;
- const equipment=rules.operations.condition(farm,id);
- farm.bakery[spec.due]=farm.bakery.clock+Math.round(tier.intervalMs*(assisted&&id==="dairy"?PANTRY_TIERS[farm.bakery.pantryLevel].chilled:1)*(assisted&&pen.equipment ? .7 : 1)*
-  (aid&&aid.working<aid.required?1.36:1)*(assisted?Math.min(rules.operations.trainedRate(farm,"bakery:"+id),rules.operations.trainedRate(farm,"bakery:"+id+"Hand")):1)*
-  (equipment.broken?1.65:rules.operations.efficiency(farm,id)));
+ farm.bakery[spec.due]=farm.bakery.clock+livestockCycle(farm,id,{assisted}).interval;
  return {ok:true,action:"feed",pen:id,crop,message:`Fed with ${feedCount} ${rules.CROPS[crop].plural}.`};
 }
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity}={}){
@@ -853,20 +862,11 @@ function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=I
   return result.count?{ok:true,action:"collectAnimal",pen:id,count:result.count,product,message:`Collected ${result.count} ${product}.`}:
    fail(pen.stored?"Pantry and market are full.":"No products ready to collect.");
  }
- const room={pantry:pantryRoom(farm,product),market:root.SunpatchMarket.stockRoom(farm,product),
-  reserve:240-(farm.production.reserve[product]||0)};
- const available=Math.min(pen.stored,limit);
- const destinations=[[destination==="manual"?"reserve":destination,available]];
- let moved=0;
- for(const [target,wanted] of destinations){
-  const quantity=Math.max(0,Math.min(wanted,available-moved,room[target]||0));
-  if(!quantity)continue;
-  const stock=production.stock(farm,target);
-  production.add(farm,target,product,production.take(farm,"pen:"+id,product,quantity));
-  stock[product]=(stock[product]||0)+quantity;pen.stored-=quantity;room[target]-=quantity;moved+=quantity;
- }
- if(!moved)return fail(pen.stored?"The destination is full.":"No products ready to collect.");
- return {ok:true,action:"collectAnimal",pen:id,count:moved,product,message:`Collected ${moved} ${product}.`};
+ const target=destination==="manual"?"reserve":destination;
+ const amount=Math.min(pen.stored,limit);
+ if(!amount)return fail("No products ready to collect.");
+ const result=production.transferLivestock(farm,product,"pen:"+id,target,amount);
+ return result.ok?{...result,action:"collectAnimal",pen:id,product}:result;
 }
 function buyAnimal(farm,id){
  const {spec,pen,limit}=livestockInfo(farm,id);
@@ -884,7 +884,7 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id),state=farm.bakery;
  if(!tier)return;
  if(due&&due<=state.clock){
-  const count=Math.min(tier.capacity-pen.stored,tier.quantity+pen.animals-spec.starter);
+  const count=livestockCycle(farm,id).storedYield;
   pen.stored+=count;
   production.add(farm,"pen:"+id,spec.product,{[production.finishedGrade(farm,spec.product,farm.production.feed[id])]:count});
   delete farm.production.feed[id];
@@ -1094,7 +1094,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,livestockInfo,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};

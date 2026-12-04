@@ -228,3 +228,27 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 #bakeryDialog .bakery-chrome .bakery-tabs button {padding-inline:8px; white-space:nowrap;}
 #bakeryDialog .bakery-panels {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:6px 12px 12px;}
 #bakeryDialog > .bakery-notice:not([hidden]) {margin:0; padding:4px 12px;}
+
+.homestead[open],.production-room[open] {
+ display:flex; flex-direction:column; overflow:hidden; padding:0; box-sizing:border-box;
+}
+.inventory-scroll {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:8px 12px 12px;}
+.animal-card,.stock-inventory {padding:10px; margin:6px 0; border:1px solid #ddc19a; border-radius:12px; background:#fff8e8;}
+.animal-card h3,.stock-inventory h3 {margin:0 0 5px; font-size:1rem;}
+.animal-card small {display:block; margin-block:4px;}
+.animal-card button {min-height:44px;}
+.inventory-balances {display:grid; gap:5px; margin:8px 0;}
+.inventory-balances div {display:flex; justify-content:space-between; gap:6px; background:#f6ebd1; border-radius:6px; padding:4px 7px;}
+.inventory-balances dd {font-weight:700; margin:0; white-space:nowrap;}
+.inventory-routing,.inventory-transfer {border-top:1px solid #ddc19a; padding-top:8px; margin-top:8px;}
+.inventory-split {display:grid; grid-template-columns:1fr 1fr; gap:4px; margin:4px 0; font-size:.84rem;}
+.inventory-split span {background:#e7e9c7; padding:5px; border-radius:6px; text-align:center;}
+.inventory-split span+span {background:#f2ddb2;}
+.transfer-fields,.animal-feed {display:grid; grid-template-columns:repeat(auto-fit,minmax(105px,1fr)); gap:5px;}
+.transfer-fields label {font-size:.84rem;}
+.transfer-fields :is(select,input) {display:block; box-sizing:border-box; width:100%; min-height:40px; font:inherit;}
+.inventory-transfer p:empty,.inventory-routing p:empty {display:none;}
+.inventory-transfer p,.inventory-routing p {margin-block:5px;}
+.stock-inventory[hidden] {display:none;}
+.station-actions {display:flex; align-items:center; justify-content:space-between; gap:6px;}
+.station-actions .production-building {max-height:35px; overflow:hidden;}
