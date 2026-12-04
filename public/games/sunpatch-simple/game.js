@@ -129,6 +129,20 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
+ onStation(id){
+  if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
+  if(id==="market"){
+   if(scene){
+    if(Math.hypot(scene.heroX-MARKET.approach.x,scene.heroY-MARKET.approach.y)>136)scene.travelToField(0,true);
+    scene.goToStation("cover-market",MARKET);
+   }
+   return;
+  }
+  if(id==="bakery"){openBakery();return;}
+  if(id==="hauler"){scene?.travelToField(scene.fieldPage,true);showFieldDialog(crateDialog,scene?.fieldPage);return;}
+  if(id==="bakery:processor"){openBakery("factories");return;}
+  if(!productionRoom.open(id)&&["dairy","coop"].includes(id))homestead.open(id);
+ },
  onWorkplace(id){
   if(id.startsWith("planter:"))expansionUI.openPlanter(Number(id.split(":")[1]));
   else if(id.startsWith("bakery:"))openBakery("staff",id.split(":")[1]);
@@ -454,6 +468,7 @@ function renderHUD(){
  expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();operationsUI.renderLocal();
  const coverage=ops.personalStations(state).size;
  setText("personalCoverHud","Cover "+coverage);
+ $("personalCoverHud").disabled=Boolean(scene?.vehicleActive);
  $("personalCoverHud").setAttribute("aria-label","Personally covering "+coverage+" stations");guided.tick();polish.wallet(state.coins);
 }
 function showFieldDialog(dialog,field){
@@ -547,7 +562,7 @@ $("manageTransport").addEventListener("click",()=>{settingsDialog.close();operat
 $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestead.open();});
 $("bakeryBtn").addEventListener("click",()=>openBakery());
 $("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
-$("personalCoverHud").addEventListener("click",()=>operationsUI.open("workforce"));
+$("personalCoverHud").addEventListener("click",()=>operationsUI.open("personal"));
 $("sellBtn").addEventListener("click",()=>scene?.goToMarket());
 $("marketViewBtn").addEventListener("click",()=>scene?.inspectMarket());
 $("upgradeBtn").addEventListener("click",()=>scene?.goToUpgrade());
@@ -1653,6 +1668,7 @@ class LittleFarm extends Phaser.Scene{
    }
    return;
   }
+  if(intent.kind==="cover-market"){marketUI.open();return;}
   if(intent.kind==="market"){
    this.arriveAtMarket();
    return;
@@ -1953,7 +1969,8 @@ class LittleFarm extends Phaser.Scene{
   this.contractVehicle.setVisible(show);this.contractSign.setVisible(show);
   if(!show)return;
   const gate=FIELD_TRANSIT[field].lane;
-  const progress=Phaser.Math.Clamp(1-(driver.arrival-state.dayClock)/(ops.DRIVERS[driver.tier]?.travel||8000),0,1);
+  const phaseProgress=Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
+  const progress=driver.phase==="returning"?1-phaseProgress:driver.phase==="hauling"?.35+phaseProgress*.65:phaseProgress*.35;
   const x=Phaser.Math.Linear(gate.x,MARKET_VEHICLE_BAY.x,Math.max(0,(progress-.18)/.82));
   const y=progress<.18?Phaser.Math.Linear(gate.y,533,progress/.18):533;
   this.contractVehicle.setPosition(x,y).setDepth(y+2).setFlipX(true);
@@ -1984,6 +2001,10 @@ class LittleFarm extends Phaser.Scene{
   this.drawContract();
   const crewActive=focused;
   this.updateMarket(t,dt,state.dayClock,focused);
+  if(focused&&t>=(this.nextManagerCheck||0)){
+   this.nextManagerCheck=t+2000;
+   if(ops.managerTick(state,kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department())){save();renderHUD();}
+  }
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
@@ -2028,7 +2049,7 @@ class LittleFarm extends Phaser.Scene{
    const startX=this.heroX,startY=this.heroY;
    const kind=this.destination?.kind;
    const speed=this.vehicleActive?(state.carrier===4?ops.tractorMotion(state).travelSpeed:1060):free?330:
-    kind==="walk"?455:kind==="market"||kind==="board-vehicle"?880:620;
+    kind==="walk"?455:kind==="market"||kind==="cover-market"||kind==="board-vehicle"?880:620;
    const step=free?speed*dt/1000:Math.min(length,speed*dt/1000);
    let nx=startX+dx/length*step,ny=startY+dy/length*step;
    if(free&&this.visibleGround){

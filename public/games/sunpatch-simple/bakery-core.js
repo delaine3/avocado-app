@@ -141,6 +141,10 @@ function orderFor(id,customer,items,createdAt,dueAt){
  const value=Object.entries(items).reduce((total,[recipe,quantity])=>total+RECIPES[recipe].unitValue*quantity,0);
  return {id,customer,name,kind,avatar,items,createdAt,dueAt,reward:Math.ceil(value*(kind==="premium"?1.65:kind==="bulk"?1.24:1.1))};
 }
+function batchOperator(raw){
+ if(typeof raw?.name!=="string"||!Array.isArray(raw.inputs))return {};
+ return {operator:{name:raw.name.slice(0,70),inputs:raw.inputs.filter(value=>typeof value==="string"&&value.length<=30).slice(0,12)}};
+}
 function normalize(raw){
  const state=initial();
  if(!raw||typeof raw!=="object")return state;
@@ -193,7 +197,7 @@ function normalize(raw){
   for(const job of raw.jobs.slice(0,BAKERY_TIERS[state.level].slots)){
    const id=integer(job?.id,1,limit-1,0),dueAt=integer(job?.dueAt,1,limit,0);
    if(!id||seen.has(id)||!dueAt||!licensed.includes(job.recipe))continue;
-   const restored={id,recipe:job.recipe,dueAt,startedAt:integer(job.startedAt,0,dueAt-1,Math.max(0,dueAt-RECIPES[job.recipe].bakeMs))};
+   const restored={...batchOperator(job.operator),id,recipe:job.recipe,dueAt,startedAt:integer(job.startedAt,0,dueAt-1,Math.max(0,dueAt-RECIPES[job.recipe].bakeMs))};
    let slot=integer(job.slot,0,BAKERY_TIERS[state.level].slots-1,-1);
    if(slot<0||usedSlots.has(slot))slot=Array.from({length:BAKERY_TIERS[state.level].slots},(_,i)=>i).find(i=>!usedSlots.has(i));
    restored.slot=slot;usedSlots.add(slot);
@@ -229,7 +233,7 @@ function normalize(raw){
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
    const count=integer(job.count,1,PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus,0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
-   const restored={id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
+   const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
@@ -417,7 +421,8 @@ function workingEmployee(farm,id){
 }
 function staffName(farm,id){
  const key="bakery:"+id,ops=rules.operations,cover=ops.extraStaff(farm,key),borrower=ops.coverIdentity(farm,key);
- if(borrower)return ops.person(farm,borrower).name||STAFF[borrower.slice(7)].name;
+ if(borrower)return ops.person(farm,borrower).name||STAFF[borrower.slice(7)]?.name||"Internal cover";
+ if(cover&&cover===ops.person(farm,key).agency)return "Agency "+STAFF[id].role.toLowerCase();
  return cover?`${STAFF[id].role} · ${rules.operations.clock(farm).name} cover`:rules.operations.person(farm,key).name||STAFF[id].name;
 }
 function qualifications(farm,id){return assignedProducts(farm.bakery.staff[id]);}
@@ -531,6 +536,8 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  const job={id:farm.bakery.nextProcessId++,product,count:quote.count,destination,startedAt,dueAt:startedAt+quote.durationMs};
  if(grade!=="standard")job.grade=grade;
  if(manual)job.manual=true;
+ if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
+  .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
  building.jobs.push(job);
  return {ok:true,action:"startProcess",facility:quote.facility,product,job,spent:quote.price,
   message:`${INGREDIENTS[product].name} batch queued.`};
@@ -743,6 +750,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  rules.recordCoins(farm,-spec.bakeFee,"expenses",{category:"supplies",label:"Bake · "+spec.name,product:id});
  const job={id:state.nextJobId++,recipe:id,slot,startedAt:state.clock,dueAt:state.clock+bakeDuration(farm,id,slot,worker)};
  if(requestedSlot!==undefined)job.manual=true;
+ if(worker==="bakery:baker")job.operator={name:staffName(farm,"baker"),inputs:recipeInputs(id).map(input=>input.from+":"+input.id)};
  if(grade!=="standard")job.grade=grade;
  state.jobs.push(job);
  return {ok:true,action:"bake",job,recipe:id,spent:spec.bakeFee,message:`${spec.name} is in the oven.`};

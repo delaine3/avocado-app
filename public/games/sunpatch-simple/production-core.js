@@ -316,7 +316,8 @@ function create(rules){
    (worker.crops.includes(id)&&rules.planterStatus(farm,field)==="working"?rules.STARTER_TOTAL/worker.crops.length:0),0);
   const crated=farm.crates.reduce((sum,crate)=>sum+(crate.cargo[id]||0),0);
   const trainedCrew=farm.fieldWorkers.filter((_,field)=>rules.fieldWorkerStatus(farm,field)==="working").length;
-  const hauling=opts().driverActive(farm)?opts().driverQuote(farm,farm.operations.driver.tier).throughput:0;
+  const contractor=opts().driverActive(farm)?opts().DRIVERS[farm.operations.driver.tier]:null;
+  const hauling=contractor?Math.floor(opts().driverUsage(farm).remaining*rules.WORKER_DAY_MS/24/(contractor.travel+contractor.rest))*contractor.capacity:0;
   const deliverable=rules.capacity(farm)*(trainedCrew?3:2)+hauling;
   const yieldPerBed=rules.FIELDS.reduce((max,_,field)=>Math.max(max,rules.cropYield(farm,id,field)),0);
   const nearTerm=(farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)+crated+Math.ceil(Math.max(2,planted,assigned)*yieldPerBed*(trainedCrew?2:1));

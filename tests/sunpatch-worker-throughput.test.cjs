@@ -81,7 +81,7 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
   }
   if(time%DAY===0){
    rules.payPlanters(state);rules.payFieldWorkers(state);
-   if(freight)assert.ok(ops.hireDriver(state,"estate").ok);
+   if(freight&&!ops.driverActive(state))assert.ok(ops.hireDriver(state,"estate").ok);
    if(time&&blend)for(let field=0;field<fields;field++){
     if(!ops.fertilizer(state,field).remaining)ops.fertilize(state,field,"cash",blend);
    }

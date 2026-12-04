@@ -72,7 +72,7 @@ test("normal equipment wears 20 percent more slowly and grade reduces it further
  assert.ok(ops.serviceInfo(plain,"mill").service>service*2);
 });
 
-test("contractor tiers quote actual trips and operate independently until dawn",()=>{
+test("contractor tiers quote actual trips and retain unused time across dawn",()=>{
  const farm=estate();
  farm.crates[0]={level:2,cargo:{carrot:25}};
  farm.crates[1]={level:2,cargo:{blueberry:30}};
@@ -91,7 +91,8 @@ test("contractor tiers quote actual trips and operate independently until dawn",
  assert.equal(farm.market.stock.wheat+farm.production.reserve.wheat,58);
  assert.ok(farm.crates.every(crate=>!Object.keys(crate.cargo).length));
  rules.advanceDay(farm,day,true);
- assert.equal(ops.driverActive(reload(farm)),false);
+ assert.equal(ops.driverActive(reload(farm)),true);
+ assert.equal(ops.tickDriver(farm,market.deliverCrate),true); // Finishes its booked return leg.
  assert.equal(ops.tickDriver(farm,market.deliverCrate),false);
 });
 
@@ -288,7 +289,7 @@ test("a v16 save retains liens, staff, equipment, pantry stock, and the current 
  assert.ok(bakery.hireStaff(farm,"coop").ok);
  assert.ok(ops.hireDriver(farm).ok);
  ops.wear(farm,"tractor",38);
- farm.version=16;delete farm.production;delete farm.operations.driver.tier;delete farm.operations.driver.trips;
+ farm.version=16;delete farm.production;farm.operations.driver={day:1,field:-1,arrival:0};
  const modern=reload(farm);
  assert.equal(modern.version,19);
  assert.deepEqual(modern.business.loans,farm.business.loans);

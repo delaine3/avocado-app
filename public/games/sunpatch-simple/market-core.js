@@ -206,6 +206,14 @@ function unload(farm,origin,limit,hold=false){
  }
  return {cargo,count};
 }
+function canDeliverCrate(farm,field){
+ const hold=!openForTrade(farm);
+ return Object.keys(production.stock(farm,"crate:"+field)).some(id=>{
+  if(hold)return (farm.production.holding[id]||0)<stockCapacity(farm);
+  const {storage,market}=production.outputRooms(farm,id,"reserve");
+  return storage+market>0;
+ });
+}
 function deliverCrate(farm,field,limit){
  return unload(farm,"crate:"+field,limit,!openForTrade(farm)).count;
 }
@@ -351,7 +359,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={openForTrade,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,deliverCrate,serve,canServe,canIncentivize,
+const api={openForTrade,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canDeliverCrate,deliverCrate,serve,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;
