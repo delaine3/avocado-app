@@ -1029,7 +1029,7 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
   const result=bake(farm,assignment,now,undefined,false,"bakery:"+id);
   const crew=staffing(farm,"bakery");
   if(result.ok){
-   const incident=rules.business.recordTask(farm,"bakery:"+id,{value:RECIPES[assignment].unitValue,asset:"oven:"+result.job.slot,understaffed:crew.working<crew.required});
+   const incident=rules.business.recordTask(farm,"bakery:"+id,{value:RECIPES[assignment].unitValue*RECIPES[assignment].yield,asset:"oven:"+result.job.slot,understaffed:crew.working<crew.required});
    if(incident){result.job.dueAt+=3500;delete result.job.grade;}
    events.push({type:"staff-baking",staff:id,recipe:assignment});
   }

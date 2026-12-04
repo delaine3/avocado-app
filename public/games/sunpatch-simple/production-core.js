@@ -165,8 +165,10 @@ function create(rules){
  }
  function certNotice(farm,id,stage){farm.production.alerts[id]=stage;}
  function cropGrade(farm,plot,worker=""){
-  if(plot.organicInput&&certification(farm,"organic").active)return "organic";
-  if(plot.fertilized&&opts().FERTILIZERS[plot.blend||"standard"].premium||worker&&rules.business.metrics(farm,worker).level>0)return "premium";
+  if(plot.harvestGrade)return plot.harvestGrade;
+  if(plot.cycle?.grade&&plot.cycle.grade!=="standard")return plot.cycle.grade;
+  if(!plot.cycle&&plot.organicInput&&certification(farm,"organic").active)return "organic";
+  if(!plot.cycle&&plot.fertilized&&opts().FERTILIZERS[plot.blend||"standard"].premium||worker&&rules.business.metrics(farm,worker).level>0)return "premium";
   return "standard";
  }
  function feedGrade(farm,pen,crop,lot){
@@ -305,6 +307,7 @@ function create(rules){
     farm.market.stock[id]-=count;if(!farm.market.stock[id])delete farm.market.stock[id];
    }
    state.done++;
+   rules.business.recordEstateRisk(farm,"commercial",{value:report.reward,asset:"market"});
    rules.recordCoins(farm,report.reward,"revenue",{category:"commercial",label:report.name+" contract"});
   }else state.missed++;
   state.order=null;

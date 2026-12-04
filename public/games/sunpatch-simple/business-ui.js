@@ -49,10 +49,10 @@ function mount({getFarm,onChange,onOpen,resetInput}){
     <ul class="business-checklist">${cert.checks.map(([label,met,progress])=>`<li>${met?"✓":"○"} ${label} · ${progress}</li>`).join("")}</ul>
     <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`;
   }else{
-   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious?"Urgent incident":"Incident report"}</h2>
+   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious||report.estate?"Major incident":"Incident report"}</h2>
     <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
     <p>Resolution cost ${coin(report.amount)}. No payment is due now. There is no forced collection. An open report reduces reputation by 4 starting Day ${report.reputationDay}.</p>
-    <p>${report.covered?"Insurance applies subject to the deductible.":"No insurance applies."} ${report.offer?"Settlement available.":""}</p>
+    <p>${report.directCover?`Deductible ${coin(report.deductible)} · Insurance ${coin(report.directCover)} · Your cost ${coin(report.net)}.`:report.covered?"Insurance applies subject to the deductible.":"No insurance applies."} ${report.offer?"Settlement available.":""}</p>
     <div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Defer")}</div>`;
   }
   resetInput();dialog.showModal();dialog.querySelector("#businessNotice").focus();

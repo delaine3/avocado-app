@@ -4,7 +4,10 @@
 const version=16;
 const REPORT_LIMIT=32;
 const INCIDENT_THRESHOLD=1000;
+const ESTATE_RISK_THRESHOLD=900, ESTATE_COOLDOWN_DAYS=5;
 const TYPES={
+ haul:{department:"Transport",course:"Equipment handling",issue:"A loaded estate tractor suffered cargo-body damage during delivery.",policy:"vehicle",floor:0,rate:4},
+ commercial:{department:"Commercial",course:"Product handling",issue:"A commercial buyer made a substantial product-handling claim.",policy:"liability",floor:0,rate:4},
  market:{department:"Market",course:"Order accuracy",issue:"A customer reported a missing quantity.",policy:"liability",floor:60,rate:5},
  counter:{department:"Bakery",course:"Customer service",issue:"A bakery order was packed incorrectly.",policy:"liability",floor:90,rate:5},
  baker:{department:"Bakery",course:"Food safety & allergens",issue:"A batch required a safety review after a handling error.",policy:"liability",floor:125,rate:4},
@@ -19,7 +22,10 @@ const TYPES={
 const POLICIES={
  liability:{name:"Customer and product liability",premium:185,deductible:180,limit:2400},
  equipment:{name:"Equipment accident cover",premium:145,deductible:120,limit:1500},
- vehicle:{name:"Vehicle and cargo cover",premium:125,deductible:100,limit:1100}
+ vehicle:{name:"Vehicle and cargo cover",premium:125,deductible:100,limit:1100},
+ "estate-liability":{name:"Estate liability",family:"liability",premium:320,deductible:400,limit:10000,beds:36},
+ "estate-equipment":{name:"Estate equipment accidents",family:"equipment",premium:260,deductible:350,limit:8500,beds:30},
+ "estate-vehicle":{name:"Estate vehicle and cargo",family:"vehicle",premium:235,deductible:300,limit:9000,beds:30}
 };
 const CATEGORIES=["maintenance","incidents","premiums","repayments","claims","finance","assetSales"];
 const SERVICE={
@@ -43,7 +49,7 @@ const validKey=key=>/^(?:[a-zA-Z-]+(?::[a-zA-Z0-9-]+)?)$/.test(key);
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {alerts:{},suspended:{},courses:{},exposure:{},reports:[],nextReport:1,lastIncident:0,
+ return {alerts:{},suspended:{},courses:{},exposure:{},reports:[],nextReport:1,lastIncident:0,lastSevere:0,estateExposure:{},
   policies:{},loans:[],relationships:0,repayments:0,missed:0,settlements:0,days:{}};
 }
 function create(rules){
@@ -53,7 +59,7 @@ function create(rules){
  function normalize(raw,farm){
   const state=initial();
   if(!raw||typeof raw!=="object")return state;
-  for(const key of ["relationships","repayments","missed","settlements","lastIncident"])state[key]=number(raw[key],1000000);
+  for(const key of ["relationships","repayments","missed","settlements","lastIncident","lastSevere"])state[key]=number(raw[key],1000000);
   for(const id of Object.keys(ops().assets(farm))){
    if(raw.suspended?.[id]===true)state.suspended[id]=true;
    const notice=raw.alerts?.[id];
@@ -91,7 +97,8 @@ function create(rules){
    recorded.add(id);
    state.reports.push({id,type,worker:report.worker,day:date,amount,serious:report.serious===true,
     paid:resolution?number(report.paid,amount):0,resolution,claim:resolution?number(report.claim,amount):0,
-    covered:report.covered===true,seen:report.seen===true,asset:typeof report.asset==="string"&&validKey(report.asset)?report.asset:""});
+    covered:report.covered===true,...(report.estate===true?{estate:true}:{}),...(Object.hasOwn(POLICIES,report.coverage)&&
+     (POLICIES[report.coverage].family||report.coverage)===TYPES[type].policy?{coverage:report.coverage}:{}),seen:report.seen===true,asset:typeof report.asset==="string"&&validKey(report.asset)?report.asset:""});
   }
   state.nextReport=Math.max(number(raw.nextReport,1e8),1,...state.reports.map(report=>report.id+1));
   for(const key of Object.keys(raw.days||{}).filter(key=>/^day-[1-9]\d*$/.test(key)).sort((a,b)=>rules.ledgerOrder(b)-rules.ledgerOrder(a)).slice(0,14)){
@@ -272,9 +279,38 @@ function create(rules){
   }
   return ok(sale.name+" sold.");
  }
+ function policyBlockers(farm,id){
+  if(!Object.hasOwn(POLICIES,id))return ["Choose an insurance policy"];
+  const policy=POLICIES[id];
+  const beds=policy.beds||18,family=policy.family||id;
+  return [farm.unlocked<beds?`Beds ${farm.unlocked} / ${beds}`:"",
+   Object.entries(farm.business.policies).some(([key,saved])=>saved.renew&&(POLICIES[key].family||key)===family)?
+   "Stop renewal of the current tier before switching":""].filter(Boolean);
+ }
+ function policyCost(farm,id){
+  return farm.business.policies[id]?.paidDay===day(farm)?0:POLICIES[id].premium;
+ }
+ function policyFor(farm,family){
+  if(family&&covered(farm,"estate-"+family))return "estate-"+family;
+  return family&&covered(farm,family)?family:"";
+ }
+ function accidentExposure(farm,category){
+  if(category==="vehicle"){
+   const cargo=Object.entries(farm.loadedByCrop).reduce((total,[id,count])=>
+    total+rules.production.proceeds(id,rules.production.grades(farm,"loaded",id,count)),0);
+   const build=ops().cargoBody(farm).price+(rules.TRAILERS[farm.trailers-1]?.price||0);
+   return {cargo,limit:build?Math.min(10500,Math.round(build*.16+cargo*.65)):0};
+  }
+  if(category==="equipment"){
+   const prices=Object.values(farm.bakery?.factories||{}).filter(site=>site.tier>=3).length;
+   return {limit:prices||farm.bakery?.dairyLevel>=4?10500:0};
+  }
+  return {limit:farm.production.commercial.order?.reward?Math.min(12000,Math.round(farm.production.commercial.order.reward*.75+1800)):
+   farm.bakery?.level>=4?10500:0};
+ }
  function enroll(farm,id){
   const config=POLICIES[id],policy=farm.business.policies[id];
-  if(!config||farm.unlocked<18||policy?.renew)return fail("This policy is unavailable.");
+  if(policyBlockers(farm,id).length)return fail("This policy is unavailable.");
   const date=day(farm),alreadyPaid=policy?.paidDay===date;
   if(!alreadyPaid&&!expense(farm,config.premium,"premiums",config.name))return fail("The premium exceeds available cash.");
   farm.business.policies[id]={renew:true,paidDay:date,began:alreadyPaid?policy.began:date};
@@ -337,6 +373,8 @@ function create(rules){
  function recordTask(farm,key,{value=0,asset="",understaffed=false}={}){
   const type=profile(key),config=TYPES[type];
   if(!config||farm.unlocked<18)return null;
+  const accident=recordEstateRisk(farm,key,{value,asset,understaffed});
+  if(accident)return accident;
   const exposure=farm.business.exposure[key]??={routine:0,food:0};
   const performance=metrics(farm,key);
   exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk+Number(understaffed||Boolean(asset&&ops().condition(farm,asset).condition<=35))-Number(farm.production.pressure==="struggling")));
@@ -348,8 +386,22 @@ function create(rules){
   exposure.routine=0;
   farm.business.lastIncident=date;
   const amount=serious?Math.min(4500,1800+Math.round(value*1.5)):Math.max(config.floor,Math.min(650,Math.round(value*.48)));
+  if(serious&&farm.unlocked>=36&&farm.bakery.level>=4){
+   if(!estateAvailable(farm,date))return createReport(farm,key,type,Math.min(650,amount),asset,false,false);
+   return createReport(farm,key,type,Math.min(12000,amount+farm.bakery.level*1000),asset,true,true);
+  }
+  return createReport(farm,key,type,amount,asset,serious,false);
+ }
+ function estateAvailable(farm,date){
+  return (!farm.business.lastSevere||date-farm.business.lastSevere>=ESTATE_COOLDOWN_DAYS)&&
+   !farm.business.reports.some(report=>report.estate&&!report.resolution);
+ }
+ function createReport(farm,key,type,amount,asset,serious,estate){
+  const date=day(farm),coverage=policyFor(farm,TYPES[type].policy);
+  farm.business.lastIncident=date;
+  if(estate)farm.business.lastSevere=date;
   const record={id:farm.business.nextReport++,type,worker:key,day:date,amount,serious,asset,
-   covered:covered(farm,config.policy),seen:false,paid:0,resolution:"",claim:0};
+   covered:Boolean(coverage),...(coverage?{coverage}:{}),...(estate?{estate:true}:{}),seen:false,paid:0,resolution:"",claim:0};
   if(farm.business.reports.length>=REPORT_LIMIT){
    const oldest=farm.business.reports.findIndex(report=>report.resolution);
    farm.business.reports.splice(oldest,1);
@@ -357,23 +409,46 @@ function create(rules){
   farm.business.reports.push(record);
   return record;
  }
+ function recordEstateRisk(farm,key,{value=0,asset="",understaffed=false}={}){
+  if(farm.unlocked<30)return null;
+  const type=profile(key),family=TYPES[type]?.policy;
+  if(!family)return null;
+  const condition=asset?ops().condition(farm,asset):null;
+  if(condition?.condition<=35)return null; // Routine wear stays on the maintenance path.
+  let loss=0;
+  if(type==="haul"&&farm.carrier===4&&farm.operations.cargoBody>=2&&farm.loaded>=80)
+   loss=accidentExposure(farm,"vehicle").limit;
+  if(family==="equipment"&&(farm.bakery.factories[asset]?.tier>=3||asset==="dairy"&&farm.bakery.dairyLevel>=4))
+   loss=Math.min(10500,Math.round((ops().serviceInfo(farm,asset)?.price||0)*4+Math.max(0,value)*2));
+  if(type==="commercial"&&farm.market.tier>=2&&value>=2500)loss=Math.min(12000,Math.round(value*.75+1800));
+  if(loss<2500)return null;
+  const date=day(farm),skill=metrics(farm,key);
+  const step=Math.max(1,skill.risk+Number(understaffed)-Number(condition?.grade>0)-Number(farm.production.pressure==="struggling"));
+  // A high-value delivery or contract represents more exposure than a single workshop batch.
+  const weight=type==="commercial"?Math.min(14,Math.max(4,Math.floor(value/500))):type==="haul"&&loss>=7000?2:1;
+  const progress=farm.business.estateExposure[family]=Math.min(ESTATE_RISK_THRESHOLD,(farm.business.estateExposure[family]||0)+step*weight);
+  if(progress<ESTATE_RISK_THRESHOLD||!estateAvailable(farm,date)||date===farm.business.lastIncident||
+   farm.business.reports.filter(report=>!report.resolution).length>=4)return null;
+  farm.business.estateExposure[family]=0;
+  return createReport(farm,key,type,loss,asset,false,true);
+ }
  function incidentQuote(farm,id){
   const report=farm.business.reports.find(item=>item.id===Number(id));
   if(!report)return null;
   const type=TYPES[report.type];
-  const employee=ops().roster(farm).find(row=>row.key===report.worker)?.spec.name||"Contract driver";
+  const employee=ops().roster(farm).find(row=>row.key===report.worker)?.spec.name||({haul:"Farm tractor",commercial:"Commercial delivery"}[report.worker]||"Contract driver");
   const offer=report.amount>=200&&score(farm)>=60&&!overdue(farm)?Math.ceil(report.amount*.78):0;
-  const policy=POLICIES[type.policy];
+  const policy=POLICIES[report.coverage||type.policy];
   const claimFor=amount=>policy&&report.covered&&!report.claim?Math.max(0,Math.min(policy.limit,amount-policy.deductible)):0;
   const claim=report.resolution?claimFor(report.paid):0;
   const directCover=report.resolution?0:claimFor(report.amount);
-  const issue=report.serious?"A customer reported an undeclared allergen and requested compensation.":type.issue;
+  const issue=report.serious?"A customer reported an undeclared allergen and requested compensation.":report.estate&&type.policy==="equipment"?"An accident on the advanced production line incurred a parts and batch recovery bill.":type.issue;
   const consequence={market:"The counter pauses briefly to verify the next order.",counter:"The counter pauses briefly to verify the next order.",
    baker:"The supplier review adds a cost. Affected staff batches can take longer.",processor:"The affected batch takes longer.",
    dairy:"The replacement feed delays production.",coop:"Replacement items may be covered when you resolve the incident.",
    hauler:"The next load is delayed.",driver:"The next delivery is delayed.",planter:"Replacement seeds may be covered when you resolve the incident.",
    field:"Replacement handling may be covered when you resolve the incident."}[report.type];
-  return {...report,...type,issue,employee,offer,reputationDay:report.day+3,claimable:claim,directCover,consequence};
+  return {...report,...type,issue,employee,offer,deductible:policy?.deductible||0,net:report.amount-directCover,reputationDay:report.day+3,claimable:claim,directCover,consequence};
  }
  function nextIncident(farm){
   const report=farm.business.reports.find(item=>!item.resolution&&!item.seen);
@@ -387,7 +462,7 @@ function create(rules){
   const report=farm.business.reports.find(item=>item.id===Number(id));
   if(!report||report.resolution)return fail("This incident has already been closed.");
   const quote=incidentQuote(farm,id);
-  const expected=report.serious?"compensation":["market","counter"].includes(report.type)?"refund":"replace";
+  const expected=report.serious||report.type==="commercial"?"compensation":["market","counter"].includes(report.type)?"refund":"replace";
   const price=action==="settlement"?quote.offer:action===expected?quote.amount:0;
   const payment=direct&&action===expected?quote.directCover:0;
   if(!price||direct&&!payment||!canPay(farm,price-payment))return fail("The resolution is unavailable or exceeds available cash.");
@@ -410,7 +485,7 @@ function create(rules){
   return ok("Claim paid.");
  }
  return {normalize,score,overdue,premium,alertInfo,nextAlert,acknowledge,canSuspend,suspend,purchase,supplierQuote,collateral,financeQuote,borrow,payLoan,restructure,
-  saleQuote,sellAsset,enroll,cancelPolicy,covered,tickDay,metrics,courseInfo,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
+  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
   version,POLICIES,role:profile};
 }
 const api={create,initial,version};
