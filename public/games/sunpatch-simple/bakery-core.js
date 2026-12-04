@@ -719,6 +719,11 @@ function canBake(farm,id,automated=false){
  return !!tier&&state.licenses[id]===true&&freeOvens(farm).length>0&&
   hasProductSpace(farm,id)&&hasInputs(farm,spec)&&(automated?farm.coins>=spec.bakeFee:enoughCoins(farm,spec.bakeFee));
 }
+function bakeDuration(farm,id,slot=freeOvens(farm)[0]??0,worker=""){
+ const spec=RECIPES[id],tier=BAKERY_TIERS[farm.bakery.level];
+ return Math.round(spec.bakeMs*(tier?.bakeMultiplier||1)*rules.operations.efficiency(farm,"oven:"+slot)*
+  rules.operations.efficiency(farm,"bakery")*(worker?speedForSkill(farm,worker,id):1));
+}
 function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  if(!Object.hasOwn(RECIPES,id))return fail("Choose a recipe to bake.");
  const state=farm.bakery,spec=RECIPES[id],tier=BAKERY_TIERS[state.level];
@@ -736,8 +741,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  }else production.merge(inputs,consumeInputs(farm,spec));
  const grade=production.recipeGrade(farm,inputs,worker,id);
  rules.recordCoins(farm,-spec.bakeFee,"expenses",{category:"supplies",label:"Bake · "+spec.name,product:id});
- const job={id:state.nextJobId++,recipe:id,slot,startedAt:state.clock,dueAt:state.clock+Math.round(spec.bakeMs*tier.bakeMultiplier*rules.operations.efficiency(farm,"oven:"+slot)*
-  rules.operations.efficiency(farm,"bakery")*(worker?speedForSkill(farm,worker,id):1))};
+ const job={id:state.nextJobId++,recipe:id,slot,startedAt:state.clock,dueAt:state.clock+bakeDuration(farm,id,slot,worker)};
  if(requestedSlot!==undefined)job.manual=true;
  if(grade!=="standard")job.grade=grade;
  state.jobs.push(job);
@@ -1139,7 +1143,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  LIVESTOCK,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);

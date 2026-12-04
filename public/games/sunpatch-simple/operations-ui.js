@@ -173,7 +173,8 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    }).join(""):"";
    return card(safe(spec.name),`<small>${role} · ${workplace||"Farm"}</small>
     <small>${statusNames[row.status]||row.status} · Day shift · ${coin(wage)} / day · Promotion ${record.promotion||0}/2</small>
-    <small>Qualifications · ${assignment.length?assignment.map(bakery.qualificationName).join(", "):"Core duties"}</small>
+    <small class="workforce-qualifications" aria-label="Qualifications">${assignment.length?assignment.map(product=>
+     `<span role="img" aria-label="${bakery.qualificationName(product)}, level ${record.levels?.[product]||1}">${resource(product)} L${record.levels?.[product]||1}</span>`).join(""):"Core duties"}</small>
     <small>${farm.operations.staff[key]?.shifts||0} paid shifts · ${farm.operations.staff[key]?.busy||0} tracked tasks</small>
     ${record.leaveUntil>farm.dayClock?`<small>Leave ends Day ${rules.dayNumber(record.leaveUntil)} at 09:00</small>`:""}
     ${record.skillUntil>farm.dayClock?`<small>Training in ${bakery.qualificationName(record.skill)} · ${Math.ceil((record.skillUntil-farm.dayClock)/1000)}s left</small>`:""}
@@ -539,6 +540,24 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   }
   return result;
  }
+ // In the bakery even staff clocks tick during interaction. Patch matching controls in place.
+ function syncBakeryStaff(current,next){
+  const key=node=>node.nodeType===1?[node.tagName,node.dataset.item,node.dataset.op,node.dataset.value].join("|"):String(node.nodeType);
+  const children=[...next.childNodes];
+  for(const [index,child] of children.entries()){
+   const existing=current.childNodes[index];
+   if(!existing){current.append(child);continue;}
+   if(key(existing)!==key(child)){existing.replaceWith(child);continue;}
+   if(child.nodeType!==1){
+    if(existing.nodeValue!==child.nodeValue)existing.nodeValue=child.nodeValue;
+    continue;
+   }
+   for(const {name} of [...existing.attributes])if(name!=="open"&&!child.hasAttribute(name))existing.removeAttribute(name);
+   for(const {name,value} of [...child.attributes])if(name!=="open"&&existing.getAttribute(name)!==value)existing.setAttribute(name,value);
+   syncBakeryStaff(existing,child);
+  }
+  while(current.childNodes.length>children.length)current.lastChild.remove();
+ }
  function renderLocal(){
   const count=ops.personalStations(getFarm()).size;
   for(const dialog of document.querySelectorAll("dialog[open]")){
@@ -554,6 +573,14 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    if(!host.dataset.localWorkforce||host.closest("[hidden]")||host.closest("details:not([open])"))continue;
    const html=renderWorkforce(getFarm(),host.dataset.localWorkforce);
    if(host.dataset.html===html)continue;
+   const bakeryPanel=host.closest("#bakeryDialog .bakery-panels");
+   if(bakeryPanel){
+    const top=bakeryPanel.scrollTop,template=document.createElement("template");
+    template.innerHTML=html;
+    host.dataset.html=html;syncBakeryStaff(host,template.content);
+    if(top!==bakeryPanel.scrollTop)bakeryPanel.scrollTop=top;
+    continue;
+   }
    const active=host.contains(document.activeElement)?document.activeElement.dataset.value:null;
    const open=[...host.querySelectorAll("details")].map(details=>details.open);
    host.dataset.html=html;host.innerHTML=html;
