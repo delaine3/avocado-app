@@ -135,7 +135,7 @@
    this.reset();
    const result=rules.loadCrateIntoVehicle(farm,field);
    if(result.ok){
-    if(rules.business.recordTask(farm,"hauler",{value:result.count*20,asset:farm.carrier===4?"tractor":""}))this.nextLoad=time+4200;
+    if(rules.business.recordTask(farm,"hauler",{value:result.count*20,asset:farm.carrier===4?"tractor":"",action:"Loaded "+result.count+" from the field crate"}))this.nextLoad=time+4200;
     this.onLoad(result);
    }
   }

@@ -5,7 +5,8 @@ function create(rules,bakery){
  function progress(farm,r){
   const key=r.id;
   switch(r.type){
-   case "resource":return rules.production.stock(farm,r.from)?.[key]||0;
+   case "resource":return r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
+    rules.production.stock(farm,r.from)?.[key]||0;
    case "flock":return Number(farm.bakery.livestock.coop.animals<=Math.floor(bakery.LIVESTOCK.coop.limits[farm.bakery.coopLevel]*.7));
    case "beds":return farm.unlocked;
    case "irrigation":return farm.irrigation.filter(level=>level>0).length;

@@ -359,7 +359,7 @@ function create(rules){
   const cover=ops().extraStaff(farm,key),borrowed=ops().coverIdentity(farm,key);
   const identity=borrowed||key,person=ops().person(farm,identity);
   const type=profile(key),course=cover&&!borrowed?null:farm.business.courses[identity],staff=cover&&!borrowed?null:farm.operations.staff[identity];
-  const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)>=12;
+  const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(cover&&!borrowed?0:person.experience||0)>=12;
   const promotion=cover&&!borrowed?0:person.promotion||0;
   const prof=topic=>ops().proficiency(farm,key,topic);
   const timing=Math.max(...["equipment","customers","animals","crops","logistics"].map(prof));
@@ -375,11 +375,16 @@ function create(rules){
   const row=ops().roster(farm).find(candidate=>candidate.key===key);
   if(!row||row.status!=="working")return fail("Choose an employee on shift.");
   const info=courseInfo(farm,key,row.spec.dailyWage);
-  if(info.current.level===2||!expense(farm,info.cost,"training",info.next.course))return fail("This course is complete or over budget.");
+  const blockers=[info.current.level===2?"This course is complete":"",
+   ops().reservedDuty(farm,key,farm.dayClock+info.duration)?"Training overlaps approved leave or coverage":""].filter(Boolean);
+  const blocked=ops().costFailure(farm,info.cost,blockers);
+  if(blocked)return blocked;
+  if(!expense(farm,info.cost,"training",info.next.course))return fail("Training is unavailable.");
   farm.business.courses[key]={level:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
   return ok(info.next.course+" training started.");
  }
- function recordTask(farm,key,{value=0,asset="",understaffed=false}={}){
+ function recordTask(farm,key,{value=0,asset="",understaffed=false,action="Completed work"}={}){
+  if(key!=="driver")ops().noteAction(farm,key,action);
   const stats=farm.operations.staff[key];
   if(stats&&!ops().extraStaff(farm,key)){
    const today=day(farm);

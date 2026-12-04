@@ -62,6 +62,7 @@ function mountInventory(host,getFarm,onChange){
   event.preventDefault();
   if(!shown)return;
   const result=production.transferLivestock(getFarm(),product,origin.value,destination.value,shown,true);
+  window.SunpatchPolish.actionFeedback(result);
   text(form.querySelector("[data-result]"),result.message);
   if(result.ok){isMax=false;onChange(result);}
   update();

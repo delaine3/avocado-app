@@ -142,6 +142,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split"})};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);
+  window.SunpatchPolish.actionFeedback(result);
   notice.textContent=result.message;notice.hidden=false;
   if(result.ok){
    onChange({...result,building:mode});

@@ -116,6 +116,7 @@
   function act(feedback,action){
    const result=action(getFarm(),field);
    if(result.ok)onChange(result);
+  window.SunpatchPolish.actionFeedback(result);
    message(feedback,result.message);render();
   }
 

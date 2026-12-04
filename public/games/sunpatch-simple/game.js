@@ -127,9 +127,13 @@ function openBakery(tab,id){
 const operationsUI=window.SunpatchOperationsUI.mount({
  onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
+ getManual:()=>marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department(),
+ getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
  onStation(id){
+  returnToKitchen=false;returnFromService=false;
+  for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
   if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
   if(id==="market"){
    if(scene){
@@ -467,7 +471,12 @@ function renderHUD(){
  bakeryUI.render();kitchen.render();
  expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();operationsUI.renderLocal();
  const coverage=ops.personalStations(state).size;
+ const gaps=ops.uncovered(state).filter(entry=>entry.current).length,reports=ops.managerReports(state).length;
+ setText("uncoveredHud","Gaps "+gaps+(reports?" · !"+reports:""));
+ $("uncoveredHud").setAttribute("aria-label",gaps+" currently uncovered staff positions and "+reports+" operational alerts");
+ $("uncoveredHud").disabled=Boolean(scene?.vehicleActive);
  setText("personalCoverHud","Cover "+coverage);
+ polish.staffing(coverage,gaps,reports);
  $("personalCoverHud").disabled=Boolean(scene?.vehicleActive);
  $("personalCoverHud").setAttribute("aria-label","Personally covering "+coverage+" stations");guided.tick();polish.wallet(state.coins);
 }
@@ -495,6 +504,7 @@ function showSeedDialog(){
  seedDialog.showModal();
 }
 function showResult(id,result){
+ polish.actionFeedback(result);
  $(id).hidden=false;
  setText(id,result.message);
  if(result.ok){save();renderHUD();}
@@ -563,6 +573,11 @@ $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestea
 $("bakeryBtn").addEventListener("click",()=>openBakery());
 $("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
 $("personalCoverHud").addEventListener("click",()=>operationsUI.open("personal"));
+$("uncoveredHud").addEventListener("click",()=>operationsUI.open("gaps"));
+document.addEventListener("click",event=>{
+ const view=event.target.closest("[data-staff-view]")?.dataset.staffView;
+ if(view)operationsUI.open(view);
+});
 $("sellBtn").addEventListener("click",()=>scene?.goToMarket());
 $("marketViewBtn").addEventListener("click",()=>scene?.inspectMarket());
 $("upgradeBtn").addEventListener("click",()=>scene?.goToUpgrade());
@@ -2003,7 +2018,7 @@ class LittleFarm extends Phaser.Scene{
   this.updateMarket(t,dt,state.dayClock,focused);
   if(focused&&t>=(this.nextManagerCheck||0)){
    this.nextManagerCheck=t+2000;
-   if(ops.managerTick(state,kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department())){save();renderHUD();}
+   if(ops.managerTick(state,marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department())){save();renderHUD();}
   }
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){
