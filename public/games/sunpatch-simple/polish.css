@@ -149,9 +149,17 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 @media(prefers-reduced-motion:reduce){.workshop-floor[data-running="true"] :is(.workshop-wheel,.workshop-vessel) {animation:none;}}
 
 #farmWallet { position: relative; display:flex; align-items:center; gap:5px; white-space:nowrap; }
-dialog > #farmWallet { position:sticky; top:0; z-index:10; width:max-content; margin:0 0 6px auto;
- background:#355831; color:#fff8e1; border-radius:999px; }
-#walletDelta { position:absolute; right:0; top:100%; background:#651f20; color:white; padding:3px 8px; border-radius:999px; z-index:20; }
+ .sunpatch-dialog-bar { position:sticky; top:env(safe-area-inset-top, 0px); z-index:30; display:grid;
+ grid-template-columns:44px minmax(0,1fr) auto; gap:6px; align-items:center; min-height:48px;
+ margin-bottom:6px; padding:2px max(6px,env(safe-area-inset-right)) 2px max(6px,env(safe-area-inset-left));
+ background:#fff1d2; border-radius:10px; }
+.sunpatch-dialog-bar > button { grid-column:1; grid-row:1; min-height:44px; padding:0; font-size:24px; }
+.sunpatch-dialog-bar > #farmWallet { grid-column:3; grid-row:1; background:#355831; color:#fff8e1; }
+#walletHome {position:relative;}
+#walletHome > #walletDelta {position:absolute; right:0; top:calc(100% + 4px);}
+#walletDelta { background:#651f20; color:white; padding:3px 8px; border-radius:999px; pointer-events:none;
+ width:max-content; max-width:100%; overflow:hidden; white-space:nowrap; z-index:20; font-size:13px; }
+.sunpatch-dialog-bar > #walletDelta {grid-column:2; grid-row:1; justify-self:center;}
 #walletDelta.income { background:#285129; }
 #walletDelta.income::before { content:"+"; margin-right:3px; }
 @media(prefers-reduced-motion:reduce){ #walletDelta:not([hidden]) {animation:none} }
@@ -164,4 +172,3 @@ dialog > #farmWallet { position:sticky; top:0; z-index:10; width:max-content; ma
 .cultivation-blends { display:grid; gap:6px; margin:.45rem 0; }
 .cultivation-blends > div { padding:.4rem .6rem; background:#fff4db; border-radius:8px; }
 #walletHome { margin-inline-end:env(safe-area-inset-right, 0px); }
-dialog > #farmWallet { top:env(safe-area-inset-top, 0px); }

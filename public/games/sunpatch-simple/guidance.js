@@ -132,8 +132,9 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,onChange}){
  }
  function begin(requirement,origin,label){
   if(!tasks.push(requirement,origin,label))return false;
-  const farm=getFarm(),step=model.route(farm,requirement),id=requirement.id;
+  const farm=getFarm(),step=model.route(farm,requirement);
   if(!step){tasks.cancel();return false;}
+  if(requirement.type!=="resource"){follow();tick();return true;}
   close();
   prompt.replaceChildren(make("h2",label),make("p",model.progress(farm,requirement)+" / "+requirement.amount));
   const quote=step.view==="station"&&step.product?bakery.delegation(farm,step.product,requirement.amount):null;

@@ -370,10 +370,10 @@ function create(rules){
   const issue=report.serious?"A customer reported an undeclared allergen and requested compensation.":type.issue;
   const consequence={market:"The counter pauses briefly to verify the next order.",counter:"The counter pauses briefly to verify the next order.",
    baker:"The supplier review adds a cost. Affected staff batches can take longer.",processor:"The affected batch takes longer.",
-   dairy:"The replacement feed delays production.",coop:"Replacement items are charged to the farm.",
-   hauler:"The next load is delayed.",driver:"The next delivery is delayed.",planter:"Replacement seeds are charged to the farm.",
-   field:"Replacement handling is charged to the farm."}[report.type];
-  return {...report,...type,issue,employee,offer,claimable:claim,directCover,consequence};
+   dairy:"The replacement feed delays production.",coop:"Replacement items may be covered when you resolve the incident.",
+   hauler:"The next load is delayed.",driver:"The next delivery is delayed.",planter:"Replacement seeds may be covered when you resolve the incident.",
+   field:"Replacement handling may be covered when you resolve the incident."}[report.type];
+  return {...report,...type,issue,employee,offer,reputationDay:report.day+3,claimable:claim,directCover,consequence};
  }
  function nextIncident(farm){
   const report=farm.business.reports.find(item=>!item.resolution&&!item.seen);

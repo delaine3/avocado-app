@@ -283,7 +283,7 @@ function payWorker(farm,now=farm.dayClock,events=[]){
  events.push({type:"payroll",spent,message:"Paid "+name+" "+spent+" gold for this Sunpatch day."});
  return true;
 }
-function tick(farm,deltaMs,now=farm.dayClock){
+function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  const events=[];
  if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  const market=farm.market;
@@ -296,7 +296,7 @@ function tick(farm,deltaMs,now=farm.dayClock){
  });
  const {name}=MARKET_WORKER;
  payWorker(farm,now,events);
- if(status(farm,now)==="working"&&market.clock>=market.nextServiceAt){
+ if(!playerAtCounter&&status(farm,now)==="working"&&market.clock>=market.nextServiceAt){
   const contract=farm.production.commercial.order;
   const order=market.orders.find(candidate=>ready(farm,candidate)&&Object.entries(candidate.items).every(([id,qty])=>
    !contract?.items[id]||farm.market.stock[id]-qty>=contract.items[id]));

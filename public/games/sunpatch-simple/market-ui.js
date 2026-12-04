@@ -55,10 +55,10 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   }
   render();
  }
- function show(atCounter,note,staffOnly=false){
+ function show(atCounter,note,staffOnly=false,manageStaff=false){
   if(!getFarm()?.market)return;
   if(!dialog.open&&document.querySelector("dialog[open]"))return;
-  counter=atCounter;staffAccess=staffOnly;
+  counter=atCounter;staffAccess=staffOnly||manageStaff;
   dialog.dataset.mode=counter?"counter":"forecast";
   confirmDismiss=false;
   showMessage(note);
@@ -223,7 +223,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   const now=farm.dayClock;
   const onDuty=market.status(farm,now)==="working";
   text($("marketSummary"),`${count} waiting · ${counter?(onDuty?`${market.MARKET_WORKER.name} serving`:"At the counter"):"Market forecast"}`);
-  $("marketGo").hidden=counter;
+  $("marketGo").hidden=counter||!rules.totalProduce(farm);
   if(tab==="orders")renderOrders(farm);
   if(tab==="stock")renderStock(farm,demand);
   if(tab==="staff")renderStaff(farm,now);
@@ -243,7 +243,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
  });
  $("sellMarketSurplus").addEventListener("click",()=>run(market.wholesale));
  render();
- return {dialog,openStaff:()=>show(false,undefined,true),open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
+ return {dialog,inspect:()=>show(false,undefined,false,true),atCounter:()=>dialog.open&&counter,openStaff:()=>show(false,undefined,true),open:note=>show(true,note),close:()=>dialog.close(),render,isOpen:()=>dialog.open,blocksPlay:()=>dialog.open};
 }
 
 window.SunpatchMarketUI={mount};

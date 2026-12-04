@@ -325,7 +325,7 @@
     <h1 class="farm-name"><span aria-hidden="true">🌻</span> Sunpatch Farm</h1>
     <div class="top-actions">
       <span id="farmDay" role="img" aria-label="Day 1 · Dawn"><span aria-hidden="true">☀</span></span>
-      <div id="walletHome"><div id="farmWallet" class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold"><span id="coin">12</span><span id="walletDelta" aria-live="polite" hidden></span></div></div>
+      <div id="walletHome"><span id="walletDelta" aria-live="polite" hidden></span><div id="farmWallet" class="money"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold"><span id="coin">12</span></div></div>
       <button type="button" id="settingsBtn" aria-label="Farm settings" aria-haspopup="dialog">⚙</button>
     </div>
   </header>
@@ -351,7 +351,8 @@
     <div class="station-controls">
       <button type="button" id="fieldWorkerBtn" aria-haspopup="dialog" aria-label="Field worker" hidden>👤</button>
       <button type="button" id="loadBtn" hidden disabled>Load</button>
-      <button type="button" id="sellBtn" disabled>Market</button>
+      <button type="button" id="marketViewBtn" aria-haspopup="dialog">Market</button>
+      <button type="button" id="sellBtn" disabled>Deliver</button>
       <button type="button" id="farmUpgradesBtn" aria-label="Build and upgrade your farm" aria-haspopup="dialog">Build</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
@@ -497,7 +498,7 @@
         <button type="button" id="dismissMarketWorker" class="danger" hidden>Dismiss Rosa</button>
       </div>
     </section>
-    <button type="button" id="marketGo" hidden>Go to market</button>
+    <button type="button" id="marketGo" hidden>Deliver produce</button>
   </dialog>
   <dialog id="resetFarm" class="farm-dialog" aria-labelledby="resetTitle" aria-describedby="resetDetails">
     <h2 id="resetTitle">Reset this farm?</h2>
