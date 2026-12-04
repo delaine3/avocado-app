@@ -6,6 +6,8 @@ const PREMIUM={standard:1,premium:1.20,certified:1.35,organic:1.45};
 const PRODUCTS={milk:{name:"Milk",singular:"milk",plural:"milk bottles",icon:"🥛",unitValue:24},
  eggs:{name:"Eggs",singular:"egg",plural:"eggs",icon:"🥚",unitValue:15}};
 const INGREDIENT_VALUE={flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
+const MARKET_INGREDIENTS=Object.fromEntries(Object.keys(INGREDIENT_VALUE).map(id=>
+ [id,{name:id[0].toUpperCase()+id.slice(1),singular:id,plural:id,unitValue:INGREDIENT_VALUE[id]}]));
 const STANDARDS={
  organic:{name:"Organic",fee:2950,term:12,grade:"organic",buyer:"Organic grocer",products:"Field crops, milk, eggs, flour, sugar or bakery goods"},
  range:{name:"Free-range eggs",fee:1700,term:12,grade:"certified",buyer:"Country hotel",products:"Eggs"},
@@ -20,7 +22,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"pantry",coop:"pantry"},reserve:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
+ return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -28,7 +30,7 @@ function create(rules){
  const day=farm=>rules.dayNumber(farm.dayClock);
  const opts=()=>rules.operations;
  function product(id){
-  return Object.hasOwn(PRODUCTS,id)?PRODUCTS[id]:Object.hasOwn(rules.CROPS,id)?rules.CROPS[id]:null;
+  return Object.hasOwn(PRODUCTS,id)?PRODUCTS[id]:Object.hasOwn(rules.CROPS,id)?rules.CROPS[id]:MARKET_INGREDIENTS[id]||null;
  }
  function unit(id){
   return product(id)?.unitValue||specs()?.RECIPES[id]?.unitValue||INGREDIENT_VALUE[id]||0;
@@ -202,13 +204,49 @@ function create(rules){
   farm.production.routing[pen]=route;
   return ok("Routing saved.");
  }
+ const reserveCapacity=240;
+ function splitPlan(count,storageRoom,marketRoom,storageFirst=false,destination="split"){
+  count=Math.min(count,storageRoom+marketRoom);
+  const half=Math.floor(count/2)+Number(storageFirst&&count%2===1);
+  const wanted=destination==="pantry"?count:destination==="market"?0:half;
+  let storage=Math.min(wanted,storageRoom);
+  const market=Math.min(count-storage,marketRoom);
+  storage=Math.min(storageRoom,count-market);
+  return {storage,market,next:destination==="split"&&count%2===1&&storageRoom>=half&&marketRoom>=count-half?!storageFirst:storageFirst};
+ }
+ function outputRooms(farm,id,storage="pantry",reserveJobs=true){
+  let stored=Math.max(0,(storage==="reserve"?reserveCapacity:(specs()?.pantryCapacity(farm)||0))-
+   (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0));
+  let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
+   (specs()?.heldIngredient(farm,"market",id)||0));
+  let next=farm.production.splitNext[id]===true;
+  const facility=reserveJobs&&specs()?.PROCESSING[id]?.facility;
+  if(facility)for(const job of farm.bakery.factories[facility].jobs){
+   if(job.product!==id)continue;
+   const plan=splitPlan(job.count,stored,market,next,job.destination||"pantry");
+   stored-=plan.storage;market-=plan.market;next=plan.next;
+  }
+  return {storage:stored,market,next};
+ }
+ function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true){
+  const room=outputRooms(farm,id,storage,reserveJobs);
+  const plan=splitPlan(count,room.storage,room.market,room.next,destination);
+  for(const [location,qty] of [[storage,plan.storage],["market",plan.market]]){
+   if(!qty)continue;
+   const ledger=stock(farm,location);
+   const lot=lotFor(qty);
+   ledger[id]=(ledger[id]||0)+qty;
+   add(farm,location,id,lot);
+  }
+  if(plan.next)farm.production.splitNext[id]=true;else delete farm.production.splitNext[id];
+  return {...plan,count:plan.storage+plan.market};
+ }
  function transferLivestock(farm,id,origin,destination,count){
-  if(!Object.hasOwn(PRODUCTS,id)||!["pantry","reserve"].includes(origin)||!["market","pantry","reserve"].includes(destination)||origin===destination||
+  if(!product(id)||!["pantry","reserve","market"].includes(origin)||!["market","pantry","reserve"].includes(destination)||origin===destination||rules.CROPS[id]&&id!=="wheat"&&(origin==="pantry"||destination==="pantry")||
    !Number.isSafeInteger(count)||count<=0)return fail("Choose where to send the stock.");
   const source=stock(farm,origin);
-  const limit=destination==="market"?root.SunpatchMarket.stockCapacity(farm,id):destination==="reserve"?240:specs().pantryCapacity(farm);
   const target=stock(farm,destination);
-  const room=limit-(target[id]||0)-(specs()?.heldIngredient(farm,destination,id)||0);
+  const room=destination==="market"?outputRooms(farm,id).market:outputRooms(farm,id,destination).storage;
   const qty=Math.max(0,Math.min(count,source[id]||0,room));
   if(!qty)return fail("No reserve stock or no room at the destination.");
   add(farm,destination,id,take(farm,origin,id,qty));
@@ -324,12 +362,13 @@ function create(rules){
  function normalize(raw,farm){
   if(!raw||typeof raw!=="object")return;
   const state=farm.production;
-  for(const id of Object.keys(PRODUCTS)){
+  for(const id of [...Object.keys(PRODUCTS),...Object.keys(rules.CROPS)]){
    const count=integer(raw.reserve?.[id],240);
    if(count)state.reserve[id]=count;
   }
+  for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)])
+   if(raw.splitNext?.[id]===true)state.splitNext[id]=true;
   for(const id of ["dairy","coop"]){
-   if(Object.hasOwn(ROUTES,raw.routing?.[id]))state.routing[id]=raw.routing[id];
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
   const locations=["market","pantry","baked","reserve","loaded","carried","pen:dairy","pen:coop",...farm.crates.map((_,i)=>"crate:"+i)];
@@ -346,9 +385,9 @@ function create(rules){
   }
   for(const id of ["mill","sugarworks","creamery","gristmill","dairy"]){
    const staged=raw.staged?.[id];
-   if(staged===true||specs().FACILITIES[id]?.products.includes(staged))state.staged[id]=staged;
+   if(staged===true||specs()?.FACILITIES[id]?.products.includes(staged))state.staged[id]=staged;
   }
-  for(const [id,site] of Object.entries(specs().FACILITIES)){
+  for(const [id,site] of Object.entries(specs()?.FACILITIES||{})){
    const request=raw.delegated?.[id],amount=integer(request?.amount,120),remaining=integer(request?.remaining,120);
    if(amount&&remaining&&site.products.includes(request.product))state.delegated[id]={product:request.product,amount,remaining};
   }
@@ -374,7 +413,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,outputRooms,distribute,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;

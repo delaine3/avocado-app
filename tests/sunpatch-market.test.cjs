@@ -44,7 +44,8 @@ test("one delivery stocks mixed produce from tractor and hands with exact counts
  const receipt=marketRules.deposit(farm);
  assert.equal(receipt.count,15);
  assert.deepEqual(receipt.cargo,{carrot:7,blueberry:3,corn:4,watermelon:1});
- assert.deepEqual(farm.market.stock,{carrot:7,blueberry:4,corn:4,watermelon:1});
+ assert.deepEqual(farm.market.stock,{carrot:4,blueberry:3,corn:2,watermelon:1});
+ assert.deepEqual(farm.production.reserve,{carrot:3,blueberry:1,corn:2});
  assert.equal(farmRules.totalProduce(farm),0);
  assert.deepEqual(farm.carriedByCrop,{});
  assert.deepEqual(farm.loadedByCrop,{});

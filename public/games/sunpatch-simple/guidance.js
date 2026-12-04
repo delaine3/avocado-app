@@ -33,6 +33,10 @@ function create(rules,bakery){
     contracts:{view:"office",tab:"contracts"},capacity:{view:"upgrade",id:"pantry"},licence:{view:"seeds"}}[r.type];
   }
   if(progress(farm,r)>=r.amount)return null;
+  if(r.from==="market"&&farm.production.reserve[id]&&root.SunpatchMarket.stockRoom(farm,id)>0)
+   return {view:"retrieve",id,from:"reserve",to:"market"};
+  if(r.from==="pantry"&&bakery.PROCESSING[id]&&farm.market.stock[id])
+   return {view:"retrieve",id,from:"market",to:"pantry"};
   if(r.from==="market"&&rules.CROPS[id]){
    if((farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)>0)return {view:"market",id};
    const crates=farm.crates.map((crate,field)=>({field,count:crate.cargo[id]||0})).sort((a,b)=>b.count-a.count);
@@ -61,7 +65,7 @@ function create(rules,bakery){
    return {view:farm.bakery[pen+"Level"]?"station":"upgrade",id:pen,destination:r.from};
   }
   const factory=bakery.PROCESSING[id]?.facility;
-  if(factory)return {view:farm.bakery.factories[factory].tier?"station":"upgrade",id:factory,product:id};
+  if(factory)return {view:farm.bakery.factories[factory].tier?"station":"upgrade",id:factory,product:id,destination:r.from};
   if(id==="wheat")return {view:"supplies",id};
   return null;
  }

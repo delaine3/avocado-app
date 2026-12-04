@@ -39,9 +39,9 @@ function compactFacts(node,items){
  }));
 }
 function ingredientChips(node,farm,formula){
- const groups=[[formula.crops||{},farmRules.CROPS,farm.market.stock],[formula.ingredients||{},bakery.INGREDIENTS,farm.bakery.pantry]];
+ const groups=[[formula.crops||{},farmRules.CROPS,farm.market.stock],[formula.ingredients||{},bakery.INGREDIENTS,farm.bakery.pantry],[formula.reserve||{},farmRules.CROPS,farm.production.reserve]];
  const items=groups.flatMap(([required,defs,stock])=>Object.entries(required).map(([id,qty])=>({
-  id,name:defs[id].name,qty,onHand:stock[id]||0
+  id,name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:stock[id]||0
  })));
  const key=JSON.stringify(items);
  if(node.dataset.chips===key)return;
@@ -267,14 +267,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(entry.summary,role.purpose);
   setText(entry.details,`Per farm day · ${gold(role.dailyWage)}`);
   entry.row.append(hire,dismiss);
-  let assignment=null,target=null,policy=null,projection=null,resolve=null;
+  let assignment=null,projection=null,resolve=null;
   if(id==="baker"||bakery.operatorIds().includes(id)){
    assignment=make("select","bakery-assignment");
    assignment.dataset.bakeryAssignment=id;
    assignment.setAttribute("aria-label",id==="baker"?"Assign recipe":"Assign product");
    const assign=()=>{
-    if(target&&!target.reportValidity())return;
-    const result=bakery.assignStaff(getFarm(),id,assignment.value,target?.valueAsNumber,policy?.value);
+    const result=bakery.assignStaff(getFarm(),id,assignment.value);
     if(result.ok)onChange(result);
     showMessage(result.message);
     render();
@@ -282,20 +281,6 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    assignment.addEventListener("change",assign);
    entry.element.append(assignment);
    if(bakery.operatorIds().includes(id)){
-    target=make("input","bakery-stock-target");
-    target.type="number";
-    target.min="0";
-    target.max="120";
-    target.required=true;
-    const label=make("label","bakery-target-label","Keep in bakery pantry");
-    label.append(target);
-    target.addEventListener("change",assign);
-    policy=make("select","bakery-assignment");
-    policy.setAttribute("aria-label","Pantry stock policy");
-    for(const [value,name] of [["fixed","Fixed pantry goal"],["demand","Current bakery orders"],["combined","Goal + bakery orders"]]){
-     const option=make("option","",name);option.value=value;policy.append(option);
-    }
-    policy.addEventListener("change",assign);
     projection=make("small","bakery-detail");
     resolve=make("button","secondary");
     resolve.type="button";
@@ -303,11 +288,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
      const work=bakery.operatorWork(getFarm(),id);
      if(work.requirement)onRequirement(work.requirement,{view:"staff",id},role.name);
     };
-    entry.element.append(policy,label,projection,resolve);
+    entry.element.append(projection,resolve);
    }
   }
   staffGrid.append(entry.element);
-  staffCards[id]={...entry,hire,dismiss,assignment,target,policy,projection,resolve};
+  staffCards[id]={...entry,hire,dismiss,assignment,projection,resolve};
  }
 
  const automation=make("form","bakery-card");
@@ -315,7 +300,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  automation.addEventListener("submit",event=>{
   event.preventDefault();
   const {reserve,budget}=automation.elements,settings=getFarm().operations.workshops;
-  settings.reserve=reserve.valueAsNumber;settings.budget=budget.valueAsNumber;
+  settings.reserve=reserve.valueAsNumber;settings.budget=budget.valueAsNumber;settings.configured=true;
   onChange({action:"automationLimits"});showMessage("Workshop limits saved.");
  });
  panels.staff.prepend(automation);
@@ -547,32 +532,26 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    entry.dismiss.hidden=!worker.hired;
    if(!entry.assignment)continue;
    entry.assignment.hidden=!worker.hired;
-   if(entry.target){
-    entry.target.parentElement.hidden=!worker.hired||worker.policy==="demand";
-    entry.policy.hidden=!worker.hired;
-    entry.policy.value=worker.policy;
-    entry.target.max=bakery.PANTRY_TIERS[state.pantryLevel].goal;
-    const work=bakery.operatorWork(farm,id),goal=bakery.stockGoal(farm,id);
-    if(worker.hired&&status==="working")setText(entry.status,work.reason+(work.facility&&id==="processor"?" · "+bakery.FACILITIES[work.facility].name:""));
+   if(entry.projection){
+    const work=bakery.operatorWork(farm,id);
+    const job=state.factories[work.facility]?.jobs[0];
+    const activity=job&&!job.ready?"Making "+bakery.INGREDIENTS[job.product].name+" · ":"";
+    if(worker.hired&&status==="working")setText(entry.status,activity+work.reason+(work.facility&&id==="processor"?" · "+bakery.FACILITIES[work.facility].name:""));
     entry.resolve.hidden=!worker.hired||!work.requirement;
     setText(entry.resolve,work.reason);
-    entry.projection.hidden=!worker.hired||!goal;
-    if(goal){
-     const materials=goal.inputs.map(input=>number.format(input.count)+" "+(farmRules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id].name)).join(" · ");
-     const manual=bakery.factoryQuote(farm,goal.product,"");
-     const key=[manual.durationMs,goal.quote.durationMs,goal.available,goal.queued,goal.goal,goal.batches,goal.fee,materials,goal.quote.price].join("|");
+    entry.projection.hidden=!worker.hired||!work.quote;
+    if(work.quote){
+     const key=JSON.stringify([work.product,work.quote.count,work.quote.price,work.quote.durationMs]);
      if(entry.projection.dataset.summary!==key){
       entry.projection.dataset.summary=key;
-      entry.projection.replaceChildren(`${goal.available} available + ${goal.queued} being made · Goal ${goal.goal}. Batch fee `,window.SunpatchPolish.gold(goal.quote.price),". ");
-      if(goal.batches)entry.projection.append(`Estimate: ${goal.batches} batches · `,window.SunpatchPolish.gold(goal.fee),` · ${materials}. `);
-      if(manual.durationMs!==goal.quote.durationMs)entry.projection.append(`Runtime ${(manual.durationMs/1000).toFixed(1)}s → ${(goal.quote.durationMs/1000).toFixed(1)}s with assigned staff. `);
-      entry.projection.append("Batches may go slightly above the reorder goal.");
+      entry.projection.replaceChildren(`${bakery.INGREDIENTS[work.product].name} ×${work.quote.count} · ${(work.quote.durationMs/1000).toFixed(1)}s · `,
+       window.SunpatchPolish.gold(work.quote.price)," per batch · Pantry / market");
      }
     }
-    if(document.activeElement!==entry.target)entry.target.value=worker.target;
    }
    const options=id==="baker"?Object.entries(bakery.RECIPES).filter(([key])=>state.licenses[key]):
     Object.entries(bakery.INGREDIENTS).filter(([key])=>state.factories[bakery.PROCESSING[key]?.facility]?.tier&&(!bakery.STAFF[id].facility||bakery.STAFF[id].facility===bakery.PROCESSING[key]?.facility));
+   if(id==="creamOperator")options.push(["cream+butter",{name:"Cream and butter"}]);
    const key=options.map(([value])=>value).join(",");
    if(entry.assignment.dataset.choices!==key){
     const idle=make("option","",id==="baker"?"Serve orders only":"No batch assigned");
@@ -660,7 +639,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const clock=id==="dairy"?state.nextMilkAt:state.nextEggAt;
    const capacity=tierInfo=>isOven?`${tierInfo.slots} ${tierInfo.slots===1?"oven":"ovens"}${
     tierInfo.bakeMultiplier<1?` · ${Math.round((1-tierInfo.bakeMultiplier)*100)}% shorter bakes`:""}`:
-    isPantry?`${tierInfo.capacity} per item · Creamery and staffed dairy time ${Math.round(tierInfo.chilled*100)}% · Staff action delay ${Math.round(tierInfo.handling*100)}% · Pantry goals up to ${tierInfo.goal}`:`${tierInfo.quantity} ${ingredient} · ${seconds(tierInfo.intervalMs)}`;
+    isPantry?`${tierInfo.capacity} per item · Creamery and staffed dairy time ${Math.round(tierInfo.chilled*100)}% · Staff action delay ${Math.round(tierInfo.handling*100)}%`:`${tierInfo.quantity} ${ingredient} · ${seconds(tierInfo.intervalMs)}`;
    const details=owns?`${tier.name} · ${capacity(tier)}`:isOven?"Open a farm-to-counter bakery.":
     id==="dairy"?"Raise cattle to produce milk for baking and butter.":"Raise hens to collect eggs while you play.";
    setText(entry.summary,details);

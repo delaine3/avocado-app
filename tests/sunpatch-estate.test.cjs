@@ -69,7 +69,8 @@ test("flour mill draws from delivered wheat first and queues subsequent batches"
  assert.deepEqual(backup.bakery.factories.mill.jobs,[first.job,next.job]);
  const events=bakery.tick(backup,next.job.dueAt,NOW).events;
  assert.deepEqual(events.filter(event=>event.type==="processed").map(event=>event.count),[5,6]);
- assert.equal(backup.bakery.pantry.flour,11);
+ assert.equal(backup.bakery.pantry.flour,5);
+ assert.equal(backup.market.stock.flour,6);
  assert.equal(backup.bakery.factories.mill.jobs.length,0);
 });
 
@@ -81,7 +82,7 @@ test("sugarworks, gristmill and creamery create separate resources with fee, sto
  assert.ok(bakery.upgradeFactory(farm,"creamery").ok);
  assert.equal(bakery.process(farm,"cornmeal").ok,false);
  const inputs=[["sugar",5],["cornmeal",4],["butter",3],["cream",4]];
- for(const [product,count] of inputs)assert.equal(bakery.startProcess(farm,product,NOW).job.count,count);
+ for(const [product,count] of inputs)assert.equal(bakery.startProcess(farm,product,NOW,false,undefined,"pantry").job.count,count);
  assert.deepEqual(farm.market.stock,{});
  assert.equal(farm.bakery.pantry.milk,undefined);
  bakery.tick(farm,40000,NOW);
@@ -100,10 +101,10 @@ test("reserved factory output prevents overfilling the pantry",()=>{
  farm.bakery.pantry={wheat:8,flour:114};
  assert.ok(bakery.upgradeFactory(farm,"mill").ok);
  assert.ok(bakery.upgradeFactory(farm,"mill").ok);
- assert.ok(bakery.startProcess(farm,"flour",NOW).ok);
+ assert.ok(bakery.startProcess(farm,"flour",NOW,false,undefined,"pantry").ok);
  assert.equal(bakery.canProcess(farm,"flour"),false);
  assert.equal(bakery.process(farm,"flour").ok,false);
- assert.equal(bakery.startProcess(farm,"flour",NOW).ok,false);
+ assert.equal(bakery.startProcess(farm,"flour",NOW,false,undefined,"pantry").ok,false);
  bakery.tick(farm,20000,NOW);
  assert.equal(farm.bakery.pantry.flour,120);
  assert.equal(farm.bakery.pantry.wheat,4);
@@ -124,7 +125,7 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  assert.equal(farm.market.stock.wheat,3);
  assert.ok(farm.bakery.nextMilkAt>0);
  bakery.tick(farm,26000,NOW+1000);
- assert.equal(farm.bakery.pantry.milk,2);
+ assert.equal(farm.bakery.pantry.milk,1);
  assert.equal(farm.bakery.livestock.dairy.equipment,false);
  assert.equal(farm.bakery.livestock.coop.stored,0);
  const overdue=NOW+rules.WORKER_DAY_MS*5;
@@ -133,11 +134,12 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  assert.equal(bakery.staffStatus(farm,"dairy",overdue),"unpaid");
  const unpaid=bakery.tick(farm,26000,overdue);
  assert.equal(unpaid.events.some(event=>event.type==="staff-paid"),false);
- assert.equal(farm.bakery.pantry.milk,2);
+ assert.equal(farm.bakery.pantry.milk,1);
  assert.equal(farm.bakery.livestock.dairy.stored,2);
  farm.coins+=500;
  assert.ok(bakery.tick(farm,100,overdue).events.some(event=>event.type==="staff-paid"));
- assert.equal(farm.bakery.pantry.milk,4);
+ assert.equal(farm.bakery.pantry.milk,2);
+ assert.equal(farm.market.stock.milk,2);
  assert.equal(farm.ledger[rules.ledgerDay(farm)].wages,bakery.STAFF.dairy.dailyWage);
  assert.equal(farm.bakery.staff.dairy.paidUntil,rules.dayEnd(overdue));
  assert.equal(bakery.tick(farm,100,overdue).events.some(event=>event.type==="staff-paid"),false);
@@ -152,12 +154,12 @@ test("staff process only assigned batches and a baker can fulfill a real queued 
  assert.ok(bakery.unlockRecipe(farm,"blueberryPie").ok);
  assert.ok(bakery.assignStaff(farm,"baker","blueberryPie").ok);
  farm.market.stock={wheat:16,blueberry:6};
- farm.bakery.pantry={sugar:2,butter:1};
+ farm.bakery.pantry={sugar:2,butter:1,flour:1};
  bakery.tick(farm,1500,NOW);
  assert.equal(farm.bakery.factories.mill.jobs.length,1);
  bakery.tick(farm,12000,NOW);
  assert.equal(farm.bakery.jobs.length,1);
- assert.equal(farm.bakery.pantry.flour,2);
+ assert.equal(farm.bakery.pantry.flour,undefined);
  assert.equal(farm.bakery.factories.mill.jobs.length,1);
  const reward=farm.bakery.orders[0].reward;
  const result=bakery.tick(farm,17000,NOW);

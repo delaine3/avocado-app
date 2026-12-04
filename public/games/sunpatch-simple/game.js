@@ -203,7 +203,7 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||Boolean(productionRoom.active())||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
+function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -1976,7 +1976,7 @@ class LittleFarm extends Phaser.Scene{
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
   const crewActive=!paused&&focused;
-  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()||Boolean(productionRoom.active())));
+  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()));
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;

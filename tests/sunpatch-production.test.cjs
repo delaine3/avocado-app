@@ -29,7 +29,7 @@ function manualWorkshop(farm,building,resource){
  assert.equal(bakery.runFactory(farm,building).ok,false);
  assert.ok(bakery.stageFactory(farm,building).ok);
  assert.equal(farm.market.stock[input],count);
- const job=bakery.runFactory(farm,building);
+ const job=bakery.runFactory(farm,building,false,"pantry");
  assert.ok(job.ok);
  assert.equal(bakery.runFactory(farm,building).ok,false);
  assert.ok(farm.market.stock[input]<count);
@@ -88,7 +88,7 @@ test("contractor tiers quote actual trips and operate independently until dawn",
  assert.equal(farm.operations.driver.field,1);
  rules.advanceDay(farm,estateCrew.travel,true);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
- assert.equal(farm.market.stock.wheat,58);
+ assert.equal(farm.market.stock.wheat+farm.production.reserve.wheat,58);
  assert.ok(farm.crates.every(crate=>!Object.keys(crate.cargo).length));
  rules.advanceDay(farm,day,true);
  assert.equal(ops.driverActive(reload(farm)),false);
@@ -146,17 +146,18 @@ test("player takes over dairy and egg collection, staff resume afterwards",()=>{
  farm.bakery.livestock.coop.stored=7;
  bakery.tick(farm,1,0,false,"dairy");
  assert.equal(farm.market.stock.milk,undefined);
- assert.equal(farm.market.stock.eggs,7);
+ assert.equal(farm.market.stock.eggs,4);
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market",limit:3}).count,3);
  bakery.tick(farm,1);
- assert.equal(farm.market.stock.milk,9);
+ assert.equal(farm.market.stock.milk,6);
+ assert.equal(farm.bakery.pantry.milk,7);
  farm.bakery.livestock.coop.stored=6;
  bakery.tick(farm,1,0,false,"coop");
- assert.equal(farm.market.stock.eggs,7);
+ assert.equal(farm.market.stock.eggs,4);
  assert.equal(bakery.collectAnimals(farm,"coop",{destination:"reserve",limit:2}).count,2);
  bakery.tick(farm,1);
  assert.equal(farm.production.reserve.eggs,2);
- assert.equal(farm.market.stock.eggs,11);
+ assert.equal(farm.market.stock.eggs,6);
  assert.equal(farm.bakery.livestock.coop.stored,0);
 });
 
@@ -174,7 +175,7 @@ test("operators pause their own workshop and pick up its saved work after exit",
   farm=reload(farm);
   bakery.tick(farm,10,0,false,facility);
   assert.equal(farm.bakery.factories[facility].jobs.length,0);
-  const {job}=bakery.runFactory(farm,facility);
+  const {job}=bakery.runFactory(farm,facility,false,"pantry");
   bakery.tick(farm,job.dueAt,0,false,facility);
   const pantry=farm.bakery.pantry[product]||0;
   farm=reload(farm);
