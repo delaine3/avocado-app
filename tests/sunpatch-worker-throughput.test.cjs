@@ -38,7 +38,7 @@ function crews(getState,onPlant,onHarvest){
  return {harvest,plant};
 }
 
-function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],duration=150000,reloadAt=0,freight=false,trained=false}={}){
+function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],duration=150000,reloadAt=0,freight=false,trained=false,harvesterTraining=0}={}){
  let state=rules.initial();
  Object.assign(state,{unlocked:fields>1||tier>=3?48:tier?24:6,
   coins:200000,farmhouse:5,carrier:4,ownedCarriers:[0,1,2,3,4],trailers:3});
@@ -57,6 +57,7 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
   assert.ok(rules.assignPlanter(state,field,crops).ok);
   if(blend)assert.ok(ops.fertilize(state,field,"cash",blend).ok);
   if(trained)state.operations.staff["planter:"+field].trained=2;
+  if(harvesterTraining)state.operations.staff["field:"+field].trained=harvesterTraining;
  }
  const bit=()=>Object.values(state.operations.fertilizer).reduce((sum,dose)=>sum+dose.remaining,0);
  let doses=0,seedExpense=0,output=0,marketIntake=0,trips=0,seenHarvests=state.harvests;
@@ -168,4 +169,12 @@ test("eight fields share real contractor freight, market stock and paid shifts o
   blockedPct:Math.round(100*stats.reduce((sum,r)=>sum+r.blocked/r.samples,0)/stats.length)}));
  assert.ok(perField.every(row=>row.mean>=4&&row.five>=50&&row.peak===6&&row.harvested.every(n=>n>0)));
  assert.ok(production.marketIntake>0);
+});
+
+test("harvest training raises measured estate output when the crew has room to work",t=>{
+ const fixture={crops:["corn"],duration:120000};
+ const before=simulate(fixture),after=simulate({...fixture,harvesterTraining:2});
+ t.diagnostic(`120 seconds with planter, irrigation, harvester and crate collection: ${before.harvests} → ${after.harvests} completed harvests; ${before.output} → ${after.output} units.`);
+ assert.ok(after.harvests>before.harvests);
+ assert.ok(after.output>before.output);
 });

@@ -29,24 +29,32 @@
   function renderUpgrades(farm){
    const andField=rules.FIELDS[field],irrigation=rules.irrigationTier(farm,field);
    const nextIrrigation=rules.nextIrrigation(farm,field);
+   const broken=Boolean(farm.irrigation[field]&&rules.operations.condition(farm,"irrigation:"+field).broken);
    text("irrigationTitle",`${andField.shortName} irrigation`);
-   text("irrigationCurrent",`${irrigation.name} · ${irrigation.labor} · ${Math.round(irrigation.rate*100)}% growth time${rules.wateringMode(farm,field)===0&&farm.irrigation[field]?" · Broken, water by hand":""}`);
-   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${nextIrrigation.labor} · ${Math.round(irrigation.rate*100)}% → ${Math.round(nextIrrigation.rate*100)}% growth time · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
-   text("upgradeIrrigationBtn",nextIrrigation?coins(nextIrrigation.price):"Maxed");
+   const crops=rules.previewCrops(farm,field);
+   const seconds=ms=>Number((ms/1000).toFixed(3))+"s";
+   const currentCrop=rules.operations.fertilizer(farm,field).remaining?farm.operations.fertilizer[field].blend||"standard":null;
+   const cropBenefits=!nextIrrigation?[]:crops.flatMap(crop=>{
+    const current=rules.cropPreview(farm,crop,field,currentCrop),next=rules.cropPreview(farm,crop,field,currentCrop,{irrigation:farm.irrigation[field]+1});
+    return current.ms===next.ms?[]:[`${rules.CROPS[crop].name} ${seconds(current.ms)} → ${seconds(next.ms)}`];
+   });
+   text("irrigationCurrent",`${irrigation.name} · ${broken?"Broken · water each bed":irrigation.labor}`);
+   text("irrigationNext",nextIrrigation?`${nextIrrigation.name} · ${broken?"Repair to restore irrigation benefits":nextIrrigation.labor}${cropBenefits.length?" · "+cropBenefits.join(" · "):""} · Service ${coins(rules.operations.routinePrice("irrigation",farm.irrigation[field]+1))}`:"Fully upgraded");
+   text("upgradeIrrigationBtn",nextIrrigation?`Build ${nextIrrigation.name} · ${coins(nextIrrigation.price)}`:"Maxed");
    $("upgradeIrrigationBtn").disabled=!rules.canUpgradeIrrigation(farm,field);
    window.SunpatchPolish.explain($("upgradeIrrigationBtn"),farm,nextIrrigation?.price||0,nextIrrigation?[]:["Fully upgraded"]);
 
    const trailer=rules.nextTrailer(farm),hasTractor=rules.CARRIERS[farm.carrier].name==="Tractor";
    text("trailerCurrent",hasTractor?`${farm.trailers} / ${rules.TRAILERS.length} attached · Holds ${rules.capacity(farm)}`:"Buy a tractor to attach trailers");
-   text("trailerNext",trailer?`${trailer.name} · ${rules.capacity(farm)} → ${rules.capacity(farm)+trailer.capacity} produce · Service ${coins(rules.operations.routinePrice("trailers",farm.trailers+1))}`:hasTractor?"Fully upgraded":"36 → 54 → 78 → 108 produce");
+   text("trailerNext",trailer?`${trailer.name} · ${rules.capacity(farm)} → ${rules.capacity(farm)+trailer.capacity} produce · Service ${coins(rules.operations.routinePrice("trailers",farm.trailers+1))}`:hasTractor?"Fully upgraded":"");
    text("buyTrailerBtn",trailer?coins(trailer.price):hasTractor?"Maxed":"Locked");
    $("buyTrailerBtn").disabled=!rules.canBuyTrailer(farm);
    window.SunpatchPolish.explain($("buyTrailerBtn"),farm,trailer?.price||0,trailer?[]:[hasTractor?"All trailers attached":"Select your tractor to attach trailers"]);
 
    const currentMarket=market.MARKET_TIERS[farm.market.tier],nextMarket=market.nextMarketUpgrade(farm);
-   text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots · ${currentMarket.storage}/item · ${Math.round(currentMarket.service*100)}% attendant delay`);
-   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${currentMarket.orders} → ${nextMarket.orders} slots · ${currentMarket.storage} → ${nextMarket.storage}/item · Bulk max ${currentMarket.bulk} → ${nextMarket.bulk} · Attendant delay ${Math.round(currentMarket.service*100)}% → ${Math.round(nextMarket.service*100)}% · Service ${coins(rules.operations.routinePrice("market",farm.market.tier+1))}${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
-   text("upgradeMarketBtn",nextMarket?coins(nextMarket.price):"Maxed");
+   text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots · ${currentMarket.storage}/item`);
+   text("marketUpgradeNext",nextMarket?`${nextMarket.name} · ${currentMarket.orders} → ${nextMarket.orders} slots · ${currentMarket.storage} → ${nextMarket.storage}/item · Bulk max ${currentMarket.bulk} → ${nextMarket.bulk} · Attendant pause ${seconds(market.serviceDelay(farm))} → ${seconds(market.serviceDelay(farm,farm.market.tier+1))} · Service ${coins(rules.operations.routinePrice("market",farm.market.tier+1))}${farm.unlocked<nextMarket.beds?` · ${nextMarket.beds} beds needed`:""}`:"Fully expanded");
+   text("upgradeMarketBtn",nextMarket?`Build ${nextMarket.name} · ${coins(nextMarket.price)}`:"Maxed");
    $("upgradeMarketBtn").disabled=!market.canUpgradeMarket(farm);
    window.SunpatchPolish.explain($("upgradeMarketBtn"),farm,nextMarket?.price||0,!nextMarket?["Market Hall built"]:farm.unlocked<nextMarket.beds?[`Beds ${farm.unlocked} / ${nextMarket.beds}`]:[]);
 

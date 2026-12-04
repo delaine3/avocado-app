@@ -172,3 +172,59 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 .cultivation-blends { display:grid; gap:6px; margin:.45rem 0; }
 .cultivation-blends > div { padding:.4rem .6rem; background:#fff4db; border-radius:8px; }
 #walletHome { margin-inline-end:env(safe-area-inset-right, 0px); }
+
+/* Keep office chrome outside the scrolling content. */
+.operations-dialog[open] {
+ display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden; padding:0;
+ max-height:calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+}
+.upgrade-chrome {
+ flex:none; padding:6px 11px 8px; background:#f8e7bf; border-bottom:1px solid #dec291;
+}
+.upgrade-chrome .sunpatch-dialog-bar {
+ position:static; grid-template-columns:44px minmax(0,1fr) minmax(0,4.3rem) auto;
+ margin:0; padding:0 5px; min-height:46px;
+}
+.upgrade-chrome .sunpatch-dialog-bar h2 {
+ grid-column:2; grid-row:1; margin:0; font-size:clamp(1rem,3vw,1.28rem);
+}
+.upgrade-chrome .sunpatch-dialog-bar > #walletDelta {grid-column:3; font-size:.75rem; padding:2px 4px;}
+.upgrade-chrome .sunpatch-dialog-bar > #farmWallet {grid-column:4;}
+.operations-dialog nav {margin:6px 0 0; padding-block:2px; scrollbar-width:thin;}
+.operations-content {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:5px 12px 10px;}
+.operations-dialog > .bakery-notice {margin:0; padding:0 12px; flex:none;}
+.operations-dialog > .bakery-notice:empty {display:none;}
+.operations-dialog > .bakery-notice:not(:empty) {padding-block:4px; border-top:1px solid #dec291;}
+.field-upgrade {
+ border:1px solid #d6b982; border-radius:12px; margin:8px 0; padding:10px;
+ background:#fff8e6; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
+}
+.field-upgrade > :is(header,p,small,footer) {grid-column:1/-1;}
+.field-upgrade header {display:flex; gap:8px; justify-content:space-between; align-items:start;}
+.field-upgrade :is(h3,h4,p) {margin:0;}
+.field-upgrade header p,.field-upgrade > small {color:#62533d;}
+.field-upgrade .field-status {font-size:.86rem;}
+.field-upgrade > section {min-width:0; padding:9px; background:#f8edd0; border-radius:8px;}
+.field-upgrade section > :is(label,small,button,details) {display:block; margin-top:7px;}
+.field-upgrade select {max-width:100%; min-height:38px; font:inherit; color:inherit;}
+.field-upgrade summary {cursor:pointer; padding-block:6px;}
+.field-upgrade footer {display:flex; flex-wrap:wrap; gap:4px;}
+.field-upgrade footer:empty {display:none;}
+.operations-dialog .operations-secondary {background:transparent; color:#50401f; border-color:transparent; font-size:.84rem; text-decoration:underline; box-shadow:none;}
+.field-preview {list-style:none; padding:0; margin:5px 0;}
+.field-preview li {border-bottom:1px solid #d9c598; padding:4px 0; display:flex; flex-wrap:wrap; justify-content:space-between; gap:0 8px;}
+.field-preview li > span {display:flex; align-items:center; gap:4px;}
+.field-preview small {display:block;}
+.field-specialty {border-top:1px solid #d9c598; padding-block:7px;}
+.field-specialty > small {display:block;}
+@media(max-width:530px){.field-upgrade {grid-template-columns:minmax(0,1fr);}}
+
+.field-upgrade section > button { min-height:44px; padding:5px 9px; font-size:.84rem; }
+#bakeryDialog[open] {display:flex; flex-direction:column; padding:0; overflow:hidden; box-sizing:border-box;}
+#bakeryDialog .bakery-title {grid-column:2; grid-row:1; min-width:0;}
+#bakeryDialog .bakery-subtitle {font-size:.76rem; margin:0;}
+#bakeryDialog .bakery-chrome .bakery-tabs {margin:6px 0 0; grid-template-columns:none; grid-auto-flow:column;
+ grid-auto-columns:minmax(max-content,1fr); overflow-x:auto; scrollbar-width:thin;}
+#bakeryDialog .bakery-chrome .bakery-tabs button {padding-inline:8px; white-space:nowrap;}
+#bakeryDialog .bakery-panels {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:6px 12px 12px;}
+#bakeryDialog > .bakery-notice:not([hidden]) {margin:0; padding:4px 12px;}

@@ -9,10 +9,10 @@
  const RETRY_MS=950;
  const WORKER_ART=["maya","mateo","amina","hana"];
  const JOBS={
-  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:rules.operations.WORK_DELAYS.field,key:"field"},
+  harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,key:"field"},
   relief:{status:rules.reliefStatus,target:(farm,field,now)=>rules.fieldWorkerTarget(farm,field,now,true),
-   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),delay:rules.operations.WORK_DELAYS.relief,key:"relief"},
-  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,delay:rules.operations.WORK_DELAYS.planter,key:"planter"}
+   perform:(farm,field,bed,now)=>rules.performFieldWorkerAction(farm,field,bed,now,true),key:"relief"},
+  plant:{status:rules.planterStatus,target:rules.planterTarget,perform:rules.performPlanterAction,key:"planter"}
  };
  const CRATE_FINISHES=[
   {rim:0x92613a,front:0xca8d53,side:0xa4693a,band:0x9c693e},
@@ -240,9 +240,8 @@
    const {sprite}=worker;
    const dx=point.x-sprite.x,dy=point.y-sprite.y;
    const distance=Math.hypot(dx,dy);
-   const fieldRate=rules.cultivation(state,index).handling;
-   const trainingRate=rules.operations.trainedRate(state,this.job.key+":"+index);
-   const speed=this.planting?WORKER_SPEED/Math.sqrt(fieldRate*trainingRate):WORKER_SPEED;
+   const timing=rules.operations.fieldWorkTiming(state,this.job.key,index);
+   const speed=WORKER_SPEED*timing.walkingFactor;
    const step=speed*delta/1000;
    const ratio=distance>step?step/distance:1;
    const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
@@ -263,9 +262,8 @@
    worker.target=-1;
    const current=worker.group?this.job.target(state,index,now):null;
    const result=worker.group&&!current?.group?{ok:false}:this.job.perform(state,index,current?.index??target,now);
-   const actionDelay=this.job.delay*fieldRate*trainingRate;
    // An active sweep only pauses for the planting motion. The next target comes from the saved bed cursor.
-   worker.nextJob=this.clock+(result.ok?actionDelay:IDLE_POLL_MS);
+   worker.nextJob=this.clock+(result.ok?timing.rest:IDLE_POLL_MS);
    if(result.action==="plant")worker.plantingUntil=worker.nextJob;
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);

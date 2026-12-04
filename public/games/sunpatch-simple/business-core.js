@@ -279,6 +279,10 @@ function create(rules){
   }
   return ok(sale.name+" sold.");
  }
+ function policyPayout(id,loss){
+  const policy=POLICIES[id];
+  return policy?Math.max(0,Math.min(policy.limit,loss-policy.deductible)):0;
+ }
  function policyBlockers(farm,id){
   if(!Object.hasOwn(POLICIES,id))return ["Choose an insurance policy"];
   const policy=POLICIES[id];
@@ -438,8 +442,8 @@ function create(rules){
   const type=TYPES[report.type];
   const employee=ops().roster(farm).find(row=>row.key===report.worker)?.spec.name||({haul:"Farm tractor",commercial:"Commercial delivery"}[report.worker]||"Contract driver");
   const offer=report.amount>=200&&score(farm)>=60&&!overdue(farm)?Math.ceil(report.amount*.78):0;
-  const policy=POLICIES[report.coverage||type.policy];
-  const claimFor=amount=>policy&&report.covered&&!report.claim?Math.max(0,Math.min(policy.limit,amount-policy.deductible)):0;
+  const policyId=report.coverage||type.policy,policy=POLICIES[policyId];
+  const claimFor=amount=>report.covered&&!report.claim?policyPayout(policyId,amount):0;
   const claim=report.resolution?claimFor(report.paid):0;
   const directCover=report.resolution?0:claimFor(report.amount);
   const issue=report.serious?"A customer reported an undeclared allergen and requested compensation.":report.estate&&type.policy==="equipment"?"An accident on the advanced production line incurred a parts and batch recovery bill.":type.issue;
@@ -485,7 +489,7 @@ function create(rules){
   return ok("Claim paid.");
  }
  return {normalize,score,overdue,premium,alertInfo,nextAlert,acknowledge,canSuspend,suspend,purchase,supplierQuote,collateral,financeQuote,borrow,payLoan,restructure,
-  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
+  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,policyPayout,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
   version,POLICIES,role:profile};
 }
 const api={create,initial,version};

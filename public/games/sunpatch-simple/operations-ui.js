@@ -8,21 +8,25 @@ const statusNames={working:"On shift",training:"Training",unpaid:"Off shift",ava
 const coin=amount=>polish.gold(amount).outerHTML;
 const resource=id=>art.icon(id,23)?.outerHTML||"";
 const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-function button(action,value,label,disabled=false){
- return `<button type="button" data-op="${action}" data-value="${value}" ${disabled?"disabled":""}>${label}</button>`;
+function button(action,value,label,disabled=false,style=""){
+ return `<button type="button" class="${style}" data-op="${action}" data-value="${value}" ${disabled?"disabled":""}>${label}</button>`;
 }
 function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
- dialog.innerHTML=`<header class="bakery-heading"><h2 id="operationsTitle">Farm office</h2>
-  <button autofocus type="button" data-op="close" aria-label="Close">×</button></header>
-  <nav aria-label="Farm office">${Object.entries(tabs).map(([id,label])=>button("tab",id,label)).join("")}</nav>
-  <section class="operations-content" aria-label="Farm operations"></section>
+ dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome>
+  <div class="sunpatch-dialog-bar"><button autofocus type="button" data-op="close" aria-label="Close farm office">×</button>
+  <h2 id="operationsTitle">Farm office</h2></div>
+  <nav aria-label="Farm office">${Object.entries(tabs).map(([id,label])=>button("tab",id,label)).join("")}</nav></header>
+  <section class="operations-content" aria-label="Farm operations" tabindex="0"></section>
   <p class="bakery-notice" aria-live="polite"></p>`;
  document.body.append(dialog);
  const content=dialog.querySelector(".operations-content"),notice=dialog.querySelector("[aria-live]");
  let tab="overview",target="",previous="",confirmDismiss="",confirmSale="",showVacancies=false;
+ const seconds=ms=>ms<1000?`${Number(ms.toFixed(1))} ms`:`${Number((ms/1000).toFixed(3))}s`;
+ const change=(label,before,after)=>before===after?"":`<small>${label} <b>${before} → ${after}</b></small>`;
+ const secondary=(value,label)=>button("alert",value,label,false,"operations-secondary");
  const affordable=(farm,cost)=>rules.affordability(farm,cost).ok;
  const priced=(farm,action,value,label,cost,reasons=[])=>{
   const quote=rules.affordability(farm,cost,reasons);
@@ -40,18 +44,18 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   const explanation=site.broken?({coop:"Manual care is slower.",dairy:"Manual care is slower.",house:"Training takes longer.",
    market:"Market service is slower.",bakery:"Batches take longer."}[id]||
    (id.startsWith("irrigation:")?"Irrigation bonus paused.":id==="trailers"?"Wagons slow the tractor.":"Operation paused.")):
-   site.condition<=35?"Efficiency reduced.":site.condition<=60?"Service due after regular use.":"";
+   site.condition<=35?"Affected work takes longer.":site.condition<=60?"Service due after regular use.":"";
   return card(site.name,`<div class="operations-state" data-condition="${severity}">${status(site.label)}
    <meter min="0" max="100" value="${site.condition}" aria-label="${site.name} condition"></meter></div>
    ${site.condition<=60?`<small>${business.alertInfo(farm,id)?.issue||""}</small>`:""}
-   ${explanation?`<small>${explanation}</small>`:""}<small>Usage ${site.age} · Equipment grade ${site.grade+1}</small>
-   <small>Condition ${site.condition}% → 100% · One active day protected · Replacement resets usage</small>
-   ${site.grade<2?`<small>Upgrade: wear factor ${Math.round(ops.WEAR_RATES[site.grade]*100)}% → ${Math.round(ops.WEAR_RATES[site.grade+1]*100)}% · Delay factor ${100-site.grade*8}% → ${92-site.grade*8}%</small>`:""}`,
+   ${explanation?`<small>${explanation}</small>`:""}<small>Equipment grade ${site.grade+1}</small>
+   ${change("Condition after service",site.condition+"%","100%")}<small>Service protects against wear for one active day. Replacement resets accumulated use.</small>
+   ${site.grade<2?`<small>Next grade takes ${Math.round((1-ops.WEAR_RATES[site.grade+1]/ops.WEAR_RATES[site.grade])*100)}% less wear for the same use at the same age</small>`:""}`,
    priced(farm,"service",id,(site.broken?"Repair":"Service")+" "+coin(site.service),site.service,site.condition===100?["Condition already 100%"]:[])+
    priced(farm,"replace",id,"Replace "+coin(site.replace),site.replace,!site.age?["No accumulated use"]:[])+
-   (site.grade<2?priced(farm,"upgrade",id,"Upgrade "+coin(site.upgrade),site.upgrade):"")+
-   (site.condition<100?button("alert","terms|service|"+id,"Service terms"):"")+
-   (site.age?button("alert","terms|replace|"+id,"Replacement terms"):"")+
+   (site.grade<2?priced(farm,"upgrade",id,"Fit grade "+(site.grade+2)+" equipment "+coin(site.upgrade),site.upgrade):"")+
+   (site.condition<100?secondary("terms|service|"+id,"Service payment plan"):"")+
+   (site.age?secondary("terms|replace|"+id,"Replacement payment plan"):"")+
    (business.canSuspend(id)?button("suspend",id,farm.business.suspended[id]?"Resume":"Pause operation"):""),id);
  }
  function renderOverview(farm){
@@ -76,7 +80,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    }
   }
   for(const [field,{shortName}] of rules.FIELDS.entries()){
-   if(ops.fertilizer(farm,field).expired)alerts.push({rank:4,label:shortName+" · fertilizer spent",tab:"fields",id:String(field)});
+   if(ops.fertilizer(farm,field).expired)alerts.push({rank:4,label:shortName+" · no fertilizer remaining",tab:"fields",id:String(field)});
   }
   for(const row of ops.roster(farm).filter(({worker})=>worker.hired)){
    const info=ops.payInfo(farm,row.key,row.spec.dailyWage);
@@ -107,10 +111,10 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
     const {key,worker,spec,role,workplace,assignment}=row;
     const pay=ops.payInfo(farm,key,spec.dailyWage);
     const due=pay.raiseReady?"Next shift "+coin(pay.wage):pay.next?`Raised after ${pay.next} shifts ${coin(pay.nextWage)}`:"Top wage tier";
-    const skill=business.metrics(farm,key),canAssign=key.startsWith("planter:")||(key==="bakery:baker"||bakery.operatorIds().includes(key.slice(7)));
+    const canAssign=key.startsWith("planter:")||(key==="bakery:baker"||bakery.operatorIds().includes(key.slice(7)));
     return card(spec.name,`<small>${role} · ${workplace}</small>${status(statusNames[row.status])}
      <small>${coin(worker.hired?pay.currentWage:spec.dailyWage)} / day ${worker.hired?` · ${pay.shifts} shifts · Training ${pay.trained}/2`:""}</small>
-     ${worker.hired?`<small>${due}</small><small>Work delay ${Math.round(skill.speed*100)}% · Exposure ${skill.risk} per task</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
+     ${worker.hired?`<small>${due}</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
      worker.hired?
       (canAssign?button("workplace",key,"Assignment"): "")+
       button("alert","training|"+key,"Training")+
@@ -132,18 +136,22 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   const wage=row.spec.dailyWage,pay=ops.payInfo(farm,row.key,wage);
   const {current,next,nextPractice,cost,duration}=business.courseInfo(farm,row.key,wage);
   const generalCost=ops.trainingPrice(wage,pay.trained),generalTime=Math.round(60000*ops.efficiency(farm,"house"));
-  const role=business.role(row.key),baseDelay=ops.WORK_DELAYS[row.key.startsWith("relief:")?"relief":role];
+  const role=business.role(row.key),[group,assignment]=row.key.split(":");
+  const delay=speed=>["field","relief","planter"].includes(group)?
+   ops.fieldWorkTiming(farm,group,Number(assignment),undefined,speed).rest:group==="market"?
+   window.SunpatchMarket.serviceDelay(farm,undefined,speed):
+   group==="bakery"&&["processor","counter","baker"].includes(role)?bakery.staffDelay(farm,assignment,speed):null;
+  const before=delay(current.speed),after=delay(nextPractice.speed);
   const effect={processor:"Machine settings and rework",baker:"Batch handling and food safety",counter:"Order packing",
    market:"Order service and accuracy",field:"Harvest handling",planter:"Seed handling",hauler:"Loading and crate handling",
    dairy:"Feed handling",coop:"Egg collection"}[role];
-  const seconds=ms=>(ms/1000).toLocaleString(undefined,{maximumFractionDigits:2})+"s";
-  return `<h3>${row.spec.name} · ${row.role}</h3>`+
+   return `<h3>${row.spec.name} · ${row.role}</h3>`+
    card("Work practice",`
-    ${baseDelay?`<small>${seconds(baseDelay*current.speed)} → ${seconds(baseDelay*nextPractice.speed)} between work actions</small>`:""}
-    <small>Routine error exposure ${current.risk} → ${nextPractice.risk} per task · ${seconds(generalTime)} off shift</small>`,
+    ${before&&after?change("Pause between work actions",seconds(before),seconds(after)):""}
+    ${change("Routine error points per task",current.risk,nextPractice.risk)}<small>${seconds(generalTime)} off shift</small>`,
     priced(farm,"train",row.key,"Train "+coin(generalCost),generalCost,[pay.trained>=2?"Training complete":"",row.status!=="working"?"Worker must be on shift":""].filter(Boolean)))+
-   card(current.course,`${effect?`<small>${effect}</small>`:""}<small>Routine error exposure per task ${current.risk} → ${next.risk}</small>
-    ${current.foodRisk?`<small>Food-handling risk points per task ${current.foodRisk} → ${next.foodRisk}</small>`:""}
+   card(current.course,`${effect?`<small>${effect}</small>`:""}${change("Routine error points per task",current.risk,next.risk)}
+    ${current.foodRisk?change("Food-handling risk points per task",current.foodRisk,next.foodRisk):""}
     <small>${seconds(duration)} off shift · Completed ${current.level}/2</small>`,
     priced(farm,"course",row.key,"Train "+coin(cost),cost,[current.level>=2?"Course complete":"",row.status!=="working"?"Worker must be on shift":""].filter(Boolean)));
  }
@@ -217,62 +225,93 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    <h3>Insurance</h3>${Object.entries(business.POLICIES).map(([id,policy])=>{
     const current=farm.business.policies[id],family=policy.family||id,exposure=business.accidentExposure(farm,family);
     const activity={liability:"Customer and product-handling claims",equipment:"Workshop and dairy accidents",vehicle:"Delivery and cargo-body accidents"}[family];
-    const recoverable=Math.max(0,Math.min(policy.limit,exposure.limit-policy.deductible));
+    const recoverable=business.policyPayout(id,exposure.limit);
     return card(policy.name,`<small>${coin(policy.premium)} / day · Deductible ${coin(policy.deductible)} · Limit ${coin(policy.limit)} per claim</small>
      <small>${business.covered(farm,id)?"Covered today":current?.renew?"Waiting until dawn":"Inactive"} · ${activity}</small>
      ${family==="vehicle"?`<small>Loaded cargo value ${coin(exposure.cargo)}</small>`:""}
-     ${exposure.limit?`<small>Estimated estate exposure up to ${coin(exposure.limit)} · This policy pays up to ${coin(recoverable)}${!business.covered(farm,id)&&policy.family?" · No active cover on this tier":""}</small>`:""}
+     ${exposure.limit?`<small>Estimated estate exposure up to ${coin(exposure.limit)} · Potential payout up to ${coin(recoverable)}${!business.covered(farm,id)&&policy.family?" · No active cover on this tier":""}</small>`:""}
      <small>Cover begins next active day. Routine wear, prior damage and prior incidents are excluded.</small>`,
-     current?.renew?button("cancelPolicy",id,"Stop renewal"):priced(farm,"enroll",id,"Enroll",business.policyCost(farm,id),business.policyBlockers(farm,id)),id);
+     current?.renew?button("cancelPolicy",id,"Stop renewal"):priced(farm,"enroll",id,"Enroll "+coin(business.policyCost(farm,id)),business.policyCost(farm,id),business.policyBlockers(farm,id)),id);
    }).join("")}`;
  }
  function renderTerms(farm){
-  const [action,id]=target.split("|");
+  const [action,id,blend]=target.split("|");
   const site=action==="fertilize"?null:ops.serviceInfo(farm,id);
-  const price=action==="fertilize"?ops.fertilizer(farm,Number(id)).price:site?.[action];
+  const dose=action==="fertilize"?ops.fertilizer(farm,Number(id),blend):null;
+  const price=dose?.price??site?.[action];
   if(!price)return "<p>Choose an eligible expense.</p>";
   const offer=business.supplierQuote(farm,price);
-  const title=site?.name||"Field fertilizer";
-  return card(title,`<small>Standard price ${coin(price)}</small>
+  const title=site?.name||dose.name+" · "+rules.FIELDS[Number(id)].name;
+  return card(title,`<small>Pay in full ${coin(price)}</small>
    <small>Deposit ${coin(offer.deposit)} · Total ${coin(offer.total)}</small>
    <small>Up to ${coin(offer.payment)} on each of the next three active days</small>
    <small>Work begins immediately. Missed payments pause new agreements.</small>${checks(offer.checks)}`,
-   priced(farm,"terms",target,"Accept supplier terms",offer.deposit,offer.checks.filter(([,met])=>!met).map(([label])=>label))+button("alert","finance|","Other funding options")+
+   priced(farm,"terms",target,"Accept supplier terms",offer.deposit,[...(dose?.blockers||[]),...offer.checks.filter(([,met])=>!met).map(([label])=>label)])+button("alert","finance|","Other funding options")+
    (site&&business.canSuspend(id)?button("suspend",id,farm.business.suspended[id]?"Resume":"Pause operation"):""));
  }
  function renderFields(farm){
-  return rules.FIELDS.map(({shortName,start},index)=>{
+  return rules.FIELDS.map(({name},index)=>{
    if(!rules.fieldOpened(farm,index))return "";
-   const info=ops.fertilizer(farm,index),tier=rules.cultivation(farm,index),next=rules.nextCultivation(farm,index);
+   const tier=rules.cultivation(farm,index),next=rules.nextCultivation(farm,index);
    const active=farm.operations.fertilizer[index];
-   const name=ops.FERTILIZERS[active?.blend||(active?.organic?"organic":"standard")].name;
-   const planted=[...new Set(farm.plots.slice(start,start+rules.STARTER_TOTAL).filter(plot=>plot.phase!=="empty").map(plot=>plot.crop))];
-   const crops=[...new Set([...rules.fieldPlan(farm,index),...planted])];
-   if(!crops.length)crops.push("carrot");
    const selected=ops.fertilizer(farm,index,farm.operations.fertilizerPreference);
-   const seconds=ms=>(ms/1000).toFixed(1)+"s";
-   const comparisons=crops.map(crop=>`<small>${resource(crop)} Harvest ${rules.cropYield(farm,crop,index)} → ${rules.cropYield(farm,crop,index,selected.blend)}
-    · Growth ${seconds(rules.growthDuration(crop,farm,index))} → ${seconds(rules.growthDuration({crop,fertilized:true,blend:selected.blend},farm,index))}</small>`).join("");
-   const choices=`<label>Fertilizer <select data-fertilizer>${ops.FERTILIZER_TIERS.map(id=>{
+   const blend=selected.remaining?(active.blend||"standard"):null;
+   const activeDose=blend?ops.fertilizer(farm,index,blend):null;
+   const crops=rules.previewCrops(farm,index);
+   const rows=(before,after)=>crops.map(crop=>{
+    const from=rules.cropPreview(farm,crop,index,before.blend,before.setup);
+    const to=rules.cropPreview(farm,crop,index,after.blend,after.setup);
+    const effects=change("Per bed",from.yield,to.yield)+change("Growing time",seconds(from.ms),seconds(to.ms));
+    return effects?`<li><span>${resource(crop)} ${rules.CROPS[crop].name}</span><div>${effects}</div></li>`:"";
+   }).join("");
+   const list=rows=>rows?`<ul class="field-preview">${rows}</ul>`:"";
+   const previewNotice=crops.length?"":"<small>Plant a crop or assign a planter to see its preview.</small>";
+   const current={blend};
+   const upgraded={blend,setup:{cultivationLevel:farm.cultivation[index]+1}};
+   const workTimes=next?[["field","Field worker",farm.fieldWorkers[index]],["planter","Planter",farm.planters[index]],["relief","Relief worker",farm.relief[index]]]
+    .filter(([, ,worker])=>worker.hired).map(([key,label])=>change(label+" pause after each action",
+     seconds(ops.fieldWorkTiming(farm,key,index,tier.handling).rest),seconds(ops.fieldWorkTiming(farm,key,index,next.handling).rest))).join(""):"";
+   const choices=`<label>Fertilizer <select data-fertilizer="${index}">${ops.FERTILIZER_TIERS.map(id=>{
     const spec=ops.FERTILIZERS[id],locked=farm.unlocked<spec.beds;
     return `<option value="${id}" ${id===selected.blend?"selected":""} ${locked?"disabled":""}>${spec.name}${locked?" · "+spec.beds+" beds":""}</option>`;
-   }).join("")}</select></label>${comparisons}<small>${selected.uses} doses when applied</small>
-   ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+coin(selected.price),selected.price,selected.blockers)}
-   ${selected.blend==="organic"&&!production.certification(farm,"organic").active?button("alert","standards|organic","Organic requirements"):""}`;
-   const specialties=Object.entries(rules.SPECIALTIES).map(([id,spec])=>`<div><small>${spec.name} · ${id==="organic"?"+10 approved doses":spec.crops.length?"+2 "+spec.crops.map(crop=>rules.CROPS[crop].name).join(", "):"No crop bonus"}</small>${
-    id===farm.specialties[index]?status("Active"):priced(farm,"specialize",index+"|"+id,"Select "+coin(rules.SPECIALTY_PRICE),rules.SPECIALTY_PRICE)}</div>`).join("");
-   return card(shortName,`${status(info.remaining?name+" · "+info.remaining+" doses · "+info.daysLeft+"d":info.expired?"Fertilizer spent":"Unfertilized")}
-    <small>${tier.name} · +${tier.yield} yield · +${tier.doses} fertilizer doses · ${Math.round(tier.handling*100)}% worker action delay</small>
-    ${next?`<small>${next.name} · Yield +${tier.yield} → +${next.yield} · Doses +${tier.doses} → +${next.doses} · Worker delay ${Math.round(tier.handling*100)}% → ${Math.round(next.handling*100)}%</small>
-     ${priced(farm,"cultivate",index,"Install "+coin(next.price),next.price,rules.cultivationBlockers(farm,index))}`:""}
-    ${farm.cultivation[index]>=2?`<details><summary>Specialization · ${rules.SPECIALTIES[farm.specialties[index]].name}</summary>${specialties}</details>`:""}
-    <div class="cultivation-blends">${choices}</div>`,
-    (farm.irrigation[index]?button("alert","service|irrigation:"+index,"Irrigation service"):"")+
-    (info.available&&!info.remaining&&farm.unlocked>=18?button("alert","terms|fertilize|"+index,"Supplier terms · standard dose"):""),String(index));
+   }).join("")}</select></label>`;
+   const specialties=Object.entries(rules.SPECIALTIES).filter(([id])=>id!==farm.specialties[index]).map(([id,spec])=>{
+    const effects=rows(current,{blend,setup:{specialty:id}});
+    const scope=id==="organic"?"Approved Organic covers 10 more bed waterings per application":
+     spec.crops.length?"Applies to "+spec.crops.map(crop=>rules.CROPS[crop].name.toLowerCase()).join(", "):"General-purpose field";
+    return `<div class="field-specialty"><strong>${spec.name}</strong><small>${scope}</small>${list(effects)}
+     ${priced(farm,"specialize",index+"|"+id,"Switch to "+spec.name+" "+coin(rules.SPECIALTY_PRICE),rules.SPECIALTY_PRICE)}</div>`;
+   }).join("");
+   const statusLabel=activeDose?`${active.organic&&!active.blend?"Approved Organic (legacy)":activeDose.name} · ${selected.remaining} doses left · Expires at dawn on Day ${selected.activeExpiresOn}`:"No fertilizer remaining";
+   return `<article class="field-upgrade" data-item="${index}">
+    <header><div><h3>${name}</h3><p>${tier.name}</p></div></header>
+    <p class="field-status">${statusLabel}</p>
+    <small>Crop previews apply at the next watering. Growing and ready crops keep their yield and timing.</small>
+    <section><h4>Cultivation</h4>${next?list(rows(current,upgraded))+previewNotice+workTimes+
+     change("Bed waterings per fertilizer application",selected.uses,ops.fertilizer(farm,index,selected.blend,farm.cultivation[index]+1).uses)+
+     priced(farm,"cultivate",index,"Upgrade to "+next.name+" "+coin(next.price),next.price,rules.cultivationBlockers(farm,index)):
+     "<small>Highest cultivation tier</small>"}
+     ${farm.cultivation[index]>=2?`<details><summary>Specialization · ${rules.SPECIALTIES[farm.specialties[index]].name}</summary>${specialties}</details>`:""}
+    </section>
+    <section><h4>Fertilizer</h4>${choices}${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
+     <small>${selected.uses} bed waterings · ${coin(Math.round(selected.price/selected.uses*100)/100)} per watering if all doses are used · Expires at dawn on Day ${selected.expiresOn}</small>
+     ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+selected.name+" "+coin(selected.price),selected.price,selected.blockers)}
+     ${selected.blend==="organic"&&!production.certification(farm,"organic").active?secondary("standards|organic","Organic requirements"):""}
+    </section>
+    <footer>${farm.irrigation[index]?secondary("service|irrigation:"+index,"Irrigation service"):""}
+     ${!selected.blockers.length&&farm.unlocked>=18?secondary("terms|fertilize|"+index+"|"+selected.blend,"See payment plan for "+selected.name):""}</footer>
+   </article>`;
   }).join("");
  }
  function renderTransport(farm){
   const tractor=ops.tractor(farm),body=ops.cargoBody(farm),cargo=ops.CARGO_BODIES[farm.operations.cargoBody+1],active=ops.driverActive(farm),driver=farm.operations.driver;
+  const motion=ops.tractorMotion(farm);
+  const afterUpgrade=changes=>ops.tractorMotion({...farm,operations:{...farm.operations,...changes}});
+  const rebuild=tractor.next===ops.UPGRADES.at(-1);
+  const nextMotion=afterUpgrade({tractor:farm.operations.tractor+1,
+   ...(rebuild?{equipment:{...farm.operations.equipment,tractor:{grade:ops.condition(farm,"tractor").grade}}}:{})});
+  const cargoMotion=afterUpgrade({cargoBody:farm.operations.cargoBody+1});
+  const travelImprovement=Math.round(100*(1-motion.travelSpeed/nextMotion.travelSpeed));
   const hired=active?ops.DRIVERS[driver.tier]||ops.DRIVERS.commercial:null;
   const options=Object.keys(ops.DRIVERS).map(id=>{
    const tier=ops.driverQuote(farm,id);
@@ -291,13 +330,16 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
    ${hired?`<small>${hired.name} · ${driver.trips||0} trips completed · on shift until dawn</small>`:"<small>Daily contracts end at dawn.</small>"}`)+options+
-   (rules.ownsCarrier(farm,4)?card(tractor.name||"Farm tractor",tractor.next?`<small>${tractor.next.description}</small>
-     <small>Travel speed ${tractor.speed}× → ${tractor.next.speed}× · Loading time ${tractor.mechanicalLoading}× → ${tractor.next.loading}×</small>
-     <small>Wear per trip ${tractor.wear}× → ${tractor.next.wear}× · Tractor capacity stays ${rules.capacity({...farm,carrier:4})}</small>`:"<small>Fully upgraded</small>",
-    (tractor.next?priced(farm,"tractor","",tractor.next.name+" "+coin(tractor.next.price),tractor.next.price):"")+
-    button("alert","service|tractor",tractor.broken?"Repair tractor":"Tractor service")+(farm.trailers?button("alert","service|trailers","Trailer service"):""))+
-    card("Cargo body",`<small>${body.name} · Base ${body.capacity} · With trailers ${rules.capacity({...farm,carrier:4})}</small>
-     ${cargo?`<small>Base ${body.capacity} → ${cargo.capacity} · With trailers ${rules.capacity({...farm,carrier:4})} → ${rules.capacity({...farm,carrier:4})+cargo.capacity-body.capacity} · Loading time ${Math.round(body.loading*100)}% → ${Math.round(cargo.loading*100)}%</small>`:"<small>Fully upgraded</small>"}`,
+   (rules.ownsCarrier(farm,4)?card(tractor.name||"Farm tractor",tractor.next?`
+     ${travelImprovement>0?`<small>${travelImprovement}% less time on the same route</small>`:""}
+     ${change("Load animation",seconds(motion.loadAnimation),seconds(nextMotion.loadAnimation))}
+     ${tractor.next.wear<tractor.wear?"<small>Less wear on long trips</small>":""}
+     ${rebuild?"<small>Restores tractor condition to 100%</small>":""}`:"<small>Fully upgraded</small>",
+    (tractor.next?priced(farm,"tractor","","Fit "+tractor.next.name+" "+coin(tractor.next.price),tractor.next.price):"")+
+    secondary("service|tractor",tractor.broken?"Repair tractor":"Tractor service")+(farm.trailers?secondary("service|trailers","Trailer service"):""))+
+    card("Cargo body",`<small>${body.name} · ${rules.capacity({...farm,carrier:4})} items with current trailers</small>
+     ${cargo?change("Total capacity",rules.capacity({...farm,carrier:4}),rules.capacity({...farm,carrier:4,operations:{...farm.operations,cargoBody:farm.operations.cargoBody+1}}))+
+      change("Load animation",seconds(motion.loadAnimation),seconds(cargoMotion.loadAnimation)):"<small>Fully upgraded</small>"}`,
      cargo?priced(farm,"cargoBody","",cargo.name+" "+coin(cargo.price),cargo.price,farm.unlocked<cargo.beds?[`Beds ${farm.unlocked} / ${cargo.beds}`]:[]):""):"");
  }
  function renderStandards(farm){
@@ -350,7 +392,12 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   content.innerHTML=result;
   content.querySelectorAll("details").forEach((el,index)=>{if(expanded[index])el.open=true;});
   dialog.querySelectorAll("[data-op=tab]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.value===tab)));
-  if(focus) [...content.querySelectorAll("button")].find(el=>el.dataset.op===focus.op&&el.dataset.value===focus.value)?.focus({preventScroll:true});
+  if(focus){
+   const replacement=focus.fertilizer!==undefined?
+    content.querySelector(`[data-fertilizer="${focus.fertilizer}"]`):
+    [...content.querySelectorAll("button")].find(el=>el.dataset.op===focus.op&&el.dataset.value===focus.value);
+   replacement?.focus({preventScroll:true});
+  }
  }
  function select(next,id=""){
   tab=Object.hasOwn(tabs,next)||["training","terms"].includes(next)?next:"overview";target=id;confirmDismiss="";confirmSale="";previous="";
@@ -358,7 +405,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   render();
   const card=[...content.querySelectorAll("[data-item]")].find(el=>el.dataset.item===target);
   if(card)card.scrollIntoView({block:"nearest"});
-  else dialog.scrollTop=0;
+  else content.scrollTop=0;
  }
  function open(next,id){
   if(dialog.open||document.querySelector("dialog[open]"))return;
@@ -401,8 +448,8 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   if(op==="course")result=business.train(farm,value);
   if(op==="suspend")result=business.suspend(farm,value);
   if(op==="terms"){
-   const [kind,id]=value.split("|");
-   result=kind==="fertilize"?ops.fertilize(farm,Number(id),"terms"):ops.service(farm,id,kind,"terms");
+   const [kind,id,blend]=value.split("|");
+   result=kind==="fertilize"?ops.fertilize(farm,Number(id),"terms",blend):ops.service(farm,id,kind,"terms");
   }
   if(op==="resolution"){
    const [id,action,insured]=value.split("|");

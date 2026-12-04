@@ -39,7 +39,7 @@ function gold(value,source){
 }
 let balance,deltaTimer,delta=0,blockerID=0;
 function dialogBar(dialog){
- let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar");
+ let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar, :scope > [data-dialog-chrome] > .sunpatch-dialog-bar");
  if(bar)return bar;
  bar=document.createElement("div");
  bar.className="sunpatch-dialog-bar";

@@ -101,17 +101,18 @@ function create(rules){
   }
   return state;
  }
- function fertilizer(farm,field,choice=false){
+ function fertilizer(farm,field,choice=false,cultivationLevel=farm.cultivation[field]){
   const blend=choice===true?"organic":Object.hasOwn(FERTILIZERS,choice)?choice:"standard";
   const spec=FERTILIZERS[blend],saved=farm.operations.fertilizer[field];
   const beds=Math.max(0,Math.min(rules.STARTER_TOTAL,farm.unlocked-(rules.FIELDS[field]?.start??Infinity)));
-  const uses=FERTILIZER_USES+rules.cultivation(farm,field).doses+(spec.doses||0)+
+  const uses=FERTILIZER_USES+(rules.CULTIVATION[cultivationLevel]?.doses||0)+(spec.doses||0)+
    (blend==="organic"&&farm.specialties[field]==="organic"?10:0);
   const blockers=[beds<3?"Open three beds in this field":"",
    farm.unlocked<spec.beds?`Beds ${farm.unlocked} / ${spec.beds}`:"",
    blend==="organic"&&!rules.production.certification(farm,"organic").active?"Active Organic certification required":"",
    saved?.remaining&&saved.until>farm.dayClock?"Current dose still active":""].filter(Boolean);
-  return {...spec,blend,uses,price:Math.ceil((180+field*85+beds*12)*spec.price),remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
+  const until=rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS;
+  return {...spec,blend,uses,until,expiresOn:rules.dayNumber(until),activeExpiresOn:saved?rules.dayNumber(saved.until):null,price:Math.ceil((180+field*85+beds*12)*spec.price),remaining:saved&&saved.until>farm.dayClock?saved.remaining:0,
    daysLeft:saved?Math.max(0,rules.dayNumber(saved.until)-rules.dayNumber(farm.dayClock)):0,
    expired:Boolean(saved&&(saved.until<=farm.dayClock||!saved.remaining)),available:beds>=3,blockers};
  }
@@ -119,7 +120,7 @@ function create(rules){
   const info=fertilizer(farm,field,choice);
   if(!FERTILIZER_TIERS.includes(info.blend)||info.blockers.length||!rules.business.purchase(farm,info.price,"fertilizer",method,info.name+" · "+rules.FIELDS[field].shortName))return failure(info.blockers.join(" · ")||"More gold needed for fertilizer.");
   farm.operations.fertilizerPreference=info.blend;
-  farm.operations.fertilizer[field]={remaining:info.uses,until:rules.dayEnd(farm.dayClock)+2*rules.WORKER_DAY_MS,
+  farm.operations.fertilizer[field]={remaining:info.uses,until:info.until,
    ...(info.blend!=="standard"?{blend:info.blend}:{}),...(info.blend==="organic"?{organic:true}:{})};
   return success(info.name+" applied.");
  }
@@ -296,6 +297,15 @@ function create(rules){
   return Math.max(farm.operations.staff[key]?.trainingUntil||0,farm.business.courses[key]?.until||0)>now?"training":"working";
  }
  function trainedRate(farm,key){return rules.business.metrics(farm,key).speed;}
+ function fieldWorkTiming(farm,key,field,handling=rules.cultivation(farm,field).handling,training=trainedRate(farm,key+":"+field)){
+  const rate=handling*training;
+  return {rest:WORK_DELAYS[key]*rate,walkingFactor:key==="planter"?1/Math.sqrt(rate):1};
+ }
+ function tractorMotion(farm){
+  const tractorLevel=tractor(farm);
+  return {travelSpeed:1320*tractorLevel.speed/efficiency(farm,"tractor")/(farm.trailers?efficiency(farm,"trailers"):1),
+   loadAnimation:340*tractorLevel.loading};
+ }
  function trainingPrice(base,level){return 450+base*(5+level*3);}
  function train(farm,{key}){
   const entry=roster(farm).find(row=>row.key===key);
@@ -317,7 +327,7 @@ function create(rules){
  function success(message){return {ok:true,message};}
  return {initial,normalize,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,hireDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
-  pay,shift,trainedRate,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
+  pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial,CARGO_BODIES};
 if(typeof module==="object"&&module.exports)module.exports=api;

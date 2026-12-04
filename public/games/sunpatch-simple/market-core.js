@@ -294,6 +294,9 @@ function payWorker(farm,now=farm.dayClock,events=[]){
  events.push({type:"payroll",spent,message:"Paid "+name+" "+spent+" gold for this Sunpatch day."});
  return true;
 }
+function serviceDelay(farm,tier=farm.market.tier,speed=rules.operations.trainedRate(farm,"market")){
+ return Math.round(SERVICE_MS*MARKET_TIERS[tier].service*speed*rules.operations.efficiency(farm,"market"));
+}
 function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  const events=[];
  if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
@@ -313,7 +316,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
    !contract?.items[id]||farm.market.stock[id]-qty>=contract.items[id]));
   if(order){
    const result=serve(farm,order.id,name);
-   market.nextServiceAt=market.clock+Math.round(SERVICE_MS*MARKET_TIERS[market.tier].service*rules.operations.trainedRate(farm,"market")*rules.operations.efficiency(farm,"market"));
+   market.nextServiceAt=market.clock+serviceDelay(farm);
    if(rules.business.recordTask(farm,"market",{value:result.earned,asset:"market"}))market.nextServiceAt+=2500;
    events.push({type:"served",worker:name,...result});
   }
@@ -328,7 +331,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,deliverCrate,serve,canServe,canIncentivize,
+const api={serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,deliverCrate,serve,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;
