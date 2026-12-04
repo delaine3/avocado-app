@@ -36,10 +36,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    <div class="dialog-actions">${priced(farm,"collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,0,pen.stored?[]:["No products ready"])}
    ${tier?spec.feed.map(crop=>priced(farm,"feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))).join(""):""}</div>
    ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
-   ${tier?`<div class="production-stats"><label>Staff sends ${resource(spec.product,product.icon)} to
-     <select data-routing>${Object.entries(rules.production.ROUTES).map(([id,label])=>
-      `<option value="${id}"${farm.production.routing[mode]===id?" selected":""}>${label}</option>`).join("")}</select>
-     </label></div>`:""}
+   ${tier?"<small>Staff splits collected output between pantry and market.</small>":""}
    ${tier?`<div class="dialog-actions">
      ${button("stock-market","Pantry → market",!(farm.bakery.pantry[spec.product]||0))}
      ${button("reserve-market","Reserve → market",!(farm.production.reserve[spec.product]||0))}
@@ -135,11 +132,6 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
     notice.animate([{opacity:.55,transform:"translateY(4px)"},{opacity:1,transform:"translateY(0)"}],250);
   }
   render();
- });
- dialog.addEventListener("change",event=>{
-  if(!event.target.hasAttribute("data-routing"))return;
-  const result=rules.production.setRouting(getFarm(),mode,event.target.value);
-  if(result.ok){onChange(result);render();}
  });
  return {open,render,department:()=>dialog.open&&mode!=="house"?mode:"",isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};
 }

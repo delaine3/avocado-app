@@ -3,11 +3,11 @@
 "use strict";
 const rules=typeof module==="object"&&module.exports?require("./core.js"):root.SunpatchSimple;
 const production=rules.production;
-const cropIds=Object.keys(rules.CROPS),goods=[...cropIds,...Object.keys(production.PRODUCTS)];
+const cropIds=Object.keys(rules.CROPS),goods=[...cropIds,...Object.keys(production.PRODUCTS),...Object.keys(production.MARKET_INGREDIENTS)];
 // Keep existing stock valid while reserving a single capacity rule for future market tiers.
 const MAX_STOCK=1000000;
 function stockCapacity(farm){return MARKET_TIERS[farm?.market?.tier||0].storage;}
-function stockRoom(farm,id){return Math.max(0,stockCapacity(farm)-(farm.market.stock[id]||0)-(root.SunpatchBakery?.heldIngredient(farm,"market",id)||0));}
+function stockRoom(farm,id){return production.outputRooms(farm,id).market;}
 const MARKET_TIERS=[
  {name:"Farm stand",price:0,beds:0,orders:3,storage:180,service:1,arrival:1,bulk:12,livestockEvery:4},
  {name:"Covered market",price:2750,beds:12,orders:4,storage:420,service:.85,arrival:.92,bulk:18,livestockEvery:3},
@@ -162,29 +162,40 @@ function serve(farm,orderId,staff=""){
 function deposit(farm,carriedOnly=false){
  const count=carriedOnly?farm.carried:rules.totalProduce(farm);
  if(!count)return {ok:false,message:"Harvest produce to stock the market."};
- const stock=farm.market.stock;
- const room=id=>stockRoom(farm,id);
  farm.carriedByCrop=rules.normalizeInventory(farm.carriedByCrop,farm.carried);
  if(!carriedOnly)farm.loadedByCrop=rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
- const basket=rules.transferCrate(farm.carriedByCrop,stock,farm.carried,room);
+ const basket=unload(farm,"carried",farm.carried);
  farm.carried-=basket.count;
- production.move(farm,"carried","market",basket.cargo);
- const loaded=carriedOnly?{count:0,cargo:{}}:rules.transferCrate(farm.loadedByCrop,stock,farm.loaded,room);
+ const loaded=carriedOnly?{count:0,cargo:{}}:unload(farm,"loaded",farm.loaded);
  farm.loaded-=loaded.count;
- production.move(farm,"loaded","market",loaded.cargo);
  const delivered=basket.count+loaded.count;
- if(!delivered)return {ok:false,message:"Clear space in the market before adding more produce."};
+ if(!delivered)return {ok:false,message:"Market and farm reserve are full. Cargo stays aboard."};
  const cargo={...basket.cargo};
  for(const [id,amount] of Object.entries(loaded.cargo))cargo[id]=(cargo[id]||0)+amount;
- return {ok:true,action:"deposit",count:delivered,cargo,message:`Stocked ${delivered} · ${count===delivered?"delivery complete":count-delivered+" still aboard, market storage full"}`};
+ return {ok:true,action:"deposit",count:delivered,cargo,message:`Delivered ${delivered} to market and farm reserve${count===delivered?"":" · "+(count-delivered)+" still aboard"}`};
+}
+function unload(farm,origin,limit){
+ const source=production.stock(farm,origin),cargo={};
+ let count=0;
+ for(const [id,available] of Object.entries(source)){
+  let left=available;
+  const result=production.distribute(farm,id,Math.min(available,limit-count),qty=>{
+   const lot=production.take(farm,origin,id,qty,left);
+   left-=qty;
+   return lot;
+  },"reserve");
+  if(!result.count)continue;
+  cargo[id]=result.count;
+  count+=result.count;
+  if(left)source[id]=left;else delete source[id];
+  if(count===limit)break;
+ }
+ return {cargo,count};
 }
 function deliverCrate(farm,field,limit){
- const stock=farm.market.stock;
- const {cargo,count}=rules.transferCrate(farm.crates[field].cargo,stock,limit,crop=>
-  stockRoom(farm,crop));
- production.move(farm,"crate:"+field,"market",cargo);
- return count;
+ return unload(farm,"crate:"+field,limit).count;
 }
+
 function demand(farm){
  const {clock,orders,stock}=farm.market;
  const requested={};
@@ -195,7 +206,7 @@ function demand(farm){
  const contract=farm.production.commercial.order;
  if(contract?.due>rules.dayNumber(farm.dayClock))
   for(const [id,count] of Object.entries(contract.items))requested[id]=(requested[id]||0)+count;
- return goods.filter(crop=>rules.hasCrop(farm,crop)||stock[crop]||requested[crop]).map(crop=>{
+ return goods.filter(crop=>rules.hasCrop(farm,crop)||stock[crop]||requested[crop]||farm.production.reserve[crop]).map(crop=>{
   const available=stock[crop]||0,wanted=requested[crop]||0;
   return {crop,stock:available,requested:wanted,shortage:Math.max(0,wanted-available),surplus:Math.max(0,available-wanted)};
  });

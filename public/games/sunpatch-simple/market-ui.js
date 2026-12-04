@@ -161,7 +161,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   }
  }
  function renderStock(farm,demand){
-  const key=JSON.stringify([farm.market.tier,demand,market.wholesaleValue(farm),farm.production.lots.market]);
+  const key=JSON.stringify([farm.market.tier,demand,farm.production.reserve,market.wholesaleValue(farm),farm.production.lots.market]);
   if(stockKey!==key){
    stockKey=key;
    wholesalePayout=market.wholesaleValue(farm);
@@ -176,6 +176,18 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
     const grades=production.grades(farm,"market",row.crop);
     const detail=Object.entries(grades).filter(([grade])=>grade!=="standard").map(([grade,count])=>count+" "+grade).join(" · ");
     entry.append(name,make("td",null,`${row.stock} / ${market.stockCapacity(farm)}${lowStock(row)?" · Low":""}${detail?" · "+detail:""}`),make("td",null,String(row.requested)),balance);
+    const stored=farm.production.reserve[row.crop]||0;
+    if(stored){
+     const release=make("button","secondary",`Stock from reserve (${stored})`);
+     release.type="button";
+     release.disabled=!market.stockRoom(farm,row.crop);
+     release.addEventListener("click",()=>{
+      const result=production.transferReserve(getFarm(),row.crop,"market",stored);
+      if(result.ok)onChange(result);
+      showMessage(result.message);render();
+     });
+     name.append(release);
+    }
     return entry;
    }));
   }

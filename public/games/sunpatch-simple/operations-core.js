@@ -37,7 +37,7 @@ const WEAR_GRACE_MS=15*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},workshops:{reserve:5000,budget:1500,day:0,spent:0},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
+ return {fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},workshops:{reserve:0,budget:0,day:0,spent:0,configured:false},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{day:0,field:-1,arrival:0},nextBreakdownAt:0};
 }
 function create(rules){
  function routinePrice(id,level){
@@ -66,7 +66,8 @@ function create(rules){
  function normalize(raw,farm){
   const state=initial();
   if(raw?.workshops){
-   state.workshops={reserve:bound(raw.workshops.reserve,1e7),budget:bound(raw.workshops.budget,1e7),
+   const legacyDefaults=!raw.workshops.configured&&raw.workshops.reserve===5000&&raw.workshops.budget===1500;
+   state.workshops={reserve:legacyDefaults?0:bound(raw.workshops.reserve,1e7),budget:legacyDefaults?0:bound(raw.workshops.budget,1e7),configured:raw.workshops.configured===true,
     day:bound(raw.workshops.day,1e8),spent:bound(raw.workshops.spent,1e8)};
   }
   state.nextBreakdownAt=bound(raw?.nextBreakdownAt,1e12);
@@ -263,7 +264,7 @@ function create(rules){
   if(bakery&&farm.bakery)for(const [id,spec] of Object.entries(bakery.STAFF)){
    const worker=farm.bakery.staff[id];
    const workplace=spec.workplace||{dairy:"Dairy",coop:"Chicken coop",baker:"Bakery",processor:"Workshops"}[id];
-   if(worker)add("bakery:"+id,worker,spec,spec.role,workplace,worker.assignment?[worker.assignment]:[],
+   if(worker)add("bakery:"+id,worker,spec,spec.role,workplace,worker.assignment==="cream+butter"?["cream","butter"]:worker.assignment?[worker.assignment]:[],
     bakery.staffStatus(farm,id),()=>bakery.hireStaff(farm,id),()=>bakery.dismissStaff(farm,id));
   }
   return rows;

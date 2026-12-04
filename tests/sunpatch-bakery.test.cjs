@@ -47,14 +47,14 @@ test("livestock need crop feed, store output, and support animal purchases",()=>
  assert.equal(state.bakery.livestock.dairy.stored,2);
  assert.equal(state.bakery.livestock.coop.stored,3);
  assert.ok(bakery.collectAnimals(state,"dairy").ok);
- assert.equal(state.bakery.pantry.milk,2);
+ assert.equal(state.bakery.pantry.milk,1);
  assert.equal(state.bakery.livestock.dairy.stored,0);
  assert.ok(bakery.buyAnimal(state,"dairy").ok);
  assert.equal(state.bakery.livestock.dairy.animals,2);
  assert.ok(bakery.upgradeDairy(state).ok);
  bakery.tick(state,1);
  bakery.tick(state,22000);
- assert.equal(state.bakery.pantry.milk,2);
+ assert.equal(state.bakery.pantry.milk,1);
  assert.equal(state.bakery.livestock.dairy.stored,0);
  const before=state.bakery.livestock.coop.animals;
  bakery.tick(state,100000000);
@@ -80,7 +80,8 @@ test("purchased livestock automation migrates to equipment used only by paid sta
  assert.equal(saved.pantry.milk,undefined);
  assert.ok(saved.livestock.dairy.stored>2);
  assert.equal(saved.nextMilkAt,0);
- assert.equal(saved.pantry.eggs,3);
+ assert.equal(saved.pantry.eggs,1);
+ assert.equal(migrated.market.stock.eggs,2);
  assert.equal(saved.nextEggAt-saved.clock,Math.round(bakery.COOP_TIERS[2].intervalMs*.7));
  assert.ok(bakery.collectAnimals(migrated,"dairy").ok);
  assert.ok(bakery.feedAnimals(migrated,"dairy","wheat").ok);
@@ -310,5 +311,6 @@ test("full animal storage stops new feeding and collection respects pantry room"
  state.bakery.pantry.eggs=119;
  assert.ok(bakery.collectAnimals(state,"coop").ok);
  assert.equal(state.bakery.pantry.eggs,120);
- assert.equal(state.bakery.livestock.coop.stored,tier.capacity-1);
+ assert.equal(state.bakery.livestock.coop.stored,0);
+ assert.equal(state.market.stock.eggs,tier.capacity-1);
 });

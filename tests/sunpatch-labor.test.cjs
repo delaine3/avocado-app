@@ -90,7 +90,7 @@ test("legacy tractor migrates and fallback preserves trailers, grades, carried a
  const restored=rules.normalize(JSON.parse(JSON.stringify(farm)));
  assert.equal(restored.loaded,72);assert.equal(restored.carried,6);
  assert.equal(market.deposit(restored).count,78);
- assert.equal(production.grades(restored,"market","carrot").premium,72);
+ assert.equal(production.grades(restored,"market","carrot").premium+production.grades(restored,"reserve","carrot").premium,72);
  assert.ok(ops.service(restored,"tractor","service").ok);
  assert.ok(rules.selectCarrier(restored,4).ok);
  assert.equal(restored.trailers,3);assert.equal(restored.operations.tractor,3);
@@ -101,38 +101,13 @@ test("legacy tractor migrates and fallback preserves trailers, grades, carried a
  t.diagnostic("Tractor → wheelbarrow → large basket. Switched through small basket and hands, delivered 78 items, then repaired tractor.");
 });
 
-test("stock policies account for queued, baked and in-flight goods and round up to real batches",t=>{
- const farm=estate();
- assert.ok(bakery.hireStaff(farm,"millOperator").ok);
- bakery.tick(farm,100);
- assert.equal(farm.bakery.factories.mill.jobs.length,0);
- assert.ok(bakery.assignStaff(farm,"millOperator","flour",7).ok);
- bakery.tick(farm,2000);
- let goal=bakery.stockGoal(farm,"millOperator");
- assert.equal(goal.queued,6);assert.equal(goal.batches,1);
- bakery.tick(farm,2000);
- goal=bakery.stockGoal(farm,"millOperator");
- assert.equal(goal.queued,12);assert.equal(goal.batches,0);
- bakery.tick(farm,40000);
- assert.equal(farm.bakery.pantry.flour,12);
- assert.equal(bakery.automationSpend(farm),36);
- const state=farm.bakery;
- state.orders=[{items:{carrotCake:5}},{items:{carrotCake:2}}];
- state.products.carrotCake=2;state.jobs=[{recipe:"carrotCake"}];
- assert.equal(bakery.ingredientDemand(farm,"flour"),4);
- bakery.assignStaff(farm,"millOperator","flour",7,"combined");
- assert.equal(bakery.stockGoal(farm,"millOperator").goal,11);
- bakery.assignStaff(farm,"millOperator","flour",7,"demand");
- assert.equal(bakery.stockGoal(farm,"millOperator").goal,4);
- t.diagnostic("Fixed goal 7 produced 12 flour in two 6-unit batches, costing 36.");
-});
-
 test("cash reserve and daily budget cap automation, confirmed work can use Oren and resumes on another line",t=>{
  const farm=estate();
  for(const id of ["millOperator","creamOperator","processor"])assert.ok(bakery.hireStaff(farm,id).ok);
  bakery.assignStaff(farm,"millOperator","flour",18);
  bakery.assignStaff(farm,"processor","flour",18);
- assert.match(bakery.operatorWork(farm,"processor").reason,/Backup/);
+ assert.match(bakery.operatorWork(farm,"processor").reason,/Dedicated/);
+ farm.operations.workshops.reserve=5000;
  farm.coins=5010;
  bakery.tick(farm,2000);
  assert.equal(bakery.operatorWork(farm,"millOperator").reason,"Cash reserve");
@@ -142,11 +117,11 @@ test("cash reserve and daily budget cap automation, confirmed work can use Oren 
  bakery.tick(farm,2000);bakery.tick(farm,2000);
  assert.equal(bakery.automationSpend(farm),18);
  assert.equal(bakery.operatorWork(farm,"millOperator").reason,"Daily workshop budget reached");
- assert.equal(bakery.operator(farm,"creamery","cream",true),"processor");
+ assert.equal(bakery.operator(farm,"creamery","cream",true),"creamOperator");
  bakery.assignStaff(farm,"creamOperator","butter",12);
  assert.equal(bakery.operator(farm,"creamery","cream",true),"processor");
  assert.ok(bakery.delegation(farm,"cream",10,true).ok);
- assert.match(bakery.operatorWork(farm,"creamOperator").reason,/delegated|Line/);
+ assert.match(bakery.operatorWork(farm,"creamOperator").reason,/ingredient request/);
  assert.ok(bakery.delegation(farm,"sugar",8,true).ok);
  bakery.tick(farm,4000,0,false,"creamery");
  assert.equal(bakery.automationSpend(farm),18);
@@ -196,11 +171,12 @@ test("thriving opens several capacity-scaled offers without changing wear, base 
  t.diagnostic(`Commercial offer pool grew from ${stable.length} to ${thriving.length} choices`);
 });
 
-test("Oren can cover a staffed pantry goal across workshops when its regular operator is off shift",()=>{
+test("Oren can cover an assigned line across workshops when its regular operator is off shift",()=>{
  const farm=estate();
  for(const id of ["processor","millOperator","sugarOperator"])assert.ok(bakery.hireStaff(farm,id).ok);
  bakery.assignStaff(farm,"millOperator","flour",6);
  bakery.assignStaff(farm,"sugarOperator","sugar",6);
+ farm.bakery.factories.mill.tier=1;
  farm.operations.staff["bakery:millOperator"].trainingUntil=DAY;
  farm.operations.staff["bakery:sugarOperator"].trainingUntil=DAY;
  assert.equal(bakery.operatorWork(farm,"processor").facility,"mill");

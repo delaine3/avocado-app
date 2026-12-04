@@ -110,7 +110,8 @@ test("daily hire delivers independently and expires at dawn without enrolling ag
  assert.equal(farm.operations.driver.field,1);
  rules.advanceDay(farm,8000,true);
  assert.equal(ops.tickDriver(farm,market.deliverCrate),true);
- assert.equal(farm.market.stock.wheat,11);
+ assert.equal(farm.market.stock.wheat,6);
+ assert.equal(farm.production.reserve.wheat,5);
  assert.equal(farm.loaded,6);
  assert.equal(rules.loadCrateIntoVehicle(farm,0).count,10);
  assert.equal(rules.capacity(farm),108);
@@ -143,12 +144,14 @@ test("tractor wear comes from trips and a breakdown preserves cargo and trailers
  assert.equal(farm.loaded,4);
  assert.ok(market.deposit(farm,true).ok);
  assert.equal(farm.loaded,4);
- assert.equal(farm.market.stock.corn,6);
+ assert.equal(farm.market.stock.corn,3);
+ assert.equal(farm.production.reserve.corn,3);
  assert.ok(ops.hireDriver(farm).ok);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
  rules.advanceDay(farm,8000,true);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
- assert.equal(farm.market.stock.wheat,6);
+ assert.equal(farm.market.stock.wheat,3);
+ assert.equal(farm.production.reserve.wheat,3);
  assert.ok(ops.upgradeTractor(farm).ok);
  assert.equal(ops.tractor(farm).broken,false);
  assert.equal(farm.trailers,3);

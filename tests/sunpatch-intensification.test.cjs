@@ -81,7 +81,7 @@ test("all fertilizer behaviors differ and Organic adds productive, certified out
  assert.equal(rules.cropYield(farm,"wheat",0,"organic"),8);
 });
 
-test("cooler pantry tiers preserve stock, speed chilled processing and allow larger automation goals",()=>{
+test("cooler pantry tiers preserve stock, speed chilled processing and preserve operator assignments",()=>{
  const farm=estate();farm.bakery.pantry.milk=119;
  const original=bakery.factoryQuote(farm,"cream").durationMs;
  assert.equal(bakery.pantryCapacity(farm),120);
@@ -93,12 +93,13 @@ test("cooler pantry tiers preserve stock, speed chilled processing and allow lar
  assert.equal(bakery.factoryQuote(farm,"cream").durationMs,Math.round(original*.76));
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  assert.ok(bakery.assignStaff(farm,"creamOperator","cream",250).ok);
- assert.equal(reload(farm).bakery.staff.creamOperator.target,250);
+ assert.equal(reload(farm).bakery.staff.creamOperator.assignment,"cream");
  assert.equal(reload(farm).bakery.pantry.milk,119);
 });
 
 test("market capacity protects legacy stock and deposits available portions without losing grades",()=>{
  let farm=estate();farm.market.stock={wheat:9000,carrot:179};
+ farm.production.reserve={wheat:240,carrot:240};
  farm.loadedByCrop={wheat:13,carrot:5};farm.loaded=18;
  production.add(farm,"loaded","carrot",{premium:5});
  farm=reload(farm);
@@ -190,7 +191,7 @@ test("five-stage estate simulation tracks actual yields, bulk trips, capacity, c
    }
   }
   if(farm.loaded){assert.ok(market.deposit(farm).ok);trips++;}
-  assert.equal(farm.market.stock[stage.crop],harvest);
+  assert.equal((farm.market.stock[stage.crop]||0)+(farm.production.reserve[stage.crop]||0),harvest);
   rules.advanceDay(farm,DAY,true);const before=farm.coins;
   rules.payFieldWorkers(farm);wages=before-farm.coins;
   farm.production.pressure="thriving";farm.production.commercial.done=4;
@@ -229,7 +230,8 @@ test("estate contractor delivers across crates with exact market units and no lo
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
  rules.advanceDay(farm,ops.DRIVERS.estate.travel,true);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
- assert.equal(farm.market.stock.wheat,180);
+ assert.equal(farm.market.stock.wheat,90);
+ assert.equal(farm.production.reserve.wheat,90);
  assert.equal(rules.crateCount(farm,0)+rules.crateCount(farm,1),30);
 });
 
@@ -260,7 +262,8 @@ test("workstations explain independent blockers and free actions remain availabl
  assert.deepEqual(bakery.factoryCollectionBlockers(farm,"mill"),["No batch queued"]);
  factory.jobs=[{product:"flour",count:7,dueAt:0,ready:true}];
  farm.bakery.pantry.flour=116;
- assert.deepEqual(bakery.factoryCollectionBlockers(farm,"mill"),["Pantry needs 3 more spaces"]);
+ farm.market.stock.flour=market.stockCapacity(farm);
+ assert.deepEqual(bakery.factoryCollectionBlockers(farm,"mill"),["Pantry and market need 3 more spaces"]);
  farm.bakery.pantry.flour=113;
  assert.ok(bakery.collectProcess(farm,"mill").ok);
  assert.equal(farm.bakery.pantry.flour,120);
