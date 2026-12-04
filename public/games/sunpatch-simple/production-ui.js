@@ -167,7 +167,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
 </p>
-   ${mode==="creamery"?`<p>Ada · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
+   ${mode==="creamery"?`<p>${bakery.staffName(farm,"creamOperator")} · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
    ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }

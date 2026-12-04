@@ -26,7 +26,8 @@ const qty=(farm,where,product)=>production.stock(farm,where)[product]||0;
 test("Ada rotates cream and butter continuously past old goals, completing jobs at real cost",()=>{
  let farm=estate();
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
- assert.equal(farm.bakery.staff.creamOperator.assignment,"cream+butter");
+ assert.deepEqual(bakery.qualifications(farm,"creamOperator"),["cream"]);
+ assert.ok(bakery.assignStaff(farm,"creamOperator","cream+butter").ok);
  farm.bakery.staff.creamOperator.target=3;
  farm.bakery.staff.creamOperator.policy="fixed";
  farm=reload(farm);
@@ -145,6 +146,7 @@ test("livestock staff feed from farm reserve and route each collection around a 
 test("a legacy paid Ada with a blank assignment is restored, while explicit choices survive reload",()=>{
  let farm=estate();
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ delete farm.bakery.staff.creamOperator.skills;
  Object.assign(farm.bakery.staff.creamOperator,{assignment:"",target:0});
  farm.operations.staff["bakery:creamOperator"].trained=2;
  const paidUntil=farm.bakery.staff.creamOperator.paidUntil;
@@ -182,6 +184,7 @@ test("a blocked delegated cream request does not starve butter or spend unapprov
  farm.bakery.pantry.milk=1;
  farm.market.stock.milk=2;
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ assert.ok(bakery.assignStaff(farm,"creamOperator","cream+butter").ok);
  farm.production.delegated.creamery={product:"cream",amount:10,remaining:2};
  let work=bakery.operatorWork(farm,"creamOperator");
  assert.equal(work.ready,true);

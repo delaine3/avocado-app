@@ -1490,7 +1490,10 @@ class LittleFarm extends Phaser.Scene{
    this.heroX=MARKET.approach.x;this.heroY=MARKET.approach.y;
    this.facing="back";
   }
-  if(this.tripDistance>=20)rules.business.recordEstateRisk(state,"haul",{asset:"tractor"});
+  if(this.tripDistance>=20){
+   const incident=rules.business.recordEstateRisk(state,"haul",{asset:"tractor"});
+   if(incident)rules.business.seeIncident(state,incident.id);
+  }
   if(ops.recordTrip(state,this.tripDistance))save();
   this.tripDistance=0;
   this.viewField(0);
@@ -1714,7 +1717,7 @@ class LittleFarm extends Phaser.Scene{
   }
   this.pointerDrag=null;
   this.input.keyboard?.resetKeys();
-  marketUI.open(message);
+  if(message)feedback(message);
   this.fitCamera();
  }
  lightBuildings(alpha){
@@ -1723,7 +1726,7 @@ class LittleFarm extends Phaser.Scene{
   for(const [id,lights] of Object.entries(this.nightLights)){
    const owned=id==="house"||id==="market"||(id==="bakery"?business.level:
     rules.fieldOpened(state,expansionScene.livestockField)&&business[id==="coop"?"coopLevel":"dairyLevel"]);
-   const phase=(state.dayClock%rules.WORKER_DAY_MS)/rules.WORKER_DAY_MS;
+   const phase=((state.dayClock%rules.WORKER_DAY_MS)/rules.WORKER_DAY_MS+9/24)%1;
    const sunset=Math.max(0,1-Math.abs(phase-.72)*10);
    lights.shade.setVisible(Boolean(owned)).setAlpha(.12*sunset).setScale(1+.58*sunset,.85);
    lights.halo.setVisible(Boolean(owned)).setAlpha(alpha*.27);
@@ -1971,12 +1974,11 @@ class LittleFarm extends Phaser.Scene{
    this.nextBusinessNotice=t+900;
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking);
   }
-  const paused=modalOpen();
   const dawn=rules.advanceDay(state,Math.min(1000,delta),focused);
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
-  const crewActive=!paused&&focused;
-  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||document.querySelector(".guide-task[open]")||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()));
+  const crewActive=focused;
+  this.updateMarket(t,dt,state.dayClock,focused);
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
@@ -2000,7 +2002,7 @@ class LittleFarm extends Phaser.Scene{
   this.planters.update(state,t,dt,crewActive,now);
   this.relief.update(state,t,dt,crewActive,now);
   this.hauler.update(state,t,dt,crewActive,now);
-  if(paused){this.isWalking=false;this.drawHeroPose();return;}
+  if(modalOpen()){this.isWalking=false;this.drawHeroPose();return;}
   let dx=0,dy=0,free=false;
   if(this.keys&&!this.vehicleActive){
    const k=this.keys;

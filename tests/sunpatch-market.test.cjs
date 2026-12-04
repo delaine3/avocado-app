@@ -3,7 +3,7 @@ const assert=require("node:assert/strict");
 const farmRules=require("../public/games/sunpatch-simple/core.js");
 const marketRules=require("../public/games/sunpatch-simple/market-core.js");
 
-const at=1700000000000;
+const at=0;
 function farmWithMarket(){
  const farm=farmRules.initial();
  assert.ok(farm.market);

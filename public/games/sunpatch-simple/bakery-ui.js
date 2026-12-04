@@ -272,16 +272,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   entry.row.append(hire,dismiss);
   let assignment=null,projection=null,resolve=null;
   if(id==="baker"||bakery.operatorIds().includes(id)){
-   assignment=make("select","bakery-assignment");
-   assignment.dataset.bakeryAssignment=id;
-   assignment.setAttribute("aria-label",id==="baker"?"Assign recipe":"Assign product");
-   const assign=()=>{
-    const result=bakery.assignStaff(getFarm(),id,assignment.value);
-    if(result.ok)onChange(result);
-    showMessage(result.message);
-    render();
-   };
-   assignment.addEventListener("change",assign);
+   assignment=make("small","bakery-detail");
    entry.element.append(assignment);
    if(bakery.operatorIds().includes(id)){
     projection=make("small","bakery-detail");
@@ -536,9 +527,12 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(staffSummary,`Bunks ${capacity.used} / ${capacity.capacity}`);
   for(const [id,entry] of Object.entries(staffCards)){
    const status=bakery.staffStatus(farm,id),worker=state.staff[id];
-   const wage=window.SunpatchSimple.operations.payInfo(farm,"bakery:"+id,bakery.STAFF[id].dailyWage).currentWage;
+   const ops=farmRules.operations,key="bakery:"+id,coverage=ops.extraStaff(farm,key);
+   const base=bakery.STAFF[id].dailyWage;
+   const wage=coverage?Math.round(base*ops.clock(farm).premium):ops.workforceWage(farm,key,ops.payInfo(farm,key,base).currentWage);
+   if(entry.heading.textContent!==bakery.staffName(farm,id))setText(entry.heading,bakery.staffName(farm,id));
    setText(entry.details,`Per farm day · ${gold(wage)}`);
-   const labels={working:"On shift",training:"Training",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
+   const labels={working:"On shift",training:"Training",closed:"Closed · opens at 09:00",offshift:"No employee on this shift",leave:"On leave",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
    setText(entry.status,labels[status]||status);
    entry.hire.hidden=worker.hired;
    entry.hire.disabled=!bakery.canHireStaff(farm,id);
@@ -563,21 +557,9 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
      }
     }
    }
-   const options=id==="baker"?Object.entries(bakery.RECIPES).filter(([key])=>state.licenses[key]):
-    Object.entries(bakery.INGREDIENTS).filter(([key])=>state.factories[bakery.PROCESSING[key]?.facility]?.tier&&(!bakery.STAFF[id].facility||bakery.STAFF[id].facility===bakery.PROCESSING[key]?.facility));
-   if(id==="creamOperator")options.push(["cream+butter",{name:"Cream and butter"}]);
-   const key=options.map(([value])=>value).join(",");
-   if(entry.assignment.dataset.choices!==key){
-    const idle=make("option","",id==="baker"?"Serve orders only":"No batch assigned");
-    idle.value="";
-    entry.assignment.replaceChildren(idle,...options.map(([value,definition])=>{
-     const option=make("option","",definition.name);
-     option.value=value;
-     return option;
-    }));
-    entry.assignment.dataset.choices=key;
-   }
-   if(entry.assignment.value!==worker.assignment)entry.assignment.value=worker.assignment||"";
+   const skills=bakery.qualifications(farm,id);
+   setText(entry.assignment,skills.length?"Qualified · "+skills.map(bakery.qualificationName).join(", "):"No product qualifications");
+
   }
  }
 
@@ -707,7 +689,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const state=farm?.bakery;
   if(!state)return;
   const tier=bakery.BAKERY_TIERS[state.level];
-  setText(subtitle,state.level?tier.name:"Building unopened");
+  const hours=farmRules.operations.opening(farm,"bakery");
+  setText(subtitle,state.level?`${tier.name} · ${hours.label}${hours.open?"":" · Closed"}`:"Building unopened");
   if(activeTab==="kitchen")renderKitchen(farm);
   if(activeTab==="supplies")renderSupplies(farm);
   if(activeTab==="orders")renderOrders(farm);

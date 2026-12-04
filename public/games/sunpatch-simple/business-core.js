@@ -356,10 +356,12 @@ function create(rules){
   return group==="relief"?"field":group;
  }
  function metrics(farm,key,extra=0,practice=0){
-  const type=profile(key),course=farm.business.courses[key],staff=farm.operations.staff[key];
+  const cover=ops().extraStaff(farm,key),person=ops().person(farm,key);
+  const type=profile(key),course=cover?null:farm.business.courses[key],staff=cover?null:farm.operations.staff[key];
   const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)>=12;
-  const speed=(1-trained*.1)*(experienced ? .95 : 1);
-  const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)));
+  const promotion=cover?0:person.promotion||0;
+  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07);
+  const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)));
   return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2):0};
  }
  function courseInfo(farm,key,wage){
@@ -375,6 +377,16 @@ function create(rules){
   return ok(info.next.course+" training started.");
  }
  function recordTask(farm,key,{value=0,asset="",understaffed=false}={}){
+  const stats=farm.operations.staff[key];
+  if(stats&&!ops().extraStaff(farm,key)){
+   const today=day(farm);
+   if(stats.busyDay!==today){
+    stats.busyPrior=stats.busyDay===today-1?stats.busyToday||0:0;
+    stats.busyDay=today;stats.busyToday=0;
+   }
+   stats.busyToday++;
+   stats.busy=Math.min(1000000,(stats.busy||0)+1);
+  }
   const type=profile(key),config=TYPES[type];
   if(!config||farm.unlocked<18)return null;
   const accident=recordEstateRisk(farm,key,{value,asset,understaffed});

@@ -22,7 +22,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
+ return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},holding:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -39,6 +39,7 @@ function create(rules){
   if(location==="market")return farm.market?.stock;
   if(location==="pantry")return farm.bakery?.pantry;
   if(location==="baked")return farm.bakery?.products;
+  if(location==="holding")return farm.production.holding;
   if(location==="reserve")return farm.production.reserve;
   if(location==="carried")return farm.carriedByCrop;
   if(location==="loaded")return farm.loadedByCrop;
@@ -115,11 +116,11 @@ function create(rules){
  function summary(farm){
   const date=rules.ledgerDay(farm),by=farm.production.cash.days[date]||{};
   const ledger=farm.ledger[date]||{wages:0,expenses:0,revenue:0};
-  const wages=opts().roster(farm).filter(row=>row.worker.hired).reduce((sum,row)=>sum+opts().payInfo(farm,row.key,row.spec.dailyWage).wage,0);
+  const wages=opts().payrollForecast(farm);
   const debt=farm.business.loans.reduce((sum,loan)=>sum+loan.balance,0);
   const bills=farm.business.loans.filter(loan=>loan.due<=day(farm)+1).reduce((sum,loan)=>sum+Math.min(loan.balance,loan.payment),0)
    +Object.entries(farm.business.policies).filter(([,policy])=>policy.renew).reduce((sum,[id])=>sum+rules.business.POLICIES[id].premium,0);
-  const locations=["market","pantry","baked","reserve","loaded","carried","pen:dairy","pen:coop",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop",...farm.crates.map((_,i)=>"crate:"+i)];
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
    net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
@@ -356,6 +357,7 @@ function create(rules){
  function contract(farm,action,key){
   const offers=contractOffers(farm),report=key===undefined?offers[0]:offers.find(offer=>offer.key===key),state=farm.production.commercial;
   if(!report)return fail("No commercial order is available.");
+  if(["accept","fulfil"].includes(action)&&!(root.SunpatchMarket?.openForTrade(farm)??opts().opening(farm,"market").open))return fail("Market closed · opens at 09:00. Stock can wait in the delivery bay.");
   if(action==="accept"&&!report.accepted){state.order={...report,accepted:true};return ok("Commercial order accepted.");}
   if(!report.accepted||!["fulfil","cancel"].includes(action))return fail("Accept the commercial order first.");
   if(action==="fulfil"){
@@ -371,7 +373,7 @@ function create(rules){
    rules.recordCoins(farm,report.reward,"revenue",{category:"commercial",label:report.name+" contract"});
   }else state.missed++;
   state.order=null;
-  state.nextDay=day(farm)+1;
+  state.nextDay=day(farm)+Number(action!=="fulfil");
   return ok(action==="fulfil"?"Commercial order delivered.":"The order was released.");
  }
  function tickDay(farm){
@@ -387,13 +389,15 @@ function create(rules){
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(rules.CROPS)]){
    const count=integer(raw.reserve?.[id],240);
    if(count)state.reserve[id]=count;
+   const holding=integer(raw.holding?.[id],1000000);
+   if(holding)state.holding[id]=holding;
   }
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)])
    if(raw.splitNext?.[id]===true)state.splitNext[id]=true;
   for(const id of ["dairy","coop"]){
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
-  const locations=["market","pantry","baked","reserve","loaded","carried","pen:dairy","pen:coop",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop",...farm.crates.map((_,i)=>"crate:"+i)];
   for(const location of locations)for(const [id,total] of Object.entries(stock(farm,location)||{})){
    const source=raw.lots?.[location]?.[id];
    if(!source)continue;

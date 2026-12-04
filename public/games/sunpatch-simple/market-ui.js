@@ -200,7 +200,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   const status=market.status(farm,now);
   const hired=farm.market.worker.hired;
   text($("marketStaffStatus"),status==="working"?`${name} is on shift`:
-   status==="training"?`${name} is training`:status==="unpaid"?`${name} is off shift`:"You’re running the counter");
+   status==="training"?`${name} is training`:status==="unpaid"?"Shift wage unpaid":status==="closed"?"Closed · opens at 09:00":status==="offshift"?"No attendant on this shift":status==="leave"?`${name} is on leave`:"You’re running the counter");
   text($("marketStaffPay"),hired?`${rules.operations.payInfo(farm,"market",dailyWage).currentWage} gold per Sunpatch day`:
    `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
@@ -230,6 +230,13 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   attribute(demandButton,"aria-label",signal||"Market stock and demand");
   text($("marketSignal"),signal);
   if(!dialog.open)return;
+  let schedule=dialog.querySelector(".market-schedule");
+  if(!schedule){
+   schedule=document.createElement("p");schedule.className="market-schedule";
+   dialog.querySelector(".market-tabs")?.after(schedule);
+  }
+  const hours=rules.operations.opening(farm,"market"),waiting=Object.values(farm.production.holding).reduce((a,b)=>a+b,0);
+  text(schedule,`${hours.shift.text} · ${hours.label} · ${market.openForTrade(farm)?"Open":"Closed · opens at 09:00"}${waiting?" · Delivery bay "+waiting+" waiting":""}`);
   contracts.hidden=farm.unlocked<24;
   const count=farm.market.orders.length;
   const now=farm.dayClock;
