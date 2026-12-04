@@ -220,7 +220,7 @@ function create(rules){
   let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
    (specs()?.heldIngredient(farm,"market",id)||0));
   let next=farm.production.splitNext[id]===true,queuedStorage=0;
-  const facility=reserveJobs&&specs()?.PROCESSING[id]?.facility;
+  const facility=reserveJobs&&storage==="pantry"&&specs()?.PROCESSING[id]?.facility;
   if(facility)for(const job of farm.bakery.factories[facility].jobs){
    if(job.product!==id)continue;
    const plan=splitPlan(job.count,stored,market,next,job.destination||"pantry");
@@ -243,18 +243,38 @@ function create(rules){
   if(plan.next)farm.production.splitNext[id]=true;else delete farm.production.splitNext[id];
   return {...plan,count:plan.storage+plan.market};
  }
- function transferLivestock(farm,id,origin,destination,count){
-  if(!product(id)||!["pantry","reserve","market"].includes(origin)||!["market","pantry","reserve"].includes(destination)||origin===destination||rules.CROPS[id]&&id!=="wheat"&&(origin==="pantry"||destination==="pantry")||
-   !Number.isSafeInteger(count)||count<=0)return fail("Choose where to send the stock.");
-  const source=stock(farm,origin);
-  const target=stock(farm,destination);
-  const room=destination==="market"?outputRooms(farm,id).market:outputRooms(farm,id,destination).storage;
-  const qty=Math.max(0,Math.min(count,source[id]||0,room));
-  if(!qty)return fail("No reserve stock or no room at the destination.");
+ function inventory(farm,id,location){
+  const pen=location.startsWith("pen:")?location.slice(4):"";
+  if(pen&&({milk:"dairy",eggs:"coop"})[id]!==pen)return null;
+  const capacity=pen?specs().livestockInfo(farm,pen).tier?.capacity||0:
+   location==="reserve"?reserveCapacity:location==="pantry"?specs()?.pantryCapacity(farm)||0:root.SunpatchMarket?.stockCapacity(farm,id)||0;
+  const room=pen?0:location==="market"?outputRooms(farm,id).market:outputRooms(farm,id,location).storage;
+  return {count:stock(farm,location)?.[id]||0,capacity,room};
+ }
+ function transferQuote(farm,id,origin,destination,count=Infinity){
+  const pen=({milk:"pen:dairy",eggs:"pen:coop"})[id],locations=["pantry","reserve","market"];
+  if(!product(id)||!(locations.includes(origin)||pen&&origin===pen)||!locations.includes(destination)||origin===destination||
+   rules.CROPS[id]&&id!=="wheat"&&(origin==="pantry"||destination==="pantry"))return {max:0,count:0,reason:"Choose two different stock locations."};
+  const source=inventory(farm,id,origin),target=inventory(farm,id,destination);
+  const max=Math.min(source.count,target.room);
+  return {max,count:count===Infinity||Number.isSafeInteger(count)&&count>0?Math.min(count,max):0,
+   reason:!source.count?"Source is empty.":!target.room?"Destination has no unreserved space.":""};
+ }
+ function transferLivestock(farm,id,origin,destination,count,exact=false){
+  if(!Number.isSafeInteger(count)||count<=0)return fail("Choose a positive whole quantity.");
+  const quote=transferQuote(farm,id,origin,destination,count),qty=quote.count;
+  if(!qty)return fail(quote.reason);
+  if(exact&&qty!==count)return fail("Stock changed. Review the updated transfer quantity.");
+  const source=stock(farm,origin),target=stock(farm,destination);
   add(farm,destination,id,take(farm,origin,id,qty));
-  source[id]-=qty;if(!source[id])delete source[id];
+  if(origin.startsWith("pen:"))farm.bakery.livestock[origin.slice(4)].stored-=qty;
+  else {source[id]-=qty;if(!source[id])delete source[id];}
   target[id]=(target[id]||0)+qty;
-  return ok("Stock transferred.");
+  return {...ok("Moved "+qty+" "+product(id)[qty===1?"singular":"plural"]+"."),count:qty};
+ }
+ function distributionQuote(farm,id,count,destination="split",reserveJobs=true){
+  const room=outputRooms(farm,id,"pantry",reserveJobs);
+  return splitPlan(count,room.storage,room.market,room.next,destination);
  }
  function transferReserve(farm,id,destination,count){return transferLivestock(farm,id,"reserve",destination,count);}
  function sample(farm,date){
@@ -415,7 +435,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,outputRooms,distribute,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;

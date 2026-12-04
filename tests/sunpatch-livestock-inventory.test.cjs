@@ -1,0 +1,73 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const rules=require("../public/games/sunpatch-simple/core");
+const market=require("../public/games/sunpatch-simple/market-core");
+const bakery=require("../public/games/sunpatch-simple/bakery-core");
+const production=rules.production;
+function estate(){
+ const farm=rules.initial();
+ Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
+ farm.bakery.level=5;
+ farm.bakery.dairyLevel=2;
+ farm.bakery.coopLevel=2;
+ farm.bakery.livestock.dairy.animals=3;
+ farm.bakery.livestock.coop.animals=4;
+ return farm;
+}
+test("local stock quotes, exact moves, full destinations and grades agree on reload",()=>{
+ let farm=estate();
+ farm.bakery.livestock.dairy.stored=10;
+ production.add(farm,"pen:dairy","milk",{premium:10});
+ farm.bakery.pantry.milk=bakery.pantryCapacity(farm)-4;
+ const quote=production.transferQuote(farm,"milk","pen:dairy","pantry",10);
+ assert.equal(quote.count,4);
+ assert.equal(production.transferLivestock(farm,"milk","pen:dairy","pantry",5,true).ok,false);
+ assert.equal(production.transferLivestock(farm,"milk","pen:dairy","pantry",4,true).count,4);
+ assert.equal(production.inventory(farm,"milk","pen:dairy").count,6);
+ assert.equal(production.transferQuote(farm,"milk","pen:dairy","pantry").max,0);
+ assert.equal(production.transferQuote(farm,"milk","pantry","pen:dairy").max,0);
+ assert.equal(production.transferLivestock(farm,"milk","pen:dairy","reserve",6,true).count,6);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.deepEqual(production.grades(farm,"reserve","milk"),{premium:6});
+ assert.equal(production.transferLivestock(farm,"milk","reserve","market",2,true).count,2);
+ assert.equal(production.inventory(farm,"milk","market").count,2);
+ assert.equal(production.inventory(farm,"milk","reserve").count,4);
+});
+test("split preview and actual collection redirect overflow without losing stock",()=>{
+ const farm=estate();
+ farm.bakery.livestock.coop.stored=6;
+ farm.market.stock.eggs=market.stockCapacity(farm);
+ const quote=production.distributionQuote(farm,"eggs",6);
+ assert.deepEqual([quote.storage,quote.market],[6,0]);
+ const receipt=bakery.collectAnimals(farm,"coop",{destination:"split"});
+ assert.equal(receipt.count,6);
+ assert.equal(farm.bakery.pantry.eggs,6);
+ assert.equal(farm.market.stock.eggs,market.stockCapacity(farm));
+});
+test("upgraded shelter preview matches the next actual collection, bill and cycle",()=>{
+ const farm=estate();
+ farm.market.stock.wheat=12;
+ const next=bakery.livestockCycle(farm,"dairy",{level:3});
+ const balance=farm.coins;
+ const purchase=bakery.upgradeDairy(farm);
+ assert.equal(balance-farm.coins,purchase.spent);
+ assert.deepEqual(bakery.livestockCycle(farm,"dairy"),next);
+ assert.ok(bakery.feedAnimals(farm,"dairy","wheat").ok);
+ assert.equal(farm.bakery.nextMilkAt,next.interval);
+ bakery.tick(farm,next.interval,0,false,"dairy");
+ assert.equal(farm.bakery.livestock.dairy.stored,next.quantity);
+ assert.equal(production.inventory(farm,"milk","pen:dairy").capacity,bakery.DAIRY_TIERS[3].capacity);
+});
+test("factory inventory transfer leaves room for its already queued output",()=>{
+ const farm=estate();
+ farm.bakery.factories.creamery.tier=1;
+ farm.bakery.pantry.milk=20;
+ farm.production.reserve.cream=10;
+ assert.ok(bakery.startProcess(farm,"cream",0,false,undefined,"pantry").ok);
+ farm.bakery.pantry.cream=bakery.pantryCapacity(farm)-4;
+ assert.equal(production.transferQuote(farm,"cream","reserve","pantry").max,1);
+ assert.equal(production.inventory(farm,"cream","reserve").room,production.inventory(farm,"cream","reserve").capacity-10);
+ assert.equal(production.transferLivestock(farm,"cream","reserve","pantry",1,true).count,1);
+ bakery.tick(farm,30000);
+ assert.equal(farm.bakery.pantry.cream,bakery.pantryCapacity(farm));
+});

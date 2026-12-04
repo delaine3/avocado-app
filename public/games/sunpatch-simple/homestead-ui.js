@@ -6,11 +6,15 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
- dialog.innerHTML=`<header class="bakery-heading"><h2 id="homesteadTitle"></h2><button type="button" class="secondary" data-do="close" aria-label="Close" autofocus>×</button></header>
- <div id="homesteadBody"></div><p class="bakery-notice" role="status" hidden></p>`;
+ dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
+ <button type="button" data-do="close" aria-label="Close" autofocus>×</button><h2 id="homesteadTitle"></h2></div></header>
+ <div class="inventory-scroll"><div id="homesteadBody"></div><section class="stock-inventory"></section><div class="livestock-details"></div>
+ <p class="bakery-notice" role="status" hidden></p></div>`;
  document.body.append(dialog);
  const title=dialog.querySelector("h2"),body=dialog.querySelector("#homesteadBody"),notice=dialog.querySelector("[role=status]");
  let mode="house",previous="";
+ const details=dialog.querySelector(".livestock-details");
+ const inventory=window.SunpatchProductionUI.mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  const gold=n=>n.toLocaleString()+" gold";
  const resource=(id,fallback)=>window.SunpatchEstateArt.icon(id,22)?.outerHTML||fallback;
  const button=(action,label,disabled=false)=>`<button type="button" data-do="${action}" ${disabled?"disabled":""}>${label}</button>`;
@@ -18,36 +22,49 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const quote=rules.affordability(farm,cost,reasons);
   return button(action,label,!quote.ok)+(quote.ok?"":window.SunpatchPolish.blockerContent(farm,cost,reasons).outerHTML);
  };
- const progress=(value,max,label)=>`<progress value="${value}" max="${max}" aria-label="${label}"></progress>`;
+ const section=(title,contents)=>`<section class="animal-card"><h3>${title}</h3>${contents}</section>`;
+ const seconds=ms=>Number((ms/1000).toFixed(3))+"s";
  function renderLivestock(farm){
-  const {spec,pen,tier,due,feedCount,limit,level}=bakery.livestockInfo(farm,mode);
-  const next=spec.tiers[level+1],product=bakery.INGREDIENTS[spec.product],farmStock=farm.market.stock;
-  const status=!tier?"Build a home for the animals.":due?`Preparing ${product.name.toLowerCase()}`:
-   pen.stored>=tier.capacity?"Storage full":"Ready for feed";
+  const {spec,pen,tier,due,feedCount,limit}=bakery.livestockInfo(farm,mode);
+  const product=bakery.INGREDIENTS[spec.product],cycle=bakery.livestockCycle(farm,mode),staffed=bakery.livestockCycle(farm,mode,{assisted:true});
   const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
-  const quality=level=>"Wheat + "+(level>=3?"maintained equipment":"training or equipment grade");
-  const stationBatch=level=>mode==="dairy"?level*4+3:level*5+6+rules.operations.condition(farm,mode).grade*3;
-  const upgrade=next?`<small>Animals ${limit} → ${spec.limits[level+1]} · Storage ${tier?.capacity||0} → ${next.capacity}
-   · Batch ${tier?.quantity||0} → ${next.quantity} base · Manual pickup ${tier?stationBatch(level):0} → ${stationBatch(level+1)} per tap · ${(tier?.intervalMs||0)/1000}s → ${next.intervalMs/1000}s</small>
-   <small>Staff for full speed ${tier? (tier.staff||1):0} → ${next.staff||1} · Routine service ${gold(rules.operations.routinePrice(mode,level+1))}${next.staff>(tier?.staff||1)?` · Assistant base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)}/day`:""}</small>`:"";
-  return `<p class="bakery-band">${spec.icon} ${pen.animals}/${limit} · ${resource(spec.product,product.icon)} ${pen.stored}/${tier?.capacity||0} stored</p>
-   <p>${status}${due?'<span data-remaining></span>':""}</p>${due?progress(0,tier.intervalMs,"Production progress"):""}
-   ${tier?button("play","Work station"):""}
-   <div class="dialog-actions">${priced(farm,"collect",`Collect ${resource(spec.product,product.icon)} ${pen.stored}`,0,pen.stored?[]:["No products ready"])}
-   ${tier?spec.feed.map(crop=>priced(farm,"feed-"+crop,`Feed ${resource(crop,rules.CROPS[crop].icon)} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))).join(""):""}</div>
-   ${tier?`<p class="bakery-detail">Feed stock ${spec.feed.map(crop=>resource(crop,rules.CROPS[crop].icon)+" "+(farmStock[crop]||0)).join(" · ")}</p>`:""}
-   ${tier?"<small>Staff splits collected output between pantry and market.</small>":""}
-   ${tier?`<div class="dialog-actions">
-     ${button("stock-market","Pantry → market",!(farm.bakery.pantry[spec.product]||0))}
-     ${button("reserve-market","Reserve → market",!(farm.production.reserve[spec.product]||0))}
-     ${button("reserve-pantry","Reserve → bakery",!(farm.production.reserve[spec.product]||0))}
-     </div>`:""}
-   ${tier?`<small>Premium: ${quality(level)} · See Standards for certification and prices.</small>`:""}
-   ${upgrade}<div class="dialog-actions">${next?priced(farm,"upgrade",`${tier?"Upgrade":"Build"} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[]):""}
-   ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}
-   ${tier?button("maintenance","Service"):""}
-   ${tier?button("staff",`${role.name} · ${shift==="working"?"On shift":"Staff"}`):""}</div>
-   ${pen.equipment?`<p class="bakery-detail">${spec.equipmentName} · 30% shorter batches with staff</p>`:""}`;
+  const split=rules.production.distributionQuote(farm,spec.product,pen.stored);
+  const status=!tier?"Build a home for the animals.":due?`Producing ${product.name.toLowerCase()}`:
+   pen.stored>=tier.capacity?"Local storage full":"Ready for feed";
+  return section("Livestock status",`<strong>${tier?.name||"Unbuilt"} · ${pen.animals}/${limit} ${mode==="dairy"?"cows":"hens"}</strong>
+   <p>${status}${due?'<span data-remaining></span>':""}</p>
+   ${tier?`<small>${cycle.quantity} ${product.name.toLowerCase()} per cycle with this herd or flock · Tier base ${cycle.base}.
+   ${cycle.storedYield<cycle.quantity?`Only ${cycle.storedYield} fits in local storage right now.`:""}</small>
+   <small>Manual cycle ${seconds(cycle.interval)}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
+   <div class="dialog-actions">${button("play","Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}${button("staff",role.name+" · "+(shift==="working"?"On shift":"Staff"))}</div>
+   <div class="animal-feed">${spec.feed.map(crop=>`<div>
+   ${priced(farm,"feed-"+crop,`Feed ${resource(crop,"")} ${rules.CROPS[crop].name} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))}
+   <small>${bakery.feedStock(farm,crop)} in Market + Reserve</small></div>`).join("")}</div>`:""}`);
+ }
+ function renderDetails(farm){
+  const {spec,pen,tier,level,limit}=bakery.livestockInfo(farm,mode);
+  const next=spec.tiers[level+1],current=bakery.livestockCycle(farm,mode);
+  const upgraded=next?bakery.livestockCycle(farm,mode,{level:level+1}):null;
+  const staffed=bakery.livestockCycle(farm,mode,{assisted:true});
+  const after=next?bakery.livestockCycle(farm,mode,{assisted:true,level:level+1}):null;
+  const row=(label,a,b)=>a===b?"":`<div><dt>${label}</dt><dd>${a} → ${b}</dd></div>`;
+  const service=rules.operations.serviceInfo(farm,mode);
+  const quality=section("Product quality",`<small>Premium needs wheat, Level 2 or higher, and 65% equipment condition. At Level 2, it also needs role training or upgraded equipment. Certified and Organic products follow the Standards requirements.</small>${button("standards","View Standards")}`);
+  const maintenance=service?section("Maintenance",`<small>${service.label} · ${service.condition}% condition${service.condition<100?` · ${service.broken?"Repair":"Service"} ${gold(service.service)}`:""}</small>
+   ${button("maintenance","Manage service")}`):"";
+  const upgrades=section("Upgrades",`${next?`<dl class="inventory-balances">
+    ${row("Animal capacity",limit,spec.limits[level+1])}
+    ${row("Local storage",tier?.capacity||0,next.capacity)}
+    ${row("Base batch",current.base,upgraded.base)}
+    ${row("Batch with current animals",current.quantity,upgraded.quantity)}
+    ${row("Manual cycle",tier?seconds(current.interval):"—",seconds(upgraded.interval))}
+    ${staffed.working&&!service?.broken?row("Staffed cycle before delays",seconds(staffed.interval),seconds(after.interval)):""}
+    ${row("Work station pickup per tap",current.pickup,upgraded.pickup)}
+    ${row("Staff for full speed",current.required,upgraded.required)}</dl>
+    ${tier&&current.required<upgraded.required?`<small>Optional additional assistant · Base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)} per day.</small>`:""}
+    ${priced(farm,"upgrade",`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[])}`:"<small>Highest building tier</small>"}
+    ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}`);
+  return (tier?quality:"")+maintenance+upgrades;
  }
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
@@ -85,19 +102,23 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
     else dialog.querySelector("[data-do=close]").focus({preventScroll:true});
    }
   }
+  const info=mode==="house"?null:bakery.livestockInfo(farm,mode);
+  inventory(info?.tier?info.spec.product:null,mode,info?.tier?(info.pen.stored||bakery.livestockCycle(farm,mode).storedYield):0);
+  const nextDetails=info?renderDetails(farm):"";
+  if(details.dataset.content!==nextDetails){details.dataset.content=nextDetails;details.innerHTML=nextDetails;}
   const timer=body.querySelector("[data-remaining]");
   if(timer){
-   const {remaining,tier}=bakery.livestockInfo(farm,mode);
+   const {remaining}=bakery.livestockInfo(farm,mode);
    const label=` · ${Math.ceil(remaining/1000)}s`;
    if(timer.textContent!==label)timer.textContent=label;
-   body.querySelector("progress").value=Math.max(0,tier.intervalMs-remaining);
+
   }
  }
  function open(next="house"){
   if(dialog.open||document.querySelector("dialog[open]"))return;
   mode=next;previous="";notice.hidden=true;resetInput();
   title.textContent=mode==="house"?"🏡 Farmhouse":bakery.LIVESTOCK[mode].icon+" "+bakery.LIVESTOCK[mode].label;
-  dialog.showModal();render();
+  dialog.showModal();dialog.querySelector(".inventory-scroll").scrollTop=0;render();
  }
  dialog.addEventListener("click",event=>{
   const action=event.target.closest("[data-do]")?.dataset.do;
@@ -107,7 +128,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return;
   }
   if(!action)return;
-  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),standards:()=>operations("standards",mode==="coop"?"range":"dairy"),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
@@ -115,10 +136,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
   const animalActions={upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
-   collect:bakery.collectAnimals,animal:bakery.buyAnimal,
-   "stock-market":(farm,id)=>rules.production.transferLivestock(farm,bakery.LIVESTOCK[id].product,"pantry","market",240),
-   "reserve-market":(farm,id)=>rules.production.transferReserve(farm,bakery.LIVESTOCK[id].product,"market",240),
-   "reserve-pantry":(farm,id)=>rules.production.transferReserve(farm,bakery.LIVESTOCK[id].product,"pantry",240)};
+   animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split"})};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);
   notice.textContent=result.message;notice.hidden=false;

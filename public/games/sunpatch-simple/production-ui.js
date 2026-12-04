@@ -1,7 +1,7 @@
 /* Small hands-on stations. The same rules serve manual and staffed production. */
 (function(){
 "use strict";
-const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.production,market=window.SunpatchMarket;
+const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.production;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
@@ -19,21 +19,96 @@ function gradeLine(farm,location,id){
  const lots=production.grades(farm,location,id);
  return Object.entries(lots).map(([grade,count])=>`${count} ${grade}`).join(" · ");
 }
+function mountInventory(host,getFarm,onChange){
+ const labels={pantry:"Bakery pantry",market:"Market",reserve:"Reserve storage"};
+ host.innerHTML=`<h3 data-inventory-title>Inventory</h3><dl class="inventory-balances"></dl>
+  <section class="inventory-routing"><h3>Automatic distribution</h3>
+   <div class="inventory-split"><span>50% · Bakery pantry</span><span>50% · Market</span></div>
+   <small>Overflow goes where there is room. Odd units alternate when both destinations can accept them.</small>
+   <p data-routing></p><small data-routing-staff></small></section>
+  <form class="inventory-transfer"><h3>Transfer stock</h3>
+   <div class="transfer-fields"><label>From <select name="origin"></select></label>
+    <label>To <select name="destination"></select></label>
+    <label>Quantity <input name="amount" type="number" min="1" max="1000000" step="1" value="1" inputmode="numeric" required></label></div>
+   <div class="dialog-actions"><button type="button" data-max>Max</button><button type="submit">Transfer</button></div>
+   <p data-preview aria-live="polite"></p><p data-result role="status"></p>
+   <details><summary>What is reserve storage?</summary>
+    <p>Reserve holds stock you set aside. Collect milk or eggs to Reserve at the work station, or move stock here yourself. Livestock staff and factory batches normally send output to the pantry and market.</p>
+   </details></form>`;
+ const form=host.querySelector("form"),origin=form.elements.origin,destination=form.elements.destination,amount=form.elements.amount;
+ const submit=form.querySelector("[type=submit]"),max=form.querySelector("[data-max]"),preview=form.querySelector("[data-preview]");
+ let product="",pen="",locations={},available=0,shown=0,isMax=false;
+ const text=(node,value)=>{if(node.textContent!==value)node.textContent=value;};
+ function update(){
+  if(host.hidden||!product)return;
+  const quote=production.transferQuote(getFarm(),product,origin.value,destination.value,amount.valueAsNumber);
+  if(isMax&&quote.max)amount.value=quote.max;
+  available=quote.max;
+  shown=isMax?available:quote.count;
+  max.disabled=!available;
+  submit.disabled=!shown;
+  text(preview,quote.reason||(!shown?"Enter a positive whole quantity.":`Will move ${shown} of ${available} available to transfer.`));
+ }
+ function destinations(){
+  const keep=destination.value;
+  destination.replaceChildren(...Object.entries(labels).filter(([key])=>key!==origin.value).map(([key,label])=>new Option(label,key)));
+  if([...destination.options].some(option=>option.value===keep))destination.value=keep;
+ }
+ origin.addEventListener("change",()=>{destinations();update();});
+ destination.addEventListener("change",update);
+ amount.addEventListener("input",()=>{isMax=false;update();});
+ max.addEventListener("click",()=>{isMax=true;update();});
+ form.addEventListener("submit",event=>{
+  event.preventDefault();
+  if(!shown)return;
+  const result=production.transferLivestock(getFarm(),product,origin.value,destination.value,shown,true);
+  text(form.querySelector("[data-result]"),result.message);
+  if(result.ok){isMax=false;onChange(result);}
+  update();
+ });
+ return function render(id,local="",forecast=0,job){
+  host.hidden=!id;
+  if(!id)return;
+  if(product!==id||pen!==local){
+   product=id;pen=local;isMax=false;amount.value=1;
+   text(host.querySelector("[data-inventory-title]"),"Inventory · "+production.product(id).name);
+   text(host.querySelector("[data-routing-staff]"),pen?"Staff resume feeding and collecting when you leave this screen.":"");
+
+   text(form.querySelector("[data-result]"),"");
+   locations=pen?{["pen:"+pen]:"Local storage",...labels}:labels;
+   origin.replaceChildren(...Object.entries(locations).map(([key,label])=>new Option(label,key)));
+   destinations();destination.value=pen?"pantry":"market";
+  }
+  const farm=getFarm(),balances=Object.entries(locations).map(([location,label])=>{
+   const item=production.inventory(farm,id,location);
+   return `<div><dt>${label}</dt><dd>${item.count} / ${item.capacity}</dd></div>`;
+  }).join("");
+  const list=host.querySelector("dl");
+  if(list.dataset.rows!==balances){list.dataset.rows=balances;list.innerHTML=balances;}
+  const plan=production.distributionQuote(farm,id,forecast,job?.destination||"split",!job);
+  const left=forecast-plan.storage-plan.market;
+  text(host.querySelector("[data-routing]"),!pen&&left?"The batch waits until both destinations together can hold all "+forecast+" units.":forecast?`${job?.destination==="pantry"?"Pantry-first batch":"With current space"} · ${plan.storage} pantry · ${plan.market} market${left?" · "+left+" without space":""}`:"");
+  update();
+ };
+}
 function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
- dialog.innerHTML=`<header class="business-header"><span class="production-building"></span><div><h2 id="productionTitle"></h2>
-  <button type="button" data-production="manage">Manage</button> <button type="button" data-production="close" autofocus>Back</button></div></header>
+ dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
+  <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
+  <h2 id="productionTitle"></h2></div><div class="station-actions"><span class="production-building"></span>
+  <button type="button" data-production="manage">Manage</button></div></header>
+  <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="production-worktop"></section><p aria-live="polite" class="bakery-notice"></p>`;
+  <section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
+ const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false;
  function renderAnimals(farm){
   const {pen,spec,tier,level,due,feedCount}=bakery.livestockInfo(farm,mode);
-  const id=spec.product,dairy=mode==="dairy",jars=level*4+3;
-  const batch=dairy?jars:level*5+6+rules.operations.condition(farm,mode).grade*3;
+  const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
   const remaining=Math.max(0,due-farm.bakery.clock);
   const chosen=farm.production.staged.dairy===true;
   const at=farm.production.milkingAt||0,milking=at>farm.dayClock,pumped=chosen&&at>0&&!milking;
@@ -55,7 +130,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
     <option value="reserve"${destination==="reserve"?" selected":""}>Reserve</option></select></label>
     <span class="production-receptacle">${icon(id,30)}</span></div>
     <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining):"Ready for feed"}</p>
-    <div class="dialog-actions">${spec.feed.map(crop=>guarded(farm,"feed:"+crop,`${icon(crop,23)} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))).join("")}</div></details>`;
+    <div class="dialog-actions">${spec.feed.map(crop=>guarded(farm,"feed:"+crop,`${icon(crop,23)} ${rules.CROPS[crop].name} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))).join("")}</div></details>`;
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
@@ -91,8 +166,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    </div>
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
-   · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}
-   · Market ${farm.market.stock[id]||0}/${market.stockCapacity(farm)}</p>
+</p>
    ${mode==="creamery"?`<p>Ada · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
    ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
@@ -103,16 +177,20 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   const farm=getFarm();
   dialog.querySelector("[data-production=takeover]").hidden=manual;
   work.inert=!manual;
+  const pen=livestock.includes(mode),job=pen?null:farm.bakery.factories[mode]?.jobs[0];
+  const productId=pen?bakery.LIVESTOCK[mode].product:product;
+  inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
+   job?.product===productId?job.count:bakery.factoryQuote(farm,productId).count,job?.product===productId?job:null);
   const html=livestock.includes(mode)?renderAnimals(farm):renderFactory(farm);
   if(html===previous){
-   const job=farm.bakery.factories[mode]?.jobs[0],meter=work.querySelector("progress");
+   const meter=work.querySelector("progress");
    if(job&&meter)meter.value=Math.max(0,farm.bakery.clock-job.startedAt);
    return;
   }
   const focused=work.contains(document.activeElement)?document.activeElement.dataset.production:null;
   const details=work.querySelector("details")?.open;
   previous=html;work.innerHTML=html;
-  const job=farm.bakery.factories[mode]?.jobs[0],meter=work.querySelector("progress");
+  const meter=work.querySelector("progress");
   if(job&&meter)meter.value=Math.max(0,farm.bakery.clock-job.startedAt);
   if(details&&work.querySelector("details"))work.querySelector("details").open=true;
   if(focused)[...work.querySelectorAll("button")].find(button=>button.dataset.production===focused&&!button.disabled)?.focus({preventScroll:true});
@@ -164,8 +242,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   if(verb==="run")result=bakery.runFactory(farm,mode,true,destination);
   if(verb==="collect"||verb==="nest"){
    if(pen){
-    const {level}=bakery.livestockInfo(farm,mode);
-    const limit=mode==="dairy"?level*4+3:level*5+6+rules.operations.condition(farm,mode).grade*3;
+    const limit=bakery.livestockCycle(farm,mode).pickup;
     result=bakery.collectAnimals(farm,mode,{destination,limit});
     if(result.ok&&mode==="dairy"){delete farm.production.staged.dairy;farm.production.milkingAt=0;}
    }else result=bakery.collectProcess(farm,mode);
@@ -193,5 +270,5 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  }
  return {open,render,isOpen:()=>dialog.open,active:()=>dialog.open&&manual?mode:"",close:()=>{if(dialog.open)dialog.close();}};
 }
-window.SunpatchProductionUI={mount};
+window.SunpatchProductionUI={mount,mountInventory};
 })();
