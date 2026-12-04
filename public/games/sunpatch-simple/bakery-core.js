@@ -70,14 +70,14 @@ const PANTRY_TIERS=[
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
 const STAFF={
- dairy:{name:"Mari",role:"Dairy hand",icon:"🐄",purpose:"Feeds cows and collects milk for the pantry.",hirePrice:1080,dailyWage:115},
- coop:{name:"Noah",role:"Coop keeper",icon:"🐔",purpose:"Feeds hens and gathers eggs for the pantry.",hirePrice:820,dailyWage:80},
+ dairy:{name:"Mari",role:"Dairy hand",icon:"🐄",purpose:"Feeds cows and sends milk to the pantry and market.",hirePrice:1080,dailyWage:115},
+ coop:{name:"Noah",role:"Coop keeper",icon:"🐔",purpose:"Feeds hens and sends eggs to the pantry and market.",hirePrice:820,dailyWage:80},
  baker:{name:"Celia",role:"Bakery assistant",icon:"👩‍🍳",purpose:"Tends ovens and serves orders. Assign a recipe so she can bake it for waiting customers.",hirePrice:2300,dailyWage:240},
  processor:{name:"Oren",role:"Workshop floater",icon:"🛠",purpose:"Covers unstaffed lines and handles delegated requests. Covers assignments while dedicated staff are off shift.",hirePrice:1750,dailyWage:175},
- millOperator:{name:"Mina",role:"Mill operator",workplace:"Flour mill",facility:"mill",icon:"⚙",purpose:"Keeps flour stocked.",hirePrice:2200,dailyWage:190},
- sugarOperator:{name:"Ivo",role:"Sugarworks operator",workplace:"Sugarworks",facility:"sugarworks",icon:"⚙",purpose:"Keeps sugar stocked.",hirePrice:2200,dailyWage:190},
- creamOperator:{name:"Ada",role:"Creamery operator",workplace:"Creamery",facility:"creamery",icon:"⚙",purpose:"Produces cream or butter.",hirePrice:2400,dailyWage:205},
- gristOperator:{name:"Remy",role:"Gristmill operator",workplace:"Gristmill",facility:"gristmill",icon:"⚙",purpose:"Keeps cornmeal stocked.",hirePrice:2200,dailyWage:190},
+ millOperator:{name:"Mina",role:"Mill operator",workplace:"Flour mill",facility:"mill",icon:"⚙",purpose:"Runs the mill when flour is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
+ sugarOperator:{name:"Ivo",role:"Sugarworks operator",workplace:"Sugarworks",facility:"sugarworks",icon:"⚙",purpose:"Runs the sugarworks when sugar is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
+ creamOperator:{name:"Ada",role:"Creamery operator",workplace:"Creamery",facility:"creamery",icon:"⚙",purpose:"Makes cream, butter, or alternates between them when both are assigned.",hirePrice:2400,dailyWage:205},
+ gristOperator:{name:"Remy",role:"Gristmill operator",workplace:"Gristmill",facility:"gristmill",icon:"⚙",purpose:"Runs the gristmill when cornmeal is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
  dairyHand:{name:"Sofia",role:"Dairy assistant",workplace:"Dairy",icon:"🐄",purpose:"Keeps large dairy batches on schedule.",hirePrice:3300,dailyWage:230},
  coopHand:{name:"Luca",role:"Poultry assistant",workplace:"Chicken coop",icon:"🐔",purpose:"Helps keep larger flocks productive.",hirePrice:2600,dailyWage:185},
  counter:{name:"Nora",role:"Bakery counter hand",workplace:"Bakery",icon:"🥧",purpose:"Serves waiting customers while the baker works.",hirePrice:4800,dailyWage:285}
@@ -472,10 +472,10 @@ function processingBlock(farm,product,destination="split"){
   return {reason:destination==="pantry"?"Pantry needs room for this request":"Pantry and market lack room for a batch"};
  return null;
 }
-function factoryQuote(farm,product,worker){
+function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bakery.pantryLevel}={}){
  if(!Object.hasOwn(PROCESSING,product))return null;
- const formula=processInputs(farm,product),{tier}=factoryInfo(farm,formula.facility),staff=worker??operator(farm,formula.facility,product);
- return {...formula,count:formula.quantity+(tier?.bonus||0),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[farm.bakery.pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
+ const formula=processInputs(farm,product),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
+ return {...formula,count:formula.quantity+(tier?.bonus||0),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
   (tier?.bonus===3&&!staff?1.2:1)*(staff?rules.operations.trainedRate(farm,"bakery:"+staff):1))};
 }
 function canStartProcess(farm,product,destination="split"){
@@ -973,10 +973,13 @@ function staffBakerySale(farm,id,order,now,events){
  if(incident)farm.bakery.staff[id].nextAt+=3000;
  events.push({type:"staff-served",staff:id,order:result.order,earned:result.earned,message:result.message});
 }
+function staffDelay(farm,id,speed=rules.operations.trainedRate(farm,"bakery:"+id),pantryLevel=farm.bakery.pantryLevel){
+ return Math.round(STAFF_INTERVAL_MS*PANTRY_TIERS[pantryLevel].handling*speed);
+}
 function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  const state=farm.bakery,worker=state.staff[id];
  if(staffStatus(farm,id,now)!=="working"||worker.nextAt>state.clock)return;
- worker.nextAt=state.clock+Math.round(STAFF_INTERVAL_MS*PANTRY_TIERS[farm.bakery.pantryLevel].handling*rules.operations.trainedRate(farm,"bakery:"+id));
+ worker.nextAt=state.clock+staffDelay(farm,id);
  if(id==="counter"){
   const order=state.orders.find(candidate=>canServe(farm,candidate.id));
   if(order)staffBakerySale(farm,id,order,now,events);
@@ -1090,7 +1093,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  FACILITIES,operatorIds,operator,operatorWork,processingBlock,automationSpend,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
- STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
+ staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
  LIVESTOCK,livestockInfo,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,

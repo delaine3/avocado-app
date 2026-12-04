@@ -83,8 +83,8 @@
   font-weight: 800;
 }
 #bakeryDialog .bakery-card p { margin: 0; }
-#bakeryDialog .bakery-detail { color: #69513c; font-size: 13px; }
-#bakeryDialog .bakery-status { color: #54633b; font-size: 13px; font-weight: 750; }
+#bakeryDialog .bakery-detail { white-space:pre-line; color: #69513c; font-size: 13px; }
+#bakeryDialog .bakery-status { white-space:pre-line; color: #54633b; font-size: 13px; font-weight: 750; }
 #bakeryDialog .bakery-status[data-short="true"] { color: #8c432d; }
 .bakery-detail:empty, .bakery-status:empty { display: none; }
 

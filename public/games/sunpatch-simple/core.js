@@ -121,7 +121,7 @@ function cultivationBlockers(s,field){
  const next=nextCultivation(s,field);
  if(!next||!fieldOpened(s,field))return ["Open this field to cultivate it"];
  return [s.unlocked<next.beds?`Beds ${s.unlocked} / ${next.beds}`:"",
-  s.irrigation[field]<next.irrigation?`Irrigation tier ${s.irrigation[field]} / ${next.irrigation}`:""].filter(Boolean);
+  s.irrigation[field]<next.irrigation?`Requires ${IRRIGATION[next.irrigation].name} · ${IRRIGATION[s.irrigation[field]].name} installed`:""].filter(Boolean);
 }
 function improveCultivation(s,field){
  const next=nextCultivation(s,field);
@@ -469,6 +469,17 @@ function update(s,now=Date.now()){
 function cropCycle(s,p,field){
  return {ms:growthDuration(p,s,field),
   yield:cropYield(s,cropId(p.crop),field,p.fertilized?p.blend||"standard":null),grade:production.cropGrade(s,p)};
+}
+function cropPreview(s,crop,field,blend,{cultivationLevel=s.cultivation[field],specialty=s.specialties[field],irrigation=s.irrigation[field]}={}){
+ const project=(list,value)=>list.map((entry,index)=>index===field?value:entry);
+ const projected={...s,cultivation:project(s.cultivation,cultivationLevel),specialties:project(s.specialties,specialty),
+  irrigation:project(s.irrigation,irrigation)};
+ return cropCycle(projected,{crop,fertilized:Boolean(blend),blend,organicInput:blend==="organic"},field);
+}
+function previewCrops(s,field){
+ const first=FIELDS[field].start;
+ const planted=s.plots.slice(first,first+STARTER_TOTAL).filter(plot=>plot.phase!=="empty").map(plot=>plot.crop);
+ return [...new Set([...fieldPlan(s,field),...planted])].filter(id=>Object.hasOwn(CROPS,id));
 }
 function ripenPlot(s,p,field){
  p.cycle??=cropCycle(s,p,field);
@@ -1106,7 +1117,7 @@ function facing(dx,dy,old="front"){
     return smooth;
   }
 
-const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationBlockers,improveCultivation,specialize,affordability,cropYield,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
+const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationBlockers,improveCultivation,specialize,affordability,cropYield,cropPreview,previewCrops,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,HAULER,CRATE_TIERS,fieldOpened,
  IRRIGATION,wateringMode,irrigationTier,nextIrrigation,canUpgradeIrrigation,upgradeIrrigation,plantingEligibility,
  PLANTERS,PLANTER_CROP_LIMIT,fieldPlan,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,

@@ -360,7 +360,7 @@ function renderCrateDialog(){
  setText("loadCrateBtn",`Load ${vehicle.name.toLowerCase()}${transfer?` · ${transfer}`:""}`);
  $("haulerBtn").hidden=haulStatus==="locked";
  setText("haulerBtn",haulStatus==="available"?"Hire hauler":"Manage hauler");
- setText("upgradeCrateBtn",next?`${next.name||"Upgrade crate"} · ${next.capacity} items · ${next.price} gold`:"Fully upgraded");
+ setText("upgradeCrateBtn",next?`${next.name||"Upgrade crate"} · ${capacity} → ${next.capacity} items · ${next.price} gold`:"Fully upgraded");
  $("upgradeCrateBtn").disabled=!next||!rules.canUpgradeCrate(state,field);
  polish.explain($("upgradeCrateBtn"),state,next?.price||0,next?(state.unlocked<(next.beds||0)?[`Beds ${state.unlocked} / ${next.beds}`]:[]):["Collection bay at maximum capacity"]);
  polish.explain($("collectBtn"),state,0,[...(!amount?["Crate empty"]:[]),...(rules.harvestSpace(state)<=0?["Make space in your carrier"]:[])]);
@@ -1857,7 +1857,7 @@ class LittleFarm extends Phaser.Scene{
    const crop=produce[i%produce.length]||"carrot",carrot=crop==="carrot";
    const item=this.add.image(startX,startY,cropTexture(crop),carrot?7:crop+"-produce")
     .setScale(.11).setDepth(2000);
-   this.tweens.addCounter({from:0,to:1,duration:340*(state.carrier===4?ops.tractor(state).loading:1),delay:i*50,ease:"Sine.InOut",
+   this.tweens.addCounter({from:0,to:1,duration:state.carrier===4?ops.tractorMotion(state).loadAnimation:340,delay:i*50,ease:"Sine.InOut",
     onUpdate:tween=>{
      const progress=tween.getValue();
      item.setPosition(Phaser.Math.Linear(startX,spot.x,progress),
@@ -2020,9 +2020,7 @@ class LittleFarm extends Phaser.Scene{
   if(length>.03){
    const startX=this.heroX,startY=this.heroY;
    const kind=this.destination?.kind;
-   const tractor=state.carrier===4&&this.vehicleActive?ops.tractor(state):null;
-   const speed=this.vehicleActive?(tractor?1320*tractor.speed/ops.efficiency(state,"tractor")/
-    (state.trailers?ops.efficiency(state,"trailers"):1):1060):free?330:
+   const speed=this.vehicleActive?(state.carrier===4?ops.tractorMotion(state).travelSpeed:1060):free?330:
     kind==="walk"?455:kind==="market"||kind==="board-vehicle"?880:620;
    const step=free?speed*dt/1000:Math.min(length,speed*dt/1000);
    let nx=startX+dx/length*step,ny=startY+dy/length*step;
