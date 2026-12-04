@@ -82,6 +82,7 @@ function automation({fields=1,ms=180000,crops=["carrot"],estateTier=true,reloadA
 test("fast growth with a planter and a harvester uses all six beds repeatedly",t=>{
  const result=automation({reloadAt:50000});
  assert.ok(Math.ceil(rules.GROW_MS*.45*ops.FERTILIZERS.estate.rate)<ops.WORK_DELAYS.field*.78);
+ assert.ok(result.meanActive>=4,"combined timing should keep at least four beds active on average");
  assert.ok(result.planted.every(n=>n>=6));
  assert.ok(result.harvested.every(n=>n>0));
  t.diagnostic(JSON.stringify({...result,sequence:undefined}));
