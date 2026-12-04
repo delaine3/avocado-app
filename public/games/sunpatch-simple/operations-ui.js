@@ -3,8 +3,8 @@
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,ops=rules.operations;
 const polish=window.SunpatchPolish,art=window.SunpatchEstateArt,business=rules.business,production=rules.production;
-const tabs={overview:"Overview",staff:"Staff",fields:"Fields",transport:"Transport",service:"Service",finance:"Finance",contracts:"Commercial",standards:"Standards",incidents:"Incidents"};
-const statusNames={working:"On shift",training:"Training",unpaid:"Off shift",available:"Vacancy",locked:"Locked"};
+const tabs={overview:"Overview",staff:"Staff",workforce:"Workforce",fields:"Fields",transport:"Transport",service:"Service",finance:"Finance",contracts:"Commercial",standards:"Standards",incidents:"Incidents"};
+const statusNames={working:"On shift",closed:"Business closed",offshift:"No employee on this shift",leave:"On leave",training:"Training",unpaid:"Off shift",available:"Vacancy",locked:"Locked"};
 const coin=amount=>polish.gold(amount).outerHTML;
 const resource=id=>art.icon(id,23)?.outerHTML||"";
 const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
@@ -110,18 +110,70 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    rows.map(row=>{
     const {key,worker,spec,role,workplace,assignment}=row;
     const pay=ops.payInfo(farm,key,spec.dailyWage);
-    const due=pay.raiseReady?"Next shift "+coin(pay.wage):pay.next?`Raised after ${pay.next} shifts ${coin(pay.nextWage)}`:"Top wage tier";
-    const canAssign=key.startsWith("planter:")||(key==="bakery:baker"||bakery.operatorIds().includes(key.slice(7)));
-    return card(spec.name,`<small>${role} · ${workplace}</small>${status(statusNames[row.status])}
-     <small>${coin(worker.hired?pay.currentWage:spec.dailyWage)} / day ${worker.hired?` · ${pay.shifts} shifts · Training ${pay.trained}/2`:""}</small>
+    const due=pay.raiseReady?"Next shift "+coin(ops.workforceWage(farm,key,pay.wage)):pay.next?`Raised after ${pay.next} shifts ${coin(ops.workforceWage(farm,key,pay.nextWage))}`:"Top wage tier";
+    const canLearn=key==="bakery:baker"||bakery.operatorIds().includes(key.slice(7));
+    return card(safe(spec.name),`<small>${role} · ${workplace}</small>${status(statusNames[row.status])}
+     <small>${coin(worker.hired?ops.workforceWage(farm,key,pay.currentWage):spec.dailyWage)} / day ${worker.hired?` · ${pay.shifts} shifts · Training ${pay.trained}/2`:""}</small>
      ${worker.hired?`<small>${due}</small>`:""}${assignment.length?`<small>${assignment.map(resource).join("")}</small>`:""}`,
      worker.hired?
-      (canAssign?button("workplace",key,"Assignment"): "")+
+      (key.startsWith("planter:")?button("workplace",key,"Assignment"):canLearn?button("alert","workforce|"+key,"Qualifications"):"")+
       button("alert","training|"+key,"Training")+
       (farmHistory(worker,key,farm)?button("alert","incidents|"+key,"History"):"")+
       button("dismiss",key,confirmDismiss===key?"Confirm dismissal":"Dismiss"):
       priced(farm,"hire",key,"Hire "+coin(spec.hirePrice+spec.dailyWage),spec.hirePrice+spec.dailyWage,row.status==="available"?[]:[rules.housingUsed(farm)>=rules.housingCapacity(farm)?"No free bunk":"Workplace or bed requirement incomplete"]),key);
    }).join("");
+ }
+ function renderWorkforce(farm){
+  const clock=ops.clock(farm),requests=ops.requests(farm),rows=ops.roster(farm).filter(row=>row.worker.hired);
+  const businesses=Object.entries(ops.BUSINESS).filter(([id])=>ops.hoursQuote(farm,id)?.blockers.every(text=>!text.startsWith("Building level 0"))||ops.opening(farm,id).level>0);
+  const hours=businesses.map(([id,name])=>{
+   const info=ops.opening(farm,id),quote=ops.hoursQuote(farm,id),staff=rows.filter(row=>ops.department(row.key)===id);
+   const active=staff.filter(row=>row.status==="working").length;
+   return card(name,`<small>${info.label} · ${info.open?info.shift.name+" · "+active+" on shift":"Closed · next opens 09:00"}</small>`,
+    quote?priced(farm,"hours",id,`Open ${quote.label} ${coin(quote.price)}`,quote.price,quote.blockers):"");
+  }).join("");
+  const people=rows.map(row=>{
+   const {key,spec,role,workplace,assignment}=row,id=key.slice(7),record=ops.person(farm,key);
+   const business=ops.department(key),hours=business?ops.opening(farm,business):null;
+   const wage=ops.workforceWage(farm,key,ops.payInfo(farm,key,spec.dailyWage).wage);
+   const products=key.startsWith("bakery:")?(id==="baker"?Object.keys(bakery.RECIPES):Object.keys(bakery.PROCESSING)):[];
+   const training=(skills,index)=>{
+    const options=products.filter(product=>!skills.includes(product)).flatMap(product=>{
+     const quote=bakery.skillQuote(farm,id,product,index);
+     return quote?[{product,quote}]:[];
+    });
+    return options.length?`<details><summary>Sponsored qualifications</summary>${options.map(({product,quote})=>
+     `<div class="workforce-slot"><small>${bakery.qualificationName(product)} · ${Math.ceil(quote.duration/1000)}s off duty</small>
+      ${priced(farm,"skill",id+"|"+product+(index===undefined?"":"|"+index),"Train "+coin(quote.price),quote.price,quote.blockers)}</div>`).join("")}</details>`:"";
+   };
+   const transfers=ops.transferOptions(farm,key).map(to=>{
+    const next=ops.workforceWage(farm,key,ops.payInfo(farm,key,bakery.STAFF[to].dailyWage).wage);
+    return `<div><small>Day wage ${coin(wage)} → ${coin(next)}</small>${button("employee-transfer",key+"|"+to,"Transfer to "+bakery.STAFF[to].workplace)}</div>`;
+   }).join("");
+   const coverage=hours?ops.SHIFTS.flatMap((shift,index)=>{
+    if(index===0&&!(record.leaveUntil>farm.dayClock)&&!farm.operations.workforce.extra[key]?.[index])return [];
+    if(index>hours.level)return [];
+    const hired=farm.operations.workforce.extra[key]?.[index],quote=ops.coverageQuote(farm,key,index);
+    return [`<div class="workforce-slot"><small>${shift.name} · ${shift.label} · ${coin(quote.wage)} / shift
+     ${hired?(hired.paidUntil>farm.dayClock?" · Paid":" · Cover hired"):" · Vacancy"}</small>
+     ${hired?.skills?.length?`<small>Qualified · ${hired.skills.map(bakery.qualificationName).join(", ")}</small>`:""}
+     ${hired?training(hired.skills||[],index):""}
+     ${hired?button("cover-dismiss",key+"|"+index,"Release cover"):
+      priced(farm,"cover",key+"|"+index,"Hire cover "+coin(quote.fee),quote.fee,quote.blockers)}</div>`];
+   }).join(""):"";
+   return card(safe(spec.name),`<small>${role} · ${workplace||"Farm"}</small>
+    <small>${statusNames[row.status]||row.status} · Day shift · ${coin(wage)} / day · Promotion ${record.promotion||0}/2</small>
+    <small>Qualifications · ${assignment.length?assignment.map(bakery.qualificationName).join(", "):"Core duties"}</small>
+    <small>${farm.operations.staff[key]?.shifts||0} paid shifts · ${farm.operations.staff[key]?.busy||0} tracked tasks</small>
+    ${record.leaveUntil>farm.dayClock?`<small>Leave ends Day ${rules.dayNumber(record.leaveUntil)} at 09:00</small>`:""}
+    ${record.skillUntil>farm.dayClock?`<small>Training in ${bakery.qualificationName(record.skill)} · ${Math.ceil((record.skillUntil-farm.dayClock)/1000)}s left</small>`:""}
+    ${coverage}
+    ${training(assignment)}`,transfers,key);
+  }).join("");
+  const inbox=requests.map(request=>card(safe(request.employee)+" · "+request.label,`<small>${safe(request.description)}</small>`,
+   ["approve","decline","defer"].map(action=>button("workforce-request",action+"|"+request.code,action[0].toUpperCase()+action.slice(1))).join(""),request.code)).join("");
+  return `<h3>${clock.text} · ${clock.name} shift</h3><h3>HR inbox · ${requests.length}</h3>${inbox||"<p>No pending requests.</p>"}
+   <h3>Operating hours</h3>${hours}<h3>Employees and coverage</h3>${people||"<p>No employees hired.</p>"}`;
  }
  function farmHistory(worker,key,farm){
   return worker.hired&&farm.business.reports.some(report=>report.worker===key);
@@ -329,7 +381,7 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    ${uninsured?`<small>Uninsured loaded cargo · ${coin(cargoRisk.cargo)} · ${button("alert","finance|estate-vehicle","View cover")}</small>`:""}
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
-   ${hired?`<small>${hired.name} · ${driver.trips||0} trips completed · on shift until dawn</small>`:"<small>Daily contracts end at dawn.</small>"}`)+options+
+   ${hired?`<small>${hired.name} · ${driver.trips||0} trips completed · day shift</small>`:"<small>Contractors load during the day shift.</small>"}`)+options+
    (rules.ownsCarrier(farm,4)?card(tractor.name||"Farm tractor",tractor.next?`
      ${travelImprovement>0?`<small>${travelImprovement}% less time on the same route</small>`:""}
      ${change("Load animation",seconds(motion.loadAnimation),seconds(nextMotion.loadAnimation))}
@@ -369,20 +421,25 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   const done=farm.production.commercial.done;
   if(!offers.length)return card("Commercial buyers",`<small>Completed ${done} · Reputation ${business.score(farm)}/100</small>
    <small>Qualify with 24 beds, reputation ${farm.market.tier===2?56:60}+, and sustained profitable trading across at least three departments.</small>`);
+  const open=window.SunpatchMarket.openForTrade(farm);
   return offers.map(order=>{
   const lines=Object.entries(order.items).map(([id,qty])=>{
    const minimum=production.contractGrades(order,id),stock=production.sum(production.allocate(production.grades(farm,"market",id),qty,minimum));
    return `<small>${resource(id)} ${production.product(id).name} · ${stock}/${qty} · ${minimum}</small>`;
   }).join("");
   return card(safe(order.name),`<small>Delivery before dawn Day ${order.due} · ${coin(order.reward)}</small>${lines}`,
-   order.accepted?button("contract","fulfil","Deliver order")+button("contract","cancel","Release order"):button("contract","accept|"+order.key,"Accept order"));
+   (order.accepted?button("contract","fulfil","Deliver order",!open)+button("contract","cancel","Release order"):button("contract","accept|"+order.key,"Accept order",!open))+
+   (open?"":"<small>Market closed. The next staffed opening is scheduled from 09:00.</small>"));
   }).join("");
  }
  function render(){
   if(!dialog.open)return;
   const farm=getFarm();
-  const views={overview:renderOverview,staff:renderStaff,fields:renderFields,transport:renderTransport,finance:renderFinance,incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts};
+  const views={overview:renderOverview,staff:renderStaff,workforce:renderWorkforce,fields:renderFields,transport:renderTransport,finance:renderFinance,incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts};
   const html=views[tab]?views[tab](farm):Object.keys(ops.assets(farm)).map(id=>serviceCard(farm,id)).join("");
+  const inbox=dialog.querySelector('[data-value="workforce"]');
+  const count=ops.requests(farm).length,label=count?"Workforce · "+count:"Workforce";
+  if(inbox.textContent!==label)inbox.textContent=label;
   const result=html||"<p>Equipment appears here after you buy it.</p>";
   if(result===previous)return;
   previous=result;
@@ -439,6 +496,20 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
    return;
   }
   let result;
+  if(op==="hours")result=ops.upgradeHours(farm,value);
+  if(op==="cover"||op==="cover-dismiss"){
+   const [key,index]=value.split("|");
+   result=(op==="cover"?ops.hireCoverage:ops.dismissCoverage)(farm,key,Number(index));
+  }
+  if(op==="employee-transfer")result=ops.transferEmployee(farm,...value.split("|"));
+  if(op==="skill"){
+   const [employee,product,shift]=value.split("|");
+   result=bakery.trainSkill(farm,employee,product,shift===undefined?undefined:Number(shift));
+  }
+  if(op==="workforce-request"){
+   const [decision,...code]=value.split("|");
+   result=ops.decideRequest(farm,code.join("|"),decision);
+  }
   if(op==="borrow")result=business.borrow(farm,value);
   if(op==="payment"||op==="settle")result=business.payLoan(farm,value,op==="settle");
   if(op==="restructure")result=business.restructure(farm,value);

@@ -5,28 +5,30 @@ const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const amount=/(?:🪙|🟡)\s*[+\-−]?\s*\d+(?:[,\.\u00a0\u202f]\d+)*|[+\-−]?\d+(?:[,\.\u00a0\u202f]\d+)*(?:\s+gold\b|\s*🪙|[-‑]coin\b)/gi;
 const coinPath="/games/sunpatch-simple/sprites/gold_coin.webp";
 const phases=[
- [0,"Dawn",251,169,119,.19,1.02,.27],
- [.17,"Morning",255,225,177,.07,1.03,0],
- [.36,"Midday",255,248,202,.02,1.02,0],
- [.55,"Afternoon",250,198,125,.09,1,0],
- [.71,"Sunset",241,137,88,.22,.94,.25],
+ [0,"Night",45,60,116,.26,.85,1],
+ [.23,"Dawn",251,169,119,.19,1.02,.27],
+ [.34,"Morning",255,225,177,.07,1.03,0],
+ [.50,"Midday",255,248,202,.02,1.02,0],
+ [.62,"Afternoon",250,198,125,.09,1,0],
+ [.75,"Sunset",241,137,88,.22,.94,.25],
  [.83,"Evening",62,77,137,.24,.86,.8],
  [.94,"Night",45,60,116,.26,.85,1],
- [1,"Dawn",251,169,119,.19,1.02,.27]
+ [1,"Night",45,60,116,.26,.85,1]
 ];
 function showDay(clock,duration){
  const progress=(clock%duration)/duration;
- const index=phases.findIndex((phase,i)=>i<phases.length-1&&progress<phases[i+1][0]);
- const from=phases[index],to=phases[index+1],blend=(progress-from[0])/(to[0]-from[0]);
+ const daylight=(progress+9/24)%1;
+ const index=phases.findIndex((phase,i)=>i<phases.length-1&&daylight<phases[i+1][0]);
+ const from=phases[index],to=phases[index+1],blend=(daylight-from[0])/(to[0]-from[0]);
  const [r,g,b,opacity,light,windows]=from.slice(2).map((n,i)=>n+(to[i+2]-n)*blend);
  const sky=document.getElementById("stage"),hud=document.getElementById("farmDay");
  sky.style.setProperty("--day-tone",`rgba(${r|0},${g|0},${b|0},${opacity.toFixed(3)})`);
  sky.style.setProperty("--day-light",light.toFixed(3));
  hud.style.setProperty("--day-progress",`${(progress*100).toFixed(2)}%`);
- const label=`Day ${Math.floor(clock/duration)+1} · ${from[1]}`;
+ const time=window.SunpatchSimple.operations.clock({dayClock:clock}).text;
+ const label=`Day ${Math.floor(clock/duration)+1} · ${time}`;
  if(hud.title!==label){hud.title=label;hud.setAttribute("aria-label",label);}
- const symbol=index>=5?"☾":"☀";
- if(hud.firstElementChild.textContent!==symbol)hud.firstElementChild.textContent=symbol;
+ if(hud.firstElementChild.textContent!==time)hud.firstElementChild.textContent=time;
  return windows;
 }
 function gold(value,source){

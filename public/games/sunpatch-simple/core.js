@@ -193,7 +193,8 @@ function upgradeHouse(s){
 function housingCapacity(s){return HOUSE_TIERS[s.farmhouse]?.slots??0;}
 function housingUsed(s){
  const staff=Object.values(s.bakery?.staff||{});
- return [...(s.relief||[]),...staff].filter(worker=>worker?.hired===true).length;
+ return [...(s.relief||[]),...staff].filter(worker=>worker?.hired===true).length+
+  Object.values(s.operations?.workforce?.extra||{}).reduce((total,slots)=>total+Object.keys(slots).length,0);
 }
 function reliefStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field))return "locked";

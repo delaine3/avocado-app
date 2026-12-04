@@ -653,7 +653,7 @@ test("the hauler requires a vehicle and a paid shift, and can be dismissed",()=>
  assert.equal(s.coins,farm.SEED_COST);
  assert.equal(farm.hireHauler(s,1000).ok,false);
  const until=farm.dayEnd(1000);
- assert.equal(farm.haulerStatus(s,until-1),"working");
+ assert.equal(farm.haulerStatus(s,until-1),"offshift");
  assert.equal(farm.payHauler(s,until-1),false);
  assert.equal(farm.haulerStatus(s,until),"unpaid");
  assert.equal(farm.payHauler(s,until),false);
@@ -822,7 +822,7 @@ test("navigation reaches the exact open approach beside a blocked grid point",()
 });
 
 test("farmhouse relief capacity is additive and wages stay separate from expenses",()=>{
- const s=farm.initial(),now=Date.now(),day=farm.ledgerDay(s);
+ const s=farm.initial(),now=1000,day=farm.ledgerDay(s);
  s.unlocked=18;s.coins=30000;
  assert.equal(farm.hireRelief(s,0,now).ok,false);
  assert.ok(farm.upgradeHouse(s).ok);

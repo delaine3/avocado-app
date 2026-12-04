@@ -252,3 +252,7 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 .stock-inventory[hidden] {display:none;}
 .station-actions {display:flex; align-items:center; justify-content:space-between; gap:6px;}
 .station-actions .production-building {max-height:35px; overflow:hidden;}
+
+#farmDay {width:46px;border-radius:12px;}
+#farmDay span {width:40px; font-size:11px; border-radius:8px; font-variant-numeric:tabular-nums;}
+.workforce-slot {margin-block:5px;padding:5px;background:#f7e5b9;border-radius:6px;}
