@@ -314,3 +314,18 @@ test("full animal storage stops new feeding and collection respects pantry room"
  assert.equal(state.bakery.livestock.coop.stored,0);
  assert.equal(state.market.stock.eggs,tier.capacity-1);
 });
+
+test("the shared bake estimate matches the occupied oven's timer with equipment modifiers",()=>{
+ const state=open(farm());
+ const recipe="carrotCake";
+ state.bakery.licenses[recipe]=true;
+ state.market.stock.carrot=20;
+ state.bakery.pantry={flour:20,sugar:20,milk:20,eggs:20};
+ const normal=bakery.bakeDuration(state,recipe);
+ state.operations.equipment["oven:0"]={wear:72,grade:0,age:0};
+ const worn=bakery.bakeDuration(state,recipe);
+ assert.ok(worn>normal);
+ const result=bakery.bake(state,recipe);
+ assert.ok(result.ok);
+ assert.equal(result.job.dueAt-result.job.startedAt,worn);
+});

@@ -149,10 +149,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    if(meter){meter.max=order.dueAt-order.createdAt;meter.value=Math.max(0,order.dueAt-state.clock);}
   }
 
-  update(prep,[selected,state.level,state.products[selected]||0].join(":"),()=>{
+  const bakeSeconds=recipe?Math.ceil(bakery.bakeDuration(farm,selected)/1000):0;
+  update(prep,[selected,bakeSeconds,state.products[selected]||0].join(":"),()=>{
    if(!recipe)return [make("span","kitchen-empty","Choose a recipe")];
    const name=make("strong","",recipe.name);
-   const time=Math.ceil(recipe.bakeMs*tier.bakeMultiplier/1000),count=state.products[selected]||0;
+   const time=bakeSeconds,count=state.products[selected]||0;
    const details=make("span","kitchen-batch",`×${recipe.yield} · ${time}s`);
    details.setAttribute("aria-label",`${recipe.yield} per batch, ${time} seconds`);
    const stock=make("span","kitchen-batch",`${count} on rack`);
@@ -160,21 +161,28 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   });
   const counts=inputs.map(item=>stock(farm,item));
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
-  update(ingredients,JSON.stringify([selected,phase,added,counts,lots,useBest]),()=>inputs.map((item,i)=>{
-   const {id,qty}=item,complete=added.includes(i),available=counts[i]>=qty;
+  update(ingredients,selected,()=>inputs.map(({id,qty},i)=>{
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    const button=touch("pour",i,`Add ${qty} ${name}`,"kitchen-ingredient");
+   const chip=make("span","kitchen-quantity");
+   chip.append(picture(id,34),make("b"));button.append(chip);
+   return button;
+  }));
+  inputs.forEach(({id,qty},i)=>{
+   const button=ingredients.children[i],complete=added.includes(i),available=counts[i]>=qty;
+   const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    button.disabled=complete||phase!=="ingredients";
    button.dataset.added=String(complete);
    button.dataset.missing=String(!available&&!complete);
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
    const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
    button.title=complete?`${name} in bowl`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
+   button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
-   const chip=make("span","kitchen-quantity");
-   chip.append(picture(id,34),make("b","",complete?"✓":String(qty)));button.append(chip);
-   return button;
-  }));
+   else delete button.dataset.quality;
+   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}`;
+   if(quantity.textContent!==label)quantity.textContent=label;
+  });
   update(mix,JSON.stringify([selected,phase,added,stirs]),()=>{
    if(!recipe)return [];
    const ready=added.length===inputs.length;

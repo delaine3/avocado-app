@@ -1781,7 +1781,7 @@ class LittleFarm extends Phaser.Scene{
      save();this.marketSavedAt=state.market.clock;
     }
     if(changes.changed||baking.changed){
-     this.renderHUD();marketUI.render(changes.events);bakeryUI.render(baking.events);
+     this.renderHUD();marketUI.render(changes.events);
     }
    }
   }

@@ -221,13 +221,14 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 
 .field-upgrade section > button { min-height:44px; padding:5px 9px; font-size:.84rem; }
 #bakeryDialog[open] {display:flex; flex-direction:column; padding:0; overflow:hidden; box-sizing:border-box;}
+#bakeryDialog .sunpatch-dialog-bar {block-size:46px; grid-template-rows:minmax(0,1fr);}
 #bakeryDialog .bakery-title {grid-column:2; grid-row:1; min-width:0;}
+#bakeryDialog .bakery-title h2 {white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
 #bakeryDialog .bakery-subtitle {font-size:.76rem; margin:0;}
 #bakeryDialog .bakery-chrome .bakery-tabs {margin:6px 0 0; grid-template-columns:none; grid-auto-flow:column;
  grid-auto-columns:minmax(max-content,1fr); overflow-x:auto; scrollbar-width:thin;}
 #bakeryDialog .bakery-chrome .bakery-tabs button {padding-inline:8px; white-space:nowrap;}
 #bakeryDialog .bakery-panels {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:6px 12px 12px;}
-#bakeryDialog > .bakery-notice:not([hidden]) {margin:0; padding:4px 12px;}
 
 .homestead[open],.production-room[open] {
  display:flex; flex-direction:column; overflow:hidden; padding:0; box-sizing:border-box;

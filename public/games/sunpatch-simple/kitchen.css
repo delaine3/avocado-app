@@ -51,6 +51,7 @@
 .kitchen-ingredient[data-added=true] {background:#d5d59f;opacity:.56;box-shadow:none;}
 .kitchen-ingredient[data-missing=true] {border-color:#a45342;background:#eac4af;}
 .kitchen-quantity {position:relative;display:inline-grid;place-items:center;min-width:25px;}
+.kitchen-ingredient .kitchen-quantity > b {position:static;white-space:nowrap;font-variant-numeric:tabular-nums;}
 .kitchen-quantity img {object-fit:contain;}
 .kitchen-quantity b {position:absolute;bottom:0;right:-1px;padding:0 3px;font-size:10px;background:#fff3d2;color:#624030;border-radius:5px;line-height:14px;}
 .kitchen-mixing {display:flex;align-items:center;justify-content:center;}
