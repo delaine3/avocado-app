@@ -219,14 +219,16 @@ function create(rules){
    (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0));
   let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
    (specs()?.heldIngredient(farm,"market",id)||0));
-  let next=farm.production.splitNext[id]===true;
+  let next=farm.production.splitNext[id]===true,queuedStorage=0;
   const facility=reserveJobs&&specs()?.PROCESSING[id]?.facility;
   if(facility)for(const job of farm.bakery.factories[facility].jobs){
    if(job.product!==id)continue;
    const plan=splitPlan(job.count,stored,market,next,job.destination||"pantry");
    stored-=plan.storage;market-=plan.market;next=plan.next;
+   if(plan.storage+plan.market<job.count)break;
+   queuedStorage+=plan.storage;
   }
-  return {storage:stored,market,next};
+  return {storage:stored,market,next,queuedStorage};
  }
  function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true){
   const room=outputRooms(farm,id,storage,reserveJobs);

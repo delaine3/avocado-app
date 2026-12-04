@@ -243,8 +243,12 @@ function normalize(raw){
  for(const id of Object.keys(STAFF)){
   const saved=raw.staff?.[id];
   if(saved?.hired!==true)continue;
+  const assignment=validAssignment(id,saved.assignment)?saved.assignment:"";
+  // Blank assignments from before the Creamery default shipped were never marked as intentional.
+  const assignmentPaused=id==="creamOperator"&&!assignment&&saved.assignmentPaused===true;
   state.staff[id]={hired:true,paidUntil:integer(saved.paidUntil,0,8.64e15,0),
-   assignment:validAssignment(id,saved.assignment)?saved.assignment:"",
+   assignment:id==="creamOperator"&&!assignment&&!assignmentPaused?"cream+butter":assignment,
+   ...(assignmentPaused?{assignmentPaused}:{}),
    rotation:integer(saved.rotation,0,1,0),nextAt:integer(saved.nextAt,0,limit,0)};
  }
  return state;
@@ -298,8 +302,7 @@ function upgradeCoop(farm){return upgradeLivestock(farm,"coop","upgradeCoop");}
 
 function pantryCapacity(farm){return PANTRY_TIERS[farm.bakery.pantryLevel].capacity;}
 function queuedIngredient(farm,id){
- const factory=farm.bakery.factories[PROCESSING[id]?.facility];
- return factory?.jobs.reduce((sum,job)=>sum+(job.product===id&&job.destination!=="split"?job.count:0),0)||0;
+ return production.outputRooms(farm,id).queuedStorage;
 }
 function pantryRoom(farm,id){return production.outputRooms(farm,id).storage;}
 function pantryHasSpace(farm,id,quantity){return quantity<=pantryRoom(farm,id);}
@@ -409,12 +412,12 @@ function assignedProducts(worker){
 function operator(farm,facility,product=farm.bakery.factories[facility]?.jobs[0]?.product,delegated=false){
  const state=farm.bakery.staff;
  const dedicated=operatorIds().find(id=>STAFF[id].facility===facility&&staffStatus(farm,id)==="working"&&
-  assignedProducts(state[id]).some(id=>!product||id===product));
+  assignedProducts(state[id]).some(assigned=>!product||assigned===product));
  if(dedicated)return dedicated;
  if(staffStatus(farm,"processor")!=="working")return "";
  const backup=operatorIds().some(id=>STAFF[id].facility===facility&&state[id].hired&&
   assignedProducts(state[id]).some(id=>!product||id===product));
- return delegated||farm.production.delegated[facility]||backup||PROCESSING[state.processor.assignment]?.facility===facility?"processor":"";
+ return delegated||backup||PROCESSING[state.processor.assignment]?.facility===facility?"processor":"";
 }
 function automationSpend(farm){
  const settings=farm.operations.workshops,date=rules.dayNumber(farm.dayClock);
@@ -428,7 +431,8 @@ function automationBlock(farm,quote){
 }
 function operatorWork(farm,id,activeDepartment){
  const worker=farm.bakery.staff[id],state=farm.bakery;
- if(staffStatus(farm,id)!=="working")return {reason:"Off shift"};
+ const shift=staffStatus(farm,id);
+ if(shift!=="working")return {reason:shift==="training"?"In training":shift==="unpaid"?"Off shift · wage unpaid":"Not hired"};
  const assigned=assignedProducts(worker),offset=worker.rotation||0;
  const products=assigned.slice(offset).concat(assigned.slice(0,offset));
  const requests=Object.values(farm.production.delegated).filter(job=>operator(farm,PROCESSING[job.product].facility,job.product,true)===id);
@@ -442,12 +446,13 @@ function operatorWork(farm,id,activeDepartment){
   let block;
   if(facility===activeDepartment)block={reason:"Player operating this line"};
   else if(operator(farm,facility,product,Boolean(delegated))!==id)block={reason:"Dedicated operator on shift"};
-  else if(farm.production.delegated[facility]&&!delegated)block={reason:"Finishing an ingredient request"};
   else block=processingBlock(farm,product,delegated?"pantry":"split");
   const budget=!delegated&&automationBlock(farm,quote);
   if(!block&&budget)block={reason:budget};
   if(!block)return {...work,reason:"Ready to make "+INGREDIENTS[product].name,ready:true};
-  blocked??={...work,...block};
+  if(!blocked||blocked.delegated&&!delegated)blocked={...work,...block};
+  else if(id==="creamOperator"&&!delegated&&blocked.product!==product&&blocked.reason!==block.reason)
+   blocked={...blocked,reason:INGREDIENTS[blocked.product].name+": "+blocked.reason+" · "+INGREDIENTS[product].name+": "+block.reason};
  }
  return blocked||{reason:id==="processor"?"Available for delegated requests":"Choose a product"};
 }
@@ -459,7 +464,7 @@ function processingBlock(farm,product,destination="split"){
  if(rules.operations.condition(farm,quote.facility).broken)return {reason:"Equipment broken",requirement:{type:"condition",id:quote.facility,amount:1}};
  if(building.jobs.length>=tier.queue)return {reason:"Queue full"};
  for(const [from,items] of [["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve||{}]])for(const [id,amount] of Object.entries(items)){
-  if((production.stock(farm,from)[id]||0)<amount)return {reason:"Need "+(rules.CROPS[id]?.name||INGREDIENTS[id].name),requirement:{type:"resource",id,from,amount}};
+  if((production.stock(farm,from)[id]||0)<amount)return {reason:"Need "+(amount-(production.stock(farm,from)[id]||0))+" more "+(rules.CROPS[id]?.name||INGREDIENTS[id].name).toLowerCase(),requirement:{type:"resource",id,from,amount}};
  }
  if(!enoughCoins(farm,quote.price))return {reason:"Insufficient batch funds"};
  const room=production.outputRooms(farm,product);
@@ -589,7 +594,7 @@ function tickFactories(farm,events,elapsed,activeDepartment){
     rules.operations.use(farm,id,2,building.tier>=3 ? .75 : 1);
     events.push({type:"factory-ready",facility:id});
    }
-   const staffed=operator(farm,id,job.product,true);
+   const staffed=operator(farm,id,job.product,true)||operator(farm,id,"");
    if(activeDepartment===id||job.manual&&!staffed)break;
    const result=collectProcess(farm,id);
    if(!result.ok)break;
@@ -944,6 +949,9 @@ function assignStaff(farm,id,value){
  if(value&&id==="baker"&&!farm.bakery.licenses[value])return fail("Unlock this recipe to assign it.");
  if(value&&operatorIds().includes(id)&&!farm.bakery.factories[STAFF[id].facility||PROCESSING[value].facility].tier)return fail("Build this factory to assign it.");
  staff.assignment=value;
+ if(id==="creamOperator"){
+  if(value)delete staff.assignmentPaused;else staff.assignmentPaused=true;
+ }
  staff.rotation=0;
  return {ok:true,action:"assignStaff",staff:id,message:value?"Work assignment saved.":"Automatic batches paused."};
 }

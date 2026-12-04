@@ -1976,7 +1976,7 @@ class LittleFarm extends Phaser.Scene{
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
   const crewActive=!paused&&focused;
-  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()));
+  this.updateMarket(t,dt,state.dayClock,focused&&(!paused||document.querySelector(".guide-task[open]")||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||homestead.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()));
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;

@@ -121,7 +121,7 @@ test("cash reserve and daily budget cap automation, confirmed work can use Oren 
  bakery.assignStaff(farm,"creamOperator","butter",12);
  assert.equal(bakery.operator(farm,"creamery","cream",true),"processor");
  assert.ok(bakery.delegation(farm,"cream",10,true).ok);
- assert.match(bakery.operatorWork(farm,"creamOperator").reason,/ingredient request/);
+ assert.equal(bakery.operatorWork(farm,"creamOperator").reason,"Daily workshop budget reached");
  assert.ok(bakery.delegation(farm,"sugar",8,true).ok);
  bakery.tick(farm,4000,0,false,"creamery");
  assert.equal(bakery.automationSpend(farm),18);
