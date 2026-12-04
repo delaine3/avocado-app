@@ -141,3 +141,64 @@ test("livestock staff feed from farm reserve and route each collection around a 
  assert.ok(qty(farm,"reserve","wheat")<10);
  assert.equal(farm.bakery.pantry.eggs,bakery.pantryCapacity(farm));
 });
+
+test("a legacy paid Ada with a blank assignment is restored, while explicit choices survive reload",()=>{
+ let farm=estate();
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ Object.assign(farm.bakery.staff.creamOperator,{assignment:"",target:0});
+ farm.operations.staff["bakery:creamOperator"].trained=2;
+ const paidUntil=farm.bakery.staff.creamOperator.paidUntil;
+ farm=reload(farm);
+ assert.equal(farm.bakery.staff.creamOperator.paidUntil,paidUntil);
+ assert.equal(farm.operations.staff["bakery:creamOperator"].trained,2);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+ assert.equal(bakery.operator(farm,"creamery","cream"),"creamOperator");
+ assert.equal(bakery.operator(farm,"creamery","butter"),"creamOperator");
+ assert.ok(run(farm,30000).some(event=>event.type==="processed"&&event.product==="butter"));
+ for(const assignment of ["cream","butter",""]){
+  assert.ok(bakery.assignStaff(farm,"creamOperator",assignment).ok);
+  farm=reload(farm);
+  assert.equal(farm.bakery.staff.creamOperator.assignment,assignment);
+ }
+ assert.equal(bakery.operatorWork(farm,"creamOperator").reason,"Choose a product");
+});
+
+test("an ingredient request uses only the queued pantry share",()=>{
+ const farm=estate();
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ assert.ok(bakery.startProcess(farm,"cream").ok);
+ assert.equal(production.outputRooms(farm,"cream").queuedStorage,2);
+ assert.equal(bakery.delegation(farm,"cream",2).batches,0);
+ const request=bakery.delegation(farm,"cream",5,true);
+ assert.equal(request.batches,1);
+ assert.equal(farm.bakery.factories.creamery.jobs[1].destination,"pantry");
+ run(farm,15500);
+ assert.equal(qty(farm,"pantry","cream"),7);
+ assert.equal(qty(farm,"market","cream"),3);
+});
+
+test("a blocked delegated cream request does not starve butter or spend unapproved fees",()=>{
+ const farm=estate();
+ farm.bakery.pantry.milk=1;
+ farm.market.stock.milk=2;
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.production.delegated.creamery={product:"cream",amount:10,remaining:2};
+ let work=bakery.operatorWork(farm,"creamOperator");
+ assert.equal(work.ready,true);
+ assert.equal(work.product,"butter");
+ const balance=farm.coins;
+ const events=run(farm,20000);
+ assert.deepEqual(events.filter(event=>event.type==="processed").map(event=>event.product),["butter"]);
+ assert.equal(qty(farm,"pantry","butter")+qty(farm,"market","butter"),4);
+ assert.equal(qty(farm,"market","milk"),1);
+ assert.equal(farm.coins,balance-22);
+ assert.equal(farm.production.delegated.creamery.remaining,2);
+ assert.match(bakery.operatorWork(farm,"creamOperator").reason,/Need 3 more milk/);
+ farm.market.stock.milk+=12;
+ work=bakery.operatorWork(farm,"creamOperator");
+ assert.equal(work.delegated.product,"cream");
+ assert.equal(work.ready,true);
+ assert.ok(run(farm,30000).some(event=>event.type==="processed"&&event.product==="cream"));
+ assert.equal(qty(farm,"pantry","cream"),10);
+ assert.equal(farm.production.delegated.creamery,undefined);
+});

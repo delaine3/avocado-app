@@ -1,7 +1,7 @@
 /* Small hands-on stations. The same rules serve manual and staffed production. */
 (function(){
 "use strict";
-const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.production;
+const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.production,market=window.SunpatchMarket;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
@@ -66,7 +66,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
    creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
    gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"]}[mode];
-  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?"Separating":"Grinding":"Idle";
+  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
    site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
    bakery.processingBlock(farm,id,destination)?.reason].filter(Boolean);
@@ -92,7 +92,8 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
    · Pantry ${farm.bakery.pantry[id]||0}/${bakery.pantryCapacity(farm)}
-   · Market ${farm.market.stock[id]||0}/${root.SunpatchMarket.stockCapacity(farm)}</p>
+   · Market ${farm.market.stock[id]||0}/${market.stockCapacity(farm)}</p>
+   ${mode==="creamery"?`<p>Ada · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
    ${broken?action("repair","Service equipment"):""}
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
@@ -173,7 +174,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   notice.textContent=result.message||"";
   if(result.ok){
    onChange(result);render();
-   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?(mode==="mill"?"wheat":"sugarcane"):id,event.clientX,event.clientY);
+   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:"wheat",sugarworks:"sugarcane",creamery:"milk",gristmill:"corn"}[mode]:id,event.clientX,event.clientY);
   }
  });
  function open(id,requested,directed){
