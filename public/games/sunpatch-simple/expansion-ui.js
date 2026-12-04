@@ -60,11 +60,7 @@
 
    text("bakeryUpgradeSummary",farm.bakery.level?bakery.BAKERY_TIERS[farm.bakery.level].name:`Build for ${coins(bakery.BAKERY_TIERS[1].price)}`);
    text("openBakeryBtn",farm.bakery.level?"Bakery":"Bakery plans");
-   const worker=rules.PLANTERS[field],status=rules.planterStatus(farm,field);
-   text("planterUpgradeTitle",`${andField.shortName} planter`);
-   text("planterUpgradeSummary",status==="locked"?`Available at ${worker.unlockAt} beds`:
-    farm.planters[field].hired?`${worker.name} · ${status==="working"?"On shift":"Off shift"}`:`${worker.name} · ${coins(worker.dailyWage)} per day`);
-   text("openPlanterBtn",farm.planters[field].hired?"Manage planter":"Hire planter");
+
   }
 
   function renderPlanter(farm){
@@ -130,7 +126,6 @@
   $("upgradeMarketBtn").addEventListener("click",()=>act("farmUpgradeMessage",market.upgradeMarket));
   $("openFactoriesBtn").addEventListener("click",()=>{upgrades.close();openBakery("factories");});
   $("openBakeryBtn").addEventListener("click",()=>{upgrades.close();openBakery("upgrades");});
-  $("openPlanterBtn").addEventListener("click",()=>{upgrades.close();showPlanter(field);});
   $("closePlanter").addEventListener("click",()=>planter.close());
   $("hirePlanterBtn").addEventListener("click",()=>act("planterMessage",rules.hirePlanter));
   $("assignPlanterBtn").addEventListener("click",()=>act("planterMessage",(farm,index)=>rules.assignPlanter(farm,index,draft)));

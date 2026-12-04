@@ -290,7 +290,7 @@ test("a v16 save retains liens, staff, equipment, pantry stock, and the current 
  ops.wear(farm,"tractor",38);
  farm.version=16;delete farm.production;delete farm.operations.driver.tier;delete farm.operations.driver.trips;
  const modern=reload(farm);
- assert.equal(modern.version,18);
+ assert.equal(modern.version,19);
  assert.deepEqual(modern.business.loans,farm.business.loans);
  assert.equal(modern.bakery.staff.coop.hired,true);
  assert.equal(modern.operations.driver.tier,"commercial");

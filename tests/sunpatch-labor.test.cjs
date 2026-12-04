@@ -101,36 +101,23 @@ test("legacy tractor migrates and fallback preserves trailers, grades, carried a
  t.diagnostic("Tractor → wheelbarrow → large basket. Switched through small basket and hands, delivered 78 items, then repaired tractor.");
 });
 
-test("cash reserve and daily budget cap automation, confirmed work can use Oren and resumes on another line",t=>{
+test("operators respect actual funds and Oren can cover a delegated request",()=>{
  const farm=estate();
  for(const id of ["millOperator","creamOperator","processor"])assert.ok(bakery.hireStaff(farm,id).ok);
- bakery.assignStaff(farm,"millOperator","flour",18);
- bakery.assignStaff(farm,"processor","flour",18);
+ bakery.assignStaff(farm,"millOperator","flour");
+ bakery.assignStaff(farm,"processor","flour");
  assert.match(bakery.operatorWork(farm,"processor").reason,/Dedicated/);
- farm.operations.workshops.reserve=5000;
- farm.coins=5010;
+ farm.coins=17;
  bakery.tick(farm,2000);
- assert.equal(bakery.operatorWork(farm,"millOperator").reason,"Cash reserve");
+ assert.equal(bakery.operatorWork(farm,"millOperator").reason,"Insufficient batch funds");
  assert.equal(farm.bakery.factories.mill.jobs.length,0);
  farm.coins=30000;
- farm.operations.workshops.budget=18;
- bakery.tick(farm,2000);bakery.tick(farm,2000);
- assert.equal(bakery.automationSpend(farm),18);
- assert.equal(bakery.operatorWork(farm,"millOperator").reason,"Daily workshop budget reached");
- assert.equal(bakery.operator(farm,"creamery","cream",true),"creamOperator");
- bakery.assignStaff(farm,"creamOperator","butter",12);
+ bakery.assignStaff(farm,"creamOperator","butter");
  assert.equal(bakery.operator(farm,"creamery","cream",true),"processor");
  assert.ok(bakery.delegation(farm,"cream",10,true).ok);
- assert.equal(bakery.operatorWork(farm,"creamOperator").reason,"Daily workshop budget reached");
  assert.ok(bakery.delegation(farm,"sugar",8,true).ok);
  bakery.tick(farm,4000,0,false,"creamery");
- assert.equal(bakery.automationSpend(farm),18);
  assert.equal(farm.bakery.factories.sugarworks.jobs.length,2);
- bakery.tick(farm,4000);
- assert.equal(farm.bakery.factories.creamery.jobs.length,2);
- rules.advanceDay(farm,DAY,true);
- assert.equal(bakery.automationSpend(farm),0);
- t.diagnostic("No automated spend at 5,010 cash with a 5,000 reserve; spent exactly 18 within the daily cap.");
 });
 
 test("staffing and worn equipment modestly affect incident exposure, training and hardship reduce it",t=>{
@@ -185,7 +172,7 @@ test("Oren can cover an assigned line across workshops when its regular operator
  assert.equal(bakery.operatorWork(farm,"processor").facility,"sugarworks");
  bakery.tick(farm,2000);
  assert.equal(farm.bakery.factories.sugarworks.jobs.length,1);
- assert.equal(bakery.automationSpend(farm),bakery.PROCESSING.flour.price+bakery.PROCESSING.sugar.price);
+ assert.equal(farm.bakery.factories.mill.jobs[0].product,"flour");
 });
 
 test("operators surface real shortages and the existing resolver understands the exact missing stock",()=>{
@@ -204,5 +191,5 @@ test("operators surface real shortages and the existing resolver understands the
  assert.equal(guide.route(farm,bakery.operatorWork(farm,"sugarOperator").requirement).tab,"service");
  const restored=rules.normalize(JSON.parse(JSON.stringify(farm)));
  assert.deepEqual(restored.bakery.staff.sugarOperator,farm.bakery.staff.sugarOperator);
- assert.deepEqual(restored.operations.workshops,farm.operations.workshops);
+ assert.equal(restored.operations.workshops,undefined);
 });

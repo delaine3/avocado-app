@@ -6,7 +6,7 @@ const rules=require("../public/games/sunpatch-simple/core.js");
 require("../public/games/sunpatch-simple/market-core.js");
 const bakery=require("../public/games/sunpatch-simple/bakery-core.js");
 
-const NOW=Date.UTC(2026,11,2,10);
+const NOW=1000;
 function estate(level=3){
  return {...rules.initial(),coins:200000,unlocked:48,harvests:160,
   farmhouse:rules.HOUSE_TIERS.length-1,bakery:{...bakery.initial(),level}};

@@ -21,8 +21,8 @@ function payAll(s){
  return [farm.payFieldWorkers(s),farm.payPlanters(s),farm.payHauler(s),farm.payRelief(s),market.payWorker(s),bakery.tickPayroll(s)];
 }
 
-test("15 minutes of active time renews every staff type exactly once",()=>{
- const s=estate(),day=15*60*1000;
+test("25 minutes of active time renews every staff type exactly once",()=>{
+ const s=estate(),day=25*60*1000;
  assert.equal(farm.WORKER_DAY_MS,day);
  hireAll(s);
  const wages=s.ledger["day-1"].wages,balance=s.coins;

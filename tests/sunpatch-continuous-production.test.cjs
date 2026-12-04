@@ -114,19 +114,15 @@ test("market receives crop output only after physical delivery and alternates si
  assert.equal(farm.crates[0].cargo.corn,undefined);
 });
 
-test("legacy default limits are removed but configured spending limits still block work",()=>{
+test("legacy workshop limits are discarded and production can spend its exact available cash",()=>{
  let farm=estate();
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
- Object.assign(farm.operations.workshops,{reserve:5000,budget:1500});
+ farm.operations.workshops={reserve:5000,budget:1,configured:true};
  farm=reload(farm);
- assert.equal(farm.operations.workshops.reserve,0);
- assert.equal(farm.operations.workshops.budget,0);
- Object.assign(farm.operations.workshops,{reserve:5000,budget:1500,configured:true});
- farm=reload(farm);
- assert.equal(farm.operations.workshops.budget,1500);
- farm.operations.workshops.budget=1;
- assert.equal(bakery.operatorWork(farm,"creamOperator").reason,"Daily workshop budget reached");
- assert.equal(run(farm,5000).length,0);
+ assert.equal(farm.operations.workshops,undefined);
+ farm.coins=bakery.PROCESSING.cream.price;
+ assert.ok(run(farm,5000).some(event=>event.type==="process-start"));
+ assert.equal(farm.coins,0);
 });
 
 test("livestock staff feed from farm reserve and route each collection around a full pantry",()=>{

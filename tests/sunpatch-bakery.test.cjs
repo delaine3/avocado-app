@@ -66,14 +66,14 @@ test("purchased livestock automation migrates to equipment used only by paid sta
  old.bakery.dairyLevel=2;old.bakery.coopLevel=2;
  old.bakery.livestock={dairy:{animals:2,stored:2,automatic:true},coop:{animals:4,stored:3,automatic:true}};
  old.bakery.nextMilkAt=1000;
- old.bakery.staff.coop={hired:true,paidUntil:farmRules.WORKER_DAY_MS};
+ old.bakery.staff.coop={hired:true,paidUntil:900000};
  old.market.stock={wheat:12};
  const migrated=farmRules.normalize(old);
  const {bakery:saved}=migrated;
  assert.deepEqual(saved.livestock,{dairy:{animals:2,stored:2,equipment:true},coop:{animals:4,stored:3,equipment:true}});
  assert.equal(saved.nextMilkAt,1000);
  assert.equal(migrated.coins,old.coins);
- assert.equal(migrated.dayClock,42000);
+ assert.equal(migrated.dayClock,70000);
  assert.equal(saved.staff.coop.paidUntil,farmRules.WORKER_DAY_MS);
  assert.equal(bakery.automateAnimals,undefined);
  bakery.tick(migrated,1000);
@@ -284,7 +284,7 @@ test("v10 livestock keep upgrades, animals, pantry and their pending batch",()=>
  const current=farm(),old={...current,version:10,carrier:4,trailers:3,loaded:100,loadedByCrop:{carrot:100},
   bakery:{level:2,dairyLevel:3,coopLevel:2,clock:6000,nextMilkAt:7000,nextEggAt:7500,pantry:{milk:5,eggs:4}}};
  const state=farmRules.normalize(old);
- assert.equal(state.version,18);
+ assert.equal(state.version,19);
  assert.equal(state.loaded,100);
  assert.equal(state.bakery.dairyLevel,3);
  assert.equal(state.bakery.coopLevel,2);

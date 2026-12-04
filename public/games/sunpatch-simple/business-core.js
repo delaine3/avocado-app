@@ -356,13 +356,16 @@ function create(rules){
   return group==="relief"?"field":group;
  }
  function metrics(farm,key,extra=0,practice=0){
-  const cover=ops().extraStaff(farm,key),person=ops().person(farm,key);
-  const type=profile(key),course=cover?null:farm.business.courses[key],staff=cover?null:farm.operations.staff[key];
+  const cover=ops().extraStaff(farm,key),borrowed=ops().coverIdentity(farm,key);
+  const identity=borrowed||key,person=ops().person(farm,identity);
+  const type=profile(key),course=cover&&!borrowed?null:farm.business.courses[identity],staff=cover&&!borrowed?null:farm.operations.staff[identity];
   const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)>=12;
-  const promotion=cover?0:person.promotion||0;
-  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07);
-  const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)));
-  return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2):0};
+  const promotion=cover&&!borrowed?0:person.promotion||0;
+  const prof=topic=>ops().proficiency(farm,key,topic);
+  const timing=Math.max(...["equipment","customers","animals","crops","logistics"].map(prof));
+  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04);
+  const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)*(1-prof("supervision")*.09)));
+  return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2-prof("safety")-prof("allergens")):0};
  }
  function courseInfo(farm,key,wage){
   const current=metrics(farm,key),next=metrics(farm,key,1),nextPractice=metrics(farm,key,0,1);

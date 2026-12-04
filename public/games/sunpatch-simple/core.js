@@ -5,7 +5,7 @@ const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
 const operationsModule=root.SunpatchOperations||require("./operations-core.js");
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=18, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=19, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, BAKERY_SAVE_VERSION=10, LEGACY_CRATE_CAPACITY=18;
 const HOUSE_SAVE_VERSION=11, ESTATE_SAVE_VERSION=12, LEGACY_FIELD_COUNT=4;
@@ -57,7 +57,7 @@ const CROPS={
  sugarcane:{name:"Sugarcane",singular:"sugarcane stalk",plural:"sugarcane stalks",icon:"🎋",seedCost:26,growthMs:19000,unitValue:31,yield:5,regrows:0,unlockAt:26,unlockPrice:520},
  wheat:{name:"Wheat",singular:"bundle of wheat",plural:"bundles of wheat",icon:"🌾",seedCost:10,growthMs:13500,unitValue:13,yield:6,regrows:0,unlockAt:32,unlockPrice:780}
 };
-const WORKER_DAY_MS=15*60*1000;
+const WORKER_DAY_MS=25*60*1000;
 const HOUSE_TIERS=[
  {name:"Farmhouse",price:0,beds:0,slots:0},
  {name:"Farmhouse & bunkroom",price:4800,beds:12,slots:1},
@@ -300,11 +300,37 @@ function migrateMarketCrops(raw){
  const orders=Array.isArray(raw.orders)?raw.orders.map(order=>order&&({...order,items:remap(order.items)})):raw.orders;
  return {...raw,stock:remap(raw.stock),orders};
 }
+// Preserve the calendar position and paid shift boundaries. Active machinery uses its own clock.
+function migrateDayClock(save){
+ const old=save.dayClock,scale=WORKER_DAY_MS/900000;
+ const day=value=>Math.round(value*scale);
+ const converted=structuredClone(save);
+ converted.dayClock=day(old);
+ const move=(row,key,mapper)=>{const stamp=row?.[key];if(stamp>0&&stamp<=1e12)row[key]=Math.max(0,mapper(stamp));};
+ const timer=stamp=>Math.round(converted.dayClock+stamp-old);
+ const ops=converted.operations,workforce=ops?.workforce;
+ const people=[...(converted.fieldWorkers||[]),...(converted.planters||[]),...(converted.relief||[]),
+  converted.hauler,converted.market?.worker,...Object.values(converted.bakery?.staff||{}),
+  ...Object.values(workforce?.extra||{}).flatMap(slots=>Object.values(slots))];
+ for(const person of people){move(person,"paidUntil",day);move(person,"skillUntil",timer);}
+ for(const key of Object.keys(workforce?.personal||{}))move(workforce.personal,key,day);
+ for(const person of Object.values(workforce?.people||{})){move(person,"leaveUntil",day);move(person,"skillUntil",timer);}
+ for(const item of Object.values(ops?.fertilizer||{}))move(item,"until",day);
+ for(const item of Object.values(ops?.equipment||{}))move(item,"protectedUntil",day);
+ for(const item of Object.values(ops?.staff||{}))move(item,"trainingUntil",timer);
+ for(const item of Object.values(converted.business?.courses||{}))move(item,"until",timer);
+ for(const item of Object.values(converted.business?.alerts||{}))move(item,"remindAt",timer);
+ move(ops,"nextBreakdownAt",day);move(ops?.driver,"arrival",timer);move(converted.production,"milkingAt",timer);
+ return converted;
+}
 function normalize(raw,now=Date.now()){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
- if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12)s.dayClock=raw.dayClock;
+ if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12){
+  if(previousVersion<19)raw=migrateDayClock(raw);
+  s.dayClock=raw.dayClock;
+ }
  // Version 5 shipped with separate eggplant counts on master and crop inventories on the expansion branch.
  const eggplantPatch=previousVersion===CROP_SAVE_VERSION&&Object.hasOwn(raw,"carriedEggplants");
  s.coins=finite(raw.coins,0,1e8,START_COINS);

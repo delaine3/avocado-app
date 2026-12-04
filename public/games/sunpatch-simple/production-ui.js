@@ -101,7 +101,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   <button type="button" data-production="manage">Manage</button></div></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <details><summary>Staffing</summary><div data-local-workforce></div></details><section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
@@ -258,6 +258,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   if(dialog.open||document.querySelector("dialog[open]")||!Object.hasOwn(names,id))return false;
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
+  dialog.querySelector("[data-local-workforce]").dataset.localWorkforce=id;
   mode=id;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];

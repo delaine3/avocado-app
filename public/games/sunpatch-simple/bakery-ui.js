@@ -226,7 +226,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   station.addEventListener("click",()=>{dialog.close();onProduction(id);});
   const staffing=make("button","secondary","Workshop staff");
   staffing.type="button";
-  staffing.addEventListener("click",()=>open("staff",bakery.operatorIds().find(role=>bakery.STAFF[role].facility===id)));
+  const embedded=make("details","bakery-card");
+  embedded.innerHTML=`<summary>Workshop staffing</summary><div data-local-workforce="${id}"></div>`;
+  entry.element.append(embedded);
+  staffing.addEventListener("click",()=>{embedded.open=!embedded.open;if(embedded.open)embedded.scrollIntoView({block:"nearest"});});
   entry.row.append(upgrade,service,station,staffing);
   entry.element.append(work,queue);
   factoryGrid.append(entry.element);
@@ -255,7 +258,9 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  staffHousing.type="button";
  staffHousing.hidden=!onFarmhouse;
  staffHousing.addEventListener("click",()=>{dialog.close();onFarmhouse();});
- panels.staff.append(staffSummary,staffGrid,staffHousing);
+ const bakeryStaffing=make("section","bakery-card");
+ bakeryStaffing.dataset.localWorkforce="bakery";
+ panels.staff.append(bakeryStaffing,staffSummary,staffGrid,staffHousing);
  const staffCards={};
  for(const [id,role] of Object.entries(bakery.STAFF||{})){
   const entry=card(`${role.name} · ${role.role}`,role.icon);
@@ -288,16 +293,6 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   staffGrid.append(entry.element);
   staffCards[id]={...entry,hire,dismiss,assignment,projection,resolve};
  }
-
- const automation=make("form","bakery-card");
- automation.innerHTML='<strong>Automatic workshop spending</strong><label>Minimum cash kept <input name="reserve" type="number" min="0" max="10000000" required></label><label>Daily spending limit <input name="budget" type="number" min="0" max="10000000" required></label><small>Set either limit to 0 to disable it. Confirmed requests use their quoted costs.</small><small data-spent></small><button>Save limits</button>';
- automation.addEventListener("submit",event=>{
-  event.preventDefault();
-  const {reserve,budget}=automation.elements,settings=getFarm().operations.workshops;
-  settings.reserve=reserve.valueAsNumber;settings.budget=budget.valueAsNumber;settings.configured=true;
-  onChange({action:"automationLimits"});showMessage("Workshop limits saved.");
- });
- panels.staff.prepend(automation);
 
  const orderSummary=make("p","bakery-band");
  const orderList=make("div","bakery-cards");
@@ -515,14 +510,6 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  }
 
  function renderStaff(farm){
-  const spending=farm.operations.workshops;
-  for(const key of ["reserve","budget"])if(!automation.contains(document.activeElement))automation.elements[key].value=spending[key];
-  const spent=automation.querySelector("[data-spent]");
-  const paid=bakery.automationSpend(farm);
-  if(spent.dataset.paid!==String(paid)){
-   spent.dataset.paid=String(paid);
-   spent.replaceChildren("Spent today ",window.SunpatchPolish.gold(paid));
-  }
   const state=farm.bakery,capacity=bakery.staffCapacity(farm);
   setText(staffSummary,`Bunks ${capacity.used} / ${capacity.capacity}`);
   for(const [id,entry] of Object.entries(staffCards)){
