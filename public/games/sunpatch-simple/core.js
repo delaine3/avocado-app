@@ -429,7 +429,11 @@ function normalize(raw,now=Date.now()){
  }
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i],saved=raw.plots?.[i];
-  if(p.phase==="planted"&&saved?.waitingRegrowth===true)p.waitingRegrowth=true;
+  if(p.phase==="planted"){
+   if(saved?.waitingRegrowth===true)p.waitingRegrowth=true;
+   const plantedAt=finite(saved?.plantedAt,1,Number.MAX_SAFE_INTEGER,0);
+   if(plantedAt)p.plantedAt=plantedAt;
+  }
   if(p.phase!=="ready"&&p.phase!=="growing")continue;
   const cycle=saved?.cycle;
   if(finite(cycle?.ms,1,60000,0)&&finite(cycle?.yield,1,32,0)&&production.GRADES.includes(cycle.grade))
@@ -495,7 +499,7 @@ function waterPlot(s,p,field,now){
   if(dose.blend)p.blend=dose.blend;
   if(dose.organic)p.organicInput=true;
  }
- delete p.waitingRegrowth;
+ delete p.waitingRegrowth;delete p.plantedAt;
  p.cycle=cropCycle(s,p,field);
  return {ok:true,action:"water",crop:cropId(p.crop),picked:0,message:"Bed watered"};
 }
@@ -515,7 +519,7 @@ function waterField(s,field,now){
  }
  return {ok:true,action:"water",field,count,picked:0,message:"Watered "+count+" beds"};
 }
-function pickPlot(s,p,freeSpace,field){
+function pickPlot(s,p,freeSpace,field,now){
  const available=p.remaining||p.cycle?.yield||cropCycle(s,p,field).yield,picked=Math.min(available,freeSpace);
  p.remaining=available-picked;
  if(p.remaining===0){
@@ -523,7 +527,7 @@ function pickPlot(s,p,freeSpace,field){
   delete p.fertilized;delete p.organicInput;delete p.blend;
   delete p.cycle;delete p.harvestGrade;
   if(p.regrows>0){
-   p.regrows--;p.phase="planted";p.wateredAt=0;p.waitingRegrowth=true;
+   p.regrows--;p.phase="planted";p.wateredAt=0;p.waitingRegrowth=true;p.plantedAt=now;
   }
   else Object.assign(p,emptyPlot());
  }
@@ -541,7 +545,7 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
   if(planting.rescueSeedCash)rescue(s);
   if(planting.freeSeed)s.seeds--;
   else recordCoins(s,-price,"expenses",{category:"supplies",label:crop.name+" seed",product:id});
-  Object.assign(p,{phase:"planted",crop:id,regrows:crop.regrows,wateredAt:0,remaining:0});
+  Object.assign(p,{phase:"planted",crop:id,regrows:crop.regrows,wateredAt:0,remaining:0,plantedAt:now});
   if(wateringMode(s,plotField(i))>=2)waterField(s,plotField(i),now);
   return {ok:true,action:"plant",crop:id,spent:price,message:id==="carrot"?"Seeds planted":crop.name+" planted"};
  }
@@ -556,7 +560,7 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
   return {ok:false,action:"full",message};
  }
  const grade=harvestGrade(s,p);
- const picked=pickPlot(s,p,freeSpace,plotField(i));
+ const picked=pickPlot(s,p,freeSpace,plotField(i),now);
  s.carriedByCrop=normalizeInventory(s.carriedByCrop,s.carried);
  s.carriedByCrop[id]=(s.carriedByCrop[id]||0)+picked;
  s.carried+=picked;
@@ -652,6 +656,7 @@ function planterTarget(s,field,now=Date.now()){
  const planter=s.planters[field],start=FIELDS[field].start;
  const count=Math.min(STARTER_TOTAL,s.unlocked-start);
  for(let offset=0;offset<count;offset++){
+  // Finish the forward sweep before returning to beds behind the last planting.
   const index=start+((planter.bedCursor||0)+offset)%count;
   if(s.plots[index].phase!=="empty")continue;
   const choice=nextPlanterCrop(s,index,planter);
@@ -757,13 +762,22 @@ function fieldWorkerTarget(s,field,now=Date.now(),relief=false){
  if((relief?reliefStatus(s,field):fieldWorkerStatus(s,field))!=="working")return null;
  const start=FIELDS[field].start,end=Math.min(s.unlocked,start+STARTER_TOTAL);
  const crateHasRoom=crateCount(s,field)<crateCapacity(s,field);
- let water=null;
+ let harvest=null,water=null,oldestReady=Infinity,oldestPlanting=Infinity;
  for(let i=start;i<end;i++){
   const plot=s.plots[i];
-  if(crateHasRoom&&(plot.phase==="ready"||isRipe(s,i,now)))return {index:i,action:"harvest"};
-  if(!water&&plot.phase==="planted"&&wateringMode(s,field)<2)water={index:i,action:"water",...(wateringMode(s,field)===1?{group:true}:{})};
+  if(crateHasRoom&&(plot.phase==="ready"||isRipe(s,i,now))){
+   // With a fast planter, the first bed can be ripe again before the other beds get a turn.
+   const readyAt=plot.wateredAt?plot.wateredAt+growthDuration(plot,s,field):0;
+   if(readyAt<oldestReady){
+    harvest={index:i,action:"harvest"};oldestReady=readyAt;
+   }
+  }
+  if(plot.phase==="planted"&&wateringMode(s,field)<2&&(plot.plantedAt||0)<oldestPlanting){
+   water={index:i,action:"water",...(wateringMode(s,field)===1?{group:true}:{})};
+   oldestPlanting=plot.plantedAt||0;
+  }
  }
- return water;
+ return harvest||water;
 }
 function performFieldWorkerAction(s,field,index,now=Date.now(),relief=false){
  if((relief?reliefStatus(s,field):fieldWorkerStatus(s,field))!=="working"||!fieldOwnsPlot(s,field,index))return {ok:false};
@@ -777,7 +791,7 @@ function performFieldWorkerAction(s,field,index,now=Date.now(),relief=false){
  if(isRipe(s,index,now))ripenPlot(s,plot,field);
  if(plot.phase!=="ready")return {ok:false};
  const grade=harvestGrade(s,plot,(relief?"relief:":"field:")+field);
- const crop=cropId(plot.crop),picked=pickPlot(s,plot,freeSpace,field);
+ const crop=cropId(plot.crop),picked=pickPlot(s,plot,freeSpace,field,now);
  const cargo=s.crates[field].cargo;
  cargo[crop]=(cargo[crop]||0)+picked;
  production.add(s,"crate:"+field,crop,{[grade]:picked});

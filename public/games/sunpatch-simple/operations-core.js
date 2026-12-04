@@ -26,7 +26,7 @@ const FERTILIZERS={
  organic:{name:"Approved Organic",price:1.55,rate:.76,yield:2,premium:true,beds:18}
 };
 const FERTILIZER_TIERS=["standard","advanced","estate","organic"];
-const WORK_DELAYS={field:3700,relief:4300,planter:4200,hauler:2500,market:2100,baker:1500,counter:1500,processor:1500};
+const WORK_DELAYS={field:3700,relief:4300,planter:240,hauler:2500,market:2100,baker:1500,counter:1500,processor:1500};
 const DRIVERS={
  local:{name:"Local tractor contractor",price:950,capacity:18,travel:16500,rest:6500,trips:16,fields:1,beds:12},
  commercial:{name:"Commercial hauler",price:2850,capacity:72,travel:8000,rest:3500,trips:38,fields:1,beds:12},

@@ -5,6 +5,8 @@
  const FONT="Trebuchet MS,system-ui,sans-serif";
  const WORKER_GROUND=198/212;
  const WORKER_SPEED=300;
+ const IDLE_POLL_MS=650;
+ const RETRY_MS=950;
  const WORKER_ART=["maya","mateo","amina","hana"];
  const JOBS={
   harvest:{status:rules.fieldWorkerStatus,target:rules.fieldWorkerTarget,perform:rules.performFieldWorkerAction,delay:rules.operations.WORK_DELAYS.field,key:"field"},
@@ -42,6 +44,7 @@
    this.scene=scene;
    this.onAction=onAction;
    this.job=JOBS[job];
+   this.planting=job==="plant";
    this.withoutStations=job!=="harvest";
    this.workerVariant=job==="relief"?2:job==="plant"?1:0;
    this.clock=0;
@@ -193,7 +196,7 @@
     shadow:s.add.ellipse(x,y-2,40,13,0x52623c,.22),
     cue:s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
      .setOrigin(.5).setVisible(false),
-    facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,working:true
+    facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,plantingUntil:0,working:true
    };
   }
 
@@ -228,16 +231,19 @@
    if(worker.route.length===0){
     if(this.clock<worker.nextJob)return false;
     const target=this.job.target(state,index,now);
-    if(!target){worker.nextJob=this.clock+650;return false;}
+    if(!target){worker.nextJob=this.clock+IDLE_POLL_MS;return false;}
     worker.route=target.group?this.routeToIrrigation(worker,location):this.routeToBed(worker,location,target.index);
-    if(!worker.route.length){worker.nextJob=this.clock+950;return false;}
+    if(!worker.route.length){worker.nextJob=this.clock+RETRY_MS;return false;}
     worker.target=target.index;worker.group=target.group;
    }
    const point=worker.route[0];
    const {sprite}=worker;
    const dx=point.x-sprite.x,dy=point.y-sprite.y;
    const distance=Math.hypot(dx,dy);
-   const step=WORKER_SPEED*delta/1000;
+   const fieldRate=rules.cultivation(state,index).handling;
+   const trainingRate=rules.operations.trainedRate(state,this.job.key+":"+index);
+   const speed=this.planting?WORKER_SPEED/Math.sqrt(fieldRate*trainingRate):WORKER_SPEED;
+   const step=speed*delta/1000;
    const ratio=distance>step?step/distance:1;
    const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
    if(this.scene.blocked(x,y)){
@@ -257,7 +263,10 @@
    worker.target=-1;
    const current=worker.group?this.job.target(state,index,now):null;
    const result=worker.group&&!current?.group?{ok:false}:this.job.perform(state,index,current?.index??target,now);
-   worker.nextJob=this.clock+(result.ok?this.job.delay*rules.cultivation(state,index).handling*rules.operations.trainedRate(state,this.job.key+":"+index):650);
+   const actionDelay=this.job.delay*fieldRate*trainingRate;
+   // An active sweep only pauses for the planting motion. The next target comes from the saved bed cursor.
+   worker.nextJob=this.clock+(result.ok?actionDelay:IDLE_POLL_MS);
+   if(result.action==="plant")worker.plantingUntil=worker.nextJob;
    if(result.ok){
     worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
     worker.cueUntil=this.clock+900;
@@ -286,6 +295,12 @@
    ].sort((a,b)=>Math.hypot(a.x-start.x,a.y-start.y)-Math.hypot(b.x-start.x,b.y-start.y));
    const blocked=(x,y)=>x<375+field.offsetX||x>1274+field.offsetX||
     y<564+field.offsetY||y>993+field.offsetY||this.scene.blocked(x,y);
+   if(this.planting){
+    // Work both rows from their shared aisle so consecutive beds don't require walking around a bed.
+    const aisle={x:plot.x,y:plot.y+(index%rules.STARTER_TOTAL<3?80:-80)};
+    const route=rules.searchPath(start,aisle,blocked,{width:this.scene.worldWidth,height:this.scene.worldHeight,step:26});
+    if(route?.length)return route;
+   }
    for(const point of candidates){
     const route=rules.searchPath(start,point,blocked,{width:this.scene.worldWidth,height:this.scene.worldHeight,step:26});
     if(route)return route;
@@ -298,6 +313,10 @@
    const frame=worker.art+"-"+facing+(walking?"-step-"+(Math.floor(time/155)%2+1):"-idle");
    if(sprite.frame.name!==frame)sprite.setFrame(frame);
    sprite.setFlipX(facing==="side"&&worker.flip).setDepth(sprite.y+3);
+   if(this.planting){
+    const planting=!walking&&this.clock<worker.plantingUntil;
+    sprite.setScale(.46,planting?.40:.46);
+   }
    worker.shadow.setPosition(sprite.x,sprite.y-2).setDepth(sprite.y-1);
    worker.cue.setVisible(this.clock<worker.cueUntil).setPosition(sprite.x,sprite.y-106).setDepth(sprite.y+4);
   }
@@ -306,7 +325,7 @@
    worker.sprite.setPosition(x,y).setVisible(false);
    worker.shadow.setVisible(false);
    worker.cue.setVisible(false);
-   Object.assign(worker,{facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,working:false});
+   Object.assign(worker,{facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,plantingUntil:0,working:false});
   }
 
   reset(){
