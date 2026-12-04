@@ -353,6 +353,8 @@
       <button type="button" id="loadBtn" hidden disabled>Load</button>
       <button type="button" id="marketViewBtn" aria-haspopup="dialog">Market</button>
       <button type="button" id="sellBtn" disabled>Deliver</button>
+      <button type="button" id="fieldStaffBtn">Field staff</button>
+      <button type="button" id="personalCoverHud" aria-label="Personally covered stations">Cover 0</button>
       <button type="button" id="farmUpgradesBtn" aria-label="Build and upgrade your farm" aria-haspopup="dialog">Build</button>
       <button type="button" id="upgradeBtn" disabled>
         <span id="upgradeName">Small basket</span>
@@ -381,10 +383,6 @@
     <section class="farm-upgrade-row">
       <div><h3>Workshop district</h3><p>Mill, sugarworks, gristmill and creamery</p></div>
       <button type="button" id="openFactoriesBtn">Workshops</button>
-    </section>
-    <section class="farm-upgrade-row">
-      <div><h3 id="planterUpgradeTitle">Field planter</h3><p id="planterUpgradeSummary"></p></div>
-      <button type="button" id="openPlanterBtn">Manage planter</button>
     </section>
     <p id="farmUpgradeMessage" role="status" hidden></p>
     <button type="button" id="closeFarmUpgrades" class="secondary" autofocus>Back</button>
@@ -449,6 +447,7 @@
     <p id="haulerPay" class="field-label"></p>
     <p id="haulerStatus"></p>
     <p id="haulerMessage" role="status" hidden></p>
+    <details><summary>Staffing</summary><div data-local-workforce="hauler"></div></details>
     <div class="dialog-actions">
       <button type="button" id="hireHaulerBtn" hidden>Hire hauler</button>
       <button type="button" id="dismissHaulerBtn" class="danger" hidden>Dismiss hauler</button>
@@ -488,6 +487,7 @@
       </div>
     </section>
     <section id="marketStaffPanel" aria-labelledby="marketStaffTab" hidden>
+      <div data-local-workforce="market"></div>
       <div class="market-staff-profile">
         <span class="market-staff-portrait" aria-hidden="true"></span>
         <div><p id="marketStaffStatus"></p><p id="marketStaffPay"></p></div>

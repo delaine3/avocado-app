@@ -181,19 +181,20 @@ function create(rules){
   const role=Math.max(rules.business.metrics(farm,"bakery:"+pen).level,rules.business.metrics(farm,"bakery:"+pen+"Hand").level);
   return crop==="wheat"&&level>=2&&opts().condition(farm,pen).condition>=65&&(role||opts().condition(farm,pen).grade||level>=3)?"premium":"standard";
  }
- function factoryGrade(farm,facility,lot,worker=specs().operator(farm,facility)){
+ function factoryGrade(farm,facility,lot,worker=specs().operator(farm,facility),product){
   const condition=opts().condition(farm,facility);
   if(lot.organic&&lot.organic===sum(lot)&&certification(farm,"organic").active&&condition.condition>=70)return "organic";
   const tier=farm.bakery.factories[facility].tier;
   const skill=worker?rules.business.metrics(farm,"bakery:"+worker).level:0;
-  return condition.condition>=65&&(lot.premium||lot.organic||lot.certified||tier>=3||condition.grade||skill)?"premium":"standard";
+  return condition.condition>=65&&(lot.premium||lot.organic||lot.certified||tier>=3||condition.grade||skill||worker&&opts().proficiency(farm,"bakery:"+worker,product)>=2)?"premium":"standard";
  }
- function recipeGrade(farm,lot,worker=""){
+ function recipeGrade(farm,lot,worker="",recipe){
   const total=sum(lot);
   if(total&&lot.organic===total&&certification(farm,"organic").active&&opts().condition(farm,"bakery").condition>=75)return "organic";
   const quality=(lot.premium||0)+(lot.certified||0)+(lot.organic||0);
   const skill=worker?rules.business.metrics(farm,worker).level:0;
-  return quality>0&&quality>=Math.ceil(total*(skill ? .35 : .5))&&opts().condition(farm,"bakery").condition>=60?"premium":"standard";
+  const mastery=worker?opts().proficiency(farm,worker,recipe):0;
+  return quality>0&&quality>=Math.ceil(total*(mastery>=2 ? .25 : skill ? .35 : .5))&&opts().condition(farm,"bakery").condition>=60?"premium":"standard";
  }
  function finishedGrade(farm,product,grade){
   if(grade==="organic"&&!certification(farm,"organic").active)return "premium";

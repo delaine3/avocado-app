@@ -451,7 +451,10 @@ function renderHUD(){
  if(scene)scene.updateStations();
  marketUI.render();
  bakeryUI.render();kitchen.render();
- expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();guided.tick();polish.wallet(state.coins);
+ expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();operationsUI.renderLocal();
+ const coverage=ops.personalStations(state).size;
+ setText("personalCoverHud","Cover "+coverage);
+ $("personalCoverHud").setAttribute("aria-label","Personally covering "+coverage+" stations");guided.tick();polish.wallet(state.coins);
 }
 function showFieldDialog(dialog,field){
  if(modalOpen()||!scene||!rules.FIELDS[field]||state.unlocked<=rules.FIELDS[field].start)return;
@@ -543,6 +546,8 @@ $("transportRepair").addEventListener("click",()=>operationsUI.open("service",$(
 $("manageTransport").addEventListener("click",()=>{settingsDialog.close();operationsUI.open("transport");});
 $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestead.open();});
 $("bakeryBtn").addEventListener("click",()=>openBakery());
+$("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
+$("personalCoverHud").addEventListener("click",()=>operationsUI.open("workforce"));
 $("sellBtn").addEventListener("click",()=>scene?.goToMarket());
 $("marketViewBtn").addEventListener("click",()=>scene?.inspectMarket());
 $("upgradeBtn").addEventListener("click",()=>scene?.goToUpgrade());

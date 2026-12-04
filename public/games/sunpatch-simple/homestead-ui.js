@@ -8,7 +8,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  dialog.setAttribute("aria-labelledby","homesteadTitle");
  dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
  <button type="button" data-do="close" aria-label="Close" autofocus>×</button><h2 id="homesteadTitle"></h2></div></header>
- <div class="inventory-scroll"><div id="homesteadBody"></div><section class="stock-inventory"></section><div class="livestock-details"></div>
+ <div class="inventory-scroll"><div id="homesteadBody"></div><details class="local-animal-staff"><summary>Staffing</summary><div data-local-workforce></div></details><section class="stock-inventory"></section><div class="livestock-details"></div>
  <p class="bakery-notice" role="status" hidden></p></div>`;
  document.body.append(dialog);
  const title=dialog.querySelector("h2"),body=dialog.querySelector("#homesteadBody"),notice=dialog.querySelector("[role=status]");
@@ -27,7 +27,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  function renderLivestock(farm){
   const {spec,pen,tier,due,feedCount,limit}=bakery.livestockInfo(farm,mode);
   const product=bakery.INGREDIENTS[spec.product],cycle=bakery.livestockCycle(farm,mode),staffed=bakery.livestockCycle(farm,mode,{assisted:true});
-  const role=bakery.STAFF[mode],shift=bakery.staffStatus(farm,mode);
+
   const split=rules.production.distributionQuote(farm,spec.product,pen.stored);
   const status=!tier?"Build a home for the animals.":due?`Producing ${product.name.toLowerCase()}`:
    pen.stored>=tier.capacity?"Local storage full":"Ready for feed";
@@ -36,7 +36,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    ${tier?`<small>${cycle.quantity} ${product.name.toLowerCase()} per cycle with this herd or flock · Tier base ${cycle.base}.
    ${cycle.storedYield<cycle.quantity?`Only ${cycle.storedYield} fits in local storage right now.`:""}</small>
    <small>Manual cycle ${seconds(cycle.interval)}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
-   <div class="dialog-actions">${button("play","Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}${button("staff",role.name+" · "+(shift==="working"?"On shift":"Staff"))}</div>
+   <div class="dialog-actions">${button("play","Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
    <div class="animal-feed">${spec.feed.map(crop=>`<div>
    ${priced(farm,"feed-"+crop,`Feed ${resource(crop,"")} ${rules.CROPS[crop].name} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))}
    <small>${bakery.feedStock(farm,crop)} in Market + Reserve</small></div>`).join("")}</div>`:""}`);
@@ -116,6 +116,9 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  }
  function open(next="house"){
   if(dialog.open||document.querySelector("dialog[open]"))return;
+  const staffing=dialog.querySelector(".local-animal-staff");
+  staffing.hidden=next==="house";staffing.open=false;
+  staffing.querySelector("[data-local-workforce]").dataset.localWorkforce=next==="house"?"":next;
   mode=next;previous="";notice.hidden=true;resetInput();
   title.textContent=mode==="house"?"🏡 Farmhouse":bakery.LIVESTOCK[mode].icon+" "+bakery.LIVESTOCK[mode].label;
   dialog.showModal();dialog.querySelector(".inventory-scroll").scrollTop=0;render();

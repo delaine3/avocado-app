@@ -235,13 +235,13 @@ test("v14 migration preserves livestock, inventory, workers, ovens, trailers and
  old.irrigation[3]=2;old.coins=240000;old.bakery.licenses.blueberryPie=true;
  old.bakery.jobs=[{id:1,recipe:"blueberryPie",slot:2,manual:true,startedAt:0,dueAt:17000}];
  old.bakery.dairyLevel=2;old.bakery.livestock.dairy={animals:2,stored:3,equipment:true};
- old.fieldWorkers[0]={hired:true,paidUntil:DAY};
+ old.fieldWorkers[0]={hired:true,paidUntil:900000};
  old.market.stock={corn:80};
  const farm=roundTrip(old);
- assert.equal(farm.version,18);
+ assert.equal(farm.version,19);
  assert.equal(farm.coins,old.coins);
  assert.equal(farm.dayClock,old.dayClock);
- assert.deepEqual(farm.fieldWorkers,old.fieldWorkers);
+ assert.deepEqual(farm.fieldWorkers,[{hired:true,paidUntil:DAY},...old.fieldWorkers.slice(1)]);
  assert.deepEqual(farm.bakery.jobs,old.bakery.jobs);
  assert.deepEqual(farm.bakery.livestock,old.bakery.livestock);
  assert.deepEqual(farm.market.stock,old.market.stock);
