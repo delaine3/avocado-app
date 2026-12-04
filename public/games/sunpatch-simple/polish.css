@@ -191,6 +191,7 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 .upgrade-chrome .sunpatch-dialog-bar > #walletDelta {grid-column:3; font-size:.75rem; padding:2px 4px;}
 .upgrade-chrome .sunpatch-dialog-bar > #farmWallet {grid-column:4;}
 .operations-dialog nav {margin:6px 0 0; padding-block:2px; scrollbar-width:thin;}
+.operations-dialog nav[hidden] {display:none;}
 .operations-content {min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:5px 12px 10px;}
 .operations-dialog > .bakery-notice {margin:0; padding:0 12px; flex:none;}
 .operations-dialog > .bakery-notice:empty {display:none;}

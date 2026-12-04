@@ -97,7 +97,7 @@ test("training costs money, uses active shift time, and improves speed",()=>{
  assert.equal(ops.trainedRate(roundTrip(farm),entry.key),.9);
 });
 
-test("daily hire delivers independently and expires at dawn without enrolling again",()=>{
+test("hourly contractor delivers independently and carries unused time past dawn",()=>{
  const farm=estate();
  farm.crates[0].cargo={carrot:10};
  farm.crates[1].cargo={wheat:11};
@@ -116,8 +116,9 @@ test("daily hire delivers independently and expires at dawn without enrolling ag
  assert.equal(rules.loadCrateIntoVehicle(farm,0).count,10);
  assert.equal(rules.capacity(farm),108);
  rules.advanceDay(farm,DAY-8000,true);
- assert.equal(ops.driverActive(farm),false);
- assert.equal(ops.driverActive(roundTrip(farm)),false);
+ assert.equal(ops.driverActive(farm),true);
+ assert.equal(ops.driverActive(roundTrip(farm)),true);
+ assert.equal(ops.tickDriver(farm,market.deliverCrate),true); // Finishes its booked return leg.
  assert.equal(ops.tickDriver(farm,market.deliverCrate),false);
  assert.equal(farm.coins,balance-ops.DRIVER_PRICE);
 });

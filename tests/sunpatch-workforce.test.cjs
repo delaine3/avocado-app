@@ -261,3 +261,205 @@ test("repeat training raises only the chosen skill, and food safety changes real
  assert.equal(ops.proficiency(saved,key,"strawberryShortcake"),3);
  assert.equal(ops.proficiency(saved,key,"safety"),1);
 });
+
+test("personal coverage carries actionable station details and releases without ending leave",()=>{
+ const farm=estate(),worker="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[worker].shifts=8;
+ assert.ok(ops.decideRequest(farm,worker+"|leave","approve","personal").ok);
+ assert.ok(ops.personalCover(farm,"field:2").ok);
+ let [creamery,field]=ops.personalCoverage(farm);
+ assert.equal(creamery.id,"creamery");
+ assert.equal(creamery.employee,"Ada");
+ assert.equal(creamery.reason,"Approved leave");
+ assert.equal(creamery.shift.label,"09:00–17:00");
+ assert.equal(creamery.shiftEnd,evening);
+ assert.equal(field.name,rules.FIELDS[2].name);
+ const restored=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.deepEqual(ops.personalCoverage(restored),ops.personalCoverage(farm));
+ assert.ok(ops.releasePersonal(restored,"creamery").ok);
+ assert.equal(bakery.staffStatus(restored,"creamOperator"),"leave");
+ assert.deepEqual([...ops.personalStations(restored)],["field:2"]);
+});
+
+test("agency leave coverage is prepaid, temporary and actually runs a qualified batch",()=>{
+ let farm=estate();
+ const key="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[key].shifts=8;
+ assert.ok(bakery.assignStaff(farm,"creamOperator","cream+butter").ok);
+ const permanent=Object.keys(farm.bakery.staff).filter(id=>farm.bakery.staff[id].hired);
+ const quote=ops.agencyQuote(farm,key),cash=farm.coins;
+ assert.deepEqual(quote.skills,["cream"]);
+ assert.ok(quote.price>bakery.STAFF.creamOperator.dailyWage*quote.shifts);
+ farm.coins=0;
+ assert.equal(ops.decideRequest(farm,key+"|leave","approve","agency").ok,false);
+ farm.coins=cash;
+ assert.ok(ops.decideRequest(farm,key+"|leave","approve","agency").ok);
+ assert.equal(cash-farm.coins,quote.price);
+ assert.equal(bakery.staffName(farm,"creamOperator"),"Agency creamery operator");
+ assert.deepEqual(ops.extraStaff(farm,key).skills,["cream"]);
+ assert.equal(bakery.operator(farm,"creamery","butter"),"");
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ const events=tick(farm,45000);
+ assert.ok(events.some(event=>event.type==="processed"&&event.product==="cream"));
+ assert.equal(farm.bakery.pantry.butter,40);
+ assert.deepEqual(Object.keys(farm.bakery.staff).filter(id=>farm.bakery.staff[id].hired),permanent);
+ farm.dayClock=ops.person(farm,key).leaveUntil;
+ assert.equal(ops.extraStaff(farm,key),null);
+ assert.deepEqual(bakery.qualifications(farm,"creamOperator"),["cream","butter"]);
+});
+
+test("future leave finds cover after training and rejects overlapping internal bookings",()=>{
+ const farm=estate(),mill="bakery:millOperator",cream="bakery:creamOperator",floater="bakery:processor";
+ for(const key of [mill,cream,floater])assert.ok(bakery.hireStaff(farm,key.slice(7)).ok);
+ for(const key of [mill,cream,floater])farm.operations.staff[key].shifts=8;
+ farm.bakery.staff.processor.skills=["flour","cream"];
+ farm.bakery.staff.creamOperator.skills=["cream"];
+ farm.operations.workforce.people[floater]={skill:"equipment",skillUntil:DAY+10000};
+ assert.deepEqual(ops.coverSuggestions(farm,mill),[]);
+ assert.equal(ops.laterCoverage(farm,mill).from,2*DAY);
+ assert.ok(ops.decideRequest(farm,mill+"|leave","approve","later").ok);
+ assert.equal(ops.person(farm,mill).substitute,floater);
+ assert.equal(ops.onLeave(farm,mill),false);
+ farm.dayClock=2*DAY;
+ farm.bakery.staff.processor.paidUntil=3*DAY;
+ assert.equal(ops.coverIdentity(farm,mill),floater);
+ assert.equal(ops.decideRequest(farm,cream+"|leave","approve",floater).ok,false);
+ assert.equal(ops.decideRequest(farm,floater+"|leave","approve").ok,false);
+ assert.ok(ops.decideRequest(farm,cream+"|leave","approve").ok);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"leave");
+});
+
+function checkManager(farm,ms,manual){
+ for(let i=0;i<ms;i+=2000){
+  farm.dayClock+=2000;
+  ops.managerTick(farm,manual);
+ }
+}
+
+test("managers report sustained shortages and genuine shared-stock conflicts without spending on decisions",()=>{
+ let farm=estate();
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ farm.bakery.licenses={carrotCake:true};
+ farm.bakery.pantry.milk=1;
+ const initial=farm.coins;
+ assert.equal(ops.appointManager(farm,"creamery","bakery:creamOperator").ok,false);
+ assert.equal(farm.coins,initial);
+ assert.ok(ops.appointManager(farm,"creamery").ok);
+ const appointed=farm.coins;
+ assert.equal(ops.appointManager(farm,"creamery").ok,false);
+ assert.equal(farm.coins,appointed);
+ assert.ok(bakery.bake(farm,"carrotCake",0,undefined,false,"bakery:baker").ok);
+ const before=farm.coins;
+ checkManager(farm,28000);
+ assert.equal(ops.managerReports(farm).length,0);
+ checkManager(farm,6000);
+ const reports=ops.managerReports(farm);
+ assert.ok(reports.some(report=>report.kind==="shortage"&&report.requirement.id==="milk"&&report.available===0));
+ assert.deepEqual(reports.find(report=>report.kind==="conflict").people,["Ada","Celia"]);
+ assert.equal(farm.coins,before);
+ assert.ok(ops.dismissReport(farm,"creamery").ok);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ checkManager(farm,32000);
+ assert.equal(ops.managerReports(farm).some(report=>report.kind==="shortage"),false);
+ farm.bakery.pantry.milk=60;
+ checkManager(farm,2000);
+ assert.equal(ops.managerReports(farm).length,0);
+ farm.bakery.pantry.milk=0;
+ checkManager(farm,34000,"creamery");
+ assert.equal(ops.managerReports(farm).length,0);
+ checkManager(farm,34000);
+ assert.ok(ops.managerReports(farm).some(report=>report.kind==="shortage"));
+});
+
+test("prepaid contractor time pauses on empty crates and resumes next day at no extra cost",()=>{
+ let farm=estate();
+ const tier=ops.DRIVERS.commercial,price=ops.driverQuote(farm,"commercial",2).price,cash=farm.coins;
+ assert.ok(ops.hireDriver(farm,"commercial",2).ok);
+ assert.equal(cash-farm.coins,price);
+ let deliver=()=>ops.tickDriver(farm,market.deliverCrate);
+ assert.equal(deliver(),false);
+ assert.equal(ops.driverUsage(farm).remaining,2);
+ farm.dayClock=evening;
+ farm.crates[0].cargo={wheat:8};
+ assert.equal(deliver(),false);
+ assert.match(ops.driverUsage(farm).status,/Paused/);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ farm.dayClock=DAY;
+ assert.ok(deliver());
+ farm.dayClock+=3000;
+ assert.ok(deliver());
+ assert.match(ops.driverUsage(farm).status,/Hauling/);
+ const before=ops.driverUsage(farm).remaining;
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(ops.driverUsage(farm).remaining,before);
+ farm.dayClock=DAY+tier.travel;
+ assert.ok(deliver());
+ assert.equal(rules.crateCount(farm,0),0);
+ assert.equal(farm.market.stock.wheat+farm.production.reserve.wheat,108);
+ farm.dayClock+=tier.rest;
+ assert.ok(deliver());
+ const used=ops.driverUsage(farm).used;
+ assert.equal(used,(tier.travel+tier.rest)/(DAY/24));
+ farm.dayClock=3*DAY;
+ assert.equal(deliver(),false);
+ assert.equal(ops.driverUsage(farm).used,used);
+ assert.equal(farm.coins,cash-price);
+});
+
+test("a contractor waits for a real destination, preserves an undersized balance and can extend it",()=>{
+ let farm=estate();
+ const {travel,rest}=ops.DRIVERS.local;
+ assert.ok(ops.hireDriver(farm,"local",2).ok);
+ farm.crates[0].cargo={wheat:6};
+ farm.market.stock.wheat=market.stockCapacity(farm);
+ farm.production.reserve.wheat=10000000;
+ assert.equal(ops.tickDriver(farm,market.deliverCrate),false);
+ assert.equal(ops.driverUsage(farm).used,0);
+ farm.market.stock.wheat=0;
+ farm.operations.driver.used=2*(DAY/24)-(travel+rest-1);
+ const left=ops.driverUsage(farm).remaining;
+ assert.equal(ops.tickDriver(farm,market.deliverCrate),false);
+ assert.ok(ops.driverUsage(farm).needsExtension);
+ assert.ok(ops.hireDriver(farm,"local",8).ok);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(farm.operations.driver.hours,10);
+ assert.ok(Math.abs(ops.driverUsage(farm).remaining-left-8)<1e-10);
+ assert.ok(ops.tickDriver(farm,market.deliverCrate));
+});
+
+test("future agency cover leaves the employee at work today and needs no bunk",()=>{
+ let farm=estate(),key="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[key].shifts=8;
+ farm.farmhouse=0;
+ assert.ok(ops.decideRequest(farm,key+"|leave","approve","agency-later").ok);
+ assert.equal(ops.person(farm,key).leaveFrom,DAY);
+ assert.equal(ops.extraStaff(farm,key),null);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ farm.dayClock=DAY;
+ assert.equal(ops.extraStaff(farm,key),ops.person(farm,key).agency);
+ assert.equal(ops.hireCoverage(farm,key,0).ok,false);
+});
+
+test("qualified supervisors keep their regular jobs and receive one approved supplement per shift",()=>{
+ const farm=estate(),id="creamOperator",key="bakery:"+id;
+ assert.ok(bakery.hireStaff(farm,id).ok);
+ farm.operations.workforce.people[key]={levels:{supervision:1}};
+ const cost=Math.ceil(bakery.STAFF[id].dailyWage*.25),before=farm.coins;
+ assert.ok(ops.appointManager(farm,"creamery",key).ok);
+ assert.equal(before-farm.coins,cost);
+ assert.equal(bakery.staffStatus(farm,id),"working");
+ farm.dayClock=DAY;
+ bakery.tickPayroll(farm);
+ const cash=farm.coins;
+ assert.ok(ops.managerTick(farm));
+ assert.equal(cash-farm.coins,cost);
+ ops.managerTick(farm);
+ assert.equal(cash-farm.coins,cost);
+ assert.ok(ops.releaseManager(farm,"creamery").ok);
+ assert.equal(bakery.staffStatus(farm,id),"working");
+});
