@@ -1490,6 +1490,7 @@ class LittleFarm extends Phaser.Scene{
    this.heroX=MARKET.approach.x;this.heroY=MARKET.approach.y;
    this.facing="back";
   }
+  if(this.tripDistance>=20)rules.business.recordEstateRisk(state,"haul",{asset:"tractor"});
   if(ops.recordTrip(state,this.tripDistance))save();
   this.tripDistance=0;
   this.viewField(0);

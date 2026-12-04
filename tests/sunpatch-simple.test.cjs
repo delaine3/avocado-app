@@ -393,11 +393,13 @@ test("south crops have distinct seed prices, growth periods, harvests and sale v
   assert.equal(farm.plotAction(s,index,ripeAt).picked,crop.yield);
   assert.equal(farm.sell(s).earned,crop.unitValue*crop.yield);
   if(crop.regrows){
-   assert.equal(s.plots[index].phase,"growing");
+   assert.equal(s.plots[index].phase,"planted");
+   assert.equal(s.plots[index].waitingRegrowth,true);
    assert.equal(s.plots[index].regrows,0);
    const restored=farm.normalize(s);
    assert.equal(restored.plots[index].crop,id);
-   assert.equal(farm.plotAction(restored,index,ripeAt+crop.growthMs).picked,crop.yield);
+   assert.equal(farm.plotAction(restored,index,ripeAt+1).action,"water");
+   assert.equal(farm.plotAction(restored,index,ripeAt+1+crop.growthMs).picked,crop.yield);
    assert.equal(restored.plots[index].phase,"empty");
   }else assert.equal(s.plots[index].phase,"empty");
  }
@@ -517,7 +519,7 @@ test("workers water and harvest in their own field, filling only their own persi
  assert.equal(farm.fieldWorkerTarget(s,0,ripeAt-1),null);
  assert.deepEqual(farm.fieldWorkerTarget(s,0,ripeAt),{index:0,action:"harvest"});
  assert.equal(farm.performFieldWorkerAction(s,0,0,ripeAt).picked,4);
- assert.equal(s.plots[0].phase,"growing");
+ assert.equal(s.plots[0].phase,"planted");
  assert.equal(s.harvests,4);
  assert.equal(s.carried,0);
  assert.equal(farm.crateCount(s,0),4);
@@ -528,8 +530,9 @@ test("workers water and harvest in their own field, filling only their own persi
  assert.equal(farm.performFieldWorkerAction(s,0,1,ripeAt+1).picked,2);
  assert.equal(s.plots[1].remaining,3);
  assert.equal(farm.crateCount(s,0),farm.crateCapacity(s,0));
- assert.equal(farm.fieldWorkerTarget(s,0,ripeAt+2),null);
+ assert.deepEqual(farm.fieldWorkerTarget(s,0,ripeAt+2),{index:0,action:"water"});
  assert.equal(farm.performFieldWorkerAction(s,0,1,ripeAt+2).ok,false);
+ assert.equal(farm.performFieldWorkerAction(s,0,0,ripeAt+2).action,"water");
  s.plots[2]={phase:"planted",crop:"carrot"};
  assert.deepEqual(farm.fieldWorkerTarget(s,0,ripeAt+2),{index:2,action:"water"});
 
@@ -784,12 +787,12 @@ test("planters rotate up to three unlocked crops in their own field, buy seeds a
  assert.ok(s.plots.every((plot,index)=>index<4||plot.phase==="empty"));
  assert.equal(farm.performPlanterAction(s,field,0,now).ok,false);
  assert.deepEqual(farm.normalize(s,now).planters,s.planters);
- s.coins=farm.SEED_COST;
+ s.coins=farm.SEED_COST-1;
  assert.equal(farm.planterTarget(s,field,now),null);
- s.coins+=farm.SEED_COST;
+ s.coins=farm.SEED_COST;
  assert.equal(farm.planterTarget(s,field,now).crop,"carrot");
  assert.equal(farm.performPlanterAction(s,field,4,now).crop,"carrot");
- assert.equal(s.coins,farm.SEED_COST);
+ assert.equal(s.coins,0);
  const renewAt=now+farm.WORKER_DAY_MS;
  assert.equal(farm.planterStatus(s,field,renewAt),"unpaid");
  assert.equal(farm.payPlanters(s,renewAt),false);
@@ -857,7 +860,7 @@ test("v11 migration preserves progress while replacing eggplant across crops, in
   assert.deepEqual(migrated[key],old[key]);
  }
  assert.equal(migrated.version,18);
- assert.deepEqual(migrated.planters[3],{...old.planters[3],paidUntil:farm.WORKER_DAY_MS,crops:["pineapple","sugarcane"]});
+ assert.deepEqual(migrated.planters[3],{...old.planters[3],bedCursor:0,paidUntil:farm.WORKER_DAY_MS,crops:["pineapple","sugarcane"]});
   assert.equal(migrated.fieldWorkers[3].paidUntil,farm.WORKER_DAY_MS);
   assert.equal(migrated.relief[3].paidUntil,farm.WORKER_DAY_MS);
  assert.deepEqual(migrated.cropAccess,{pineapple:true,sugarcane:true});
@@ -865,7 +868,9 @@ test("v11 migration preserves progress while replacing eggplant across crops, in
  assert.deepEqual(migrated.carriedByCrop,{pineapple:4});
  assert.deepEqual(migrated.loadedByCrop,{carrot:8,pineapple:17});
  assert.deepEqual(migrated.crates[3],{level:1,cargo:{pineapple:8}});
- assert.deepEqual(migrated.plots[23],{...old.plots[23],crop:"pineapple"});
+ assert.equal(migrated.plots[23].crop,"pineapple");
+ assert.equal(migrated.plots[23].wateredAt,old.plots[23].wateredAt);
+ assert.equal(migrated.plots[23].cycle.yield,4);
  assert.deepEqual(migrated.market.stock,{carrot:3,pineapple:16});
  assert.deepEqual(migrated.market.orders[0].items,{pineapple:2});
  assert.equal(migrated.market.orders[0].reward,63);

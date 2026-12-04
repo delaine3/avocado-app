@@ -151,14 +151,15 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
   const reports=[...farm.business.reports].reverse().filter(report=>!target||/^\d+$/.test(target)||report.worker===target);
   return reports.length?reports.map(item=>{
    const report=business.incidentQuote(farm,item.id),id=String(report.id);
-   const [action,label]=report.serious?["compensation","Pay compensation"]:
+   const [action,label]=report.serious||report.type==="commercial"?["compensation","Pay compensation"]:
     ["market","counter"].includes(report.type)?["refund","Refund customer"]:["replace","Cover replacement"];
    const course=ops.roster(farm).find(row=>row.key===report.worker)?.worker.hired;
    return card(report.department+" · "+report.employee,`<small>Day ${report.day} · ${report.serious?"Serious food handling":"Operational error"}</small>
     <p>${report.issue} ${report.consequence}</p>
     ${report.resolution?"":`<small>No payment is due now. There is no forced collection. An open report reduces reputation by 4 starting Day ${report.reputationDay}. ${report.covered?"Insurance applies subject to the deductible.":"No insurance applies."}</small>`}<small>Relevant training · ${report.course}</small>
     <small>${report.resolution?"Closed · "+report.resolution+" "+coin(report.paid):"Outstanding "+coin(report.amount)}
-    ${report.claim?" · Reimbursed "+coin(report.claim):""}</small>`,
+    ${report.claim?" · Reimbursed "+coin(report.claim):""}</small>
+    ${report.directCover||report.claim?`<small>Loss ${coin(report.amount)} · Deductible ${coin(report.deductible)} · Insurance ${coin(report.claim||report.directCover)} · Your cost ${coin(report.resolution?report.paid-report.claim:report.net)}</small>`:""}`,
     (report.resolution?"":priced(farm,"resolution",id+"|"+action,label+" "+coin(report.amount),report.amount)+
      (report.offer?priced(farm,"resolution",id+"|settlement","Settle "+coin(report.offer),report.offer):"")+
      (report.directCover?priced(farm,"resolution",id+"|"+action+"|insured","Settle with cover "+coin(report.amount-report.directCover),report.amount-report.directCover):"")+
@@ -214,10 +215,15 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
      button("sale",id,confirmSale===id?"Confirm sale":"Sell asset",!sale.eligible),id);
    }).join("")||"<p>No eligible assets to sell.</p>"}
    <h3>Insurance</h3>${Object.entries(business.POLICIES).map(([id,policy])=>{
-    const current=farm.business.policies[id];
+    const current=farm.business.policies[id],family=policy.family||id,exposure=business.accidentExposure(farm,family);
+    const activity={liability:"Customer and product-handling claims",equipment:"Workshop and dairy accidents",vehicle:"Delivery and cargo-body accidents"}[family];
+    const recoverable=Math.max(0,Math.min(policy.limit,exposure.limit-policy.deductible));
     return card(policy.name,`<small>${coin(policy.premium)} / day · Deductible ${coin(policy.deductible)} · Limit ${coin(policy.limit)} per claim</small>
-     <small>${business.covered(farm,id)?"Covered today":current?.renew?"Waiting until dawn":"Inactive"}. Covers eligible incidents during paid cover. Routine wear and prior incidents excluded.</small>`,
-     current?.renew?button("cancelPolicy",id,"Stop renewal"):priced(farm,"enroll",id,"Enroll",policy.premium,farm.unlocked<18?[`Beds ${farm.unlocked} / 18`]:[]),id);
+     <small>${business.covered(farm,id)?"Covered today":current?.renew?"Waiting until dawn":"Inactive"} · ${activity}</small>
+     ${family==="vehicle"?`<small>Loaded cargo value ${coin(exposure.cargo)}</small>`:""}
+     ${exposure.limit?`<small>Estimated estate exposure up to ${coin(exposure.limit)} · This policy pays up to ${coin(recoverable)}${!business.covered(farm,id)&&policy.family?" · No active cover on this tier":""}</small>`:""}
+     <small>Cover begins next active day. Routine wear, prior damage and prior incidents are excluded.</small>`,
+     current?.renew?button("cancelPolicy",id,"Stop renewal"):priced(farm,"enroll",id,"Enroll",business.policyCost(farm,id),business.policyBlockers(farm,id)),id);
    }).join("")}`;
  }
  function renderTerms(farm){
@@ -275,10 +281,13 @@ function mount({getFarm,getField,onChange,onWorkplace,onClose,onRequirement,rese
     priced(farm,"driver",id,"Hire "+coin(tier.price),tier.price,[active?"A driver is already on shift":"",!tier.trips?"No time left for a trip":"",farm.unlocked<tier.beds?`Beds ${farm.unlocked} / ${tier.beds}`:""].filter(Boolean)),id);
   }).join("");
   const waiting=ops.driverQuote(farm,"local");
+  const cargoRisk=business.accidentExposure(farm,"vehicle");
+  const uninsured=farm.loaded>=80&&cargoRisk.limit&&!business.covered(farm,"vehicle")&&!business.covered(farm,"estate-vehicle");
   const queue=waiting.fieldStock.map(field=>field.name+" "+field.count).join(" · ");
   const carriers=rules.CARRIERS.map((carrier,id)=>rules.ownsCarrier(farm,id)?
    button("carrier",id,carrier.name+(farm.carrier===id?" · In use":!rules.carrierUsable(farm,id)?" · Unavailable":""),farm.carrier===id||!rules.carrierUsable(farm,id)):"").join("");
   return card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
+   ${uninsured?`<small>Uninsured loaded cargo · ${coin(cargoRisk.cargo)} · ${button("alert","finance|estate-vehicle","View cover")}</small>`:""}
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
    ${hired?`<small>${hired.name} · ${driver.trips||0} trips completed · on shift until dawn</small>`:"<small>Daily contracts end at dawn.</small>"}`)+options+
