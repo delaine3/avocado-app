@@ -2,6 +2,19 @@
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
+const managed=new URLSearchParams(location.search).get("managed")==="1"&&window.parent!==window;
+let managedRun=null,gameStarted=false,gameReady=false,gameFailed=false;
+function reportRender(type,reason){
+ if(managedRun)window.parent.postMessage({type,run:managedRun,reason},location.origin);
+}
+function renderFailure(error,reason="runtime"){
+ if(gameFailed)return;
+ gameFailed=true;
+ console.error("Sunpatch could not render the farm.",error);
+ $("loading").style.display="none";$("fatal").style.display="flex";
+ $("fatalText").textContent=managed?"The farm could not render. Use Save recovery above the game.":String(error?.message||error);
+ reportRender("AVO_FARM_RENDER_FAILED",reason);
+}
 const rules=window.SunpatchSimple;
 const ops=rules?.operations,business=rules?.business,production=rules?.production;
 const marketRules=window.SunpatchMarket;
@@ -230,6 +243,11 @@ function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
 }
 function save(){
+ if(managed){
+  if(gameReady&&!gameFailed&&window.parent.sunpatchCheckpoint?.(window,managedRun,JSON.stringify({...state,resetId}))&&scene)
+   scene.daySavedAt=state.dayClock;
+  return;
+ }
  // A tab with in-flight farm actions must not restore a save another tab reset.
  if(readSaved(key)?.resetId!==resetId){
   const activeKey=key;
@@ -615,13 +633,16 @@ $("helpBtn").addEventListener("click",()=>{
  guideDialog.showModal();
 });
 $("closeGuide").addEventListener("click",()=>guideDialog.close());
+$("resetBtn").hidden=managed;
 $("resetBtn").addEventListener("click",()=>{
+ if(managed)return;
  settingsDialog.close();
  $("resetError").hidden=true;
  resetDialog.showModal();
 });
 $("cancelReset").addEventListener("click",()=>resetDialog.close());
 $("confirmReset").addEventListener("click",()=>{
+ if(managed)return;
  const fresh={...rules.initial(),resetId:`${Date.now()}-${Math.random().toString(36).slice(2)}`};
  if(!storage.set(key,JSON.stringify(fresh))){
   const error=$("resetError");
@@ -642,14 +663,21 @@ document.addEventListener("keydown",e=>{
  }
 });
 window.addEventListener("message",e=>{
- if(window.parent===window||e.source!==window.parent||e.origin!==location.origin||
-   e.data?.type!=="AVO_FARM_INIT")return;
+ if(window.parent===window||e.source!==window.parent||e.origin!==location.origin)return;
+ if(managed){
+  if(e.data?.type==="AVO_FARM_LOAD_SAVE"&&typeof e.data.run==="string"&&!gameStarted){
+   managedRun=e.data.run;
+   bootGame(e.data.text,e.data.canvas===true);
+  }
+  return;
+ }
+ if(e.data?.type!=="AVO_FARM_INIT")return;
  const id=String(e.data.accountId||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,120);
  const next=id?"avolog-sunpatch-simple-"+id+"-v1":"avolog-sunpatch-simple-guest-v1";
  if(next!==key)openSaved(next);
 });
 window.addEventListener("pagehide",()=>{if(scene&&scene.daySavedAt!==state.dayClock)save();});
-window.addEventListener("storage",e=>{if(e.key===key)openSaved(key);});
+window.addEventListener("storage",e=>{if(!managed&&e.key===key)openSaved(key);});
 STAGE.addEventListener("contextmenu",e=>e.preventDefault());
 const controlsResize=new ResizeObserver(()=>{
  const bottom=window.innerHeight-$("footer").getBoundingClientRect().top+10;
@@ -658,7 +686,6 @@ const controlsResize=new ResizeObserver(()=>{
  scene?.fitCamera();
 });
 for(const id of ["fieldNav","fieldTools","footer"])controlsResize.observe($(id));
-openSaved(key);
 class LittleFarm extends Phaser.Scene{
  constructor(){
   super({key:"LittleFarm"});
@@ -696,8 +723,8 @@ class LittleFarm extends Phaser.Scene{
   this.load.spritesheet("carrotRemaining","/games/sunpatch-simple/sprites/remaining_carrots.webp",{frameWidth:256,frameHeight:256});
   this.load.image("goldCoin","/games/sunpatch-simple/sprites/gold_coin.webp");
   this.load.on("loaderror",file=>{
-   $("loading").style.display="none";$("fatal").style.display="flex";
-   $("fatalText").textContent="Artwork could not load: "+file.key;});
+   renderFailure(new Error("Artwork could not load: "+file.key),"asset");
+  });
  }
  create(){
   scene=this;
@@ -804,7 +831,12 @@ class LittleFarm extends Phaser.Scene{
    this.scale.off("resize",fit);
   });
   this.drawHeroPose();this.renderHUD();fit();
-  $("loading").style.display="none";
+  this.game.events.once(Phaser.Core.Events.POST_RENDER,()=>{
+   if(gameFailed)return;
+   gameReady=true;
+   $("loading").style.display="none";
+   reportRender("AVO_FARM_RENDER_READY");
+  });
  }
  drawWorld(){
   const bg=this.add.graphics().setDepth(-10000);
@@ -2071,6 +2103,7 @@ class LittleFarm extends Phaser.Scene{
   this.contractSign.setPosition(x,y-55).setDepth(y+3);
  }
  update(t,delta){
+  if(gameFailed)return;
   const dt=Math.min(50,delta);
   this.tintClock+=dt;uiClock+=dt;
   if(document.hidden)return;
@@ -2191,14 +2224,32 @@ class LittleFarm extends Phaser.Scene{
 
  }
 }
-try{
- new Phaser.Game({type:Phaser.AUTO,parent:"stage",width:Math.max(320,STAGE.clientWidth),
-  height:Math.max(380,STAGE.clientHeight),backgroundColor:"#9cca76",
-  scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},
-  render:{pixelArt:false,antialias:true,roundPixels:false},input:{activePointers:1},
-  scene:[LittleFarm]});
-}catch(e){
- $("loading").style.display="none";$("fatal").style.display="flex";
- $("fatalText").textContent=String(e?.message||"Game failed to start.");
+function bootGame(text,canvas=false){
+ if(gameStarted)return;
+ gameStarted=true;
+ try{
+  if(managed){
+   const raw=text===null?null:JSON.parse(text);
+   if(raw&&(!Number.isInteger(raw.version)||raw.version>state.version))
+    throw new Error("This save requires a newer version of Sunpatch.");
+   state=rules.normalize(raw);
+   resetId=raw?.resetId;
+  }else openSaved(key);
+  new Phaser.Game({type:canvas?Phaser.CANVAS:Phaser.AUTO,parent:"stage",width:Math.max(320,STAGE.clientWidth),
+   height:Math.max(380,STAGE.clientHeight),backgroundColor:"#9cca76",
+   scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},
+   render:{pixelArt:false,antialias:true,roundPixels:false},input:{activePointers:1},
+   callbacks:{postBoot(game){
+    game.canvas.addEventListener("webglcontextlost",event=>{
+     event.preventDefault();
+     renderFailure(new Error("WebGL context lost."),"context");
+    });
+   }},
+   scene:[LittleFarm]});
+ }catch(error){renderFailure(error);}
 }
+window.addEventListener("error",event=>{
+ if(gameStarted&&event.error)renderFailure(event.error);
+});
+if(!managed)bootGame();
 })();

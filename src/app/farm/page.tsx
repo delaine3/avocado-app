@@ -7,10 +7,10 @@ export default async function FarmPage() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login");
 
-  // The simulation uses its own local save, never writes to actual plant or care records.
+  // The simulation saves to a dedicated table, separate from plant and care records.
   const { count } = await supabase.from("plants")
     .select("id", { count: "exact", head: true })
     .eq("user_id", user.id);
 
-  return <SunpatchFarm accountId={user.id} realPlantCount={count ?? 0} />;
+  return <SunpatchFarm key={user.id} accountId={user.id} realPlantCount={count ?? 0} />;
 }
