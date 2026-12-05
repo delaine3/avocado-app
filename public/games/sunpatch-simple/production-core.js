@@ -17,7 +17,7 @@ const ROUTES={pantry:"Bakery",market:"Market",split:"Split",manual:"Manual"};
 const CASH={market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
  commercial:"Commercial revenue",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
  supplies:"Ingredients and supplies",training:"Training",premiums:"Insurance",repayments:"Financing repayments",supplier:"Supplier payments",
- incidents:"Incident losses",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};
+ incidents:"Incident losses",housing:"Housing",infrastructure:"Neighborhood services",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};
 const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});

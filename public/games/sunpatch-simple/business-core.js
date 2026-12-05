@@ -363,7 +363,8 @@ function create(rules){
   const promotion=cover&&!borrowed?0:person.promotion||0;
   const prof=topic=>ops().proficiency(farm,key,topic);
   const timing=Math.max(...["equipment","customers","animals","crops","logistics"].map(prof));
-  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04);
+  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04)*
+   rules.neighborhood.workRate(farm,identity,cover&&!borrowed?cover:null);
   const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)*(1-prof("supervision")*.09)));
   return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2-prof("safety")-prof("allergens")):0};
  }

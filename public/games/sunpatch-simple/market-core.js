@@ -286,7 +286,7 @@ function incentivize(farm,orderId,incentiveId="tea"){
 
 function status(farm,now=farm.dayClock){
  const {worker}=farm.market;
- if(!worker.hired)return "player";
+ if(!worker.hired&&!rules.operations.extraStaff(farm,"market",now))return "player";
  return rules.operations.shift(farm,"market",worker,now);
 }
 function canHire(farm){

@@ -977,7 +977,7 @@ function validAssignment(id,value){
 function staffStatus(farm,id,now=farm.dayClock){
  if(!Object.hasOwn(STAFF,id))return "locked";
  const state=farm.bakery,staff=state.staff[id];
- if(staff.hired)return rules.operations.shift(farm,"bakery:"+id,staff,now);
+ if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
  const {used,capacity}=staffCapacity(farm);
  const facility=STAFF[id].facility?state.factories[STAFF[id].facility].tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
   Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:
@@ -989,8 +989,8 @@ function canHireStaff(farm,id,now=farm.dayClock){
  const {hirePrice,dailyWage}=STAFF[id];
  return enoughCoins(farm,hirePrice+dailyWage);
 }
-function hireStaff(farm,id,now=farm.dayClock){
- if(!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
+function hireStaff(farm,id,now=farm.dayClock,accommodation){
+ if(accommodation&&accommodation!=="bunk"?(!rules.operations.bakeryVacancy(farm,"bakery:"+id)||!enoughCoins(farm,STAFF[id].hirePrice+STAFF[id].dailyWage)):!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
  const {hirePrice,dailyWage,name}=STAFF[id];
  rules.recordCoins(farm,-hirePrice,"expenses",{label:"Hired "+name});rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · "+name});
  farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now),assignment:id==="creamOperator"?"cream":"",skills:id==="creamOperator"?["cream"]:id==="baker"?Object.keys(farm.bakery.licenses).slice(0,1):STAFF[id].facility?FACILITIES[STAFF[id].facility].products.slice(0,1):[]};

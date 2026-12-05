@@ -279,3 +279,11 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 
 #uncoveredHud {border:1px solid #a68a5e;border-radius:10px;background:#fff1cd;color:#503a24;
  padding:3px 7px;min-height:32px;white-space:nowrap;pointer-events:auto;font:inherit;font-size:12px;font-weight:750;}
+
+.lane-art {display:inline-block;width:35px;height:35px;vertical-align:middle;margin-inline-end:6px;
+ background:url("/games/sunpatch-simple/sprites/expansion_frames.webp") no-repeat;
+ background-size:140px 105px;}
+.lane-art[data-frame="bakery-grand"] {background-position:-35px 0;}
+.lane-art[data-frame="market-awning"] {background-position:-70px 0;}
+.lane-art[data-frame="coop"] {background-position:-70px -35px;}
+.lane-art[data-frame="dairy"] {background-position:-35px -35px;}

@@ -3,6 +3,7 @@
 "use strict";
 const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
+const neighborhoodModule=root.SunpatchNeighborhood||require("./neighborhood-core.js");
 const operationsModule=root.SunpatchOperations||require("./operations-core.js");
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
 const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=19, BASKET_LIMIT=6;
@@ -158,7 +159,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -192,18 +193,26 @@ function upgradeHouse(s){
 }
 function housingCapacity(s){return HOUSE_TIERS[s.farmhouse]?.slots??0;}
 function housingUsed(s){
- const staff=Object.values(s.bakery?.staff||{});
- return [...(s.relief||[]),...staff].filter(worker=>worker?.hired===true).length+
-  Object.values(s.operations?.workforce?.extra||{}).reduce((total,slots)=>total+Object.keys(slots).length,0);
+ const bunk=(key,worker)=>{
+  if(!worker?.hired)return false;
+  const resident=s.neighborhood.households[s.operations.workforce.people[key]?.identity];
+  return !resident||resident.home==="bunk";
+ };
+ return [...(s.relief||[]).map((worker,index)=>["relief:"+index,worker]),
+  ...Object.entries(s.bakery?.staff||{}).map(([id,worker])=>["bakery:"+id,worker])].filter(([key,worker])=>bunk(key,worker)).length+
+  Object.values(s.operations?.workforce?.extra||{}).reduce((total,slots)=>total+Object.values(slots).filter(cover=>!cover.until&&(s.neighborhood.households[cover.identity]?.home||"bunk")==="bunk").length,0)+
+  Object.entries(s.operations?.workforce?.people||{}).filter(([key,person])=>!/^(bakery|relief):/.test(key)&&
+   s.neighborhood.households[person.identity]?.home==="bunk").length+
+  Object.values(s.operations?.workforce?.managers||{}).filter(manager=>!manager.worker&&s.neighborhood.households[manager.identity]?.home==="bunk").length;
 }
 function reliefStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field))return "locked";
  const worker=s.relief[field];
- if(worker.hired)return operations.shift(s,"relief"+":"+field,worker,now);
+ if(worker.hired||operations.extraStaff(s,"relief:"+field,now))return operations.shift(s,"relief:"+field,worker,now);
  return housingUsed(s)<housingCapacity(s)?"available":"locked";
 }
-function hireRelief(s,field,now=s.dayClock){
- if(reliefStatus(s,field,now)!=="available"||s.coins<RELIEF.hirePrice+RELIEF.dailyWage+seedReserve(s)){
+function hireRelief(s,field,now=s.dayClock,accommodation){
+ if((accommodation==="bunk"||!accommodation?reliefStatus(s,field,now)!=="available":!fieldOpened(s,field)||s.relief[field].hired)||s.coins<RELIEF.hirePrice+RELIEF.dailyWage+seedReserve(s)){
   return {ok:false,message:"An open bunk and enough gold are required."};
  }
  recordCoins(s,-RELIEF.hirePrice);recordCoins(s,-RELIEF.dailyWage,"wages",now);
@@ -444,9 +453,11 @@ function normalize(raw,now=Date.now()){
   const staff=[...s.fieldWorkers,...s.planters,...s.relief,s.hauler,s.market?.worker,...Object.values(s.bakery?.staff||{})];
   for(const worker of staff)if(worker?.hired)worker.paidUntil=worker.paidUntil>now?WORKER_DAY_MS:0;
  }
+ neighborhood.restoreLayout(raw.neighborhood,s);
  s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
+ neighborhood.normalize(raw.neighborhood,s);
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){
   const currentDay=dayNumber(s.dayClock);
@@ -633,8 +644,8 @@ function upgradeIrrigation(s,field){
 function planterStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field)||s.unlocked<PLANTERS[field].unlockAt)return "locked";
  const worker=s.planters[field];
- if(!worker.hired)return "available";
- return operations.shift(s,"planter"+":"+field,worker,now);
+ if(!worker.hired&&!operations.extraStaff(s,"planter:"+field,now))return "available";
+ return operations.shift(s,"planter:"+field,worker,now);
 }
 function canHirePlanter(s,field,now=s.dayClock){
  if(planterStatus(s,field,now)!=="available")return false;
@@ -691,7 +702,7 @@ function nextPlanterCrop(s,index,{crops,cursor}){
 }
 function planterTarget(s,field,now=Date.now()){
  if(planterStatus(s,field)!=="working")return null;
- const planter=s.planters[field],start=FIELDS[field].start;
+ const planter=operations.extraStaff(s,"planter:"+field)||s.planters[field],start=FIELDS[field].start;
  const count=Math.min(STARTER_TOTAL,s.unlocked-start);
  for(let offset=0;offset<count;offset++){
   // Finish the forward sweep before returning to beds behind the last planting.
@@ -704,7 +715,7 @@ function planterTarget(s,field,now=Date.now()){
 }
 function performPlanterAction(s,field,index,now=Date.now()){
  if(planterStatus(s,field)!=="working"||!fieldOwnsPlot(s,field,index)||s.plots[index].phase!=="empty")return {ok:false};
- const worker=s.planters[field],choice=nextPlanterCrop(s,index,worker);
+ const worker=operations.extraStaff(s,"planter:"+field)||s.planters[field],choice=nextPlanterCrop(s,index,worker);
  if(!choice)return {ok:false};
  const planted=plotAction(s,index,now,choice.id);
  if(planted.ok){
@@ -717,7 +728,7 @@ function performPlanterAction(s,field,index,now=Date.now()){
 function fieldWorkerStatus(s,index,now=s.dayClock){
  if(!fieldOpened(s,index))return "locked";
  const worker=s.fieldWorkers[index];
- if(worker.hired)return operations.shift(s,"field"+":"+index,worker,now);
+ if(worker.hired||operations.extraStaff(s,"field:"+index,now))return operations.shift(s,"field:"+index,worker,now);
  return s.unlocked>=FIELD_WORKERS[index].unlockAt?"available":"locked";
 }
 function canHireFieldWorker(s,index,now=s.dayClock){
@@ -751,7 +762,7 @@ function payFieldWorkers(s,now=s.dayClock){
 }
 function haulerStatus(s,now=s.dayClock){
  if(!ownsCarrier(s,3)||s.unlocked<HAULER.unlockAt)return "locked";
- if(!s.hauler.hired)return "available";
+ if(!s.hauler.hired&&!operations.extraStaff(s,"hauler",now))return "available";
  return operations.shift(s,"hauler",s.hauler,now);
 }
 function canHireHauler(s,now=s.dayClock){
@@ -1160,6 +1171,7 @@ const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,c
 const operations=api.operations=operationsModule.create(api);
 const business=api.business=businessModule.create(api);
 const production=api.production=productionModule.create(api);
+const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);
