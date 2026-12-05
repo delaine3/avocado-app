@@ -39,25 +39,26 @@ function gold(value,source){
  img.src=coinPath;img.alt="";img.className="gold-icon";
  span.append(spoken,img);return span;
 }
-let balance,deltaTimer,delta=0,blockerID=0,coverage=0,gaps=0,reports=0;
+let balance,deltaTimer,delta=0,blockerID=0,coverage=0,gaps=0,reports=0,pending=0;
 const modalStack=[];
 let feedbackTimer=0;
 const shiftStrip=document.createElement("div");
 shiftStrip.className="sunpatch-shift-strip";
-shiftStrip.innerHTML='<span data-live-time></span><button type="button" data-staff-view="personal"></button><button type="button" data-staff-view="gaps"></button>';
+shiftStrip.innerHTML='<span data-live-time></span><button type="button" data-staff-view="personal"></button><button type="button" data-staff-view="gaps"></button><button type="button" data-staff-view="overview"></button>';
 function topDialog(){
  while(modalStack.length&&!modalStack.at(-1).open)modalStack.pop();
  return modalStack.at(-1)||[...document.querySelectorAll("dialog[open]")].at(-1);
 }
 function write(node,label){if(node.textContent!==label)node.textContent=label;}
-function staffing(personal,uncovered,alerts=reports){
- coverage=personal;gaps=uncovered;reports=alerts;
+function staffing(personal,uncovered,alerts=reports,decisions=pending){
+ coverage=personal;gaps=uncovered;reports=alerts;pending=decisions;
  const dialog=topDialog();
  if(dialog){
   const bar=dialogBar(dialog);
   if(shiftStrip.parentElement!==bar)bar.append(shiftStrip);
   write(shiftStrip.querySelector("[data-live-time]"),document.querySelector("#farmDay > span").textContent);
   write(shiftStrip.querySelector('[data-staff-view="personal"]'),"Cover "+coverage);
+  write(shiftStrip.querySelector('[data-staff-view="overview"]'),"Today"+(pending?" · "+pending:""));
   const gapButton=shiftStrip.querySelector('[data-staff-view="gaps"]');
   write(gapButton,"Gaps "+gaps+(reports?" · !"+reports:""));
   gapButton.setAttribute("aria-label",gaps+" uncovered positions and "+reports+" operational alerts");

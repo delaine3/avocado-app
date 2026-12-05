@@ -82,7 +82,7 @@ function create(rules){
   const preferences=index===1?{health:2,safety:1,...(hash(key)%2?{park:1}:{fire:1}),...(data.young?{daycare:1}:{})}:
    {roads:1,...(data.children?{school:1}:{shops:1}),...(hash(key)%3===0?{park:1}:{})};
   return {archetype,...data,home:legacy&&bunk?"bunk":"commute",budget:Math.round(wage*(index===1?.52:.43)),
-   minQuality:index===1?2:1,commute:!local,essentials,preferences,notice:0,allowance:0,strain:0};
+   minQuality:index===1?2:1,commute:!local,essentials,preferences,notice:0,essentialSince:0,allowance:0,strain:0};
  }
  function enroll(farm,key,who,index,wage,home,legacy=false){
   if(!who.identity)who.identity="resident-"+(++state(farm).serial);
@@ -203,6 +203,8 @@ function create(rules){
   const blockers=moveBlockers(farm,household,home,identity);
   if(blockers.length)return fail(blockers.join(" · "));
   household.home=home;
+  household.essentialSince=0;
+  household.notice=0;
   household.strain=0;
   if(home==="commute")household.notice=0;
   reconcile(farm);
@@ -225,14 +227,17 @@ function create(rules){
  }
  function retention(farm,entry,rows){
   const {household,id}=entry;
-  if(household.home==="commute"&&household.commute)return {essential:[],preferences:[],services:[]};
+  if(household.home==="commute"&&household.commute)return {essential:[],housing:[],preferences:[],services:[],essentialServices:[],deadline:0};
   const essential=moveBlockers(farm,household,household.home,id,rows,housingBudget(farm,household,entry));
+  const housing=essential.slice();
   const needed=household.home!=="bunk"?serviceNeeds(farm,household,{utilities:1,...household.essentials},rows):[];
   essential.push(...needed.map(issue=>issue.message));
   const privacy=household.home==="bunk"&&(farm.operations.staff[entry.row.key]?.shifts||0)>=12&&hash(id)%3===0;
   const preferred=household.home!=="bunk"&&state(farm).open?serviceNeeds(farm,household,household.preferences,rows):[];
   const preferences=privacy?["Would like a private home"]:preferred.map(issue=>issue.message);
-  return {essential,preferences,privacy,services:[...new Set([...needed,...preferred].map(issue=>issue.id))]};
+  return {essential,housing,preferences,privacy,essentialServices:needed.map(issue=>issue.id),
+   deadline:essential.length?(household.essentialSince||day(farm))+4:0,
+   services:[...new Set([...needed,...preferred].map(issue=>issue.id))]};
  }
  const GRANT_COST=600,GRANT_INCREASE=30;
  function grantQuote(farm,entry,rows){
@@ -277,7 +282,9 @@ function create(rules){
    const household=entry.household;
    if(issue.essential.length||issue.preferences.length>=2||issue.privacy)household.notice||=today;
    else household.notice=0;
-   household.strain=household.notice&&issue.essential.length&&today>=household.notice+4?.08:
+   if(issue.essential.length)household.essentialSince||=today;
+   else household.essentialSince=0;
+   household.strain=household.essentialSince&&today>=household.essentialSince+4?.08:
     !issue.essential.length&&!issue.preferences.length&&household.home!=="bunk"?-.04:0;
   }
  }
@@ -327,7 +334,8 @@ function create(rules){
    const known=table=>Object.fromEntries(Object.entries(table||{}).filter(([id,value])=>Object.hasOwn(SERVICES,id)&&level(value)===value&&value>0));
    Object.assign(household,HOUSEHOLDS[archetype],{archetype,commute:saved.commute!==false,minQuality:level(saved.minQuality)||1,
     budget:integer(saved.budget)||household.budget,essentials:known(saved.essentials),preferences:known(saved.preferences),
-    notice:Math.min(day(farm),integer(saved.notice)),allowance:Math.min(120,integer(saved.allowance)),strain:[-.04,0,.08].includes(saved.strain)?saved.strain:0});
+    notice:Math.min(day(farm),integer(saved.notice)),
+    essentialSince:Math.min(day(farm),integer(saved.essentialSince??(saved.strain>0?saved.notice:0))),allowance:Math.min(120,integer(saved.allowance)),strain:[-.04,0,.08].includes(saved.strain)?saved.strain:0});
    const home=saved.home;
    if(home==="bunk"&&household.adults+household.children===1)household.home=home;
    else if(homeInfo(farm,home)?.tier&&residents(farm,rows).filter(entry=>entry.id!==who.identity&&entry.household.home===home).length<homeInfo(farm,home).units&&
