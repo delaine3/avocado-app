@@ -200,7 +200,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           {launch?.canvas && <span className="font-medium">Compatibility graphics</span>}
           <button type="button" onClick={() => setRecovery(open => !open)}
             className={control} aria-expanded={recovery} aria-controls="sunpatch-save-recovery">
-            Save recovery
+            Settings
           </button>
           <button type="button" onClick={() => setExpanded(open => !open)}
             aria-label={expanded ? "Exit full screen" : "Enter full screen"}
@@ -212,7 +212,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
       {(recovery || view.prompt || rendererIssue) && <section id="sunpatch-save-recovery"
         aria-label="Sunpatch save recovery"
         className="max-h-[48dvh] shrink-0 overflow-auto border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-3 text-sm text-[#293c27]">
-        {view.prompt === "conflict" && <p className="mb-2 font-semibold">Choose which copy to play. The other copy stays available for recovery.</p>}
+        {view.prompt === "conflict" && <p className="mb-2 font-semibold">These saves have diverged. The account save is the safest default. Browser copies stay available in recovery.</p>}
         {view.prompt === "unavailable" && <p className="mb-2">Account sync could not confirm your save. You can retry or open a browser copy offline.</p>}
         {rendererIssue && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2">
           <span>{rendererIssue}</span>
@@ -229,35 +229,46 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
         {view.prompt === "unavailable" && <button className={control} type="button"
           onClick={() => controller.current?.reconnect()}>Retry sync</button>}
-        <ul className="space-y-1">
-          {view.cloud && <li className="flex flex-wrap items-center gap-2 py-1">
-            <span><strong>Account save</strong> · {description(view.cloud.save_data)} · revision {view.cloud.revision}</span>
-            <button className={control} type="button" onClick={() => download(view.cloud!.save_data, "account")}>Export account save</button>
-            {view.prompt === "conflict" && <button className={control} type="button"
-              onClick={() => void controller.current?.choose("cloud")}>Play account save</button>}
-          </li>}
-          {view.options.map((option, index) => <li key={option.key} className="flex flex-wrap items-center gap-2 py-1">
-            <span><strong>{option.label}</strong> · {description(option.text)}{option.detail ? " · " + option.detail : ""}</span>
-            <button className={control} type="button" onClick={() => download(option.text, "browser-" + (index + 1))}>
-              Export {option.label.toLowerCase()}
-            </button>
-            {saveSummary(option.text) && view.prompt === "conflict" && <button className={control} type="button"
-              onClick={() => void controller.current?.choose(option)}>Play {option.label.toLowerCase()}</button>}
-            {saveSummary(option.text) && view.prompt === "unavailable" && <button className={control} type="button"
-              onClick={() => controller.current?.playOffline(option)}>Play offline</button>}
-          </li>)}
-        </ul>
-        {recovery && view.cloud && <div className="flex flex-wrap items-center gap-2 py-1">
-          <button className={control} type="button" onClick={() => void exportOriginalAccountSave()}>Export original account revision</button>
-          <span role="status">{archiveStatus}</span>
+        {view.prompt === "conflict" && view.cloud && <div className="mb-2 flex flex-wrap items-center gap-2">
+          <span><strong>Recommended · Account save</strong> · {description(view.cloud.save_data)} · revision {view.cloud.revision}</span>
+          <button className={control} type="button" onClick={() => void controller.current?.choose("cloud")}>Continue with account save</button>
         </div>}
-        {recovery && !view.prompt && <div className="flex flex-wrap gap-2">
+        {view.prompt === "unavailable" && view.options.some(option => saveSummary(option.text)) &&
           <button className={control} type="button" onClick={() => {
-            if (latest.current) download(latest.current, "current");
-          }} disabled={!launch?.text && !view.cloud && !view.options.some(option => option.label === "This session")}>Export current session</button>
-          {view.options.some(option => option.text !== view.cloud?.save_data && saveSummary(option.text)) &&
-            <button className={control} type="button" onClick={() => void controller.current?.review()}>Review recovery copies</button>}
-        </div>}
+            const best = view.options.find(option => option.label === "Last synced on this browser" && saveSummary(option.text))
+              ?? view.options.find(option => saveSummary(option.text));
+            if (best) controller.current?.playOffline(best);
+          }}>Play offline</button>}
+        {(recovery || rendererIssue || view.prompt === "conflict" || view.prompt === "unavailable") &&
+          <details className="py-1">
+            <summary className="cursor-pointer py-2 font-semibold">Save recovery · Browser versions and exports</summary>
+            <ul className="space-y-1">
+              {view.cloud && <li className="flex flex-wrap items-center gap-2 py-1">
+                <span>Account revision {view.cloud.revision} · {description(view.cloud.save_data)}</span>
+                <button className={control} type="button" onClick={() => download(view.cloud!.save_data, "account")}>Export account save</button>
+                <button className={control} type="button" onClick={() => void exportOriginalAccountSave()}>Export original revision</button>
+                <span role="status">{archiveStatus}</span>
+              </li>}
+              {view.options.map((option, index) => <li key={option.key} className="flex flex-wrap items-center gap-2 py-1">
+                <span><strong>{option.label}</strong> · {description(option.text)}{option.detail ? " · " + option.detail : ""}
+                  {option.baseRevision ? " · Based on revision " + option.baseRevision : ""}</span>
+                <button className={control} type="button" onClick={() => download(option.text, "browser-" + (index + 1))}>
+                  Export {option.label.toLowerCase()}
+                </button>
+                {saveSummary(option.text) && view.prompt === "conflict" && option.text !== view.cloud?.save_data &&
+                  <button className={control} type="button" onClick={() => void controller.current?.choose(option)}>Use this version</button>}
+                {saveSummary(option.text) && view.prompt === "unavailable" &&
+                  <button className={control} type="button" onClick={() => controller.current?.playOffline(option)}>Use offline</button>}
+              </li>)}
+            </ul>
+            {recovery && !view.prompt && <div className="flex flex-wrap gap-2">
+              <button className={control} type="button" onClick={() => {
+                if (latest.current) download(latest.current, "current");
+              }} disabled={!launch?.text && !view.cloud && !view.options.some(option => option.label === "This session")}>Export current session</button>
+              {view.options.some(option => option.text !== view.cloud?.save_data && saveSummary(option.text)) &&
+                <button className={control} type="button" onClick={() => void controller.current?.review()}>Review recovery copies</button>}
+            </div>}
+          </details>}
       </section>}
       {launch && <iframe
         key={launch.run}
