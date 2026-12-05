@@ -32,7 +32,7 @@ const hash=value=>Array.from(value).reduce((sum,char)=>(Math.imul(sum,31)+char.c
 const level=value=>Number.isInteger(value)&&value>0?Math.min(value,3):0;
 const housingCost=beds=>22+beds*12;
 const integer=value=>Number.isSafeInteger(value)&&value>=0?value:0;
-const initial=()=>({open:false,homes:{},services:{},households:{},serial:0,paidDay:0,unfunded:{}});
+const initial=()=>({open:false,homes:{},services:{},households:{},serial:0,paidDay:0,unfunded:{},expansions:{},administrator:null});
 function create(rules){
  const fail=message=>({ok:false,message});
  const pass=message=>({ok:true,message});
@@ -137,6 +137,7 @@ function create(rules){
    young:sum.young+household.young,children:sum.children+household.children
   }),{people:0,young:0,children:0});
  }
+ function serviceUpkeep(spec,tier,expansions){return tier?spec.upkeep*(tier+expansions)+Math.ceil(spec.upkeep*expansions/2):0;}
  function serviceInfo(farm,id,rows,previewLevel){
   const spec=SERVICES[id];
   if(!spec)return null;
@@ -156,10 +157,11 @@ function create(rules){
    return feeder.quality<minimum||!feeder.available;
   });
   const network=!dependencies.length,staffed=!spec.skill||ready||personal;
-  const capacity=tier?spec.capacity*[0,1,2,3][tier]:0,used=demand(farm,rows)[spec.demand];
-  return {...spec,tier,quality:tier,capacity,used,available:staffed&&funded&&network?(personal?Math.ceil(capacity/2):capacity):0,
+  const expansions=state(farm).expansions[id]||0;
+  const capacity=tier?spec.capacity*(tier+expansions):0,used=demand(farm,rows)[spec.demand];
+  return {...spec,tier,quality:tier,expansions,capacity,used,available:staffed&&funded&&network?(personal?Math.ceil(capacity/2):capacity):0,
    staffed,funded,network,personal,onDuty:!spec.skill||onDayShift&&ready,dependencies,
-   operating:tier?spec.upkeep*tier:0,priority:!funded?"Today’s operating cost is unpaid":!network?
+   operating:serviceUpkeep(spec,tier,expansions),priority:!funded?"Today’s operating cost is unpaid":!network?
     dependencies.map(([dependency,minimum])=>SERVICES[dependency].name+" must be operating at quality "+minimum+" or higher").join(" · "):
     !staffed?(qualified?"Needs a paid "+spec.role.toLowerCase()+" on the day shift":"Needs "+ops.SKILLS[spec.skill]+" skill at level 1 or higher"):
     personal?"Emergency personal cover · half capacity":""};
@@ -181,6 +183,63 @@ function create(rules){
   state(farm).services[id]=quote.next.tier;
   reconcile(farm);
   return pass(quote.current.name+(quote.current.tier?" upgraded.":" built."));
+ }
+ function expansionQuote(farm,id){
+  const service=serviceInfo(farm,id);
+  if(!service||service.tier!==3||service.expansions>=30)return null;
+  return {price:Math.round(service.price*(1.5+service.expansions*.65)),
+   capacity:service.capacity+SERVICES[id].capacity,upkeep:serviceUpkeep(SERVICES[id],service.tier,service.expansions+1)};
+ }
+ function expandService(farm,id){
+  const quote=expansionQuote(farm,id);
+  if(!quote)return fail(state(farm).expansions[id]>=30?"This service is at maximum capacity.":"Upgrade the service to quality 3 before expanding capacity.");
+  const blocked=spend(farm,quote.price,[],SERVICES[id].name+" capacity expansion");
+  if(blocked)return blocked;
+  state(farm).expansions[id]=(state(farm).expansions[id]||0)+1;
+  reconcile(farm);
+  return pass(SERVICES[id].name+" expanded to "+quote.capacity+" places.");
+ }
+ const ADMIN={price:6800,wage:180};
+ const fundingOrder=["utilities","roads","safety","health","school","daycare","fire","housing","shops","park"];
+ function fundingPlan(farm,rows,forecast=true){
+  const district=state(farm),reserve=district.administrator?.reserve||0,ops=rules.operations;
+  let cash=farm.coins;
+  const order=district.administrator?fundingOrder:[...Object.keys(SERVICES),"housing"];
+  const items=order.flatMap(id=>{
+   const cost=id==="housing"?housingUpkeep(farm):serviceInfo(farm,id,rows).operating;
+   const worker=ops.civicWorker(farm,id),key="civic:"+id;
+   const wage=district.administrator&&worker.hired&&(forecast||worker.paidUntil<=farm.dayClock)?
+    ops.workforceWage(farm,key,ops.payInfo(farm,key,SERVICES[id].wage).wage):0;
+   return [...(cost?[{id,cost}]:[]),...(wage?[{id,cost:wage,payroll:true}]:[])];
+  });
+  if(district.administrator)items.push({id:"administrator",cost:ADMIN.wage});
+  for(const item of items){
+   item.funded=cash-item.cost>=Math.max(reserve,rules.seedReserve(farm));
+   if(item.funded)cash-=item.cost;
+  }
+  return {items,reserve,total:items.reduce((sum,item)=>sum+item.cost,0)};
+ }
+ function hireAdministrator(farm){
+  const district=state(farm);
+  if(!district.open||district.administrator)return fail("Open Willow Lane to hire one administrator.");
+  const blocked=spend(farm,ADMIN.price,[],"Hire Willow Lane Administrator");
+  if(blocked)return blocked;
+  district.administrator={reserve:0};
+  rules.operations.nameAdministrator(farm);
+  return pass("Willow Lane Administrator hired.");
+ }
+ function setReserve(farm,reserve){
+  if(!state(farm).administrator||!Number.isSafeInteger(reserve)||reserve<0||reserve>1e8)return fail("Enter a cash reserve from 0 to 100,000,000.");
+  state(farm).administrator.reserve=reserve;
+  return pass("Willow Lane cash reserve set.");
+ }
+ function capacityBlockers(farm,household,rows){
+  if(household.home!=="commute"&&household.home!=="bunk")return [];
+  return Object.keys(SERVICES).filter(id=>{
+   const service=serviceInfo(farm,id,rows);
+   const added=service.demand==="people"?household.adults+household.children:household[service.demand];
+   return service.tier&&added>0&&service.used+added>service.capacity;
+  });
  }
  function housingBudget(farm,household,entry){
   const base=entry?Math.round(rules.operations.housingCompensation(farm,entry.row.key,entry.row.spec.dailyWage)*
@@ -204,7 +263,8 @@ function create(rules){
   return [unit.beds<household.beds?"Needs "+household.beds+" bedrooms":"",
    unit.quality<household.minQuality?"Needs housing quality "+household.minQuality:"",
    unit.rent>limit?"Housing cost exceeds this household’s affordability limit":"",
-   !vacancies(farm,home,rows,identity)?"No vacant unit":""].filter(Boolean);
+   !vacancies(farm,home,rows,identity)?"No vacant unit":"",
+   ...capacityBlockers(farm,household,rows).map(id=>SERVICES[id].name+" needs more places")].filter(Boolean);
  }
  function rankHomes(household,homes){
   return homes.map(home=>({...home,spareBedrooms:home.beds-household.beds}))
@@ -220,7 +280,7 @@ function create(rules){
    (!unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows))));
   const totalPrice=unit=>Math.round(unit.price*[0,1,.64,.92].slice(unit.tier+1,household.minQuality+1).reduce((sum,rate)=>sum+rate,0));
   future.sort((a,b)=>totalPrice(a)-totalPrice(b)||a.beds-b.beds);
-  return {budget,built,suitable,construction:future[0]?.id||""};
+  return {budget,built,suitable,capacityBlocks:capacityBlockers(farm,household,rows),construction:future[0]?.id||""};
  }
  function move(farm,identity,home){
   const household=state(farm).households[identity];
@@ -300,6 +360,7 @@ function create(rules){
  }
  function housingUpkeep(farm){return builtHomes(farm).reduce((sum,home)=>sum+home.upkeep,0);}
  function fundService(farm,id){
+  if(id!=="housing"&&!Object.hasOwn(SERVICES,id))return fail("Choose an estate service.");
   if(!state(farm).unfunded[id])return fail("This service is already funded.");
   const service=serviceInfo(farm,id),housing=id==="housing";
   const blocked=spend(farm,housing?housingUpkeep(farm):service.operating,[],housing?"Willow Lane housing upkeep":service.name+" operations",
@@ -330,12 +391,14 @@ function create(rules){
   if(district.paidDay===today)return rules.operations.payCivic(farm);
   const rows=rules.operations.roster(farm);
   district.paidDay=today;district.unfunded={};
-  for(const id of Object.keys(SERVICES)){
-   const price=serviceInfo(farm,id,rows).operating;
-   if(price&&spend(farm,price,[],SERVICES[id].name+" operations"))district.unfunded[id]=true;
+  const plan=fundingPlan(farm,rows,false);
+  for(const item of plan.items){
+   if(item.payroll)continue;
+   if(!item.funded){district.unfunded[item.id]=true;continue;}
+   const label=item.id==="housing"?"Willow Lane housing upkeep":item.id==="administrator"?"Willow Lane Administrator":SERVICES[item.id].name+" operations";
+   rules.recordCoins(farm,-item.cost,item.id==="administrator"?"wages":"expenses",
+    {label,category:item.id==="housing"?"housing":item.id==="administrator"?"wages":"infrastructure"});
   }
-  const housing=housingUpkeep(farm);
-  if(housing&&spend(farm,housing,[],"Willow Lane housing upkeep","housing"))district.unfunded.housing=true;
   rules.operations.payCivic(farm);
   reconcile(farm,rows);
   return true;
@@ -346,11 +409,16 @@ function create(rules){
   district.serial=integer(raw?.serial);
   district.paidDay=Math.min(day(farm),integer(raw?.paidDay));
   if(district.open){
+   if(raw?.administrator)district.administrator={reserve:Math.min(1e8,integer(raw.administrator.reserve)),
+    ...(typeof raw.administrator.identity==="string"?{identity:raw.administrator.identity.slice(0,80)}:{}),
+    ...(typeof raw.administrator.name==="string"?{name:raw.administrator.name.slice(0,60)}:{})};
+   if(raw?.unfunded?.administrator===true)district.unfunded.administrator=true;
    for(const {id} of HOMES)district.homes[id]=level(raw?.homes?.[id]);
    for(const [id,value] of Object.entries(raw?.homes||{}))if(id.includes(":")&&homeSpec(id)&&level(value))district.homes[id]=level(value);
    if(raw?.unfunded?.housing===true)district.unfunded.housing=true;
    for(const id of Object.keys(SERVICES)){
     district.services[id]=level(raw?.services?.[id]);
+    if(district.services[id]===3&&integer(raw?.expansions?.[id]))district.expansions[id]=Math.min(30,raw.expansions[id]);
     if(raw?.unfunded?.[id]===true)district.unfunded[id]=true;
    }
   }
@@ -379,7 +447,7 @@ function create(rules){
   }
   reconcile(farm,rows);
  }
- return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,
+ return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,setReserve,capacityBlockers,
   demand,applicant,applicantHomes,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};

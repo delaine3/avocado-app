@@ -151,3 +151,26 @@ test("Willowbank crate guidance chooses a real action for each cargo bottleneck"
  farm.crates[field].cargo={};
  assert.equal(guide.crateStep(farm,field).view,"leave-crate");
 });
+
+test("missing ingredients in the simple bakery can return to that exact recipe after collecting cream",()=>{
+ const farm=estate(),tasks=guide.stack();
+ const id="pineappleCreamCake",amount=bakery.recipeInputs(id).find(input=>input.id==="cream").qty;
+ const need=resource("cream","pantry",amount);
+ assert.ok(amount>0);
+ assert.ok(tasks.push(need,{view:"bakery-recipe",id},"Pineapple cream cake"));
+ assert.equal(guide.route(farm,need).id,"creamery");
+ farm.bakery.pantry.cream=amount-1;
+ assert.equal(tasks.complete(farm),null);
+ farm.bakery.pantry.cream=amount;
+ assert.deepEqual(tasks.complete(farm).origin,{view:"bakery-recipe",id});
+});
+
+test("milk, eggs and processing ingredients already in stock can be retrieved for a bakery recipe",()=>{
+ const farm=estate();
+ for(const id of ["milk","eggs","cream"]){
+  farm.market.stock[id]=2;
+  assert.deepEqual(guide.route(farm,resource(id,"pantry",2)),{view:"retrieve",id,from:"market",to:"pantry"});
+  assert.equal(rules.production.transferLivestock(farm,id,"market","pantry",2).count,2);
+  assert.equal(guide.route(farm,resource(id,"pantry",2)),null);
+ }
+});

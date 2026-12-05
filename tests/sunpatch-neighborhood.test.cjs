@@ -473,3 +473,72 @@ test("recruitment housing reuses hire blockers and quotes the grant and spare be
  assert.equal(options[0].spareBedrooms,options[0].beds-profile.beds);
  assert.equal(options.some(home=>home.id==="flats"),false);
 });
+
+test("moving between two homes releases the former unit immediately and survives a reload",()=>{
+ let farm=estate();
+ assert.ok(bakery.hireStaff(farm,"processor").ok);
+ assert.ok(lane.buyDistrict(farm).ok);
+ for(const home of ["cottage","cottage:2"])assert.ok(lane.buildHome(farm,home).ok);
+ const id=ops.person(farm,"bakery:processor").identity;
+ assert.ok(lane.move(farm,id,"cottage").ok);
+ assert.equal(lane.vacancies(farm,"cottage"),0);
+ assert.equal(lane.vacancies(farm,"cottage:2"),1);
+ assert.ok(lane.move(farm,id,"cottage:2").ok);
+ assert.equal(lane.vacancies(farm,"cottage"),1);
+ assert.equal(lane.vacancies(farm,"cottage:2"),0);
+ farm=reload(farm);
+ assert.equal(lane.active(farm).find(entry=>entry.id===id).household.home,"cottage:2");
+ assert.equal(lane.vacancies(farm,"cottage"),1);
+});
+
+test("quality-three capacity expansions admit additional households without changing quality or evicting residents",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ for(let upgrade=0;upgrade<3;upgrade++)assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(lane.buildHome(farm,"cottage:2").ok);
+ assert.ok(bakery.hireStaff(farm,"processor").ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const first=ops.person(farm,"bakery:processor").identity,second=ops.person(farm,"bakery:baker").identity;
+ assert.ok(lane.move(farm,first,"cottage").ok);
+ // Use a deterministic capacity-saturated district to exercise the exact move blocker.
+ farm.neighborhood.households[first].adults=48;
+ assert.deepEqual(lane.capacityBlockers(farm,farm.neighborhood.households[second]),["utilities"]);
+ assert.match(lane.move(farm,second,"cottage:2").message,/needs more places/);
+ const before=lane.serviceInfo(farm,"utilities"),quote=lane.expansionQuote(farm,"utilities"),cash=farm.coins;
+ assert.ok(lane.expandService(farm,"utilities").ok);
+ const after=lane.serviceInfo(farm,"utilities");
+ assert.equal(after.quality,3);
+ assert.equal(after.capacity,quote.capacity);
+ assert.equal(farm.coins,cash-quote.price);
+ assert.ok(after.operating>before.operating);
+ assert.ok(lane.expansionQuote(farm,"utilities").price>quote.price);
+ assert.ok(lane.move(farm,second,"cottage:2").ok);
+ assert.equal(farm.neighborhood.households[first].home,"cottage");
+ farm=reload(farm);
+ assert.equal(lane.serviceInfo(farm,"utilities").capacity,quote.capacity);
+ assert.equal(farm.neighborhood.households[second].home,"cottage:2");
+});
+
+test("administrator funds essential services first and preserves the configured cash reserve",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.buildService(farm,"park").ok);
+ assert.ok(lane.hireAdministrator(farm).ok);
+ assert.ok(lane.setReserve(farm,5000).ok);
+ farm.coins=5090;
+ farm.dayClock=DAY;
+ const plan=lane.fundingPlan(farm);
+ assert.equal(plan.items.find(item=>item.id==="utilities").funded,true);
+ assert.equal(plan.items.find(item=>item.id==="park").funded,false);
+ assert.ok(lane.tick(farm));
+ assert.equal(farm.coins,5000);
+ assert.equal(farm.neighborhood.unfunded.park,true);
+ assert.equal(farm.neighborhood.unfunded.utilities,undefined);
+ assert.equal(lane.tick(farm),false);
+ assert.equal(farm.coins,5000);
+ farm=reload(farm);
+ assert.equal(farm.neighborhood.administrator.reserve,5000);
+ assert.equal(farm.neighborhood.unfunded.park,true);
+});

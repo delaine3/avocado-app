@@ -136,7 +136,9 @@ function create(rules){
   if(id==="range")return [
    row("Henhouse level",bakery.coopLevel,3,{type:"building",id:"coop",amount:3}),
    row("Coop condition",opts().condition(farm,"coop").condition,75,{type:"condition",id:"coop",amount:75},"%"),
-   row("Flock size",bakery.livestock.coop.animals,Math.floor(specs().LIVESTOCK.coop.limits[bakery.coopLevel]*.7),{type:"flock",id:"coop",amount:1},"",true)];
+   ["Outdoor space",specs().freeRangeCapacity(bakery)>=Math.ceil(bakery.livestock.coop.animals/.7),
+    bakery.livestock.coop.animals+" hens · capacity "+specs().freeRangeCapacity(bakery)+" / "+Math.ceil(bakery.livestock.coop.animals/.7)+" required",
+    {type:"flock",id:"coop",amount:Math.ceil(bakery.livestock.coop.animals/.7)}]];
   const trained=["dairy","dairyHand"].some(role=>bakery.staff[role]?.hired&&
    ((farm.operations.staff["bakery:"+role]?.trained||0)+(farm.business.courses["bakery:"+role]?.level||0)>=1));
   return [row("Dairy level",bakery.dairyLevel,4,{type:"building",id:"dairy",amount:4}),

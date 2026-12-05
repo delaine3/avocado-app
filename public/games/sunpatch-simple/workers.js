@@ -222,6 +222,14 @@
      worker.sprite.setVisible(true);
      worker.shadow.setVisible(true);
     }
+    const key=this.job.key+":"+index,ops=rules.operations,borrower=ops.coverIdentity(state,key);
+    const actor=borrower?ops.person(state,borrower):ops.extraStaff(state,key)||ops.person(state,key);
+    if(actor.name&&worker.person!==actor.name){
+     const visual=ops.employeeVisual(actor.name,actor.identity);
+     worker.person=actor.name;
+     worker.art=visual.worldArt;
+     worker.sprite.setTint(visual.color);
+    }
     const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
     this.drawWorker(worker,time,walking);
    }

@@ -461,6 +461,7 @@ function normalize(raw,now=Date.now(),onStage){
  onStage?.("Restore finances and employee households");
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
  neighborhood.normalize(raw.neighborhood,s);
+ operations.normalizePeople(s);
  onStage?.("Restore production and crop cycles");
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){

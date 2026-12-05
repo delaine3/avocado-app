@@ -64,7 +64,9 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
     ${tier&&current.required<upgraded.required?`<small>Optional additional assistant · Base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)} per day.</small>`:""}
     ${priced(farm,"upgrade",`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[])}`:"<small>Highest building tier</small>"}
     ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}`);
-  return (tier?quality:"")+maintenance+upgrades;
+  const run=mode==="coop"?bakery.coopRunQuote(farm):null;
+  return (tier?quality:"")+maintenance+upgrades+(run?section("Outdoor run",`<small>Hen capacity ${run.current} → ${run.next} · Outdoor places ${run.range} → ${run.nextRange}</small><small>Extra upkeep ${gold(run.upkeep)} per day after this expansion</small>`+
+   priced(farm,"expand-run","Expand coop · "+gold(run.price),run.price)):"");
  }
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
@@ -74,8 +76,11 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    const {revenue=0,wages=0,expenses=0}=farm.ledger[key]||{};
    return `<tr><th scope="row">${key.startsWith("day-")?"Day "+key.slice(4):key}</th><td>${revenue.toLocaleString()} gold</td><td>${wages.toLocaleString()} gold</td><td>${expenses.toLocaleString()} gold</td><td>${(revenue-wages-expenses).toLocaleString()} gold</td></tr>`;
   });
+  const residents=rules.neighborhood.active(farm).filter(entry=>entry.household.home==="bunk");
+  const occupants=residents.map(({row,id})=>window.SunpatchOperationsUI.escape(rules.operations.displayName(row.spec.name,id))).join(", ");
   return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
-   <div class="dialog-actions">${button("operations","Farm office")}${button("hr","Staff & bunks")}</div>
+   <p class="bakery-detail">${occupants||"No bunk occupants."}</p>
+   <div class="dialog-actions">${button("operations","Farm office")}${button("residents","Bunk residents")}${button("hr","Staff & bunks")}</div>
    <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
@@ -131,14 +136,14 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return;
   }
   if(!action)return;
-  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),standards:()=>operations("standards",mode==="coop"?"range":"dairy"),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),standards:()=>operations("standards",mode==="coop"?"range":"dairy"),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),residents:()=>operations("residents","bunk"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
   }
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
-  const animalActions={upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
+  const animalActions={"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
    animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split"})};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);

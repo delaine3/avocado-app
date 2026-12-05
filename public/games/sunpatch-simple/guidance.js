@@ -7,7 +7,7 @@ function create(rules,bakery){
   switch(r.type){
    case "resource":return r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
     rules.production.stock(farm,r.from)?.[key]||0;
-   case "flock":return Number(farm.bakery.livestock.coop.animals<=Math.floor(bakery.LIVESTOCK.coop.limits[farm.bakery.coopLevel]*.7));
+   case "flock":return bakery.freeRangeCapacity(farm.bakery);
    case "beds":return farm.unlocked;
    case "irrigation":return farm.irrigation.filter(level=>level>0).length;
    case "trainedDairy":return Number(["dairy","dairyHand"].some(role=>farm.bakery.staff[role]?.hired&&
@@ -27,7 +27,7 @@ function create(rules,bakery){
  function route(farm,r){
   const id=r.id;
   if(r.type!=="resource"){
-   return {flock:{view:"office",tab:"finance",id:"coop"},irrigation:{view:"irrigation"},trainedDairy:farm.bakery.staff.dairy.hired||farm.bakery.staff.dairyHand.hired?
+   return {flock:{view:"upgrade",id:"coop"},irrigation:{view:"irrigation"},trainedDairy:farm.bakery.staff.dairy.hired||farm.bakery.staff.dairyHand.hired?
     {view:"office",tab:"training",id:farm.bakery.staff.dairy.hired?"bakery:dairy":"bakery:dairyHand"}:{view:"staff",id:"dairy"},beds:{view:"beds"},harvests:{view:"beds"},building:{view:"upgrade",id},
     certification:{view:"office",tab:"standards",id},employee:{view:"office",tab:"staff",id:"bakery:"+id},
     training:{view:"office",tab:"training",id}, condition:{view:"office",tab:"service",id},
@@ -36,8 +36,10 @@ function create(rules,bakery){
   if(progress(farm,r)>=r.amount)return null;
   if(r.from==="market"&&farm.production.reserve[id]&&root.SunpatchMarket.stockRoom(farm,id)>0)
    return {view:"retrieve",id,from:"reserve",to:"market"};
-  if(r.from==="pantry"&&bakery.PROCESSING[id]&&farm.market.stock[id])
-   return {view:"retrieve",id,from:"market",to:"pantry"};
+  if(r.from==="pantry"&&bakery.INGREDIENTS[id]){
+   const source=["reserve","market"].find(from=>rules.production.transferQuote(farm,id,from,"pantry").max>0);
+   if(source)return {view:"retrieve",id,from:source,to:"pantry"};
+  }
   if(r.from==="market"&&rules.CROPS[id]){
    if((farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)>0)return {view:"market",id};
    const crates=farm.crates.map((crate,field)=>({field,count:crate.cargo[id]||0})).sort((a,b)=>b.count-a.count);

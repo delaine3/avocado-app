@@ -261,6 +261,7 @@ const guided=window.SunpatchGuidance.mount({
  },
  open(step){
   if(crateActions.has(step.view)){actOnCrate(step);return;}
+  if(step.view==="bakery-recipe"){openBakery("kitchen",step.id);return;}
   if(step.view==="kitchen"){if(state.bakery.licenses[step.id])kitchen.open(step.id);return;}
   if(step.view==="station"){if(!productionRoom.open(step.id,step.product,step.destination))openBakery("factories",step.id);return;}
   if(step.view==="upgrade"){
