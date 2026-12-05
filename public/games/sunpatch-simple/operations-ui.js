@@ -34,6 +34,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let tab="overview",target="",previous="",confirmDismiss="",confirmSale="";
  const history=[];
  let peopleFilter="",staffingReport=null;
+ const commuteLabel="Commutes · scheduled shifts only · limited emergency/overtime availability";
+ const localBenefit="Living locally enables same-day cover, flexible reassignment and emergency staffing.";
  const seconds=ms=>ms<1000?`${Number(ms.toFixed(1))} ms`:`${Number((ms/1000).toFixed(3))}s`;
  const change=(label,before,after)=>before===after?"":`<small>${label} <b>${before} → ${after}</b></small>`;
  const secondary=(value,label)=>button("alert",value,label,false,"operations-secondary");
@@ -179,7 +181,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ops.workforceWage(farm,key,ops.payInfo(farm,key,row.spec.dailyWage).wage):undefined;
   const funding=wage!==undefined?`<small>Shift wage ${coin(wage)} · Payroll retries when funds are available.</small>`+
    button("alert","finance","Review payroll funds"):"";
-  return permanent+replacement+transfers+temporary+train+funding+
+  return permanent+replacement+transfers+(index===1&&row.worker.hired?eveningOptions(farm,key):"")+temporary+train+funding+
    (!permanent&&!replacement&&!transfers&&!temporary?`<small>No eligible recruitment, replacement or agency booking for this shift. ${safe(entry.reason)}.</small>`:"")+
    emergencyCover(farm,entry);
  }
@@ -190,33 +192,55 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const offer=lane.applicant(farm,row.key,candidate.id,candidate.wage),household=offer.household;
    const price=candidate.fee+candidate.wage;
    const describe=values=>Object.entries(values).map(([id,level])=>lane.SERVICES[id].name+" · Quality "+level).join(" · ");
-   const homes=farm.neighborhood.open?[{id:"bunk",name:"farmhouse bunk"},...lane.builtHomes(farm)].map(home=>{
-    const withHome=lane.applicant(farm,row.key,candidate.id,candidate.wage,home.id);
-    const total=price+withHome.housingFee;
-    return (withHome.housingFee?`<small>One-time housing grant ${coin(withHome.housingFee)} included · Affordability limit +${coin(withHome.allowance)} / day</small>`:"")+
-     priced(farm,"recruit",row.key+"|"+candidate.id+"|"+home.id,"Hire with "+home.name+" "+coin(total),total,withHome.blockers);
-   }).join(""):"";
+   const offers=lane.applicantHomes(farm,row.key,candidate.id,candidate.wage);
+   const bunk=lane.applicant(farm,row.key,candidate.id,candidate.wage,"bunk");
+   const offerAction=home=>{
+    const total=price+home.offer.housingFee;
+    return housingChoice(home,(home.offer.housingFee?`<small>Includes a one-time housing grant of ${coin(home.offer.housingFee)}</small>`:"")+
+     priced(farm,"recruit",row.key+"|"+candidate.id+"|"+home.id,"Hire with "+safe(home.name)+" "+coin(total),total));
+   };
+   const homes=offers.map(offerAction).join("")+(bunk&&!bunk.blockers.length?offerAction({id:"bunk",name:"Farmhouse bunk",beds:1,quality:1,rent:0,
+    vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),spareBedrooms:0,offer:bunk}):"");
+
    return `<div class="workforce-slot">${personHeading(candidate.name,candidate.name,row.role,row.workplace)}
     <small>${ops.SHIFTS[0].label} · ${candidate.experience} prior shifts · ${coin(candidate.wage)} per day · ${coin(candidate.fee)} recruitment</small>
     <small><b>Qualifications</b> · ${Object.entries(candidate.levels).map(([skill,level])=>ops.SKILLS[skill]+" skill · Level "+level).join(" · ")}
      ${candidate.qualifications.length?" · "+candidate.qualifications.map(bakery.qualificationName).join(", "):""}</small>
     <small>${safe(candidate.strength)}${candidate.missing.length?" · Missing "+candidate.missing.map(bakery.qualificationName).join(", "):""}</small>
-    <small>${household.type} · Housing budget ${coin(household.budget)} / day</small>
+    <small>${household.type} · Needs ${bedrooms(household.beds)} · Quality ${household.minQuality}+ · Budget ${coin(household.budget)} / day</small>
+    ${household.commute?`<small>${commuteLabel}</small>`:""}
     <small><b>Employment requirements</b> · ${household.commute?"Commute accepted":household.beds+" bedrooms · Housing quality "+household.minQuality}</small>
     ${!household.commute&&Object.keys(household.essentials).length?`<small><b>Infrastructure required</b> · ${safe(describe(household.essentials))}</small>`:""}
     <small><b>Preferences</b> · ${describe(household.preferences)||"None"}</small>
     ${priced(farm,"recruit",row.key+"|"+candidate.id,household.commute?"Hire commuter "+coin(price):"Hire "+safe(candidate.name)+" "+coin(price),price,offer.blockers)}
-    ${homes?`<details><summary>Make a housing offer</summary>${homes}</details>`:""}
-    ${!household.commute?button("alert","laneBuildings","Build or improve housing"):""}</div>`;
+    ${homes?`<details><summary>Make a housing offer</summary><small>${localBenefit}</small>${homes}</details>`:""}
+    ${!homes&&farm.neighborhood.open?button("alert","laneBuildings","Build or improve housing"):""}</div>`;
   }).join("")}</details>`;
  }
  const bedrooms=count=>count+" bedroom"+(count===1?"":"s");
+ function housingChoice(home,action){
+  return `<div class="workforce-slot"><strong>${safe(home.name)}</strong>
+   <small>${bedrooms(home.beds)} · Quality ${home.quality} · Rent ${coin(home.rent)} / day · ${home.vacant} vacant</small>
+   ${home.spareBedrooms?`<small class="action-blockers">Larger than needed · ${home.spareBedrooms} spare bedroom${home.spareBedrooms===1?"":"s"}. Uses a larger home that could serve another household.</small>`:
+    "<small><b>Exact fit</b></small>"}${action}</div>`;
+ }
+ function eveningOptions(farm,key){
+  const today=ops.overtimeQuote(farm,key),tomorrow=ops.overtimeQuote(farm,key,true);
+  if(!today)return "";
+  const day=ops.person(farm,key).overtimeDay;
+  if(ops.overtimePending(farm,key))return `<small>Evening overtime booked · Day ${day} · 17:00–22:00</small>`;
+  const commuter=ops.commutes(farm,key);
+  return `<details><summary>Evening overtime</summary>
+   <small>${commuter?"Commuters must arrange overtime a day ahead.":"Local employees can take a same-day evening shift when available."} One evening, 17:00–22:00.</small>
+   ${commuter?"":priced(farm,"overtime",key+"|today","Cover this evening "+coin(today.fee),today.fee,today.blockers)}
+   ${priced(farm,"overtime",key+"|tomorrow","Book tomorrow evening "+coin(tomorrow.fee),tomorrow.fee,tomorrow.blockers)}</details>`;
+ }
  function serviceList(values){
   return Object.entries(values).map(([id,quality])=>safe(lane.SERVICES[id].label)+" (quality "+quality+"+)").join(" · ");
  }
  function residenceCard(farm,entry,rows){
   const {row,household,id}=entry,issues=lane.retention(farm,entry,rows),options=lane.housingOptions(farm,entry,rows);
-  const lodging=household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Commutes from off-estate";
+  const lodging=household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||commuteLabel;
   const housingLink=options.construction?
    button("alert","laneBuildings|"+(farm.neighborhood.open?options.construction:"district"),"Build suitable housing"):
    button("alert","laneBuildings","Browse housing");
@@ -227,17 +251,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    button("alert","workforce|"+(ops.department(workplaceKey)||workplaceKey),"Review workplace staffing and pay");
   const needsHome=issues.privacy||lane.moveBlockers(farm,household,household.home,id,rows,options.budget).length;
   const today=rules.dayNumber(farm.dayClock);
-  const moveChoice=(home,name,details,blockers)=>`<div class="workforce-slot">
-    <strong>${safe(name)}</strong><small>${details}</small>
-    ${household.home===home?"<small>Current home</small>":blockers.length?
-     `<small class="action-blockers">Unavailable · ${blockers.map(safe).join(" · ")}</small>`:
-     button("home-move",id+"|"+home,"Move here")}</div>`;
-  const vacancies=options.suitable.map(home=>`<div class="workforce-slot"><strong>${safe(home.name)}</strong>
-   <small>${bedrooms(home.beds)} · Quality ${home.quality} · ${coin(home.rent)} / day · ${home.vacant} vacant</small>
-   ${button("home-move",id+"|"+home.id,"Move here")}</div>`).join("");
+  const bunkAvailable=household.home!=="bunk"&&!lane.moveBlockers(farm,household,"bunk",id,rows).length;
+  const commuteAvailable=household.home!=="commute"&&!lane.moveBlockers(farm,household,"commute",id,rows).length;
+  const vacancies=options.suitable.map(home=>housingChoice(home,button("home-move",id+"|"+home.id,"Move here"))).join("");
+  const bunk=bunkAvailable?housingChoice({name:"Farmhouse bunk",beds:1,quality:1,rent:0,
+   vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),spareBedrooms:0},
+   button("home-move",id+"|bunk","Move to bunk")):"";
+
   return card(personHeading(row.spec.name,id,row.role||"Household",row.workplace),`<small><b>Household</b> · ${household.type}</small>
     <small><b>Lives</b> · ${safe(lodging)}</small>
-    <small><b>Private housing needs</b> · ${household.beds}+ bedroom${household.beds===1?"":"s"} · Housing quality ${household.minQuality}+</small>
+    <small><b>Needs ${bedrooms(household.beds)} · Quality ${household.minQuality}+</b></small>
     <small>Can afford up to ${coin(options.budget)} / day${household.allowance?" · Includes housing grant":""}</small>
     <small><b>Essential services</b> · ${household.home==="commute"&&household.commute?"None while commuting":serviceList({utilities:1,...household.essentials})+" for private homes"}</small>
     <small><b>Preferences</b> · ${serviceList(household.preferences)||"None"}${household.home==="commute"?" if living locally":""}</small>
@@ -246,14 +269,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${household.notice?`<small>Open since Day ${issues.essential.length?household.essentialSince||today:household.notice} · ${Math.max(0,issues.essential.length?today-(household.essentialSince||today):today-household.notice)} game days unresolved.
      ${issues.essential.length?(today>=issues.deadline?"Work currently takes 8% longer.":"Work may take 8% longer from Day "+issues.deadline+"."):"Preferences alone do not slow work."}</small>`:""}
     ${issues.services.map(service=>button("alert","neighborhood|"+service,lane.SERVICES[service].name)).join("")}
-    ${needsHome?`<small><b>Private homes that fit</b></small>${vacancies||housingLink+noOptions}`:""}
-    <details><summary>Move household</summary>
-     ${moveChoice("commute","Commute","Live off-estate. No Willow Lane home or services required.",lane.moveBlockers(farm,household,"commute",id,rows))}
-     ${household.adults===1&&!household.children&&household.minQuality===1?
-      moveChoice("bunk","Farmhouse bunk","Single-person accommodation · Quality 1 · No housing cost",lane.moveBlockers(farm,household,"bunk",id,rows)):
-      "<small>Farmhouse bunks suit single adults who can use quality 1 housing.</small>"}
-     ${options.built.filter(home=>home.beds>=household.beds&&home.quality>=household.minQuality).map(home=>moveChoice(home.id,home.name,`${bedrooms(home.beds)} · Quality ${home.quality} · ${coin(home.rent)} / day · ${home.vacant} vacant`,home.blockers)).join("")}
-     ${!options.suitable.length?(housingLink+noOptions):""}
+    <details ${needsHome?"open":""}><summary>Move household</summary>
+     ${household.home==="commute"?`<small>${localBenefit}</small>`:""}
+     ${vacancies||housingLink+noOptions}
+     ${bunk}
+     ${commuteAvailable?`<small>${commuteLabel}</small>${button("home-move",id+"|commute","Move off-estate and commute")}`:""}
     </details>`,
    grant?`<small>Affordability ${coin(grant.before)} → ${coin(grant.after)} per day</small>
     ${priced(farm,"home-allowance",id,"Approve one-time housing grant "+coin(grant.price),grant.price)}`:"",id,"lane-household");
@@ -371,7 +391,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
 
  function managerReport(farm,entry){
-  const req=entry.requirement,labels={shortage:"Ingredient shortage",equipment:"Equipment failure",staff:"Staffing gap",workload:"Workload",blocked:"Production blocked",conflict:"Shared stock conflict",inactivity:"Eligible work waiting",orders:"Unserved orders",storage:"Storage bottleneck"};
+  const req=entry.requirement,labels={shortage:"Ingredient shortage",equipment:"Equipment failure",staff:"Staffing gap",workload:"Workload",blocked:"Production blocked",conflict:"Shared stock conflict",inactivity:"Eligible work waiting",orders:"Unserved orders",storage:"Storage bottleneck",commute:"Delayed commute"};
   const time=Math.floor(entry.elapsed/1000);
   const manager=ops.managerProfile(farm,entry.workplace),reportName=entry.manager.split(" · ")[0];
   const title=(ops.BUSINESS[entry.workplace]||entry.workplace)+" · "+(labels[entry.kind]||"Operational alert");
@@ -427,13 +447,15 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const {key,spec,role,workplace,assignment}=row,record=ops.person(farm,key);
    const business=ops.department(key),hours=business?ops.opening(farm,business):null;
    const stationDuty=ops.employeeDuty(farm,key,getManual(),row,getTransport());
-   const duty=clock.index!==0?{...stationDuty,label:"Off shift",reason:"",pending:0}:
+   const duty=clock.index!==0&&!(clock.index===1&&ops.overtimeBooked(farm,key))?{...stationDuty,label:"Off shift",reason:"",pending:0}:
     ops.onLeave(farm,key)?{...stationDuty,label:"On leave",reason:"",pending:0}:stationDuty;
    const household=farm.neighborhood.households[record.identity];
    const wage=ops.workforceWage(farm,key,ops.payInfo(farm,key,spec.dailyWage).wage);
+   const transferBlock=ops.transferTimingBlock(farm,key);
    const transfers=ops.transferOptions(farm,key).map(to=>{
     const next=ops.workforceWage(farm,key,ops.payInfo(farm,key,bakery.STAFF[to].dailyWage).wage);
-    return `<div><small>Day wage ${coin(wage)} → ${coin(next)}</small>${button("employee-transfer",key+"|"+to,"Transfer to "+bakery.STAFF[to].workplace)}</div>`;
+    return `<div><small>Day wage ${coin(wage)} → ${coin(next)}</small>${button("employee-transfer",key+"|"+to,"Transfer to "+bakery.STAFF[to].workplace,Boolean(transferBlock))}
+     ${transferBlock?`<small>${safe(transferBlock)}</small>`:""}</div>`;
    }).join("");
    const coverage=hours?ops.SHIFTS.flatMap((shift,index)=>{
     if(index===0&&!ops.onLeave(farm,key)&&!farm.operations.workforce.extra[key]?.[index])return [];
@@ -461,8 +483,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${record.skillUntil>farm.dayClock?`<small>Training in ${bakery.qualificationName(record.skill)} · ${Math.ceil((record.skillUntil-farm.dayClock)/1000)}s left</small>`:""}
     </details>
     ${coverage?`<details><summary>Shift cover</summary>${coverage}</details>`:""}
-    ${household?`<small>${household.type} · ${household.home==="commute"?"Commutes":household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Housing"}
+    ${household?`<small>${household.type} · ${household.home==="commute"?commuteLabel:household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Housing"}
     ${button("alert","neighborhood|"+record.identity,"View household")}</small>`:""}
+    ${eveningOptions(farm,key)}
     ${trainingControls(key)}
     <details><summary>Manage employment</summary>${button("alert","training|"+key,"Work practice")}${transfers}${button("workforce-dismiss",key,"Dismiss…")}</details>`,"",key,"person-card");
   }).join("");
@@ -490,7 +513,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const leave=request.kind==="leave"?`<small>${safe(row.workplace||"Farm")} · ${safe(row.role)}
     · Paid leave now through Day ${rules.dayNumber(farm.dayClock)+1} at close</small>
     <small>Work practice ${training?.trained||0} · Role course ${farm.business.courses[row.key]?.level||0} · ${[...row.assignment.map(skill=>bakery.qualificationName(skill)+" L"+(record.levels?.[skill]||1)),...Object.entries(record.levels||{}).filter(([skill])=>Object.hasOwn(ops.SKILLS,skill)).map(([skill,level])=>ops.SKILLS[skill]+" L"+level)].join(", ")||"Core duties"}</small>
-    ${suggestions.length>1?"<small>Choose a replacement below.</small>":""}${compare||"<small>No free qualified replacement for this shift.</small>"}`:"";
+    ${suggestions.length>1?"<small>Choose a replacement below.</small>":""}${compare||"<small>No qualified replacement can cover at short notice. Commuters need a booking for a future day.</small>"}`:"";
    const temporary=agency?`<div class="workforce-slot"><strong>Temporary agency cover</strong>
     <small>${agency.shifts} shifts · ${agency.skills.map(bakery.qualificationName).join(", ")||"Core duties"} · Entry-level pace</small>
     ${priced(farm,"leave-approve",request.code+"|agency","Approve with agency "+coin(agency.price),agency.price,agency.blockers)}</div>`:"";
@@ -877,6 +900,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function workforceAction(farm,op,value){
   let result;
   if(op==="hours")result=ops.upgradeHours(farm,value);
+  if(op==="overtime"){const [key,when]=value.split("|");result=ops.bookOvertime(farm,key,when==="tomorrow");}
   if(op==="cover"||op==="cover-dismiss"){
    const [key,index]=value.split("|");
    result=(op==="cover"?ops.hireCoverage:ops.dismissCoverage)(farm,key,Number(index));
