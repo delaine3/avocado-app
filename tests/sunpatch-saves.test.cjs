@@ -159,3 +159,80 @@ test("a verified missing account row recovers the last synced browser mirror", a
   assert.deepEqual(second.launched, [estate()]);
   assert.deepEqual(missing.writes, [{ text: estate(), revision: 0 }]);
 });
+
+test("a queued browser write from the confirmed current revision syncs on reload without prompting", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  first.sync.checkpoint(estate(47500));
+  first.sync.close();
+  const second = session(t, gateway, storage, "reload");
+  await second.sync.load();
+  assert.deepEqual(second.launched, [estate(47500)]);
+  assert.equal(second.view.prompt, null);
+  assert.equal(gateway.record.revision, 2);
+  assert.ok(second.view.options.some(option => option.text === estate(47500)));
+});
+
+test("the same revision number from a different ancestry cannot replace an account save", async t => {
+  const gateway = server(estate());
+  const record = { ...gateway.record, updated_at: "2026-12-05T01:00:00Z", save_data: estate(49000) };
+  const storage = cache(), first = session(t, gateway, storage);
+  await first.sync.load();
+  first.sync.checkpoint(estate(49100));
+  first.sync.close();
+  const restarted = session(t, { ...gateway, read: async () => record }, storage, "reload");
+  await restarted.sync.load();
+  assert.equal(restarted.view.prompt, "conflict");
+  assert.deepEqual(restarted.launched, []);
+  assert.deepEqual(gateway.writes, []);
+});
+
+test("matching save states with reordered keys and formatting need no resolution", async t => {
+  const gateway = server(estate());
+  const reordered = JSON.stringify(Object.fromEntries(Object.entries(JSON.parse(estate())).reverse()), null, 2);
+  const first = session(t, gateway, cache({ [originalKey]: reordered }));
+  await first.sync.load();
+  assert.deepEqual(first.launched, [estate()]);
+  assert.equal(first.view.prompt, null);
+  assert.equal(first.storage[originalKey], reordered);
+  assert.deepEqual(gateway.writes, []);
+});
+
+test("choosing the account copy preserves duplicate divergent browser journals without reopening the conflict", async t => {
+  const gateway = server(estate());
+  const branch = JSON.stringify({ text: estate(40000), at: 1 });
+  const storage = cache({
+    "avolog-sunpatch-recovery:a:pending:first": branch,
+    "avolog-sunpatch-recovery:a:pending:second": branch,
+  });
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  assert.equal(first.view.prompt, "conflict");
+  await first.sync.choose("cloud");
+  const second = session(t, gateway, storage, "new");
+  await second.sync.load();
+  assert.equal(second.view.prompt, null);
+  assert.deepEqual(second.launched, [estate()]);
+  assert.ok(storage["avolog-sunpatch-recovery:a:archive:first"]);
+  assert.ok(storage["avolog-sunpatch-recovery:a:archive:second"]);
+});
+
+test("resolving a conflict cannot acknowledge a sibling tab checkpoint written after review", async t => {
+  const gateway = server(estate());
+  const key = "avolog-sunpatch-recovery:a:pending:sibling";
+  const old = JSON.stringify({ text: estate(40000), at: 1 });
+  const updated = JSON.stringify({ text: estate(38000), at: 2 });
+  const storage = cache({ [key]: old });
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  assert.equal(first.view.prompt, "conflict");
+  storage[key] = updated;
+  await first.sync.choose("cloud");
+  assert.equal(storage[key], updated);
+  const restarted = session(t, gateway, storage, "reload");
+  await restarted.sync.load();
+  assert.equal(restarted.view.prompt, "conflict");
+  assert.ok(restarted.view.options.some(option => option.text === estate(38000)));
+});
