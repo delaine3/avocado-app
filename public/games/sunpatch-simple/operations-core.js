@@ -84,13 +84,29 @@ function create(rules){
  function employeeRecord(){return {levels:{},promotion:0,leaveFrom:0,leaveUntil:0,experience:0,baseWage:0,hiredAt:0};}
  const SKILLS={education:"Education",health:"First aid and care",retail:"Retail service",safety:"Food safety",allergens:"Allergen handling",equipment:"Equipment operation",customers:"Customer service",
   animals:"Animal care",crops:"Crop handling",logistics:"Logistics",supervision:"Supervisory skills"};
- const RECRUITS=["Amina","Mateo","Leila","Jun","Sana","Dario","Amara","Tariq","Maya","Lina","Niko","Ines","Yara","Bao","Alma","Samir"];
+ const RECRUITS=[
+  "Amina Okafor","Mateo Salazar","Hana Mori","Freya Lindström","Omar Haddad","Marisol Quispe","Davi Nascimento","Linh Trần",
+  "Kwame Mensah","Sofia Marković","Ren Takahashi","Zoya Qureshi","Liam Byrne","Mele Taufua","Aigerim Nurgali","Elijah Joseph",
+  "Priya Rao","Camila Rojas","Sana El-Masri","Jun Seo","Yara Nasser","Amara Diallo","Noor Farouk","Tane Rangi",
+  "Inés Vidal","Niko Beridze","Bao Vũ","Leila Mansour","Samir Khan","Alina Popescu","Tariq Mirza","Maeve O’Connor"
+ ];
+ const surnames={Maya:"Thomas",Rosa:"Velásquez",Oren:"Shalev",Celia:"Almeida",Ada:"Eze",Mina:"Park",Ivo:"Horvat",Remy:"Laurent",Nia:"Ndlovu",Hana:"Mori"};
+ const legacyPortraits={Maya:0,Rosa:9,Oren:4,Celia:5,Ada:0,Mina:2,Ivo:10,Remy:12,Nia:13,Hana:2};
+ const identityHash=value=>[...value].reduce((hash,char)=>Math.imul(hash^char.codePointAt(0),16777619),2166136261)>>>0;
  function externalName(key,index){
   const slot=Object.keys(BUSINESS).indexOf(key);
-  if(slot>=0)return RECRUITS[slot*2+index]+" "+(index?"Rivera":"Reed");
-  const sum=[...key].reduce((value,char)=>value*31+char.charCodeAt(0),0)>>>0;
-  return RECRUITS[(sum+index)%RECRUITS.length]+" "+["Vale","Costa","Rey","Park","Stone","Ibrahim","Quinn"][sum%7];
+  const offset=slot>=0?slot*2:identityHash(key);
+  return RECRUITS[(offset+index)%RECRUITS.length];
  }
+ function employeeVisual(name,identity=""){
+  const trimmed=typeof name==="string"?name.trim():"",fallback=externalName(identity,0);
+  const placeholder=!trimmed||/^(?:hauler|relief hand|agency cover|former employee|(?:day|evening|overnight) cover)$/i.test(trimmed);
+  const full=placeholder?fallback:/\s/.test(trimmed)?trimmed:
+   trimmed+" "+(Object.hasOwn(surnames,trimmed)?surnames[trimmed]:fallback.split(" ").slice(1).join(" "));
+  const match=RECRUITS.indexOf(full);
+  return {name:full,portrait:match>=0?match%16:Object.hasOwn(legacyPortraits,trimmed)?legacyPortraits[trimmed]:identityHash(identity||full)%16};
+ }
+ function displayName(name,identity){return employeeVisual(name,identity).name;}
  function employeeName(farm,key,fallback="",onShift=false){
   if(onShift){
    const substitute=coverIdentity(farm,key),cover=extraStaff(farm,key);
@@ -1408,7 +1424,7 @@ function create(rules){
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {initial,normalize,briefing,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+ return {initial,normalize,briefing,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }

@@ -290,15 +290,15 @@
     }
   </style>
   <link rel="stylesheet" href="/games/sunpatch-simple/bakery-ui.css">
-  <link rel="stylesheet" href="/games/sunpatch-simple/polish.css?v=management-1">
+  <link rel="stylesheet" href="/games/sunpatch-simple/polish.css?v=people-crates-housing-1">
   <link rel="stylesheet" href="/games/sunpatch-simple/kitchen.css">
   <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
   <script defer src="/games/sunpatch-simple/production-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/business-core.js?v=lane-render-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-core.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/neighborhood-core.js?v=management-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-core.js?v=people-crates-housing-1"></script>
+  <script defer src="/games/sunpatch-simple/neighborhood-core.js?v=people-crates-housing-1"></script>
   <script defer src="/games/sunpatch-simple/core.js?v=lane-housing-1"></script>
-  <script defer src="/games/sunpatch-simple/market-core.js?v=lane-render-1"></script>
+  <script defer src="/games/sunpatch-simple/market-core.js?v=people-crates-housing-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=lane-render-1"></script>
@@ -310,13 +310,13 @@
   <script defer src="/games/sunpatch-simple/homestead-ui.js"></script>
   <script defer src="/games/sunpatch-simple/polish.js?v=management-1"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-ui.js?v=management-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-ui.js?v=people-crates-housing-1"></script>
   <script defer src="/games/sunpatch-simple/production-ui.js"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js"></script>
-  <script defer src="/games/sunpatch-simple/guidance.js"></script>
-  <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=lane-render-1"></script>
+  <script defer src="/games/sunpatch-simple/guidance.js?v=people-crates-housing-1"></script>
+  <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=people-crates-housing-1"></script>
   <script defer src="/games/sunpatch-simple/render-diagnostics.js?v=estate-diagnostics-1"></script>
-  <script defer src="/games/sunpatch-simple/game.js?v=management-1"></script>
+  <script defer src="/games/sunpatch-simple/game.js?v=people-crates-housing-1"></script>
 </head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
@@ -444,9 +444,11 @@
     <h2 id="crateTitle">Field crate</h2>
     <p id="crateStock" class="crate-stock"></p>
     <p id="crateContents"></p>
+    <p id="crateHelp" class="field-label"></p>
     <p id="crateMessage" role="status" hidden></p>
     <div class="dialog-actions">
-      <button type="button" id="collectBtn" disabled>Collect</button>
+      <button type="button" id="crateNext">Next step</button>
+      <button type="button" id="collectBtn" class="secondary" disabled>Collect</button>
       <button type="button" id="loadCrateBtn" hidden disabled>Load vehicle</button>
       <button type="button" id="upgradeCrateBtn" class="secondary">Upgrade crate</button>
       <button type="button" id="haulerBtn" class="secondary" aria-haspopup="dialog" hidden>Hire hauler</button>
