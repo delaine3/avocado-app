@@ -287,3 +287,7 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;marg
 .lane-art[data-frame="market-awning"] {background-position:-70px 0;}
 .lane-art[data-frame="coop"] {background-position:-70px -35px;}
 .lane-art[data-frame="dairy"] {background-position:-35px -35px;}
+
+.operations-card.lane-household {grid-template-columns:minmax(0,1fr);}
+.lane-household .operations-actions {justify-content:start;}
+.lane-household details {margin-top:8px;}
