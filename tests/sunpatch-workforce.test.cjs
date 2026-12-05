@@ -660,3 +660,106 @@ test("a vacancy only suggests a qualified permanent transfer from an already pau
  ops.person(farm,from).skillUntil=farm.dayClock+60000;
  assert.equal(ops.vacancyTransfers(farm,target).length,0);
 });
+
+test("commuters need advance notice for qualified internal cover; local employees can fill in today",()=>{
+ const farm=estate(),owner="bakery:creamOperator",floater="bakery:processor";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ assert.ok(bakery.hireStaff(farm,"processor").ok);
+ assert.ok(bakery.assignStaff(farm,"processor","cream").ok);
+ farm.operations.staff[owner].shifts=9;
+ const household=farm.neighborhood.households[ops.person(farm,floater).identity];
+ assert.deepEqual(ops.coverSuggestions(farm,owner).map(candidate=>candidate.key),[floater]);
+ household.home="commute";
+ assert.equal(ops.coverSuggestions(farm,owner).length,0);
+ assert.equal(ops.decideRequest(farm,owner+"|leave","approve",floater).ok,false);
+ const scheduled=ops.laterCoverage(farm,owner);
+ assert.equal(scheduled.from,DAY);
+ assert.equal(scheduled.candidate.local,false);
+ assert.ok(ops.decideRequest(farm,owner+"|leave","approve","later").ok);
+ const reload=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(ops.coverIdentity(reload,owner),"");
+ assert.equal(ops.coverIdentity(reload,owner,DAY),floater);
+});
+
+test("commuting blocks an active-shift transfer while locally housed staff can transfer immediately",()=>{
+ const setup=()=>{
+  const farm=estate();
+  assert.ok(bakery.hireStaff(farm,"processor").ok);
+  assert.ok(bakery.assignStaff(farm,"processor","cream").ok);
+  return farm;
+ };
+ const key="bakery:processor",farm=setup(),identity=ops.person(farm,key).identity;
+ farm.neighborhood.households[identity].home="commute";
+ assert.match(ops.transferEmployee(farm,key,"creamOperator").message,/after the day shift/);
+ assert.equal(farm.bakery.staff.creamOperator.hired,false);
+ farm.dayClock=evening;
+ assert.ok(ops.transferEmployee(farm,key,"creamOperator").ok);
+ assert.equal(ops.person(farm,"bakery:creamOperator").identity,identity);
+ assert.ok(ops.transferEmployee(setup(),key,"creamOperator").ok);
+});
+
+test("evening overtime needs advance notice for commuters and works with the existing market shift",()=>{
+ let farm=estate();
+ assert.ok(market.hire(farm).ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ const identity=ops.person(farm,"market").identity;
+ assert.equal(ops.commutes(farm,"market"),true);
+ assert.match(ops.bookOvertime(farm,"market").message,/at least one day ahead/);
+ const fee=ops.overtimeQuote(farm,"market",true).fee,balance=farm.coins;
+ assert.ok(ops.bookOvertime(farm,"market",true).ok);
+ assert.equal(farm.coins,balance-fee);
+ assert.equal(ops.bookOvertime(farm,"market",true).ok,false);
+ assert.equal(ops.hireCoverage(farm,"market",1).ok,false);
+ assert.equal(market.status(farm,evening),"offshift");
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(ops.person(farm,"market").identity,identity);
+ assert.equal(ops.person(farm,"market").overtimeDay,2);
+ farm.dayClock=DAY;
+ market.payWorker(farm);
+ farm.dayClock+=evening;
+ assert.equal(market.status(farm),"working");
+ assert.equal(market.openForTrade(farm),true);
+ farm.dayClock=DAY+overnight;
+ assert.equal(market.status(farm),"closed");
+ assert.equal(ops.overtimeBooked(farm,"market",2*DAY),false);
+
+ const local=estate();
+ assert.ok(market.hire(local).ok);
+ assert.ok(ops.upgradeHours(local,"market").ok);
+ const resident=ops.person(local,"market").identity,lane=rules.neighborhood;
+ assert.ok(lane.buyDistrict(local).ok);
+ assert.ok(lane.buildHome(local,"orchard").ok);
+ assert.ok(lane.allowance(local,resident).ok);
+ assert.ok(lane.move(local,resident,"orchard").ok);
+ local.dayClock=evening;
+ assert.ok(ops.bookOvertime(local,"market").ok);
+ assert.equal(market.status(local),"working");
+ assert.equal(ops.uncovered(local).some(gap=>gap.key==="market"&&gap.current),false);
+});
+
+test("occasional commute delays survive reload and appear in staffing reports without affecting local staff",()=>{
+ let farm=estate();
+ assert.ok(market.hire(farm).ok);
+ assert.ok(rules.neighborhood.buyDistrict(farm).ok);
+ const key="market",identity=ops.person(farm,key).identity;
+ const days=Array.from({length:9},(_,index)=>(index+1)*DAY);
+ const disrupted=days.filter(at=>ops.commuteArrival(farm,key,at));
+ assert.equal(disrupted.length,1);
+ farm.dayClock=disrupted[0];
+ market.payWorker(farm);
+ assert.equal(market.status(farm),"commute");
+ assert.equal(ops.employeeDuty(farm,key).reason,"Expected at 09:24");
+ ops.managerTick(farm);
+ assert.ok(ops.managerReports(farm).some(report=>report.kind==="commute"&&report.workplace==="market"));
+ assert.ok(ops.briefing(farm).some(item=>item.detail.includes("Expected at 09:24")));
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(market.status(farm),"commute");
+ farm.dayClock=ops.commuteArrival(farm,key);
+ assert.equal(market.status(farm),"working");
+ farm.dayClock=disrupted[0];
+ const lane=rules.neighborhood;
+ assert.ok(lane.buildHome(farm,"orchard").ok);
+ assert.ok(lane.allowance(farm,identity).ok);
+ assert.ok(lane.move(farm,identity,"orchard").ok);
+ assert.equal(market.status(farm),"working");
+});

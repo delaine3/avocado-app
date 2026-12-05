@@ -206,11 +206,15 @@ function create(rules){
    unit.rent>limit?"Housing cost exceeds this household’s affordability limit":"",
    !vacancies(farm,home,rows,identity)?"No vacant unit":""].filter(Boolean);
  }
+ function rankHomes(household,homes){
+  return homes.map(home=>({...home,spareBedrooms:home.beds-household.beds}))
+   .sort((a,b)=>a.spareBedrooms-b.spareBedrooms||a.rent-b.rent||a.name.localeCompare(b.name));
+ }
  function housingOptions(farm,entry,rows){
   const {household,id}=entry,budget=housingBudget(farm,household,entry);
   const built=builtHomes(farm).filter(home=>home.id!==household.home)
    .map(home=>({...home,vacant:vacancies(farm,home.id,rows),blockers:moveBlockers(farm,household,home.id,id,rows,budget)}));
-  const suitable=built.filter(home=>!home.blockers.length);
+  const suitable=rankHomes(household,built.filter(home=>!home.blockers.length));
   const future=housingTypes(farm).flatMap(type=>[...type.homes,homeInfo(farm,type.nextId)]).filter(unit=>
    unit&&unit.beds>=household.beds&&housingCost(unit.beds)<=budget&&
    (!unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows))));
@@ -246,6 +250,15 @@ function create(rules){
   const blockers=selected?moveBlockers(farm,{...household,allowance},selected):["Offer suitable private housing"];
   if(!household.commute)blockers.push(...serviceNeeds(farm,household,household.essentials,undefined,true).map(issue=>issue.message));
   return {household,home:selected,blockers,allowance,housingFee:allowance*20};
+ }
+ function applicantHomes(farm,key,index,wage){
+  if(!state(farm).open)return [];
+  const household=profile(farm,key,index,wage);
+  const homes=builtHomes(farm).flatMap(home=>{
+   const offer=applicant(farm,key,index,wage,home.id);
+   return offer.blockers.length?[]:[{...home, vacant:vacancies(farm,home.id),offer}];
+  });
+  return rankHomes(household,homes);
  }
  function retention(farm,entry,rows){
   const {household,id}=entry;
@@ -367,7 +380,7 @@ function create(rules){
   reconcile(farm,rows);
  }
  return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,
-  demand,applicant,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
+  demand,applicant,applicantHomes,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
 if(typeof module==="object"&&module.exports)module.exports=api;

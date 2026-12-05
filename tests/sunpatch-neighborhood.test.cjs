@@ -438,3 +438,38 @@ test("daytime personal and qualified agency cover make Willow Lane services usab
  assert.equal(lane.serviceInfo(farm,"daycare").onDuty,false);
  assert.equal(ops.personalCover(farm,key).ok,false);
 });
+
+test("moves list only valid homes and put exact fits ahead of the smallest larger homes",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ for(const id of ["flats","cottage","orchard","maple","meadow"])assert.ok(lane.buildHome(farm,id).ok);
+ for(const id of ["cottage","orchard","maple","meadow"])assert.ok(lane.buildHome(farm,id).ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ const entry=lane.active(farm).find(item=>item.row.key==="bakery:baker");
+ const other=lane.active(farm).find(item=>item.row.key==="bakery:creamOperator");
+ Object.assign(entry.household,{home:"commute",beds:1,minQuality:2,allowance:0});
+ other.household.home="maple";
+ ops.person(farm,entry.row.key).baseWage=106;
+ const options=lane.housingOptions(farm,entry);
+ assert.deepEqual(options.suitable.map(home=>[home.id,home.spareBedrooms]),[["cottage",0],["orchard",1]]);
+ assert.ok(options.built.find(home=>home.id==="flats").blockers.some(reason=>reason.includes("quality")));
+ assert.ok(options.built.find(home=>home.id==="maple").blockers.some(reason=>reason.includes("vacant")));
+ assert.ok(options.built.find(home=>home.id==="meadow").blockers.some(reason=>reason.includes("affordability")));
+ assert.equal(lane.move(farm,entry.id,"flats").ok,false);
+ assert.ok(lane.move(farm,entry.id,"cottage").ok);
+ assert.equal(lane.housingOptions(farm,entry).suitable[0].id,"orchard");
+});
+
+test("recruitment housing reuses hire blockers and quotes the grant and spare bedrooms",()=>{
+ const farm=estate(),key="bakery:baker";
+ assert.ok(lane.buyDistrict(farm).ok);
+ const profile=lane.applicant(farm,key,0,1).household;
+ for(const id of ["cottage","orchard","maple","meadow"])assert.ok(lane.buildHome(farm,id).ok);
+ const options=lane.applicantHomes(farm,key,0,1);
+ assert.ok(options.length);
+ assert.ok(options.every(home=>home.spareBedrooms>=0&&home.vacant>0&&!home.offer.blockers.length&&home.offer.housingFee>0));
+ assert.deepEqual(options.map(home=>home.beds),[...options.map(home=>home.beds)].sort());
+ assert.equal(options[0].spareBedrooms,options[0].beds-profile.beds);
+ assert.equal(options.some(home=>home.id==="flats"),false);
+});
