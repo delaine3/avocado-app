@@ -117,3 +117,37 @@ test("legacy Oren retains assignment, training and factory jobs after reload",()
  assert.equal(restored.operations.staff["bakery:processor"].trained,2);
  assert.deepEqual(restored.bakery.factories.creamery.jobs[0],job);
 });
+
+test("Willowbank crate guidance chooses a real action for each cargo bottleneck",()=>{
+ const farm=estate(),field=3;
+ farm.ownedCarriers=[0,1,2,3,4];
+ farm.crates[field].level=3;
+ farm.crates[field].cargo={wheat:rules.crateCapacity(farm,field)};
+ const market=global.SunpatchMarket;
+ assert.equal(guide.crateStep(farm,field).view,"manage-crate-hauler");
+ assert.equal(guide.crateStep(farm,field,{guided:true}).view,"load-crate");
+
+ farm.carried=rules.carryCapacity(farm);
+ farm.carriedByCrop={wheat:farm.carried};
+ assert.equal(guide.crateStep(farm,field).view,"load-crate");
+ farm.loaded=rules.capacity(farm)-farm.carried;
+ farm.loadedByCrop={wheat:farm.loaded};
+ assert.equal(guide.crateStep(farm,field).view,"market");
+ assert.match(guide.crateStep(farm,field).reason,/tractor is full/);
+ farm.market.stock.wheat=market.stockCapacity(farm);
+ farm.production.reserve.wheat=240;
+ assert.equal(guide.crateStep(farm,field).view,"market-stock");
+ farm.dayClock=rules.WORKER_DAY_MS/2;
+ assert.equal(guide.crateStep(farm,field).view,"market");
+ farm.production.holding.wheat=market.stockCapacity(farm);
+ assert.match(guide.crateStep(farm,field).reason,/after-hours bay/);
+
+ farm.carrier=2;farm.loaded=0;farm.carried=rules.carryCapacity(farm);
+ farm.carriedByCrop={corn:farm.carried};
+ assert.match(guide.crateStep(farm,field).reason,/large basket is full/);
+ assert.equal(guide.crateStep(farm,field).view,"market");
+ farm.carried=0;
+ assert.equal(guide.crateStep(farm,field).view,"collect-crate");
+ farm.crates[field].cargo={};
+ assert.equal(guide.crateStep(farm,field).view,"leave-crate");
+});

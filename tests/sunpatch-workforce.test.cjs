@@ -632,3 +632,19 @@ test("field and animal duties reflect actual successful actions rather than a pa
   assert.match(ops.employeeDuty(farm,"bakery:"+role).last.label,/Fed|Collected/);
  }
 });
+
+test("employee portraits and readable names are stable without rewriting saved employee names",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ const person=ops.person(farm,"market"),identity=person.identity;
+ const visual=ops.employeeVisual(person.name,identity);
+ assert.equal(person.name,"Rosa");
+ assert.match(visual.name,/^Rosa \S+/);
+ assert.ok(visual.portrait>=0&&visual.portrait<16);
+ const restored=ops.person(rules.normalize(JSON.parse(JSON.stringify(farm))),"market");
+ assert.deepEqual(ops.employeeVisual(restored.name,restored.identity),visual);
+ assert.equal(ops.displayName("Aina da Silva",identity),"Aina da Silva");
+ assert.match(ops.displayName("",identity),/\S+\s+\S+/);
+ const managers=Object.keys(ops.BUSINESS).flatMap(site=>ops.managerQuote(farm,site)?.external?.map(person=>person.name)||[]);
+ assert.equal(new Set(managers).size,managers.length);
+});

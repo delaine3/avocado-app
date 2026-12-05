@@ -70,6 +70,29 @@ function create(rules,bakery){
   if(id==="wheat")return {view:"supplies",id};
   return null;
  }
+ function crateStep(farm,field,{guided=false}={}){
+  const count=rules.crateCount(farm,field),capacity=rules.crateCapacity(farm,field);
+  const carrier=rules.CARRIERS[farm.carrier].name,vehicle=rules.hasVehicle(farm);
+  const broken=farm.carrier===4&&rules.operations.tractor(farm).unavailable;
+  const full=rules.totalProduce(farm)>=rules.capacity(farm);
+  const basketFull=farm.carried>=rules.carryCapacity(farm);
+  const transfer=rules.crateLoadAmount(farm,field);
+  const step=(view,label,reason)=>({view,field,label,reason});
+  const deliver=reason=>root.SunpatchMarket.canAcceptDelivery(farm,broken)?
+   step("market","Deliver produce",reason):
+   step("market-stock","Inspect market",reason+" "+(root.SunpatchMarket.openForTrade(farm)?
+    "Market and reserve have no room for this load. Serve an order or move stock.":"The after-hours bay has no room for this load. Deliver when it reopens."));
+  if(!count)return step("leave-crate","Return to field","This crate is empty. Come back after the next harvest.");
+  if(broken&&farm.loaded&&!basketFull)return step("unload-crate-vehicle","Unload tractor","Your tractor is unavailable. Unload cargo into your basket.");
+  if(broken&&farm.loaded&&!farm.carried)return step("repair-crate-vehicle","Inspect tractor","Your tractor is unavailable. Repair it to deliver this load.");
+  if(full||basketFull&&!vehicle)return deliver("Your "+carrier.toLowerCase()+" is full. Deliver the load before collecting more.");
+  if(basketFull&&transfer)return step("load-crate","Load "+carrier.toLowerCase(),"Your basket is full. Load the crate directly into your "+carrier.toLowerCase()+".");
+  if(basketFull)return deliver("Your basket is full. Deliver it before collecting more.");
+  if(count>=capacity&&!guided&&rules.haulerStatus(farm)!=="locked"&&transfer)
+   return step("manage-crate-hauler","Manage hauler","This crate is full. A hauler can load your parked "+carrier.toLowerCase()+".");
+  if(transfer)return step("load-crate","Load "+carrier.toLowerCase(),(count>=capacity?"This crate is full. ":"")+"Load directly into your "+carrier.toLowerCase()+".");
+  return step("collect-crate","Collect produce",(count>=capacity?"This crate is full. ":"")+"Collect produce to make space for the next harvest.");
+ }
  function stack(limit=6){
   const tasks=[];
   const key=r=>[r.type,r.from,r.id].join(":");
@@ -86,7 +109,7 @@ function create(rules,bakery){
    cancel:()=>tasks.pop(), reset:()=>{tasks.length=0;}
   };
  }
- return {progress,route,stack};
+ return {progress,route,crateStep,stack};
 }
 if(typeof module==="object"&&module.exports)module.exports={create};
 root.SunpatchGuidance={create};
@@ -95,7 +118,7 @@ root.SunpatchGuidance={create};
 (function(root){
 "use strict";
 if(!root.document)return;
-root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,onChange}){
+root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=canReturn,contextStep,onChange}){
  const rules=root.SunpatchSimple,bakery=root.SunpatchBakery;
  const model=root.SunpatchGuidance.create(rules,bakery),tasks=model.stack();
  const prompt=document.createElement("dialog"),badge=document.createElement("aside");
@@ -105,9 +128,13 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,onChange}){
  function button(parent,label,run){
   const el=make("button",label);el.type="button";el.onclick=run;parent.append(el);
  }
+ function currentStep(farm,requirement){
+  const route=model.route(farm,requirement);
+  return route&&contextStep?contextStep(route):route;
+ }
  function follow(){
-  const task=tasks.top();if(!task)return;
-  const farm=getFarm(),r=task.requirement,step=model.route(farm,r);
+  const task=tasks.top();if(!task||!canAdvance())return;
+  const farm=getFarm(),r=task.requirement,step=currentStep(farm,r);
   if(!step)return;
   if(step.view==="retrieve"){
    const result=rules.production.transferLivestock(farm,step.id,step.from,step.to,r.amount-model.progress(farm,r));
@@ -126,13 +153,15 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,onChange}){
   }
   const host=document.querySelector("dialog[open]")||document.body;
   if(badge.parentElement!==host)host.append(badge);
-  const step=model.route(farm,r);
+  const step=currentStep(farm,r);
+  const advance=canAdvance();
   const detail=step?.phase==="ready"?" · Harvest highlighted beds":step?.phase==="growing"?" · Crop growing":"";
-  const label=task.label+" · "+Math.min(current,r.amount)+"/"+r.amount+detail;
-  if(badge.dataset.label===label)return;
-  badge.dataset.label=label;
+  const label=task.label+" · "+Math.min(current,r.amount)+"/"+r.amount+detail+(step?.reason?" · "+step.reason:"");
+  const key=[label,step?.view,advance].join("|");
+  if(badge.dataset.label===key)return;
+  badge.dataset.label=key;
   badge.replaceChildren(make("span",label));
-  button(badge,"Next step",follow);
+  if(step&&advance&&!step.wait)button(badge,step.label||"Next step",follow);
   button(badge,"Cancel",()=>{tasks.cancel();tick();});
  }
  function begin(requirement,origin,label){

@@ -163,6 +163,16 @@ function openForTrade(farm,now=farm.dayClock){
  const info=rules.operations.opening(farm,"market",now);
  return info.open&&(info.shift.index===0||status(farm,now)==="working");
 }
+function canAcceptDelivery(farm,carriedOnly=false){
+ const carried=rules.normalizeInventory(farm.carriedByCrop,farm.carried);
+ const loaded=carriedOnly?{}:rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
+ const open=openForTrade(farm);
+ return Object.keys({...carried,...loaded}).some(id=>{
+  if(!open)return (farm.production.holding[id]||0)<stockCapacity(farm);
+  const room=production.outputRooms(farm,id,"reserve");
+  return room.market+room.storage>0;
+ });
+}
 function deposit(farm,carriedOnly=false){
  const count=carriedOnly?farm.carried:rules.totalProduce(farm);
  if(!count)return {ok:false,message:"Harvest produce to stock the market."};
@@ -390,7 +400,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={openForTrade,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canDeliverCrate,deliverCrate,serve,canServe,canIncentivize,
+const api={openForTrade,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;

@@ -224,10 +224,42 @@ function closeGuidedView(){
  returnToKitchen=false;returnFromService=false;
  document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
 }
+const crateGuide=window.SunpatchGuidance.create(rules,bakeryRules);
+function openHauler(){
+ crateDialog.close();
+ $("haulerMessage").hidden=true;
+ renderHaulerDialog();
+ haulerDialog.showModal();
+}
+function actOnCrate(step){
+ if(!scene||scene.vehicleActive)return;
+ if(step.view==="manage-crate-hauler"){openHauler();return;}
+ crateDialog.close();
+ switch(step.view){
+  case "market":scene.goToMarket();break;
+  case "market-stock":marketUI.inspect();break;
+  case "load-crate":scene.goToWorkerCrate(step.field,true);break;
+  case "collect-crate":scene.goToWorkerCrate(step.field);break;
+  case "unload-crate-vehicle":scene.goToLoad();break;
+  case "repair-crate-vehicle":operationsUI.open("service","tractor");break;
+  case "leave-crate":scene.travelToField(step.field);break;
+ }
+}
+const crateActions=new Set(["market-stock","load-crate","collect-crate","unload-crate-vehicle","repair-crate-vehicle","leave-crate"]);
 const guided=window.SunpatchGuidance.mount({
  getFarm:()=>state,close:closeGuidedView,onChange(){save();renderHUD();},
  canReturn:()=>!scene?.vehicleActive&&!scene?.pointerDrag&&!scene?.destination,
+ contextStep(step){
+  if(step.view==="crate"&&crateDialog.open&&dialogField===step.field){
+   return {...crateGuide.crateStep(state,step.field,{guided:true}),reason:""};
+  }
+  if(step.view==="market"&&!marketRules.canAcceptDelivery(state,state.carrier===4&&ops.tractor(state).unavailable)){
+   return {view:"market-stock",label:"Inspect market",reason:"No space for this delivery. Check market stock and orders.",wait:marketUI.isOpen()};
+  }
+  return step;
+ },
  open(step){
+  if(crateActions.has(step.view)){actOnCrate(step);return;}
   if(step.view==="kitchen"){if(state.bakery.licenses[step.id])kitchen.open(step.id);return;}
   if(step.view==="station"){if(!productionRoom.open(step.id,step.product,step.destination))openBakery("factories",step.id);return;}
   if(step.view==="upgrade"){
@@ -408,11 +440,19 @@ function renderWorkerDialog(now){
 }
 function renderCrateDialog(){
  const field=dialogField,amount=rules.crateCount(state,field),capacity=rules.crateCapacity(state,field);
+ const task=guided.top(),route=task&&guided.route(task.requirement);
+ const following=route?.view==="crate"&&route.field===field;
+ const choice=crateGuide.crateStep(state,field,{guided:following});
+ setText("crateHelp",choice.reason);
+ setText("crateNext",choice.label);
+ $("crateNext").hidden=following;
+ $("crateNext").disabled=!scene||scene.vehicleActive;
  const next=rules.nextCrateUpgrade(state,field),cargo=state.crates[field].cargo;
  setText("crateTitle",`${rules.FIELDS[field].shortName} crate`);
  setText("crateStock",`${amount} / ${capacity} produce`);
  setText("crateContents",cropOrder.filter(id=>cargo[id]).map(id=>`${rules.CROPS[id].icon} ${rules.CROPS[id].name} ×${cargo[id]}`).join(" · ")||"This crate is empty.");
- setText("collectBtn",amount?`Collect · ${Math.min(amount,rules.harvestSpace(state))}`:"Collect");
+ const collect=Math.min(amount,rules.harvestSpace(state));
+ setText("collectBtn",collect?`Collect · ${collect}`:"Collect");
  $("collectBtn").disabled=!scene||!amount||rules.harvestSpace(state)<=0||scene.vehicleActive;
  const vehicle=rules.CARRIERS[state.carrier],transfer=rules.crateLoadAmount(state,field);
  const hasVehicle=rules.hasVehicle(state),haulStatus=rules.haulerStatus(state);
@@ -424,8 +464,7 @@ function renderCrateDialog(){
  setText("upgradeCrateBtn",next?`${next.name||"Upgrade crate"} · ${capacity} → ${next.capacity} items · ${next.price} gold`:"Fully upgraded");
  $("upgradeCrateBtn").disabled=!next||!rules.canUpgradeCrate(state,field);
  polish.explain($("upgradeCrateBtn"),state,next?.price||0,next?(state.unlocked<(next.beds||0)?[`Beds ${state.unlocked} / ${next.beds}`]:[]):["Collection bay at maximum capacity"]);
- polish.explain($("collectBtn"),state,0,[...(!amount?["Crate empty"]:[]),...(rules.harvestSpace(state)<=0?["Make space in your carrier"]:[])]);
- polish.explain($("loadCrateBtn"),state,0,[...(!amount?["Crate empty"]:[]),...(amount&&!transfer?["Deliver this load before loading more"]:[])]);
+ polish.explain($("loadCrateBtn"),state,0,state.carrier===4&&ops.tractor(state).unavailable?["Tractor unavailable"]:[]);
 }
 function renderHaulerDialog(now=state.dayClock){
  const {hirePrice,dailyWage}=rules.HAULER,status=rules.haulerStatus(state,now);
@@ -574,12 +613,8 @@ $("loadCrateBtn").addEventListener("click",()=>{
  crateDialog.close();
  scene?.goToWorkerCrate(dialogField,true);
 });
-$("haulerBtn").addEventListener("click",()=>{
- crateDialog.close();
- $("haulerMessage").hidden=true;
- renderHaulerDialog();
- haulerDialog.showModal();
-});
+$("haulerBtn").addEventListener("click",openHauler);
+$("crateNext").addEventListener("click",()=>actOnCrate(crateGuide.crateStep(state,dialogField)));
 $("closeHauler").addEventListener("click",()=>{
  haulerDialog.close();
  showFieldDialog(crateDialog,dialogField);

@@ -338,3 +338,56 @@ test("a read manager report stays actionable and becomes unread if it escalates"
  items=ops.briefing(farm);
  assert.equal(find(ops.unreadBriefing(farm,items)).rank,0);
 });
+
+test("repeat housing builds have independent upgrades, assignments and upkeep across reload",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ const first=ops.person(farm,"bakery:baker").identity,second=ops.person(farm,"bakery:creamOperator").identity;
+ for(const id of ["utilities"])assert.ok(lane.buildService(farm,id).ok);
+ for(const id of ["cottage","orchard","maple","meadow"]){
+  assert.ok(lane.buildHome(farm,id).ok);
+  const quote=lane.homeQuote(farm,id+":2"),before=farm.coins;
+  assert.ok(quote);
+  assert.equal(quote.current.tier,0);
+  assert.ok(lane.buildHome(farm,id+":2").ok);
+  assert.equal(before-farm.coins,quote.price);
+  assert.equal(lane.homeInfo(farm,id+":2").quality,1);
+ }
+ assert.ok(lane.move(farm,first,"cottage").ok);
+ assert.ok(lane.move(farm,second,"cottage:2").ok);
+ assert.equal(lane.vacancies(farm,"cottage"),0);
+ assert.equal(lane.vacancies(farm,"cottage:2"),0);
+ assert.ok(lane.buildHome(farm,"cottage:2").ok);
+ assert.equal(lane.homeInfo(farm,"cottage").tier,1);
+ assert.equal(lane.homeInfo(farm,"cottage:2").tier,2);
+ const upkeep=lane.housingUpkeep(farm),wallet=farm.coins;
+ farm=reload(farm);
+ assert.equal(farm.unlocked,48);
+ assert.equal(farm.coins,wallet);
+ assert.equal(lane.builtHomes(farm).length,8);
+ assert.equal(lane.housingUpkeep(farm),upkeep);
+ assert.equal(farm.neighborhood.households[first].home,"cottage");
+ assert.equal(farm.neighborhood.households[second].home,"cottage:2");
+ assert.deepEqual(bakery.qualifications(farm,"creamOperator"),["cream"]);
+});
+
+test("housing recommendations still offer construction after occupied homes already exist",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const household=lane.active(farm).find(entry=>entry.row.key==="bakery:baker");
+ for(const type of lane.housingTypes(farm)){
+  assert.ok(lane.buildHome(farm,type.nextId).ok);
+ }
+ const slots=lane.builtHomes(farm).filter(home=>home.beds===1).flatMap(home=>Array(home.units).fill(home.id));
+ for(const [index,home] of slots.entries()){
+  const key="field:"+index;
+  farm.fieldWorkers[index].hired=true;
+  const newPerson=farm.operations.workforce.people[key]={};
+  lane.enroll(farm,key,newPerson,0,100,home,true);
+ }
+ const options=lane.housingOptions(farm,household,ops.roster(farm));
+ assert.equal(options.construction,"flats:2");
+});

@@ -93,16 +93,29 @@ function create(rules){
   state(farm).households[who.identity]=household;
   return household;
  }
+ function homeSpec(id){
+  return typeof id==="string"?HOMES.find(home=>id===home.id||id.startsWith(home.id+":")&&/^[1-9]\d{0,8}$/.test(id.slice(home.id.length+1))&&Number(id.slice(home.id.length+1))>=2):undefined;
+ }
+ function housingTypes(farm){
+  return HOMES.map(spec=>{
+   const homes=Object.keys(state(farm).homes).filter(id=>homeSpec(id)===spec&&state(farm).homes[id]>0).map(id=>homeInfo(farm,id));
+   const number=homes.length?Math.max(...homes.map(home=>home.number))+1:1;
+   return {spec,homes,nextId:number===1?spec.id:spec.id+":"+number};
+  });
+ }
+ function builtHomes(farm){return housingTypes(farm).flatMap(type=>type.homes);}
  function homeInfo(farm,id){
-  const spec=HOMES.find(home=>home.id===id);
+  const spec=homeSpec(id);
   if(!spec)return null;
   const tier=state(farm).homes[id]||0;
-  return {...spec,tier,quality:tier,rent:tier?housingCost(spec.beds):0,
+  const number=Number(id.split(":")[1]||1);
+  return {...spec,id,typeId:spec.id,number,name:spec.name+(number>1?" "+number:""),tier,quality:tier,rent:tier?housingCost(spec.beds):0,
    upkeep:tier?Math.round((18+spec.beds*8)*spec.units*tier):0};
  }
  function homeQuote(farm,id){
   const current=homeInfo(farm,id);
   if(!current||current.tier===3)return null;
+  if(!current.tier&&!housingTypes(farm).some(type=>type.nextId===id))return null;
   const tier=current.tier+1;
   const next={...current,tier,quality:tier,rent:housingCost(current.beds),
    upkeep:Math.round((18+current.beds*8)*current.units*tier)};
@@ -187,13 +200,14 @@ function create(rules){
  }
  function housingOptions(farm,entry,rows){
   const {household,id}=entry,budget=housingBudget(farm,household,entry);
-  const built=HOMES.map(spec=>homeInfo(farm,spec.id)).filter(home=>home.tier&&home.id!==household.home)
+  const built=builtHomes(farm).filter(home=>home.id!==household.home)
    .map(home=>({...home,vacant:vacancies(farm,home.id,rows),blockers:moveBlockers(farm,household,home.id,id,rows,budget)}));
   const suitable=built.filter(home=>!home.blockers.length);
-  const future=HOMES.filter(spec=>spec.beds>=household.beds&&housingCost(spec.beds)<=budget).filter(spec=>{
-   const unit=homeInfo(farm,spec.id);
-   return !unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows));
-  }).sort((a,b)=>a.price-b.price);
+  const future=housingTypes(farm).flatMap(type=>[...type.homes,homeInfo(farm,type.nextId)]).filter(unit=>
+   unit&&unit.beds>=household.beds&&housingCost(unit.beds)<=budget&&
+   (!unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows))));
+  const totalPrice=unit=>Math.round(unit.price*[0,1,.64,.92].slice(unit.tier+1,household.minQuality+1).reduce((sum,rate)=>sum+rate,0));
+  future.sort((a,b)=>totalPrice(a)-totalPrice(b)||a.beds-b.beds);
   return {budget,built,suitable,construction:future[0]?.id||""};
  }
  function move(farm,identity,home){
@@ -263,7 +277,7 @@ function create(rules){
   const household=state(farm).households[cover?.identity||rules.operations.person(farm,key).identity];
   return state(farm).open&&household&&household.home!=="commute"?1+(household.strain||0):1;
  }
- function housingUpkeep(farm){return HOMES.reduce((sum,home)=>sum+homeInfo(farm,home.id).upkeep,0);}
+ function housingUpkeep(farm){return builtHomes(farm).reduce((sum,home)=>sum+home.upkeep,0);}
  function fundService(farm,id){
   if(!state(farm).unfunded[id])return fail("This service is already funded.");
   const service=serviceInfo(farm,id),housing=id==="housing";
@@ -312,6 +326,7 @@ function create(rules){
   district.paidDay=Math.min(day(farm),integer(raw?.paidDay));
   if(district.open){
    for(const {id} of HOMES)district.homes[id]=level(raw?.homes?.[id]);
+   for(const [id,value] of Object.entries(raw?.homes||{}))if(id.includes(":")&&homeSpec(id)&&level(value))district.homes[id]=level(value);
    if(raw?.unfunded?.housing===true)district.unfunded.housing=true;
    for(const id of Object.keys(SERVICES)){
     district.services[id]=level(raw?.services?.[id]);
@@ -343,7 +358,7 @@ function create(rules){
   }
   reconcile(farm,rows);
  }
- return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,serviceInfo,serviceQuote,buildService,
+ return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,
   demand,applicant,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
