@@ -37,7 +37,7 @@ const SERVICE={
  creamery:["Creamery drive","Butter and cream processing stop.","Queued batches resume after repair."],
  gristmill:["Grinding drive","Cornmeal production stops.","Queued batches resume after repair."],
  sugarworks:["Sugarworks drive","Sugar processing stops.","Queued batches resume after repair."],
- dairy:["Milking and cooling equipment","Staffed care pauses and manual batches take longer.","Manual feeding and collection remain available."],
+ dairy:["Milking and cooling equipment","Staffed care and fast manual milking pause.","Hand feeding and collection remain available."],
  coop:["Feeders and nesting equipment","Staffed care pauses and manual batches take longer.","Manual feeding and collection remain available."],
  market:["Counter and storage fittings","Staff take longer to serve orders.","Manual sales continue."],
  house:["Training room and bunks","Training sessions take longer.","Bunk capacity remains available."],
@@ -113,8 +113,8 @@ function create(rules){
   const keys=Object.keys(farm.business.days);
   if(keys.length>14)delete farm.business.days[keys.sort((a,b)=>rules.ledgerOrder(a)-rules.ledgerOrder(b))[0]];
  }
- function expense(farm,amount,kind,label){
-  if(!canPay(farm,amount))return false;
+ function expense(farm,amount,kind,label,protectSeeds=true){
+  if(protectSeeds?!canPay(farm,amount):farm.coins<amount)return false;
   rules.recordCoins(farm,-amount,"expenses",{category:kind,label});
   if(kind)entry(farm,kind==="repairs"?"maintenance":kind==="supplier"?"repayments":kind,amount);
   return true;
@@ -135,13 +135,13 @@ function create(rules){
   const site=ops().serviceInfo(farm,id);
   if(!site||site.condition>60)return null;
   const category=id.split(":")[0];
-  const [issue,consequence,downtime]=SERVICE[category];
+  const [issue,consequence,downtime]=SERVICE[category]||["Service equipment worn","Residents may lose access to the service.","Service resumes after repair."];
   return {...site,stage:site.broken?4:site.condition<=15?3:site.condition<=35?2:1,issue,consequence,downtime,
    repair:Math.round(site.price*3.2)};
  }
  function nextAlert(farm,popup=false){
   return Object.keys(farm.operations.equipment).map(id=>alertInfo(farm,id)).filter(alert=>{
-    if(!alert)return false;
+    if(!alert||farm.neighborhood.administrator&&alert.id.startsWith("civic:"))return false;
     const saved=farm.business.alerts[alert.id];
     if(popup&&alert.stage<(farm.production.pressure==="struggling"?3:2)&&!saved?.remindAt)return false;
     return !saved||alert.stage>saved.stage||saved.remindAt>0&&saved.remindAt<=farm.dayClock;
@@ -178,7 +178,7 @@ function create(rules){
    farm.business.loans.push({id:"supplier",balance:offer.balance,payment:offer.payment,due:day(farm)+1,overdue:0,reviewed:0,extended:false});
    return true;
   }
-  if(method!=="cash"||!expense(farm,price,category,label))return false;
+  if(!["cash","civic"].includes(method)||!expense(farm,price,category,label,method!=="civic"))return false;
   farm.business.relationships=Math.min(100,farm.business.relationships+1);
   return true;
  }
@@ -402,8 +402,11 @@ function create(rules){
   const accident=recordEstateRisk(farm,key,{value,asset,understaffed});
   if(accident)return accident;
   const exposure=farm.business.exposure[key]??={routine:0,food:0};
-  const performance=metrics(farm,key);
-  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk+Number(understaffed||Boolean(asset&&ops().condition(farm,asset).condition<=35))-Number(farm.production.pressure==="struggling")));
+  const performance=metrics(farm,key),staffKey=ops().coverIdentity(farm,key)||key;
+  const outage=ops().extraStaff(farm,key)&&staffKey===key?null:ops().wellbeing(farm,staffKey).outage;
+  const safetyExposure=outage?.days>=3&&["health","fire","safety","utilities"].includes(outage.id)&&
+   ["dairy","coop","baker","processor","field","planter","hauler"].includes(type);
+  exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk+Number(safetyExposure)+Number(understaffed||Boolean(asset&&ops().condition(farm,asset).condition<=35))-Number(farm.production.pressure==="struggling")));
   exposure.food=Math.min(8000,exposure.food+performance.foodRisk);
   const date=day(farm),serious=exposure.food>=8000&&farm.bakery.level>=3;
   if(!serious&&exposure.routine<INCIDENT_THRESHOLD)return null;

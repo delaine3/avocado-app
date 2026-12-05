@@ -71,3 +71,66 @@ test("factory inventory transfer leaves room for its already queued output",()=>
  bakery.tick(farm,30000);
  assert.equal(farm.bakery.pantry.cream,bakery.pantryCapacity(farm));
 });
+
+test("nine cows with no milk produce usable milk through the manual cycle and preserve it on reload",()=>{
+ let farm=estate();
+ farm.bakery.dairyLevel=5;
+ farm.bakery.livestock.dairy.animals=9;
+ farm.market.stock.wheat=12;
+ assert.equal(farm.bakery.livestock.dairy.stored,0);
+ for(const loc of ["pantry","market","reserve"])assert.equal(production.inventory(farm,"milk",loc).count,0);
+ const quote=bakery.milkingInfo(farm,"pantry");
+ assert.deepEqual(quote.blockers,[]);
+ assert.ok(bakery.startMilking(farm,"pantry").ok);
+ assert.equal(farm.market.stock.wheat,12-quote.feedCount);
+ assert.match(bakery.startMilking(farm,"pantry").message,/already underway/);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ bakery.tick(farm,quote.duration-1,farm.dayClock,false,"dairy");
+ assert.equal(farm.bakery.livestock.dairy.stored,0);
+ bakery.tick(farm,1,farm.dayClock,false,"dairy");
+ const quantity=bakery.livestockCycle(farm,"dairy").quantity;
+ assert.equal(farm.bakery.livestock.dairy.stored,quantity);
+ assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).count,quantity);
+ assert.equal(farm.bakery.pantry.milk,quantity);
+ assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).ok,false);
+ assert.equal(production.transferLivestock(farm,"milk","pantry","reserve",3,true).count,3);
+ assert.equal(production.inventory(farm,"milk","reserve").count,3);
+});
+
+test("manual milking explains feeding, broken equipment and destination limits",()=>{
+ const farm=estate();
+ assert.match(bakery.startMilking(farm,"market").message,/Feed required/);
+ farm.market.stock.wheat=6;
+ farm.market.stock.milk=market.stockCapacity(farm,"milk");
+ assert.match(bakery.startMilking(farm,"market").message,/destination is full/);
+ assert.ok(bakery.startMilking(farm,"reserve").ok);
+ bakery.tick(farm,bakery.milkingInfo(farm,"reserve").duration,farm.dayClock,false,"dairy");
+ assert.ok(bakery.collectAnimals(farm,"dairy",{destination:"reserve"}).ok);
+ rules.operations.wear(farm,"dairy",100);
+ assert.match(bakery.startMilking(farm,"pantry").message,/equipment is broken/);
+});
+
+test("late dairy expansion keeps the herd and stock, with higher capacity, production and upkeep",()=>{
+ let farm=estate();
+ farm.bakery.dairyLevel=5;
+ farm.bakery.livestock.dairy.animals=9;
+ const quote=bakery.dairyExpansion(farm),cash=farm.coins;
+ assert.equal(quote.current,9);
+ assert.equal(quote.next,13);
+ assert.ok(quote.nextUpkeep>quote.upkeep);
+ assert.ok(bakery.expandDairy(farm).ok);
+ assert.equal(farm.coins,cash-quote.price);
+ assert.equal(farm.bakery.livestock.dairy.animals,9);
+ assert.equal(bakery.livestockInfo(farm,"dairy").limit,13);
+ assert.ok(bakery.dairyExpansion(farm).price>quote.price);
+ for(let i=0;i<4;i++)assert.ok(bakery.buyAnimal(farm,"dairy").ok);
+ assert.equal(bakery.livestockCycle(farm,"dairy").quantity,quote.nextQuantity);
+ farm.bakery.livestock.dairy.stored=quote.nextStorage;
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(farm.bakery.livestock.dairy.animals,13);
+ assert.equal(farm.bakery.livestock.dairy.stored,quote.nextStorage);
+ const before=farm.coins;
+ bakery.tick(farm,1);
+ bakery.tick(farm,1);
+ assert.equal(farm.coins,before-quote.nextUpkeep);
+});

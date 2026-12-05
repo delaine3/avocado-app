@@ -120,7 +120,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
+ return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -156,6 +156,8 @@ function normalize(raw){
  state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_TIERS[state.pantryLevel].capacity);
  state.dairyLevel=integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0);
  state.coopLevel=integer(raw.coopLevel,0,COOP_TIERS.length-1,0);
+ state.dairyExpansions=state.dairyLevel===DAIRY_TIERS.length-1?integer(raw.dairyExpansions,0,5,0):0;
+ state.dairyUpkeepDay=integer(raw.dairyUpkeepDay,0,1e8,0);
  state.coopRuns=state.coopLevel===COOP_TIERS.length-1?integer(raw.coopRuns,0,6,0):0;
  state.coopUpkeepDay=integer(raw.coopUpkeepDay,0,1e8,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
@@ -165,7 +167,7 @@ function normalize(raw){
   if(!level){state[spec.due]=0;continue;}
   state.livestock[id]=saved?{
    animals:integer(saved.animals,1,animalLimit(state,id),spec.starter),
-   stored:integer(saved.stored,0,spec.tiers[level].capacity,0),equipment:saved.equipment===true||saved.automatic===true
+   stored:integer(saved.stored,0,livestockTier(state,id,level).capacity,0),equipment:saved.equipment===true||saved.automatic===true
   }:{...emptyPen(),animals:spec.legacy[level]};
   if(!saved&&!state[spec.due])state[spec.due]=state.clock+spec.tiers[level].intervalMs;
  }
@@ -861,7 +863,7 @@ function nextOrder(farm,licensed){
 }
 function animalLimit(state,id){
  const spec=LIVESTOCK[id];
- return spec.limits[state[spec.level]]+(id==="coop"?8*(state.coopRuns||0):0);
+ return spec.limits[state[spec.level]]+(id==="coop"?8*state.coopRuns:4*state.dairyExpansions);
 }
 function freeRangeCapacity(state){return [0,4,8,20,21,22][state.coopLevel]+20*(state.coopRuns||0);}
 function coopRunQuote(farm){
@@ -876,14 +878,37 @@ function expandCoopRun(farm){
  farm.bakery.coopRuns++;
  return {ok:true,message:"Outdoor run expanded to "+quote.next+" hen places."};
 }
+function livestockTier(state,id,level){
+ const tier=LIVESTOCK[id].tiers[level];
+ return id==="dairy"&&tier&&state.dairyExpansions?{...tier,capacity:tier.capacity+24*state.dairyExpansions}:tier;
+}
+function dairyUpkeep(expansions){return 180*expansions+60*expansions*(expansions-1);}
+function dairyExpansion(farm){
+ const state=farm.bakery,level=state.dairyExpansions;
+ if(state.dairyLevel!==DAIRY_TIERS.length-1||level>=5)return null;
+ const current=animalLimit(state,"dairy"),next=current+4;
+ const tier=livestockTier(state,"dairy",state.dairyLevel),cycle=livestockCycle(farm,"dairy",{animals:current});
+ return {price:32000+19000*level,current,next,storage:tier.capacity,nextStorage:tier.capacity+24,
+  quantity:cycle.quantity,nextQuantity:livestockCycle(farm,"dairy",{animals:next}).quantity,
+  upkeep:dairyUpkeep(level),nextUpkeep:dairyUpkeep(level+1),required:cycle.required,working:cycle.working};
+}
+function expandDairy(farm){
+ const quote=dairyExpansion(farm);
+ if(!quote)return fail("An Orchard dairy barn with space for another expansion is required.");
+ const blocked=rules.operations.costFailure(farm,quote.price);
+ if(blocked)return blocked;
+ rules.recordCoins(farm,-quote.price,"expenses",{label:"Dairy herd expansion"});
+ farm.bakery.dairyExpansions++;
+ return {ok:true,message:"Dairy expanded to "+quote.next+" cow places."};
+}
 function livestockInfo(farm,id){
- const spec=LIVESTOCK[id],state=farm.bakery,level=state[spec.level],pen=state.livestock[id],tier=spec.tiers[level];
+ const spec=LIVESTOCK[id],state=farm.bakery,level=state[spec.level],pen=state.livestock[id],tier=livestockTier(state,id,level);
  return {spec,level,pen,tier,due:state[spec.due],feedCount:Math.ceil(pen.animals/2),
   limit:animalLimit(state,id),remaining:Math.max(0,state[spec.due]-state.clock)};
 }
-function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).level}={}){
- const {spec,pen}=livestockInfo(farm,id),tier=spec.tiers[level];
- const animals=pen.animals||spec.starter;
+function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).level,animals}={}){
+ const {spec,pen}=livestockInfo(farm,id),tier=livestockTier(farm.bakery,id,level);
+ animals??=pen.animals||spec.starter;
  const required=tier?(tier.staff||1):0,working=staffing(farm,id).working;
  if(!tier)return {base:0,quantity:0,storedYield:0,interval:0,pickup:0,required,working};
  const equipment=rules.operations.condition(farm,id),quantity=tier.quantity+animals-spec.starter;
@@ -892,7 +917,7 @@ function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).lev
   (assisted?Math.min(rules.operations.trainedRate(farm,"bakery:"+id),rules.operations.trainedRate(farm,"bakery:"+id+"Hand")):1)*
   (equipment.broken?1.65:rules.operations.efficiency(farm,id)));
  return {base:tier.quantity,quantity,storedYield:Math.min(tier.capacity-pen.stored,quantity),interval,
-  pickup:id==="dairy"?level*4+3:level*5+6+equipment.grade*3,required,working};
+  pickup:id==="dairy"?level*4+3+farm.bakery.dairyExpansions*4:level*5+6+equipment.grade*3,required,working};
 }
 function feedStock(farm,crop){
  return (farm.market.stock[crop]||0)+(farm.production.reserve[crop]||0);
@@ -908,7 +933,7 @@ function feedingBlockers(farm,id,crop){
   !spec.feed.includes(crop)?"Choose a suitable feed crop":lack>0?"Need "+lack+" more "+rules.CROPS[crop].name:""
  ].filter(Boolean);
 }
-function feedAnimals(farm,id,crop,assisted=false){
+function feedAnimals(farm,id,crop,assisted=false,interval){
  const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id);
  const blockers=feedingBlockers(farm,id,crop);
  if(blockers.length)return fail(blockers.join(" · "));
@@ -923,8 +948,30 @@ function feedAnimals(farm,id,crop,assisted=false){
   takeAmounts(production.stock(farm,location),{[crop]:count});
  }
  farm.production.feed[id]=production.feedGrade(farm,id,crop,lot);
- farm.bakery[spec.due]=farm.bakery.clock+livestockCycle(farm,id,{assisted}).interval;
+ farm.bakery[spec.due]=farm.bakery.clock+(interval??livestockCycle(farm,id,{assisted}).interval);
  return {ok:true,action:"feed",pen:id,crop,message:`Fed with ${feedCount} ${rules.CROPS[crop].plural}.`};
+}
+function milkingInfo(farm,destination="split"){
+ const {spec,pen,tier,due,feedCount}=livestockInfo(farm,"dairy"),cycle=livestockCycle(farm,"dairy");
+ const room=production.outputRooms(farm,"milk",destination==="reserve"?"reserve":"pantry");
+ const space=destination==="market"?room.market:destination==="split"?room.storage+room.market:room.storage;
+ const crop=spec.feed.find(crop=>feedStock(farm,crop)>=feedCount);
+ const duration=Math.max(2500,Math.round(cycle.interval*.4));
+ const blockers=[
+  !tier||!pen.animals?"No cows available":"",
+  rules.operations.condition(farm,"dairy").broken?"Milking equipment is broken":"",
+  due?"Milking already underway":"",
+  pen.stored?"Collect the milk already in the dairy first":"",
+  !space?"Selected destination is full":"",
+  tier&&pen.animals&&!crop?"Feed required · "+feedCount+" wheat, corn or carrots from Market or Reserve":""
+ ].filter(Boolean);
+ return {blockers,space,crop,feedCount,duration,pickup:Math.min(cycle.pickup,pen.stored,space)};
+}
+function startMilking(farm,destination){
+ const quote=milkingInfo(farm,destination);
+ if(quote.blockers.length)return fail(quote.blockers.join(" · "));
+ const result=feedAnimals(farm,"dairy",quote.crop,false,quote.duration);
+ return result.ok?{...result,message:"Milking started · used "+quote.feedCount+" "+rules.CROPS[quote.crop].plural+"."}:result;
 }
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
@@ -1134,6 +1181,11 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   rules.recordCoins(farm,-coopUpkeep,"expenses",{label:"Coop outdoor run upkeep"});
   state.coopUpkeepDay=coopDay;handedOver=true;
  }
+ const upkeep=dairyUpkeep(state.dairyExpansions);
+ if(upkeep&&state.dairyUpkeepDay<coopDay&&enoughCoins(farm,upkeep)){
+  rules.recordCoins(farm,-upkeep,"expenses",{label:"Dairy herd expansion upkeep"});
+  state.dairyUpkeepDay=coopDay;handedOver=true;
+ }
  for(const id of Object.keys(LIVESTOCK))tickLivestock(farm,id,events,now,activeDepartment);
  tickFactories(farm,events,Math.floor(deltaMs),activeDepartment);
  state.jobs=state.jobs.filter(job=>{
@@ -1188,7 +1240,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
