@@ -1,0 +1,92 @@
+/* Willow Lane uses the estate's painted building atlas and its walking paths. */
+(function(root){
+"use strict";
+const district=root.SunpatchSimple.neighborhood;
+const START=5200,END=6600;
+const entrance={x:5305,y:550};
+const catalog=[
+ ["flats","Garden apartments","bakery",0xd5e4e5],["terrace","Willow apartments","bakery-grand",0xe8dcf5],
+ ["cottage","Pear cottage","coop",0xf3e4ae],["orchard","Orchard house","dairy",0xffebbc],
+ ["maple","Maple house","bakery",0xffd4c4],["meadow","Meadow house","bakery-grand",0xffebc0],
+ ["daycare","Daycare","coop",0xf6d6e8],["school","School","bakery",0xfaf0ca],
+ ["health","Health clinic","dairy",0xd5f1e7],["safety","Watch house","coop",0xd6e5fd],
+ ["fire","Fire station","dairy",0xf4bab5],["shops","Lane grocer","market-awning",0xf8e1bd],
+ ["utilities","Utilities station","dairy",0xc9dfe4],["roads","Road depot","coop",0xf0e3cb],
+ ["park","Willow commons","market-awning",0xdceeb9],["directory","Lane directory","market-grand",0xfff0bf]
+];
+const lots=catalog.map(([id,name,frame,color],index)=>({
+ id,name,frame,color,x:5490+(index%4)*290,y:389+Math.floor(index/4)*226
+}));
+function create(scene){
+ const ground=scene.add.graphics().setDepth(-9910).setVisible(false);
+ ground.fillStyle(0xb7d484).fillRoundedRect(5220,165,1360,1050,62);
+ ground.fillStyle(0x94b760,.48).fillRoundedRect(5240,185,1320,990,55);
+ const paths=scene.add.graphics().setDepth(-9900).setVisible(false);
+ function road(rim,base,wide){
+  paths.lineStyle(wide,rim).lineBetween(START-35,550,5380,550);
+  paths.lineBetween(5380,250,5380,1160);
+  for(const y of [451,677,903,1129])paths.lineBetween(5380,y,6485,y);
+  paths.lineStyle(wide-10,base).lineBetween(START-35,550,5380,550);
+  paths.lineBetween(5380,250,5380,1160);
+  for(const y of [451,677,903,1129])paths.lineBetween(5380,y,6485,y);
+ }
+ const view=lots.map(lot=>{
+  const {x,y,id}=lot;
+  ground.fillStyle(0xd3df9f).fillRoundedRect(x-105,y-132,210,174,17);
+  ground.fillStyle(0x698649,.32).fillEllipse(x,y-3,177,38);
+  const bed=scene.add.graphics().setDepth(y-145).setVisible(false);
+  for(const side of [-1,1]){
+   bed.fillStyle(0x588554).fillCircle(x+side*94,y-80,19);
+   bed.fillStyle(0x9bc178).fillCircle(x+side*94-5,y-88,15);
+   bed.fillStyle(0xe6ad6c).fillCircle(x+side*95,y-86,3);
+  }
+  const sprite=scene.add.image(x,y,"expansionArt",lot.frame).setOrigin(.5,298/320).setDepth(y).setVisible(false);
+  const plaque=scene.add.rectangle(x,y+23,186,25,0xf8e4af,.95).setStrokeStyle(2,0x987044).setDepth(y+24).setVisible(false);
+  const label=scene.add.text(x,y+23,lot.name,{fontFamily:"Trebuchet MS,system-ui,sans-serif",fontSize:"17px",fontStyle:"bold",color:"#543a27"})
+   .setOrigin(.5).setDepth(y+25).setVisible(false);
+  const marker=scene.add.text(x,y-34,"+",{fontFamily:"system-ui",fontSize:"34px",fontStyle:"bold",color:"#61472c"})
+   .setOrigin(.5).setDepth(y+2).setVisible(false);
+  const neighbor=scene.add.image(x-62,y+8,"workerArt",["maya","mateo","amina","hana"][lots.indexOf(lot)%4]+"-front-idle")
+   .setOrigin(.5,.96).setDisplaySize(64,64).setDepth(y+7).setVisible(false);
+  const child=scene.add.image(x-35,y+10,"workerArt","maya-front-idle")
+   .setOrigin(.5,.96).setDisplaySize(42,42).setDepth(y+8).setTint(0xffe6cb).setVisible(false);
+  return {lot,id,sprite,label,plaque,bed,marker,neighbor,child};
+ });
+ let layout="";
+ const tier=(farm,id)=>id==="directory"?1:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
+ return {
+  update(farm){
+   const opened=farm.neighborhood.open,roads=farm.neighborhood.services.roads||0,lights=farm.neighborhood.services.safety||0;
+   const households=opened?Object.values(farm.neighborhood.households):[];
+   const occupied=new Set(households.map(household=>household.home));
+   const families=new Set(households.filter(household=>household.children).map(household=>household.home));
+   const key=[opened,roads,lights,...view.map(entry=>tier(farm,entry.id)),...occupied,...families].join(":");
+   if(key===layout)return;
+   layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);
+   if(opened){
+    road(roads?0xa48362:0xb1976b,roads>=2?0xe9d6b9:0xe4bd8d,roads>=3?54:44);
+    if(lights)for(const y of [451,677,903,1129])for(let x=5410;x<6485;x+=290){
+     paths.fillStyle(0xddac63,.65).fillCircle(x,y+14,lights*4+7);
+     paths.fillStyle(0x785c43).fillRect(x-2,y+5,4,15);
+     paths.fillStyle(0xffe4a1).fillCircle(x,y+4,4);
+    }
+   }
+   for(const entry of view){
+    const level=tier(farm,entry.id);
+    entry.sprite.setVisible(opened&&level>0).setDisplaySize(144+level*15,144+level*15).setTint(entry.lot.color);
+    entry.label.setVisible(opened);entry.plaque.setVisible(opened);entry.bed.setVisible(opened);
+    entry.marker.setVisible(opened&&!level);
+    entry.neighbor.setVisible(opened&&occupied.has(entry.id));
+    entry.child.setVisible(opened&&families.has(entry.id));
+   }
+  },
+  blocked(farm,x,y){
+   return !farm.neighborhood.open||x>END-15||y<195||y>1180||
+    lots.some(lot=>tier(farm,lot.id)&&Math.abs(x-lot.x)<68&&y>lot.y-46&&y<lot.y+5);
+  },
+  hit(x,y){return lots.find(lot=>Math.abs(x-lot.x)<98&&y>lot.y-136&&y<lot.y+38);},
+  near(x,y){return lots.find(lot=>Math.hypot(x-lot.x,y-(lot.y+58))<105);}
+ };
+}
+root.SunpatchNeighborhoodScene={START,END,entrance,create};
+})(window);

@@ -204,9 +204,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
   const {hirePrice,dailyWage}=market.MARKET_WORKER;
   const name=rules.operations.employeeName(farm,"market",market.MARKET_WORKER.name);
   const duty=rules.operations.employeeDuty(farm,"market",manualCounter&&tab==="orders"?"market":"");
-  const hired=farm.market.worker.hired;
-  text($("marketStaffStatus"),hired?`${rules.operations.employeeName(farm,"market",name,true)} · ${duty.label}${duty.reason?" · "+duty.reason:""}`:"You’re running the counter");
-  text($("marketStaffPay"),hired?`${rules.operations.workforceWage(farm,"market",rules.operations.payInfo(farm,"market",dailyWage).currentWage)} gold per Sunpatch day`:
+  const hired=farm.market.worker.hired,cover=rules.operations.extraStaff(farm,"market",now);
+  text($("marketStaffStatus"),hired||cover?`${rules.operations.employeeName(farm,"market",name,true)} · ${duty.label}${duty.reason?" · "+duty.reason:""}`:"You’re running the counter");
+  text($("marketStaffPay"),cover?.until?"Temporary coverage · prepaid for this shift":hired?`${rules.operations.workforceWage(farm,"market",rules.operations.payInfo(farm,"market",dailyWage).currentWage)} gold per Sunpatch day`:
    `${hirePrice} gold to hire ${name} · ${dailyWage} gold per shift`);
   const hire=$("hireMarketWorker"),dismiss=$("dismissMarketWorker");
   hire.hidden=!(counter||staffAccess)||hired;

@@ -8,6 +8,7 @@ const marketRules=window.SunpatchMarket;
 const bakeryRules=window.SunpatchBakery;
 const expansionScene=window.SunpatchExpansionScene;
 const estateArt=window.SunpatchEstateArt;
+const laneArt=window.SunpatchNeighborhoodScene;
 const guideDialog=$("guide");
 const settingsDialog=$("settings");
 const resetDialog=$("resetFarm");
@@ -19,7 +20,7 @@ if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateA
  $("loading").style.display="none";$("fatal").style.display="flex";
  $("fatalText").textContent="The game files did not load. Please reload.";return;
 }
-const W=rules.FIELDS.at(-1).offsetX+1400,H=1440,S=rules.PLOTS,STAGE=$("stage");
+const W=laneArt.END,H=1440,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
 const MARKET={
  x:1172,y:493,approach:{x:1088,y:550},alternate:{x:1118,y:556},
@@ -129,11 +130,14 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  getManual:()=>marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department(),
  getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
+ onVisitLane:()=>scene?.visitNeighborhood(),
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
  onStation(id){
   returnToKitchen=false;returnFromService=false;
   for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
+  if(id==="house"){homestead.open("house");return;}
+  if(id.startsWith("civic:")||id==="lane"){scene?.visitNeighborhood();return;}
   if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
   if(id==="market"){
    if(scene){
@@ -471,6 +475,9 @@ function renderHUD(){
  bakeryUI.render();kitchen.render();
  expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();operationsUI.renderLocal();
  const coverage=ops.personalStations(state).size;
+ $("neighborhoodBtn").hidden=state.unlocked<30;
+ $("neighborhoodBtn").disabled=Boolean(scene?.vehicleActive);
+ setText("neighborhoodBtn",scene?.laneView?"Farm fields":"Willow Lane");
  const gaps=ops.uncovered(state).filter(entry=>entry.current).length,reports=ops.managerReports(state).length;
  setText("uncoveredHud","Gaps "+gaps+(reports?" · !"+reports:""));
  $("uncoveredHud").setAttribute("aria-label",gaps+" currently uncovered staff positions and "+reports+" operational alerts");
@@ -574,6 +581,11 @@ $("bakeryBtn").addEventListener("click",()=>openBakery());
 $("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
 $("personalCoverHud").addEventListener("click",()=>operationsUI.open("personal"));
 $("uncoveredHud").addEventListener("click",()=>operationsUI.open("gaps"));
+$("neighborhoodBtn").addEventListener("click",()=>{
+ if(!state.neighborhood.open){operationsUI.open("neighborhood");return;}
+ if(scene?.laneView){scene.travelToField(7,true);return;}
+ scene?.visitNeighborhood();
+});
 document.addEventListener("click",event=>{
  const view=event.target.closest("[data-staff-view]")?.dataset.staffView;
  if(view)operationsUI.open(view);
@@ -652,7 +664,7 @@ class LittleFarm extends Phaser.Scene{
  constructor(){
   super({key:"LittleFarm"});
   this.heroX=FARM_START.x;this.heroY=FARM_START.y;
-  this.fieldPage=0;
+  this.fieldPage=0;this.laneView=false;
   this.facing="front";this.sideFlipped=false;this.isWalking=false;this.walkCycle=0;
   this.route=[];this.destination=null;this.pointerDrag=null;
   this.vehicleActive=false;this.tripDistance=0;this.vehicleField=0;this.vehicleParkedAt=FIELD_TRANSIT[0].bay;
@@ -668,7 +680,7 @@ class LittleFarm extends Phaser.Scene{
   this.pointerDrag=null;
   this.input.keyboard?.resetKeys();
   this.heroX=FARM_START.x;this.heroY=FARM_START.y;
-  this.fieldPage=0;
+  this.fieldPage=0;this.laneView=false;
   this.facing="front";this.sideFlipped=false;this.walkCycle=0;
   this.actionType=null;this.actionPoseUntil=0;
  }
@@ -706,6 +718,7 @@ class LittleFarm extends Phaser.Scene{
    carrotArt.add(frame,0,cell.cutX,cell.cutY+rim,cell.cutWidth,cell.cutHeight-rim);
   }
   this.drawWorld();
+  this.neighborhood=laneArt.create(this);
   this.buildBeds();
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,56,17,0x405d2f,.25);
   this.hero=this.add.image(this.heroX,this.heroY,"farmer","front-idle")
@@ -1144,7 +1157,9 @@ class LittleFarm extends Phaser.Scene{
  }
  travelToField(page,returnFromMarket=false){
   const marketReturn=returnFromMarket&&this.vehicleParkedAt===MARKET_VEHICLE_BAY;
-  if(!rules.fieldOpened(state,page)||this.vehicleActive||(this.fieldPage===page&&!marketReturn))return;
+  if(!rules.fieldOpened(state,page)||this.vehicleActive||(this.fieldPage===page&&!marketReturn&&!this.laneView))return;
+  const fromLane=this.laneView;
+  this.laneView=false;
   const {bay,gate}=FIELD_TRANSIT[page];
   this.cancelWalk();
   this.pointerDrag=null;
@@ -1158,6 +1173,7 @@ class LittleFarm extends Phaser.Scene{
   this.actionType=null;this.actionPoseUntil=0;
   this.keepHeroOnPath();
   this.viewField(page);
+  if(fromLane){this.fitCamera();this.renderHUD();}
   this.drawHeroPose();
  }
  openField(page){
@@ -1173,9 +1189,23 @@ class LittleFarm extends Phaser.Scene{
   const {gate}=FIELD_TRANSIT[page];
   if(!MOTION.matches)this.burst(gate.x,gate.y-36,"✦");
  }
+ visitNeighborhood(){
+  if(!state.neighborhood.open||this.vehicleActive)return;
+  this.cancelWalk();
+  if(this.heroX<laneArt.START)this.travelToField(7,true);
+  this.laneView=true;this.neighborhood.update(state);this.fitCamera();this.renderHUD();
+  if(this.heroX<laneArt.START)this.goToGround(laneArt.entrance.x,laneArt.entrance.y);
+ }
  fitCamera(){
   const w=this.scale.width,h=this.scale.height;
   if(!w||!h)return;
+  if(this.laneView){
+   const camera=this.cameras.main,zoom=Math.min((w-10)/1430,(h-171)/1110,1.15);
+   camera.setZoom(Math.max(.12,zoom));
+   camera.centerOn(5900,700);
+   this.visibleGround={left:laneArt.START-85,right:laneArt.END-16,top:195,bottom:1180};
+   return;
+  }
   const topEdge=$("fieldTools").getBoundingClientRect().bottom;
   const camera=this.cameras.main;
   if(w<=570&&h>=600&&marketUI.isOpen()&&marketUI.dialog.dataset.mode==="counter"){
@@ -1226,6 +1256,7 @@ class LittleFarm extends Phaser.Scene{
   const east=state.unlocked>eastField.start;
   const southeast=state.unlocked>southeastField.start;
   const frontier=rules.FIELDS[Math.floor((state.unlocked-1)/rules.STARTER_TOTAL)];
+  if(x>=laneArt.START)return this.neighborhood?.blocked(state,x,y)??true;
   if(x<35||x>frontier.offsetX+1365||y<90||y>(south?H-28:1052))return true;
   if(frontier.offsetX>0&&!frontier.offsetY&&x>=frontier.offsetX+100&&y>1032)return true;
   // Only the occupied footprint of decorative art blocks passage.
@@ -1328,6 +1359,11 @@ class LittleFarm extends Phaser.Scene{
  }
  onTap(x,y){
   if(this.vehicleActive)return;
+  if(state.neighborhood.open&&x>=laneArt.START){
+   const site=this.neighborhood.hit(x,y);
+   if(site){this.goToNeighborhoodSite(site);return;}
+   this.goToGround(x,y);return;
+  }
   const workshop=this.estate.hit(x,y);
   if(workshop){if(!productionRoom.open(workshop))openBakery("factories",workshop);return;}
   const expansion=this.expansions.hit(x,y);
@@ -1357,8 +1393,21 @@ class LittleFarm extends Phaser.Scene{
  bedAvailable(index){
   return index<state.unlocked||(index===state.unlocked&&index%rules.STARTER_TOTAL!==0);
  }
+ goToNeighborhoodSite(site){
+  const point={x:site.x,y:site.y+58};
+  if(Math.hypot(this.heroX-point.x,this.heroY-point.y)<95){operationsUI.open("neighborhood",site.id);return;}
+  const route=this.safePath(point);
+  if(!route?.length){feedback("Walk to the building from the lane.");return;}
+  this.startRoute({kind:"lane-site",id:site.id},{route,point});
+ }
  workNearestBed(){
   if(this.vehicleActive)return;
+  if(this.laneView){
+   const site=this.neighborhood.near(this.heroX,this.heroY);
+   if(site)this.goToNeighborhoodSite(site);
+   else feedback("Walk to a building to inspect it.");
+   return;
+  }
   let index=-1,distance=145;
   const field=rules.FIELDS[this.fieldPage];
   for(let i=field.start;i<field.start+rules.STARTER_TOTAL;i++){
@@ -1683,6 +1732,7 @@ class LittleFarm extends Phaser.Scene{
    }
    return;
   }
+  if(intent.kind==="lane-site"){operationsUI.open("neighborhood",intent.id);return;}
   if(intent.kind==="cover-market"){marketUI.open();return;}
   if(intent.kind==="market"){
    this.arriveAtMarket();
@@ -1977,6 +2027,7 @@ class LittleFarm extends Phaser.Scene{
   this.hero.setTint(driving&&state.carrier===4&&ops.tractor(state).level?0xffe0a7:0xffffff);
   this.expansions?.draw(state,this.time.now);
   this.estate?.update(state,this.time.now);
+  this.neighborhood?.update(state);
  }
  drawContract(){
   const driver=state.operations.driver,field=driver.field;
@@ -2034,7 +2085,8 @@ class LittleFarm extends Phaser.Scene{
    const plantersPaid=rules.payPlanters(state);
    const reliefPaid=rules.payRelief(state);
    const marketPaid=marketRules.payWorker(state),bakeryPaid=bakeryRules.tickPayroll(state);
-   if(dawn||accountsChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid){
+   const laneChanged=state.neighborhood.open&&rules.neighborhood.tick(state);
+   if(dawn||accountsChanged||laneChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid){
     if(dawn&&!accountsChanged&&(state.ledger[rules.ledgerDay(state)]?.wages||0)>0)feedback("Wages · "+state.ledger[rules.ledgerDay(state)].wages+" gold");
     save();renderHUD();
    }else if(state.dayClock-this.daySavedAt>=5000)save();

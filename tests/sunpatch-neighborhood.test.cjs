@@ -1,0 +1,191 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const rules=require("../public/games/sunpatch-simple/core");
+const market=require("../public/games/sunpatch-simple/market-core");
+const bakery=require("../public/games/sunpatch-simple/bakery-core");
+const {operations:ops,neighborhood:lane,WORKER_DAY_MS:DAY}=rules;
+function estate(){
+ const farm=rules.initial();
+ Object.assign(farm,{unlocked:48,farmhouse:5,coins:300000,carrier:4,ownedCarriers:[0,1,2,3,4]});
+ farm.bakery.level=5;farm.market.tier=2;
+ farm.bakery.factories.creamery.tier=3;
+ farm.bakery.factories.mill.tier=3;
+ farm.bakery.licenses.carrotCake=true;
+ farm.market.stock={carrot:100,wheat:80};
+ farm.bakery.pantry={milk:80};
+ return farm;
+}
+const reload=farm=>rules.normalize(JSON.parse(JSON.stringify(farm)));
+
+test("temporary relief staffs a genuine vacancy without bunks and expires without wages or renewal",()=>{
+ let farm=estate();
+ farm.farmhouse=0;
+ const quote=ops.tempQuote(farm,"market",0),cash=farm.coins;
+ assert.ok(quote.price>market.MARKET_WORKER.dailyWage);
+ assert.ok(ops.hireTemp(farm,"market",0).ok);
+ assert.equal(farm.coins,cash-quote.price);
+ assert.equal(ops.hireTemp(farm,"market",0).ok,false);
+ assert.equal(farm.market.worker.hired,false);
+ assert.equal(rules.housingUsed(farm),0);
+ farm.market.orders=[{id:1,customer:0,name:"Val",createdAt:0,dueAt:100000,items:{carrot:4},reward:50}];
+ farm=reload(farm);
+ assert.equal(market.status(farm),"working");
+ assert.ok(market.tick(farm,3000).events.some(event=>event.type==="served"));
+ assert.match(ops.employeeDuty(farm,"market").last.label,/Served/);
+ farm.dayClock=DAY/3;
+ assert.notEqual(market.status(farm),"working");
+ assert.equal(ops.extraStaff(farm,"market"),null);
+ farm.dayClock=DAY;market.tick(farm,4000);
+ assert.equal(market.status(farm),"player");
+ assert.equal(farm.ledger["day-2"]?.wages||0,0);
+});
+
+test("a vacant factory and a planter receive qualified temporary employees who actually work",()=>{
+ const farm=estate();
+ assert.ok(ops.hireTemp(farm,"bakery:creamOperator",0).ok);
+ assert.ok(ops.hireTemp(farm,"planter:0",0).ok);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+ const events=[];
+ for(let t=0;t<32000;t+=250){farm.dayClock+=250;events.push(...bakery.tick(farm,250).events);}
+ assert.ok(events.some(event=>event.type==="processed"&&event.facility==="creamery"));
+ const choice=rules.planterTarget(farm,0);
+ assert.equal(choice.crop,"carrot");
+ assert.ok(rules.performPlanterAction(farm,0,choice.index).ok);
+ assert.equal(farm.planters[0].hired,false);
+});
+
+test("housing occupancy, bedroom fit and employee identity survive promotion, transfer and reload",()=>{
+ let farm=estate();
+ const key="bakery:processor",to="bakery:millOperator";
+ assert.ok(bakery.hireStaff(farm,"processor").ok);
+ assert.ok(bakery.assignStaff(farm,"processor","flour").ok);
+ const identity=ops.person(farm,key).identity;
+ const oldBunks=rules.housingUsed(farm);
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(lane.move(farm,identity,"cottage").ok);
+ assert.equal(rules.housingUsed(farm),oldBunks-1);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const second=ops.person(farm,"bakery:baker").identity;
+ assert.match(lane.move(farm,second,"cottage").message,/No vacant unit/);
+ farm.operations.staff[key].shifts=12;
+ assert.ok(ops.decideRequest(farm,key+"|promote","approve").ok);
+ assert.ok(ops.transferEmployee(farm,key,"millOperator").ok);
+ farm=reload(farm);
+ assert.equal(ops.person(farm,to).identity,identity);
+ assert.equal(ops.person(farm,to).promotion,1);
+ assert.deepEqual(bakery.qualifications(farm,"millOperator"),["flour"]);
+ assert.equal(lane.active(farm).find(entry=>entry.id===identity).household.home,"cottage");
+ assert.ok(lane.moveBlockers(farm,{adults:2,children:3,beds:4,minQuality:1,budget:200},"cottage").includes("Needs 4 bedrooms"));
+});
+
+test("service dependencies, trained staffing, payroll, and paid upgrades use one shared system",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.match(lane.buildService(farm,"school").message,/Utilities station/);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.buildService(farm,"safety").ok);
+ assert.ok(lane.buildService(farm,"school").ok);
+ assert.equal(lane.serviceInfo(farm,"school").available,0);
+ assert.ok(ops.roster(farm).find(row=>row.key==="civic:safety").hire().ok);
+ const row=ops.roster(farm).find(row=>row.key==="civic:school");
+ assert.ok(row.hire().ok);
+ assert.ok(ops.employeeDuty(farm,row.key).label==="Working");
+ const quote=lane.serviceQuote(farm,"school"),cash=farm.coins;
+ assert.ok(lane.buildService(farm,"school").ok);
+ assert.equal(cash-farm.coins,quote.price);
+ assert.equal(lane.serviceInfo(farm,"school").available,quote.next.capacity);
+ farm=reload(farm);
+ assert.ok(ops.civicWorker(farm,"school").hired);
+ assert.equal(lane.serviceInfo(farm,"school").available,quote.next.capacity);
+ farm.dayClock=DAY;
+ assert.ok(lane.tick(farm));
+ const after=farm.coins;
+ assert.equal(lane.tick(farm),false);
+ assert.equal(farm.coins,after);
+});
+
+test("district applicants show the difference between commuter and local hiring and preserve the housing offer",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ const [commuter]=ops.recruitOptions(farm,"market");
+ assert.equal(lane.applicant(farm,"market",commuter.id,commuter.wage).household.commute,true);
+ const role=ops.roster(farm).find(row=>ops.recruitOptions(farm,row.key).some(candidate=>
+  !lane.applicant(farm,row.key,candidate.id,candidate.wage).household.commute));
+ const expert=ops.recruitOptions(farm,role.key)[1],requirement=lane.applicant(farm,role.key,1,expert.wage);
+ assert.equal(ops.recruit(farm,role.key,1).ok,false);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.buildService(farm,"safety").ok);
+ if(requirement.household.children){
+  assert.ok(ops.roster(farm).find(row=>row.key==="civic:safety").hire().ok);
+  assert.ok(lane.buildService(farm,"school").ok);
+  assert.ok(ops.roster(farm).find(row=>row.key==="civic:school").hire().ok);
+ }
+ assert.ok(lane.buildHome(farm,"meadow").ok);
+ assert.ok(lane.buildHome(farm,"meadow").ok);
+ assert.ok(ops.recruit(farm,role.key,1,"meadow").ok);
+ farm=reload(farm);
+ const resident=lane.residents(farm).find(entry=>entry.row.key===role.key);
+ assert.equal(resident.household.home,"meadow");
+ assert.equal(resident.row.spec.name,expert.name);
+});
+
+test("unfunded essentials give a review period and recovery, without surprise dismissal",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const key="bakery:baker",id=ops.person(farm,key).identity;
+ assert.ok(lane.move(farm,id,"cottage").ok);
+ assert.ok(lane.tick(farm));
+ assert.equal(farm.neighborhood.households[id].notice,1);
+ assert.equal(lane.workRate(farm,key),1);
+ farm.dayClock=4*DAY;lane.tick(farm);
+ assert.equal(lane.workRate(farm,key),1.08);
+ assert.equal(farm.bakery.staff.baker.hired,true);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ farm.dayClock=5*DAY;lane.tick(farm);
+ assert.equal(lane.workRate(farm,key),1);
+});
+
+test("future agency shifts and independent permanent late staff keep distinct schedules across reload",()=>{
+ let farm=estate();
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ const future=ops.tempQuote(farm,"market",1);
+ assert.ok(ops.hireTemp(farm,"market",1).ok);
+ assert.ok(ops.hireCoverage(farm,"market",2).ok);
+ assert.equal(farm.market.worker.hired,false);
+ assert.equal(ops.extraStaff(farm,"market"),null);
+ farm=reload(farm);
+ farm.dayClock=future.from;
+ const evening=ops.extraStaff(farm,"market");
+ assert.equal(market.status(farm),"working");
+ farm.dayClock=future.until;
+ market.payWorker(farm);
+ const overnight=ops.extraStaff(farm,"market");
+ assert.notEqual(overnight.name,evening.name);
+ assert.ok(overnight.identity);
+ assert.equal(market.status(farm),"working");
+ assert.equal(farm.neighborhood.households[overnight.identity].home,"bunk");
+ farm.dayClock=DAY;
+ assert.equal(ops.extraStaff(farm,"market"),null);
+});
+
+test("unfunded municipal services can be restored without repeating daily fees",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ const balance=farm.coins;
+ farm.coins=0;
+ assert.ok(lane.tick(farm));
+ assert.equal(lane.serviceInfo(farm,"utilities").available,0);
+ assert.equal(lane.fundService(farm,"utilities").ok,false);
+ farm.coins=balance;
+ const price=lane.serviceInfo(farm,"utilities").operating;
+ assert.ok(lane.fundService(farm,"utilities").ok);
+ assert.equal(balance-farm.coins,price);
+ assert.equal(lane.fundService(farm,"utilities").ok,false);
+ assert.ok(lane.serviceInfo(farm,"utilities").available>0);
+ assert.equal(lane.tick(farm),false);
+});
