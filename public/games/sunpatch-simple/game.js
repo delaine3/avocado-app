@@ -8,7 +8,6 @@ const marketRules=window.SunpatchMarket;
 const bakeryRules=window.SunpatchBakery;
 const expansionScene=window.SunpatchExpansionScene;
 const estateArt=window.SunpatchEstateArt;
-const laneArt=window.SunpatchNeighborhoodScene;
 const guideDialog=$("guide");
 const settingsDialog=$("settings");
 const resetDialog=$("resetFarm");
@@ -16,11 +15,11 @@ const workerDialog=$("workers");
 const crateDialog=$("fieldCrate");
 const haulerDialog=$("hauler");
 const seedDialog=$("seedLicenses");
-if(!window.Phaser||!rules||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchOperationsUI||!window.SunpatchBusinessUI||!window.SunpatchProductionUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
+if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchOperationsUI||!window.SunpatchBusinessUI||!window.SunpatchProductionUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
  $("loading").style.display="none";$("fatal").style.display="flex";
  $("fatalText").textContent="The game files did not load. Please reload.";return;
 }
-const W=laneArt.END,H=1440,S=rules.PLOTS,STAGE=$("stage");
+const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,H=1440,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
 const MARKET={
  x:1172,y:493,approach:{x:1088,y:550},alternate:{x:1118,y:556},
@@ -718,7 +717,6 @@ class LittleFarm extends Phaser.Scene{
    carrotArt.add(frame,0,cell.cutX,cell.cutY+rim,cell.cutWidth,cell.cutHeight-rim);
   }
   this.drawWorld();
-  this.neighborhood=laneArt.create(this);
   this.buildBeds();
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,56,17,0x405d2f,.25);
   this.hero=this.add.image(this.heroX,this.heroY,"farmer","front-idle")
@@ -810,7 +808,7 @@ class LittleFarm extends Phaser.Scene{
  }
  drawWorld(){
   const bg=this.add.graphics().setDepth(-10000);
-  bg.fillStyle(0xa9cd7b);bg.fillRect(0,0,W,H);
+  bg.fillStyle(0xa9cd7b);bg.fillRect(0,0,FARM_WIDTH,H);
   bg.fillStyle(0xbad98b,.85);bg.fillEllipse(490,68,1450,420);
   bg.fillStyle(0x8fb65b,.44);bg.fillEllipse(206,946,610,400);bg.fillEllipse(1320,899,540,560);
   bg.fillStyle(0xc3db89,.6);bg.fillEllipse(760,940,930,298);
@@ -1191,19 +1189,43 @@ class LittleFarm extends Phaser.Scene{
  }
  visitNeighborhood(){
   if(!state.neighborhood.open||this.vehicleActive)return;
+  if(!this.ensureNeighborhood()){
+   feedback("Willow Lane artwork is unavailable. You can keep farming or reload to try again.");
+   return;
+  }
+  const laneArt=window.SunpatchNeighborhoodScene;
   resetInput();this.cancelWalk();
   if(this.heroX<laneArt.START)this.travelToField(7,true);
-  this.laneView=true;this.neighborhood.update(state);this.fitCamera();this.renderHUD();
+  this.laneView=true;this.fitCamera();this.renderHUD();
   if(this.heroX<laneArt.START){
    const point=laneArt.entrance,route=this.safePath(point);
    if(route?.length)this.startRoute({kind:"lane-approach"},{route,point});
    else feedback("Follow the road east from Sunset Ridge to Willow Lane.");
   }
  }
+ // Keep the farm playable while the optional neighborhood art loads or fails.
+ ensureNeighborhood(){
+  const art=window.SunpatchNeighborhoodScene;
+  if(!art||this.laneArtFailed)return false;
+  if(this.neighborhood)return true;
+  const first=this.children.list.length;
+  try{
+   const neighborhood=art.create(this);
+   neighborhood.update(state);
+   this.neighborhood=neighborhood;
+   return true;
+  }catch(error){
+   this.children.list.slice(first).forEach(child=>child.destroy());
+   this.laneArtFailed=true;
+   console.error("Willow Lane artwork could not initialize.",error);
+   return false;
+  }
+ }
  fitCamera(){
   const w=this.scale.width,h=this.scale.height;
   if(!w||!h)return;
   if(this.laneView){
+   const laneArt=window.SunpatchNeighborhoodScene;
    const camera=this.cameras.main,zoom=Math.min((w-10)/1430,(h-171)/1110,1.15);
    camera.setZoom(Math.max(.12,zoom));
    camera.centerOn(5900,700);
@@ -1246,9 +1268,10 @@ class LittleFarm extends Phaser.Scene{
  }
  followMarketTrip(delta){
   const camera=this.cameras.main;
-  const offsetX=Math.min(W/2,camera.width/(camera.zoom*2));
+  const width=this.worldWidth;
+  const offsetX=Math.min(width/2,camera.width/(camera.zoom*2));
   const offsetY=Math.min(H/2,camera.height/(camera.zoom*2));
-  const x=Phaser.Math.Clamp(this.heroX,offsetX,W-offsetX);
+  const x=Phaser.Math.Clamp(this.heroX,offsetX,width-offsetX);
   const y=Phaser.Math.Clamp(this.heroY-38,offsetY,H-offsetY);
   const blend=1-Math.exp(-delta/105);
   camera.centerOn(Phaser.Math.Linear(camera.midPoint.x,x,blend),
@@ -1260,7 +1283,8 @@ class LittleFarm extends Phaser.Scene{
   const east=state.unlocked>eastField.start;
   const southeast=state.unlocked>southeastField.start;
   const frontier=rules.FIELDS[Math.floor((state.unlocked-1)/rules.STARTER_TOTAL)];
-  if(x>=laneArt.START)return this.neighborhood?.blocked(state,x,y)??true;
+  const laneArt=window.SunpatchNeighborhoodScene;
+  if(state.neighborhood.open&&laneArt&&x>=laneArt.START)return this.neighborhood?.blocked(state,x,y)??true;
   if(x<35||x>frontier.offsetX+1365||y<90||y>(south?H-28:1052))return true;
   if(frontier.offsetX>0&&!frontier.offsetY&&x>=frontier.offsetX+100&&y>1032)return true;
   // Only the occupied footprint of decorative art blocks passage.
@@ -1363,7 +1387,7 @@ class LittleFarm extends Phaser.Scene{
  }
  onTap(x,y){
   if(this.vehicleActive)return;
-  if(state.neighborhood.open&&x>=laneArt.START){
+  if(this.neighborhood&&state.neighborhood.open&&x>=window.SunpatchNeighborhoodScene.START){
    const site=this.neighborhood.hit(x,y);
    if(site){this.goToNeighborhoodSite(site);return;}
    this.goToGround(x,y);return;
@@ -1424,9 +1448,9 @@ class LittleFarm extends Phaser.Scene{
  }
  safePath(point,start={x:this.heroX,y:this.heroY}){
   return rules.searchPath(start,point,
-   (x,y)=>this.blocked(x,y),{step:24,width:W,height:H});
+   (x,y)=>this.blocked(x,y),{step:24,width:this.worldWidth,height:H});
  }
- get worldWidth(){return W;}
+ get worldWidth(){return this.neighborhood&&state.neighborhood.open?window.SunpatchNeighborhoodScene.END:FARM_WIDTH;}
  get worldHeight(){return H;}
  approachFor(index,exclude=[]){
   const p=S[index];
@@ -2128,14 +2152,16 @@ class LittleFarm extends Phaser.Scene{
     nx=Phaser.Math.Clamp(nx,Math.min(startX,left),Math.max(startX,right));
     ny=Phaser.Math.Clamp(ny,Math.min(startY,top),Math.max(startY,bottom));
    }
+   const laneStart=window.SunpatchNeighborhoodScene?.START;
+   if(!this.neighborhood&&state.neighborhood.open&&nx>=laneStart)this.ensureNeighborhood();
    if(this.canStep(nx,ny)){
     this.heroX=nx;this.heroY=ny;
    }else if(free){
     if(this.canStep(nx,this.heroY))this.heroX=nx;
     else if(this.canStep(this.heroX,ny))this.heroY=ny;
    }
-   if(state.neighborhood.open&&(startX>=laneArt.START)!==(this.heroX>=laneArt.START)){
-    const inLane=this.heroX>=laneArt.START;
+   if(this.neighborhood&&state.neighborhood.open&&(startX>=laneStart)!==(this.heroX>=laneStart)){
+    const inLane=this.heroX>=laneStart;
     if(this.laneView!==inLane){
      this.laneView=inLane;this.fitCamera();this.renderHUD();
     }
