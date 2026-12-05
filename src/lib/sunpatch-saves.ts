@@ -1,5 +1,6 @@
 export type CloudSave = { save_data: string; revision: number; updated_at: string; schema_version: number };
-export type SaveOption = { key: string; label: string; text: string; detail: string; baseRevision?: number; baseUpdatedAt?: string };
+type Attempt = { revision: number; digest: string };
+export type SaveOption = { key: string; label: string; text: string; detail: string; baseRevision?: number; baseUpdatedAt?: string; attempted?: Attempt };
 export type SaveView = {
   status: string;
   prompt: "loading" | "unavailable" | "conflict" | null;
@@ -10,7 +11,7 @@ type Gateway = {
   read: () => Promise<CloudSave | null>;
   write: (text: string, revision: number, archive: boolean) => Promise<Omit<CloudSave, "save_data"> | null>;
 };
-type CacheEntry = { text: string; at: number; revision?: number; baseRevision?: number; baseUpdatedAt?: string };
+type CacheEntry = { text: string; at: number; revision?: number; updatedAt?: string; baseRevision?: number; baseUpdatedAt?: string; attempted?: Attempt };
 const maxSize = 1_048_576;
 const pause = 2500;
 const interval = 15000;
@@ -38,6 +39,11 @@ function sameSave(first: string | null, second: string | null) {
     return value;
   };
   return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+}
+
+async function fingerprint(text: string) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function saveSummary(text: string) {
@@ -68,6 +74,7 @@ export class SunpatchSaves {
   private conflictCopies: SaveOption[] = [];
   private baseRevision?: number;
   private baseUpdatedAt?: string;
+  private attempted?: Attempt;
   private cachedPending = true;
   private timer?: ReturnType<typeof setTimeout>;
   private pulse?: ReturnType<typeof setInterval>;
@@ -117,7 +124,7 @@ export class SunpatchSaves {
       values.push({ key: this.legacy, label: "Original browser save", text: legacy, detail: "" });
     }
     if (this.pending !== null) {
-      values.push({ key: this.journal, label: "This session", text: this.pending, detail: "Unsynced progress", baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt });
+      values.push({ key: this.journal, label: "This session", text: this.pending, detail: "Unsynced progress", baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted });
     }
     for (const key of this.keys()) {
       const kind = key.slice(this.prefix.length).split(":")[0];
@@ -129,7 +136,7 @@ export class SunpatchSaves {
           (includeArchived ? values.some(value => value.text === entry.text) : values.some(value => value.key === key))) continue;
       values.push({
         key, label: kind === "pending" ? "Browser recovery" : kind === "archive" ? "Preserved browser copy" : "Last synced on this browser",
-        text: entry.text, baseRevision: entry.baseRevision, baseUpdatedAt: entry.baseUpdatedAt, detail: kind === "mirror" ? "" : new Date(entry.at).toLocaleString(),
+        text: entry.text, baseRevision: entry.baseRevision, baseUpdatedAt: entry.baseUpdatedAt, attempted: entry.attempted, detail: kind === "mirror" ? "" : new Date(entry.at).toLocaleString(),
       });
     }
     return values;
@@ -146,7 +153,7 @@ export class SunpatchSaves {
       const key = this.prefix + "mirror";
       const mirror = object(this.get(key) ?? "");
       if (Number(mirror?.revision ?? 0) <= record.revision) {
-        this.put(key, JSON.stringify({ text: record.save_data, at: Date.parse(record.updated_at), revision: record.revision }));
+        this.put(key, JSON.stringify({ text: record.save_data, at: Date.parse(record.updated_at), revision: record.revision, updatedAt: record.updated_at }));
       }
     }
   }
@@ -163,6 +170,7 @@ export class SunpatchSaves {
     this.baseRevision = this.verified ? this.cloud?.revision : undefined;
     this.baseUpdatedAt = this.verified ? this.cloud?.updated_at : undefined;
     this.pending = null;
+    this.attempted = undefined;
     this.conflictCopies = [];
     this.launch(text);
     this.publish(this.verified ? text === null ? "New account farm" : "Saved to account" : "Offline · browser recovery");
@@ -182,8 +190,12 @@ export class SunpatchSaves {
         const mirror = this.localOptions(true).find(option => option.key === this.prefix + "mirror");
         if (mirror && !copies.some(option => option.text === mirror.text)) copies.push(mirror);
       }
-      const descendsFromCloud = (option: SaveOption) => Boolean(record &&
-        option.baseRevision === record.revision && option.baseUpdatedAt === record.updated_at);
+      const digest = record && copies.some(option => option.attempted?.revision === record.revision)
+        ? await fingerprint(record.save_data) : null;
+      if (this.disposed) return;
+      const descendsFromCloud = (option: SaveOption) => Boolean(record && (
+        option.baseRevision === record.revision && option.baseUpdatedAt === record.updated_at ||
+        digest && option.attempted?.revision === record.revision && option.attempted.digest === digest));
       const local: SaveOption[] = [];
       for (const copy of copies) {
         if (!saveSummary(copy.text) || sameSave(copy.text, record?.save_data ?? null)) continue;
@@ -212,6 +224,25 @@ export class SunpatchSaves {
         this.start(record?.save_data ?? null);
       }
     } catch {
+      if (this.disposed) return;
+      const mirror = object(this.get(this.prefix + "mirror") ?? "") as CacheEntry | null;
+      if (mirror?.text && saveSummary(mirror.text)) {
+        const copies = this.localOptions(false).filter(option => saveSummary(option.text) && !sameSave(option.text, mirror.text));
+        const pending = copies[0];
+        if (!pending || (pending.baseRevision === mirror.revision && pending.baseUpdatedAt === mirror.updatedAt &&
+          copies.every(copy => sameSave(copy.text, pending.text)))) {
+          this.verified = false;
+          this.start(pending?.text ?? mirror.text);
+          this.baseline = mirror.text;
+          this.baseRevision = mirror.revision;
+          this.baseUpdatedAt = mirror.updatedAt;
+          if (pending) {
+            this.checkpoint(pending.text);
+            if (this.cachedPending) this.markArchived(pending.key, pending.text);
+          }
+          return;
+        }
+      }
       this.prompt = "unavailable";
       this.publish(this.online() ? "Save sync failed" : "Offline · account save unavailable");
     } finally {
@@ -229,7 +260,7 @@ export class SunpatchSaves {
     try {
       if (option === "cloud" || sameSave(option.text, this.cloud?.save_data ?? null)) {
         if (!this.cloud) return;
-        if (!this.archiveLocal(this.conflictCopies)) return;
+        if (!this.archiveLocal(this.reviewedCopies())) return;
         this.start(this.cloud.save_data);
       } else {
         await this.restore(option, true);
@@ -242,7 +273,7 @@ export class SunpatchSaves {
   }
 
   private retainPending() {
-    if (this.pending === null || this.put(this.journal, JSON.stringify({ text: this.pending, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt }))) return true;
+    if (this.pending === null || this.put(this.journal, JSON.stringify({ text: this.pending, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted }))) return true;
     this.publish("Browser backup is unavailable · export the unsynced copy for recovery");
     return false;
   }
@@ -255,6 +286,13 @@ export class SunpatchSaves {
     const previous = this.get(archive);
     if (previous !== null && previous !== entry && !this.put(archive + ":" + Date.now(), previous)) return;
     if (this.put(archive, entry) && key === this.journal) this.remove(key);
+  }
+
+  private reviewedCopies() {
+    // Checkpoints from the running game continue during review. Archive its latest state on explicit resolution.
+    const copies = this.conflictCopies.filter(copy => copy.key !== this.journal);
+    if (this.pending !== null) copies.push({ key: this.journal, text: this.pending, label: "This session", detail: "" });
+    return copies;
   }
 
   private archiveLocal(copies: SaveOption[]) {
@@ -275,7 +313,6 @@ export class SunpatchSaves {
       return;
     }
     if (selected && !this.retainPending()) return;
-    const reviewed = selected ? this.conflictCopies : [];
     const result = await this.gateway.write(option.text, this.cloud?.revision ?? 0, selected);
     if (this.disposed) return;
     if (!result) {
@@ -283,7 +320,7 @@ export class SunpatchSaves {
       return;
     }
     this.rememberCloud({ ...result, save_data: option.text });
-    if (selected) this.archiveLocal(reviewed);
+    if (selected) this.archiveLocal(this.reviewedCopies());
     else if (option.key.startsWith(this.prefix + "pending:")) this.markArchived(option.key, option.text);
     this.preserveOriginalIfMatching(option.text);
     this.start(option.text);
@@ -300,7 +337,11 @@ export class SunpatchSaves {
     const alreadyPending = this.pending !== null;
     const priorCache = this.cachedPending;
     this.pending = text;
-    this.cachedPending = this.put(this.journal, JSON.stringify({ text, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt }));
+    this.cachedPending = this.put(this.journal, JSON.stringify({ text, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted }));
+    if (this.prompt === "conflict") {
+      this.publish(this.cachedPending ? "Sync paused · progress kept in this browser" : "Browser backup unavailable · keep this page open");
+      return;
+    }
     if (!alreadyPending || priorCache !== this.cachedPending) {
       this.publish(!this.online() ? this.offlineStatus() :
         this.cachedPending ? "Saving…" : "Browser backup unavailable · keep this page open");
@@ -315,7 +356,10 @@ export class SunpatchSaves {
   }
 
   connect() {
-    this.pulse = setInterval(() => void this.flush(), interval);
+    this.pulse = setInterval(() => {
+      if (this.live) void this.flush();
+      else if (this.prompt === "unavailable" && this.online()) void this.load();
+    }, interval);
     void this.load();
   }
 
@@ -340,7 +384,7 @@ export class SunpatchSaves {
   }
 
   async flush() {
-    if (this.busy || this.disposed || !this.live || this.pending === null) return;
+    if (this.busy || this.disposed || !this.live || this.prompt === "conflict" || this.pending === null) return;
     if (!this.online()) { this.publish(this.offlineStatus()); return; }
     this.busy = true;
     const submitted = this.pending;
@@ -350,22 +394,41 @@ export class SunpatchSaves {
         const record = await this.gateway.read();
         if (this.disposed) return;
         this.rememberCloud(record);
-        if (record && !sameSave(record.save_data, this.baseline)) {
+        if (record && !sameSave(record.save_data, this.baseline) && !sameSave(record.save_data, submitted)) {
           await this.conflict(record);
           return;
         }
       }
-      const result = await this.gateway.write(submitted, this.cloud?.revision ?? 0, false);
+      if (this.attempted) {
+        const latest = await this.gateway.read();
+        if (this.disposed) return;
+        if (latest && latest.revision === this.attempted.revision &&
+            await fingerprint(latest.save_data) === this.attempted.digest) {
+          if (this.disposed) return;
+          this.rememberCloud(latest);
+          this.baseline = latest.save_data;
+          this.baseRevision = latest.revision;
+          this.baseUpdatedAt = latest.updated_at;
+        }
+      }
+      let result = this.cloud && sameSave(this.cloud.save_data, submitted) ? this.cloud :
+        await this.writeCheckpoint(submitted, this.cloud?.revision ?? 0);
       if (this.disposed) return;
       if (!result) {
         const latest = await this.gateway.read();
         if (this.disposed) return;
-        if (!latest || !sameSave(latest.save_data, submitted)) {
+        if (latest && sameSave(latest.save_data, submitted)) result = latest;
+        else if (latest && sameSave(latest.save_data, this.baseline)) {
+          result = await this.writeCheckpoint(submitted, latest.revision);
+          if (this.disposed) return;
+          if (!result) { await this.conflict(); return; }
+        } else {
           await this.conflict(latest);
           return;
         }
-        this.rememberCloud(latest);
-      } else this.rememberCloud({ ...result, save_data: submitted });
+      }
+      this.rememberCloud({ ...result, save_data: submitted });
+      this.attempted = undefined;
       this.baseline = submitted;
       this.baseRevision = this.cloud?.revision;
       this.baseUpdatedAt = this.cloud?.updated_at;
@@ -386,11 +449,14 @@ export class SunpatchSaves {
     }
   }
 
+  private async writeCheckpoint(text: string, revision: number) {
+    this.attempted = { revision: revision + 1, digest: await fingerprint(text) };
+    if (this.disposed) return null;
+    this.retainPending();
+    return this.gateway.write(text, revision, false);
+  }
+
   private async conflict(record?: CloudSave | null) {
-    if (this.live) this.live = false;
-    this.verified = false;
-    this.prompt = "unavailable";
-    this.publish("Save changed on another device · checking copies…");
     const latest = record === undefined ? await this.gateway.read() : record;
     if (this.disposed) return;
     this.rememberCloud(latest);

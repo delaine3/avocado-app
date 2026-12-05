@@ -648,3 +648,15 @@ test("employee portraits and readable names are stable without rewriting saved e
  const managers=Object.keys(ops.BUSINESS).flatMap(site=>ops.managerQuote(farm,site)?.external?.map(person=>person.name)||[]);
  assert.equal(new Set(managers).size,managers.length);
 });
+
+test("a vacancy only suggests a qualified permanent transfer from an already paused workplace",()=>{
+ const farm=estate();
+ const from="bakery:millOperator",target="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"millOperator").ok);
+ farm.bakery.staff.millOperator.skills.push("cream");
+ assert.equal(ops.vacancyTransfers(farm,target).length,0);
+ farm.business.suspended.mill=true;
+ assert.ok(ops.vacancyTransfers(farm,target).some(row=>row.key===from));
+ ops.person(farm,from).skillUntil=farm.dayClock+60000;
+ assert.equal(ops.vacancyTransfers(farm,target).length,0);
+});
