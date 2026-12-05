@@ -678,8 +678,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (open?"":"<small>Market closed. The next staffed opening is scheduled from 09:00.</small>"));
   }).join("");
  }
- function render(){
+ let lastRefresh=-Infinity;
+ function render(immediate=false){
   if(!dialog.open)return;
+  const now=performance.now();
+  if(!immediate&&now-lastRefresh<450)return;
+  lastRefresh=now;
   const farm=getFarm();
   const views={overview:renderOverview,neighborhood:renderNeighborhood,personal:renderPersonalCoverage,gaps:renderGaps,staff:renderStaff,workforce:renderWorkforce,fields:renderFields,transport:renderTransport,finance:renderFinance,incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts};
   const html=views[tab]?views[tab](farm,tab==="workforce"&&(/^field:\d+$/.test(target)||target==="hauler"||target.startsWith("civic:")||Object.hasOwn(ops.BUSINESS,target))?target:""):Object.keys(ops.assets(farm)).map(id=>serviceCard(farm,id)).join("");
@@ -710,7 +714,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   dialog.querySelector("#operationsTitle").textContent=tab==="personal"?"Personal Coverage":tab==="gaps"?"Uncovered Staffing":tab==="neighborhood"?"Willow Lane":"Farm office";
   dialog.querySelector("nav").hidden=["personal","gaps"].includes(tab);confirmDismiss="";confirmSale="";previous="";
   if(tab==="staff")showVacancies=!ops.roster(getFarm()).some(row=>row.worker.hired);
-  render();
+  render(true);
   const card=[...content.querySelectorAll("[data-item]")].find(el=>el.dataset.item===target);
   if(card)card.scrollIntoView({block:"nearest"});
   else content.scrollTop=0;
@@ -728,7 +732,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const farm=getFarm(),id=event.target.value;
   if(!ops.FERTILIZER_TIERS.includes(id)||farm.unlocked<ops.FERTILIZERS[id].beds)return;
   farm.operations.fertilizerPreference=id;
-  onChange();render();
+  onChange();render(true);
  });
  function workforceAction(farm,op,value){
   let result;
@@ -850,7 +854,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const {op,value}=el.dataset,farm=getFarm();
   if(op==="close"){dialog.close();return;}
   if(op==="tab"){select(value);return;}
-  if(op==="vacancies"){showVacancies=!showVacancies;target="";render();return;}
+  if(op==="vacancies"){showVacancies=!showVacancies;target="";render(true);return;}
   if(op==="alert"){
    const [next,...parts]=value.split("|"),id=parts.join("|");
    if(next==="workplace"){dialog.close();onWorkplace(id);return;}
@@ -890,7 +894,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    result=business.resolve(farm,id,action,insured==="insured");
   }
   if(op==="sale"){
-   if(confirmSale!==value){confirmSale=value;polish.actionFeedback({ok:true,message:"Review the sale terms and confirm to proceed."});render();return;}
+   if(confirmSale!==value){confirmSale=value;polish.actionFeedback({ok:true,message:"Review the sale terms and confirm to proceed."});render(true);return;}
    confirmSale="";result=business.sellAsset(farm,value);
   }
   if(op==="certify")result=production.certify(farm,value);
@@ -909,14 +913,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(["hire","dismiss","train"].includes(op)){
    const row=ops.roster(farm).find(entry=>entry.key===value);
    if(!row)return;
-   if(op==="dismiss"&&confirmDismiss!==value){confirmDismiss=value;polish.actionFeedback({ok:true,message:"Press Confirm dismissal to proceed."});render();return;}
+   if(op==="dismiss"&&confirmDismiss!==value){confirmDismiss=value;polish.actionFeedback({ok:true,message:"Press Confirm dismissal to proceed."});render(true);return;}
    result=op==="train"?ops.train(farm,row):row[op]();
    confirmDismiss="";
   }
   if(!result)return;
   decisionFeedback(result);
   if(result.ok)onChange(result);
-  render();
+  render(true);
  });
  return {open,render,renderLocal,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};
 }
