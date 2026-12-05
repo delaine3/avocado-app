@@ -1,7 +1,6 @@
 /* Willow Lane uses the estate's painted building atlas and its walking paths. */
 (function(root){
 "use strict";
-const district=root.SunpatchSimple.neighborhood;
 const START=5200,END=6600;
 const entrance={x:5305,y:550};
 const catalog=[
