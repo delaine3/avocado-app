@@ -4,17 +4,40 @@
 const $=id=>document.getElementById(id);
 const managed=new URLSearchParams(location.search).get("managed")==="1"&&window.parent!==window;
 let managedRun=null,gameStarted=false,gameReady=false,gameFailed=false;
-function reportRender(type,reason){
- if(managedRun)window.parent.postMessage({type,run:managedRun,reason},location.origin);
+let renderStage="Load game scripts",rendererType="Not initialized",renderDiagnostic=null,startManaged;
+function reportRender(type,detail={}){
+ if(managedRun)window.parent.postMessage({type,run:managedRun,...detail},location.origin);
+}
+function stage(name){
+ renderStage=name;
+ if(!gameReady)reportRender("AVO_FARM_RENDER_STAGE",{stage:name,renderer:rendererType});
+}
+function setRenderer(game){
+ rendererType=game.renderer?.type===Phaser.CANVAS?"Canvas":game.renderer?.type===Phaser.WEBGL?"WebGL":rendererType;
 }
 function renderFailure(error,reason="runtime"){
  if(gameFailed)return;
  gameFailed=true;
- console.error("Sunpatch could not render the farm.",error);
+ const trace=window.SunpatchRenderDiagnostics?.describe(error,renderStage,rendererType)||
+  "Stage · "+renderStage+"\nRenderer · "+rendererType;
+ renderDiagnostic={reason,trace};
+ console.error("Sunpatch could not render the farm.\n"+trace);
  $("loading").style.display="none";$("fatal").style.display="flex";
- $("fatalText").textContent=managed?"The farm could not render. Use Save recovery above the game.":String(error?.message||error);
- reportRender("AVO_FARM_RENDER_FAILED",reason);
+ $("fatalText").textContent=managed?"The farm could not render. Use Save recovery above the game.":"The farm could not render.";
+ $("renderTrace").textContent=trace;$("renderDetails").hidden=false;
+ reportRender("AVO_FARM_RENDER_FAILED",renderDiagnostic);
 }
+window.addEventListener("error",event=>{
+ // Willow Lane is optional, including its independently loaded script.
+ if(event.error&&!/\/neighborhood-scene\.js(?:[?#]|$)/.test(event.filename))renderFailure(event.error);
+});
+if(managed)window.addEventListener("message",event=>{
+ if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=="AVO_FARM_LOAD_SAVE"||
+    typeof event.data.run!=="string"||gameStarted)return;
+ managedRun=event.data.run;
+ if(renderDiagnostic)reportRender("AVO_FARM_RENDER_FAILED",renderDiagnostic);
+ else startManaged(event.data.text,event.data.canvas===true);
+});
 const rules=window.SunpatchSimple;
 const ops=rules?.operations,business=rules?.business,production=rules?.production;
 const marketRules=window.SunpatchMarket;
@@ -29,8 +52,7 @@ const crateDialog=$("fieldCrate");
 const haulerDialog=$("hauler");
 const seedDialog=$("seedLicenses");
 if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchOperationsUI||!window.SunpatchBusinessUI||!window.SunpatchProductionUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
- $("loading").style.display="none";$("fatal").style.display="flex";
- $("fatalText").textContent="The game files did not load. Please reload.";return;
+ renderFailure(new Error("Game files did not load."),"asset");return;
 }
 const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,H=1440,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
@@ -261,7 +283,7 @@ function openSaved(next){
  const restart=next!==key||raw?.resetId!==resetId;
  key=next;
  resetId=raw?.resetId;
- state=rules.normalize(raw);
+ state=rules.normalize(raw,Date.now(),stage);
  if(raw&&Number.isInteger(raw.version)&&raw.version<state.version)save();
  $("feedback").classList.remove("show");
  if(scene){
@@ -664,13 +686,7 @@ document.addEventListener("keydown",e=>{
 });
 window.addEventListener("message",e=>{
  if(window.parent===window||e.source!==window.parent||e.origin!==location.origin)return;
- if(managed){
-  if(e.data?.type==="AVO_FARM_LOAD_SAVE"&&typeof e.data.run==="string"&&!gameStarted){
-   managedRun=e.data.run;
-   bootGame(e.data.text,e.data.canvas===true);
-  }
-  return;
- }
+ if(managed)return;
  if(e.data?.type!=="AVO_FARM_INIT")return;
  const id=String(e.data.accountId||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,120);
  const next=id?"avolog-sunpatch-simple-"+id+"-v1":"avolog-sunpatch-simple-guest-v1";
@@ -711,6 +727,8 @@ class LittleFarm extends Phaser.Scene{
   this.actionType=null;this.actionPoseUntil=0;
  }
  preload(){
+  setRenderer(this.game);
+  stage("Load textures and atlases");
   expansionScene.preload(this);
   estateArt.preload(this);
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
@@ -727,7 +745,9 @@ class LittleFarm extends Phaser.Scene{
   });
  }
  create(){
+  if(gameFailed)return;
   scene=this;
+  stage("Build crop textures");
   // These cells share a soil footprint. Trim every frame to the same rectangle
   // so the front rail stays put as leaves grow or individual carrots are picked.
   for(const [key,count] of [["carrotArt",4],["carrotRemaining",8]]){
@@ -743,8 +763,10 @@ class LittleFarm extends Phaser.Scene{
    const cell=carrotArt.get(source);
    carrotArt.add(frame,0,cell.cutX,cell.cutY+rim,cell.cutWidth,cell.cutHeight-rim);
   }
+  stage("Build farm scenery and beds");
   this.drawWorld();
   this.buildBeds();
+  stage("Create farmer and vehicles");
   this.shadow=this.add.ellipse(this.heroX,this.heroY-3,56,17,0x405d2f,.25);
   this.hero=this.add.image(this.heroX,this.heroY,"farmer","front-idle")
    .setOrigin(.5,FARMER_GROUND).setScale(FARMER_SCALE).setDepth(this.heroY+9);
@@ -758,6 +780,7 @@ class LittleFarm extends Phaser.Scene{
   this.vehicleCargo=cargoSprites();
   this.handCargo=cargoSprites();
   this.handBasket=this.add.image(0,0,"carrotArt","small-basket-front").setOrigin(.5,0).setVisible(false);
+  stage("Create workers and customers");
   this.crew=new window.SunpatchWorkers.WorkerCrew(this,(result,field,index)=>{
    save();
    this.drawBeds();
@@ -781,6 +804,7 @@ class LittleFarm extends Phaser.Scene{
   this.marketElapsed=0;
   this.marketSavedAt=state.market.clock;
   this.daySavedAt=state.dayClock;
+  stage("Build farmhouses and production buildings");
   this.buildStations();
   this.expansions=new expansionScene.ExpansionScenery(this);
   this.estate=estateArt.create(this);
@@ -792,7 +816,9 @@ class LittleFarm extends Phaser.Scene{
    return [id,{shade,halo,window}];
   }));
 
+  stage("Draw restored crops");
   this.drawBeds();
+  stage("Configure controls and camera");
   this.input.on("pointerdown",pointer=>{
    if(modalOpen())return;
    STAGE.focus({preventScroll:true});
@@ -830,10 +856,17 @@ class LittleFarm extends Phaser.Scene{
    overlaySize.disconnect();
    this.scale.off("resize",fit);
   });
-  this.drawHeroPose();this.renderHUD();fit();
+  stage("Draw farmer and buildings");
+  this.drawHeroPose();
+  stage("Draw farm controls");
+  this.renderHUD();
+  stage("Position camera");
+  fit();
+  stage("Render first frame");
   this.game.events.once(Phaser.Core.Events.POST_RENDER,()=>{
    if(gameFailed)return;
    gameReady=true;
+   stage("Run farm simulation");
    $("loading").style.display="none";
    reportRender("AVO_FARM_RENDER_READY");
   });
@@ -1241,6 +1274,8 @@ class LittleFarm extends Phaser.Scene{
   if(!art||this.laneArtFailed)return false;
   if(this.neighborhood)return true;
   const first=this.children.list.length;
+  const previousStage=renderStage;
+  stage("Build Willow Lane artwork");
   try{
    const neighborhood=art.create(this);
    neighborhood.update(state);
@@ -1249,9 +1284,9 @@ class LittleFarm extends Phaser.Scene{
   }catch(error){
    this.children.list.slice(first).forEach(child=>child.destroy());
    this.laneArtFailed=true;
-   console.error("Willow Lane artwork could not initialize.",error);
+   console.error(window.SunpatchRenderDiagnostics?.describe(error,renderStage,rendererType));
    return false;
-  }
+  }finally{stage(previousStage);}
  }
  fitCamera(){
   const w=this.scale.width,h=this.scale.height;
@@ -2104,6 +2139,7 @@ class LittleFarm extends Phaser.Scene{
  }
  update(t,delta){
   if(gameFailed)return;
+  renderStage="Update restored crops and farm controls";
   const dt=Math.min(50,delta);
   this.tintClock+=dt;uiClock+=dt;
   if(document.hidden)return;
@@ -2127,7 +2163,9 @@ class LittleFarm extends Phaser.Scene{
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
   const crewActive=focused;
+  renderStage="Run market, bakery and factories";
   this.updateMarket(t,dt,state.dayClock,focused);
+  renderStage="Run payroll and operations";
   if(focused&&t>=(this.nextManagerCheck||0)){
    this.nextManagerCheck=t+2000;
    if(ops.managerTick(state,marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department())){save();renderHUD();}
@@ -2152,10 +2190,12 @@ class LittleFarm extends Phaser.Scene{
     save();renderHUD();
    }else if(state.dayClock-this.daySavedAt>=5000)save();
   }
+  renderStage="Run field workers and haulers";
   this.crew.update(state,t,dt,crewActive,now);
   this.planters.update(state,t,dt,crewActive,now);
   this.relief.update(state,t,dt,crewActive,now);
   this.hauler.update(state,t,dt,crewActive,now);
+  renderStage="Run farm navigation and draw sprites";
   if(modalOpen()){this.isWalking=false;this.drawHeroPose();return;}
   let dx=0,dy=0,free=false;
   if(this.keys&&!this.vehicleActive){
@@ -2228,18 +2268,26 @@ function bootGame(text,canvas=false){
  if(gameStarted)return;
  gameStarted=true;
  try{
+  rendererType=canvas?"Canvas requested":"Automatic";
   if(managed){
+   stage("Read save JSON");
    const raw=text===null?null:JSON.parse(text);
    if(raw&&(!Number.isInteger(raw.version)||raw.version>state.version))
     throw new Error("This save requires a newer version of Sunpatch.");
-   state=rules.normalize(raw);
+   stage("Normalize save");
+   state=rules.normalize(raw,Date.now(),stage);
    resetId=raw?.resetId;
-  }else openSaved(key);
+  }else{
+   stage("Read and normalize browser save");
+   openSaved(key);
+  }
+  stage("Start Phaser renderer");
   new Phaser.Game({type:canvas?Phaser.CANVAS:Phaser.AUTO,parent:"stage",width:Math.max(320,STAGE.clientWidth),
    height:Math.max(380,STAGE.clientHeight),backgroundColor:"#9cca76",
    scale:{mode:Phaser.Scale.RESIZE,autoCenter:Phaser.Scale.CENTER_BOTH},
    render:{pixelArt:false,antialias:true,roundPixels:false},input:{activePointers:1},
    callbacks:{postBoot(game){
+    setRenderer(game);
     game.canvas.addEventListener("webglcontextlost",event=>{
      event.preventDefault();
      renderFailure(new Error("WebGL context lost."),"context");
@@ -2248,8 +2296,6 @@ function bootGame(text,canvas=false){
    scene:[LittleFarm]});
  }catch(error){renderFailure(error);}
 }
-window.addEventListener("error",event=>{
- if(gameStarted&&event.error)renderFailure(event.error);
-});
-if(!managed)bootGame();
+startManaged=bootGame;
+if(!managed&&!gameFailed)bootGame();
 })();

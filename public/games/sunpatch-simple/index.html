@@ -260,7 +260,9 @@
       background: #e4efbc;
       text-align: center;
     }
-    #fatal { display: none; }
+    #fatal { display: none; overflow: auto; }
+    #renderDetails { width: min(100%, 42rem); margin-block: 8px; text-align: left; }
+    #renderTrace { max-height: 35vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 
     @media (max-width: 570px) {
       .status { gap: 2px 6px; }
@@ -295,7 +297,7 @@
   <script defer src="/games/sunpatch-simple/business-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/operations-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/neighborhood-core.js?v=lane-render-1"></script>
-  <script defer src="/games/sunpatch-simple/core.js?v=lane-render-1"></script>
+  <script defer src="/games/sunpatch-simple/core.js?v=estate-diagnostics-1"></script>
   <script defer src="/games/sunpatch-simple/market-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-core.js?v=lane-render-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js"></script>
@@ -313,7 +315,8 @@
   <script defer src="/games/sunpatch-simple/kitchen.js"></script>
   <script defer src="/games/sunpatch-simple/guidance.js"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=lane-render-1"></script>
-  <script defer src="/games/sunpatch-simple/game.js?v=account-save-1"></script>
+  <script defer src="/games/sunpatch-simple/render-diagnostics.js?v=estate-diagnostics-1"></script>
+  <script defer src="/games/sunpatch-simple/game.js?v=estate-diagnostics-1"></script>
 </head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
@@ -321,6 +324,10 @@
   <div id="fatal" role="alert">
     <h2>Sunpatch Farm couldn’t load</h2>
     <p id="fatalText">Your farm artwork could not load.</p>
+    <details id="renderDetails" hidden>
+      <summary>Technical details</summary>
+      <pre id="renderTrace"></pre>
+    </details>
     <button type="button" onclick="location.reload()">Try again</button>
   </div>
   <header id="top">
