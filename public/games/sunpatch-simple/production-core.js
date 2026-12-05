@@ -22,7 +22,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},holding:{},feed:{},milkingAt:0,standards:{},staged:{},delegated:{},alerts:{},
+ return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},holding:{},feed:{},standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -421,7 +421,6 @@ function create(rules){
    const request=raw.delegated?.[id],amount=integer(request?.amount,120),remaining=integer(request?.remaining,120);
    if(amount&&remaining&&site.products.includes(request.product))state.delegated[id]={product:request.product,amount,remaining};
   }
-  state.milkingAt=integer(raw.milkingAt,Math.floor(farm.dayClock)+2000);
   state.days=Array.isArray(raw.days)?raw.days.filter(row=>Number.isSafeInteger(row?.day)&&row.day>0&&row.day<day(farm)&&
    ["revenue","net","cash","departments","stress"].every(key=>Number.isSafeInteger(row[key]))).slice(-5):[];
   if(["stable","struggling","thriving"].includes(raw.pressure))state.pressure=raw.pressure;

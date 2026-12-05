@@ -58,7 +58,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const site=ops.serviceInfo(farm,id);
   if(!site)return "";
   const severity=site.broken?"broken":site.condition<=35?"poor":site.condition<=60?"warning":"good";
-  const explanation=site.broken?({coop:"Manual care is slower.",dairy:"Manual care is slower.",house:"Training takes longer.",
+  const explanation=site.broken?({coop:"Manual care is slower.",dairy:"Fast milking is unavailable. Hand-fed batches take longer.",house:"Training takes longer.",
    market:"Market service is slower.",bakery:"Batches take longer."}[id]||
    (id.startsWith("irrigation:")?"Irrigation bonus paused.":id==="trailers"?"Wagons slow the tractor.":"Operation paused.")):
    site.condition<=35?"Affected work takes longer.":site.condition<=60?"Service due after regular use.":"";
@@ -251,7 +251,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const noOptions="<small>No affordable private vacancy.</small>"+
    button("alert","workforce|"+(ops.department(workplaceKey)||workplaceKey),"Review workplace staffing and pay");
   const needsHome=issues.privacy||lane.moveBlockers(farm,household,household.home,id,rows,options.budget).length;
-  const today=rules.dayNumber(farm.dayClock);
+  const today=rules.dayNumber(farm.dayClock),outage=lane.serviceOutage(farm,household);
   const bunkAvailable=household.home!=="bunk"&&!lane.moveBlockers(farm,household,"bunk",id,rows).length;
   const commuteAvailable=household.home!=="commute"&&!lane.moveBlockers(farm,household,"commute",id,rows).length;
   const vacancies=options.suitable.map(home=>housingChoice(home,button("home-move",id+"|"+home.id,"Move here"))).join("");
@@ -265,6 +265,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <small>Can afford up to ${coin(options.budget)} / day${household.allowance?" · Includes housing grant":""}</small>
     <small><b>Essential services</b> · ${household.home==="commute"&&household.commute?"None while commuting":serviceList({utilities:1,...household.essentials})+" for private homes"}</small>
     <small><b>Preferences</b> · ${serviceList(household.preferences)||"None"}${household.home==="commute"?" if living locally":""}</small>
+    ${outage?`<small class="action-blockers">${outage.days>=3?"Dissatisfied":"Service interrupted"} · ${safe(outage.label)}</small>`:""}
     ${issues.essential.length?`<small class="action-blockers"><b>Essential gaps</b> · ${issues.essential.map(safe).join(" · ")}</small>`:""}
     ${issues.preferences.length?`<small><b>Unmet preferences</b> · ${issues.preferences.map(safe).join(" · ")}</small>`:""}
     ${household.notice?`<small>Open since Day ${issues.essential.length?household.essentialSince||today:household.notice} · ${Math.max(0,issues.essential.length?today-(household.essentialSince||today):today-household.notice)} game days unresolved.
@@ -342,7 +343,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     (quote?priced(farm,"service-build",id,(service.tier?"Upgrade":"Build")+" "+coin(quote.price),quote.price,quote.blockers):"")+
     (expansion?priced(farm,"service-expand",id,"Expand capacity to "+expansion.capacity+" "+coin(expansion.price),expansion.price):"" )+
     (service.tier&&service.skill?button("alert","gaps|civic:"+id,"Staff this service"):"")+
-    (!service.funded?priced(farm,"service-fund",id,"Fund today "+coin(service.operating),service.operating):""),id);
+    (service.broken||!farm.neighborhood.administrator&&ops.condition(farm,"civic:"+id).condition<=60?
+     button("alert","service|civic:"+id,"Open equipment service"):"")+
+    (!service.funded&&!farm.neighborhood.administrator?priced(farm,"service-fund",id,"Fund today "+coin(service.operating),service.operating):""),id);
   }).join("");
   const reviews=active.map(entry=>({entry,issues:lane.retention(farm,entry,rows)}));
   const looking=reviews.filter(({entry,issues})=>issues.privacy||!entry.household.commute&&entry.household.home==="commute"||
@@ -362,15 +365,15 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    Housing upgrades improve quality. The farm pays upkeep, and the household housing cost stays fixed.
    Commuting households live off-estate and need no Willow Lane home or services.</small></details>`,
    button("visit-lane","","Walk to Willow Lane")+(view==="laneBuildings"?"":button("alert","laneBuildings","Build homes"))+advice+
-   (district.unfunded.housing?priced(farm,"service-fund","housing","Fund housing upkeep "+coin(lane.housingUpkeep(farm)),lane.housingUpkeep(farm)):""))+
+   (district.unfunded.housing&&!district.administrator?priced(farm,"service-fund","housing","Fund housing upkeep "+coin(lane.housingUpkeep(farm)),lane.housingUpkeep(farm)):""))+
    "";
-  const plan=lane.fundingPlan(farm,rows),admin=district.administrator;
+  const plan=lane.fundingPlan(farm),admin=district.administrator;
   const adminCard=card(admin?.name?personHeading(admin.name,admin.identity,"Willow Lane Administrator","Willow Lane"):"Willow Lane Administrator",`<small>Tomorrow’s recurring Willow Lane cost ${coin(plan.total)}</small>
    <small>${plan.items.every(item=>item.funded)?"Current cash covers the plan":"May be unfunded: "+safe(plan.items.filter(item=>!item.funded).map(item=>(lane.SERVICES[item.id]?.name||item.id)+(item.payroll?" payroll":"")).join(", "))}</small>
    ${Object.keys(district.unfunded).length?`<small class="action-blockers">Unfunded today: ${safe(Object.keys(district.unfunded).map(id=>lane.SERVICES[id]?.name||id).join(", "))}</small>`:""}
-   ${admin?`<label>Minimum cash reserve <input id="laneReserve" type="number" min="0" max="100000000" value="${admin.reserve}"></label>`:
-   `<small>Automatically prioritizes essential services and respects a cash reserve. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
-   admin?button("lane-reserve","","Set reserve"):priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
+   ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
+   `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
+   admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
   return summary+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
@@ -498,11 +501,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ${hired?button("cover-dismiss",key+"|"+index,"Release cover"):
       priced(farm,"cover",key+"|"+index,"Hire cover "+coin(quote.fee),quote.fee,quote.blockers)}</div>`];
    }).join(""):"";
+   const wellbeing=ops.wellbeing(farm,key);
    return card(personHeading(spec.name,record.identity||key,role,workplace||"Farm"),`
     <small class="person-duty">${safe(duty.label)}${duty.reason?" · "+safe(duty.reason):""}</small>
+    ${wellbeing.reasons.length?`<small>${wellbeing.label} · ${wellbeing.reasons.map(safe).join(" · ")}</small>`:""}
     <details><summary>Employment & activity</summary><small>${coin(wage)} / day · Promotion ${record.promotion||0}/2</small>
-    <small>${ops.wellbeing(farm,key).label} · Fatigue ${ops.wellbeing(farm,key).fatigue}/6
-    ${ops.wellbeing(farm,key).cooperation?"":" · Declining extra cover and overtime"}</small>
+    <small>Morale ${wellbeing.morale}/8 · Fatigue ${wellbeing.fatigue}/6
+    ${wellbeing.speed>1?" · Actions take 8% longer from low morale":""}
+    ${wellbeing.cooperation?"":" · Declining extra cover and overtime"}</small>
     ${record.retentionSince?`<small class="action-blockers">May leave on or after Day ${record.retentionSince+10}. Approve leave or review a promotion to address concerns.</small>`:""}
     <small>Eligible work ${duty.pending} · ${duty.last?"Last: "+safe(duty.last.label)+" at "+ops.clock(farm,duty.last.at).text+(duty.last.name?" · "+safe(duty.last.name):""):"No completed actions recorded"}</small>
     ${record.experience?`<small>${record.experience} prior shifts · Joined Day ${rules.dayNumber(record.hiredAt)}</small>`:""}
@@ -552,13 +558,18 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${button("leave-approve",request.code+"|later","Schedule with this cover")}</div>`:futureAgency?
     `<div class="workforce-slot"><small>Day ${rules.dayNumber(farm.dayClock)+1} · Temporary agency · 2 shifts</small>
     ${priced(farm,"leave-approve",request.code+"|agency-later","Schedule with agency "+coin(futureAgency.price),futureAgency.price,futureAgency.blockers)}</div>`:"";
+   const civicCover=request.kind==="leave"&&row.key.startsWith("civic:")&&farm.neighborhood.administrator;
+   const coverNote=civicCover?`<small>The administrator can arrange qualified relief if available. Agency cover costs ${coin(ops.agencyShiftPrice(row.spec.dailyWage,0))} per covered shift.</small>`:"";
+   const impact=request.kind==="leave"?ops.leaveImpact(farm,row.key):null;
+   const effects=impact?`<small>Approve · Morale ${impact.morale} → ${impact.approvedMorale} · Fatigue ${impact.fatigue} → ${impact.restedFatigue} after rest</small>
+    <small>Decline · Morale ${impact.morale} → ${impact.declinedMorale} · A single denial has little effect.</small>`:"";
    const promo=request.kind==="promote"?request.value:null;
    const promotion=promo?`<small>Daily wage ${coin(promo.wage)} → ${coin(promo.nextWage)}</small>
     <small>Action time ${promo.actionTime}% → ${promo.nextActionTime}% of base time</small>
     ${promo.risk!==promo.nextRisk?`<small>Routine error exposure ${promo.risk} → ${promo.nextRisk} per task</small>`:""}
     ${promo.supervision?"<small>Eligible for a supervisor appointment</small>":""}`:"";
-   return card(personHeading(request.employee,record.identity||row.key,row.role,row.workplace)+`<small>${safe(request.label)}</small>`,`<small>${safe(request.description)}</small>${promotion}${leave}${temporary}${scheduled}`,
-    (request.kind==="leave"?button("leave-approve",request.code+"|","Approve short-staffed")+`<details><summary>Emergency option</summary>${button("leave-approve",request.code+"|personal","Approve and cover personally")}</details>`:button("workforce-request","approve|"+request.code,"Approve"))+
+   return card(personHeading(request.employee,record.identity||row.key,row.role,row.workplace)+`<small>${safe(request.label)}</small>`,`<small>${safe(request.description)}</small>${promotion}${effects}${leave}${coverNote}${temporary}${scheduled}`,
+    (request.kind==="leave"?button("leave-approve",request.code+"|",civicCover?"Approve · administrator arranges cover":"Approve short-staffed")+`<details><summary>Emergency option</summary>${button("leave-approve",request.code+"|personal","Approve and cover personally")}</details>`:button("workforce-request","approve|"+request.code,"Approve"))+
     ["decline","defer"].map(action=>button("workforce-request",action+"|"+request.code,action[0].toUpperCase()+action.slice(1))).join(""),request.code);
   }).join("");
   const urgent=new Set(ops.uncovered(farm).filter(entry=>entry.current).map(entry=>entry.key));
@@ -1106,7 +1117,6 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="service-build")result=lane.buildService(farm,value);
   if(op==="service-expand")result=lane.expandService(farm,value);
   if(op==="lane-admin")result=lane.hireAdministrator(farm);
-  if(op==="lane-reserve")result=lane.setReserve(farm,Number(content.querySelector("#laneReserve").value));
   if(op==="service-fund")result=lane.fundService(farm,value);
   if(op==="borrow")result=business.borrow(farm,value);
   if(op==="payment"||op==="settle")result=business.payLoan(farm,value,op==="settle");

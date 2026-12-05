@@ -108,18 +108,22 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false;
  function renderAnimals(farm){
-  const {pen,spec,tier,level,due,feedCount}=bakery.livestockInfo(farm,mode);
+  const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
   const remaining=Math.max(0,due-farm.bakery.clock);
   const chosen=farm.production.staged.dairy===true;
-  const at=farm.production.milkingAt||0,milking=at>farm.dayClock,pumped=chosen&&at>0&&!milking;
+  const milking=dairy&&Boolean(due),milk=dairy?bakery.milkingInfo(farm,destination):null;
   const nests=Math.min(4,Math.max(2,Math.ceil(pen.stored/Math.max(1,batch))));
   const ready=`<div class="production-stats">${icon(id,38)} <strong>${pen.stored}/${tier.capacity}</strong>
    <small>${gradeLine(farm,"pen:"+mode,id)}</small></div>`;
   const body=dairy?`<div class="production-bench dairy-bench" data-working="${milking}">
    <div class="milk-equipment">${window.SunpatchBusinessUI.sprite("dairy")}<span class="milk-stream" aria-hidden="true"></span>${icon("milk",55)}</div>
-   ${!chosen?action("select","Select "+Math.min(pen.animals,Math.max(1,level*2))+" cows",!pen.stored):
-    !pumped?action("pump",milking?"Milking…":"Start milking",milking||!pen.stored):action("collect","Collect "+Math.min(batch,pen.stored)+" bottles",!pen.stored)}</div>`:
+   ${pen.stored?guarded(farm,"collect","Collect "+milk.pickup+" bottles",milk.space?[]:["Selected destination is full"]):
+    milking?`<small aria-live="polite">Milking · ${seconds(remaining)} remaining</small>`:
+    !chosen?guarded(farm,"select","Select cows · herd of "+pen.animals,pen.animals?[]:["No cows available"]):
+    guarded(farm,"pump","Start milking",milk.blockers)}
+   ${chosen&&!milking&&!pen.stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
+   ${rules.operations.condition(farm,"dairy").broken?`<small>Hand-fed batches take longer while equipment is broken.</small>`+action("repair","Service equipment"):""}</div>`:
    `<div class="production-nests">${Array.from({length:nests},(_,index)=>{
     const count=Math.max(0,Math.min(batch,pen.stored-index*batch));
     return action("nest",`<span class="production-nest">${count?icon("eggs",43):""}</span><span>${count?count+" eggs":"Empty"}</span>`,!count);
@@ -208,7 +212,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
-  if(event.target.hasAttribute("data-production-destination"))destination=event.target.value;
+  if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-production]");
@@ -237,7 +241,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   let result;
   if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5));
   if(verb==="select"){farm.production.staged.dairy=true;result={ok:true,message:"Cows selected."};}
-  if(verb==="pump"){farm.production.milkingAt=Math.floor(farm.dayClock)+950;result={ok:true,message:"Milking station started."};}
+  if(verb==="pump")result=bakery.startMilking(farm,destination);
   if(verb==="stage")result=bakery.stageFactory(farm,mode,product,destination);
   if(verb==="heat")result=bakery.heatFactory(farm);
   if(verb==="run")result=bakery.runFactory(farm,mode,true,destination);
@@ -245,7 +249,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
    if(pen){
     const limit=bakery.livestockCycle(farm,mode).pickup;
     result=bakery.collectAnimals(farm,mode,{destination,limit});
-    if(result.ok&&mode==="dairy"){delete farm.production.staged.dairy;farm.production.milkingAt=0;}
+    if(result.ok&&mode==="dairy")delete farm.production.staged.dairy;
    }else result=bakery.collectProcess(farm,mode);
   }
   if(!result)return;

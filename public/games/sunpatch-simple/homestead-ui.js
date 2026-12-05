@@ -65,8 +65,16 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
     ${priced(farm,"upgrade",`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[])}`:"<small>Highest building tier</small>"}
     ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}`);
   const run=mode==="coop"?bakery.coopRunQuote(farm):null;
+  const extension=mode==="dairy"?bakery.dairyExpansion(farm):null;
   return (tier?quality:"")+maintenance+upgrades+(run?section("Outdoor run",`<small>Hen capacity ${run.current} → ${run.next} · Outdoor places ${run.range} → ${run.nextRange}</small><small>Extra upkeep ${gold(run.upkeep)} per day after this expansion</small>`+
-   priced(farm,"expand-run","Expand coop · "+gold(run.price),run.price)):"");
+   priced(farm,"expand-run","Expand coop · "+gold(run.price),run.price)):"")+
+   (extension?section("Herd expansion",`<dl class="inventory-balances">
+    ${row("Cow capacity",extension.current,extension.next)}
+    ${row("Local milk storage",extension.storage,extension.nextStorage)}
+    ${row("Bottles per cycle with a full herd",extension.quantity,extension.nextQuantity)}
+    ${row("Additional upkeep per day",gold(extension.upkeep),gold(extension.nextUpkeep))}</dl>
+    <small>${pen.animals} cows today. Expansion adds stalls. Buy cows separately. Full speed still needs ${extension.required} staff (${extension.working} working).</small>`+
+    priced(farm,"expand-dairy","Expand herd capacity · "+gold(extension.price),extension.price)):"");
  }
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
@@ -143,7 +151,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   }
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
-  const animalActions={"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
+  const animalActions={"expand-dairy":bakery.expandDairy,"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
    animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split"})};
   const result=mode==="house"?houseActions[action](farm,field):
    action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);

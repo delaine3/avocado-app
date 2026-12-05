@@ -329,7 +329,7 @@ function migrateDayClock(save){
  for(const item of Object.values(ops?.staff||{}))move(item,"trainingUntil",timer);
  for(const item of Object.values(converted.business?.courses||{}))move(item,"until",timer);
  for(const item of Object.values(converted.business?.alerts||{}))move(item,"remindAt",timer);
- move(ops,"nextBreakdownAt",day);move(ops?.driver,"arrival",timer);move(converted.production,"milkingAt",timer);
+ move(ops,"nextBreakdownAt",day);move(ops?.driver,"arrival",timer);
  return converted;
 }
 function normalize(raw,now=Date.now(),onStage){
