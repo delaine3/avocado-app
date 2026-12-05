@@ -518,11 +518,15 @@ function renderHUD(){
  $("neighborhoodBtn").disabled=Boolean(scene?.vehicleActive);
  setText("neighborhoodBtn",scene?.laneView?"Farm fields":"Willow Lane");
  const gaps=ops.uncovered(state).filter(entry=>entry.current).length,reports=ops.managerReports(state).length;
+ const pending=ops.unreadBriefing(state,scene?.briefingItems||[]).length;
+ setText("managementHud","Today"+(pending?" · "+pending:""));
+ $("managementHud").setAttribute("aria-label","Management checklist · "+pending+" unread items");
+ $("managementHud").disabled=Boolean(scene?.vehicleActive);
  setText("uncoveredHud","Gaps "+gaps+(reports?" · !"+reports:""));
  $("uncoveredHud").setAttribute("aria-label",gaps+" currently uncovered staff positions and "+reports+" operational alerts");
  $("uncoveredHud").disabled=Boolean(scene?.vehicleActive);
  setText("personalCoverHud","Cover "+coverage);
- polish.staffing(coverage,gaps,reports);
+ polish.staffing(coverage,gaps,reports,pending);
  $("personalCoverHud").disabled=Boolean(scene?.vehicleActive);
  $("personalCoverHud").setAttribute("aria-label","Personally covering "+coverage+" stations");guided.tick();polish.wallet(state.coins);
 }
@@ -619,6 +623,7 @@ $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestea
 $("bakeryBtn").addEventListener("click",()=>openBakery());
 $("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
 $("personalCoverHud").addEventListener("click",()=>operationsUI.open("personal"));
+$("managementHud").addEventListener("click",()=>operationsUI.open("overview"));
 $("uncoveredHud").addEventListener("click",()=>operationsUI.open("gaps"));
 $("neighborhoodBtn").addEventListener("click",()=>{
  if(!state.neighborhood.open){operationsUI.open("neighborhood");return;}
@@ -2157,7 +2162,7 @@ class LittleFarm extends Phaser.Scene{
   const focused=document.hasFocus();
   if(focused&&t>=(this.nextBusinessNotice||0)){
    this.nextBusinessNotice=t+900;
-   notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking);
+   notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
   const dawn=rules.advanceDay(state,Math.min(1000,delta),focused);
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
@@ -2168,7 +2173,11 @@ class LittleFarm extends Phaser.Scene{
   renderStage="Run payroll and operations";
   if(focused&&t>=(this.nextManagerCheck||0)){
    this.nextManagerCheck=t+2000;
-   if(ops.managerTick(state,marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department())){save();renderHUD();}
+   const updated=ops.managerTick(state,marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department());
+   const before=JSON.stringify(state.operations.workforce.daily);
+   this.briefingItems=ops.briefing(state);
+   ops.trackBriefing(state,this.briefingItems);
+   if(updated||before!==JSON.stringify(state.operations.workforce.daily)){save();renderHUD();}
   }
   if(dawn)production.tickDay(state);
   if(focused&&(dawn||t>=this.payrollAt)){

@@ -279,3 +279,62 @@ test("housing grant shows the actual increase and charges only once",()=>{
  assert.ok(lane.move(farm,entry.id,"cottage").ok);
  assert.ok(lane.retention(farm,entry).essential.every(issue=>!issue.includes("affordability")));
 });
+
+test("moving a household clears the assignment while leaving essential service work separate",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const entry=lane.active(farm).find(entry=>entry.row.key==="bakery:baker");
+ entry.household.minQuality=2;
+ let items=ops.briefing(farm);
+ assert.ok(items.some(item=>item.key==="move:"+entry.id&&item.rank===1));
+ ops.trackBriefing(farm,items);
+ ops.readBriefing(farm,items);
+ assert.equal(ops.unreadBriefing(farm,items).length,0);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(lane.move(farm,entry.id,"cottage").ok);
+ items=ops.briefing(farm);
+ ops.trackBriefing(farm,items);
+ assert.ok(!items.some(item=>item.key==="move:"+entry.id));
+ assert.ok(items.some(item=>item.key==="services:"+entry.id&&item.rank===1));
+ assert.ok(farm.operations.workforce.daily.resolved.some(title=>title.includes("Housing assignment")));
+ farm.dayClock=4*DAY;
+ lane.reconcile(farm);
+ items=ops.briefing(farm);
+ assert.ok(ops.unreadBriefing(farm,items).some(item=>item.key==="services:"+entry.id&&item.rank===0));
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(!ops.briefing(farm).some(item=>item.key==="services:"+entry.id));
+ assert.equal(lane.workRate(farm,entry.row.key),1);
+});
+
+test("a closed workplace still reports a broken oven without a manager",()=>{
+ const farm=estate();
+ farm.dayClock=900000;
+ farm.operations.equipment["oven:0"]={wear:100,age:0,grade:0};
+ assert.equal(ops.opening(farm,"bakery").open,false);
+ ops.managerTick(farm);
+ assert.ok(ops.managerReports(farm).some(report=>report.requirement?.id==="oven:0"));
+ const items=ops.briefing(farm);
+ assert.equal(items.filter(item=>item.key==="service:oven:0").length,1);
+ assert.ok(items.some(item=>item.key==="service:oven:0"&&item.rank===0));
+ assert.ok(ops.service(farm,"oven:0","service").ok);
+ ops.managerTick(farm);
+ assert.ok(!ops.managerReports(farm).some(report=>report.requirement?.id==="oven:0"));
+});
+
+test("a read manager report stays actionable and becomes unread if it escalates",()=>{
+ const farm=estate();
+ farm.operations.workforce.observations.market={kind:"orders",key:"orders|",message:"Orders are waiting.",
+  elapsed:30000,threshold:10000,manager:"Farm monitoring"};
+ let items=ops.briefing(farm);
+ const find=items=>items.find(item=>item.key.startsWith("manager:market:"));
+ assert.equal(find(items).rank,1);
+ assert.ok(ops.dismissReport(farm,"market").ok);
+ items=ops.briefing(farm);
+ assert.ok(find(items));
+ assert.equal(find(ops.unreadBriefing(farm,items)),undefined);
+ farm.operations.workforce.observations.market.elapsed=120000;
+ items=ops.briefing(farm);
+ assert.equal(find(ops.unreadBriefing(farm,items)).rank,0);
+});

@@ -40,7 +40,7 @@ const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {workforce:{hours:{},extra:{},people:{},inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0},nextBreakdownAt:0};
+ return {workforce:{hours:{},extra:{},people:{},inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{},daily:{day:0,briefed:0,seen:{},open:{},resolved:[]}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0},nextBreakdownAt:0};
 }
 function create(rules){
  // A Sunpatch day begins at 09:00. The overnight shift ends at the next accounting day.
@@ -638,12 +638,13 @@ function create(rules){
     manager.paidUntil=rules.dayEnd(now);manager.shifts=(manager.shifts||0)+1;changed=true;
    }
    const profile=!shift&&managers[id]?.paidUntil>now&&!(manager.trainingUntil>now)&&(!manager.worker||supervisor?.status==="working")?managerProfile(farm,id):null;
-   const broken=id!=="market"&&condition(farm,id).broken;
-   if(!broken&&!opening(farm,id).open)continue;
+   const open=opening(farm,id).open;
    const crew=rows.filter(row=>department(row.key)===id&&row.worker.hired);
    const finding=workplaceBlock(farm,id,crew,manual);
-   if(!profile&&(!finding||!["equipment","shortage","orders","storage","inactivity"].includes(finding.kind)))continue;
-   if(finding){finding.manager=profile?.name||"Farm monitoring";
+   if(!finding||!open&&finding.kind!=="equipment")continue;
+   if(!profile&&!["equipment","shortage","orders","storage","inactivity"].includes(finding.kind)&&
+     !(finding.kind==="staff"&&crew.length))continue;
+   if(finding){finding.manager=profile?.name||(manager?managerProfile(farm,id)?.name+" · Farm monitoring while manager is off duty":"Farm monitoring");
     finding.threshold=finding.kind==="equipment"?1:REPORT_DELAY-5000*Math.max(0,(profile?.levels.supervision||1)-1);
    }
    if(finding){
@@ -670,7 +671,7 @@ function create(rules){
   }
   for(const id of Object.keys(observations))if(!findings[id]){
    const workplace=id.replace(/-conflict$/,""),entry=observations[id];
-   if(workplace===manual)continue;
+   if(workplace===manual&&entry.kind!=="equipment"){delete observations[id];changed=true;continue;}
    if(!opening(farm,workplace).open&&entry.kind!=="equipment"){
     const req=entry.requirement,stock=req?.type==="resource"?
      (req.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,req.from,req.id),Infinity,req.grade)):
@@ -681,10 +682,10 @@ function create(rules){
   }
   return changed;
  }
- function managerReports(farm,id=""){
+ function managerReports(farm,id="",includeRead=false){
   return Object.entries(farm.operations.workforce.observations).flatMap(([key,entry])=>{
    const workplace=key.replace(/-conflict$/,"");
-   if(entry.dismissed||entry.elapsed<(entry.threshold||REPORT_DELAY)||id&&id!==workplace)return [];
+   if(!includeRead&&entry.dismissed||entry.elapsed<(entry.threshold||REPORT_DELAY)||id&&id!==workplace)return [];
    const req=entry.requirement;
    const available=req?.type==="resource"?(entry.available??rules.production.stock(farm,req.from)?.[req.id]??0):0;
    return [{...entry,id:key,workplace,available,required:entry.required||req?.amount||0,manager:entry.manager||managerProfile(farm,workplace)?.name||"Farm monitoring"}];
@@ -694,7 +695,9 @@ function create(rules){
   const entry=farm.operations.workforce.observations[id];
   if(!entry)return failure("This report has cleared.");
   entry.dismissed=true;
-  return success("Report archived until the issue changes.");
+  const item=briefing(farm).find(item=>item.key==="manager:"+id+":"+entry.key);
+  if(item)farm.operations.workforce.daily.seen[item.key]=item.rank;
+  return success("Report marked read. It stays on the checklist while the issue is open.");
  }
  function uncovered(farm,includePersonal=false){
   const current=clock(farm).index,day=rules.dayEnd(farm.dayClock)-rules.WORKER_DAY_MS;
@@ -729,6 +732,80 @@ function create(rules){
    }
   }
   return groups;
+ }
+ function briefing(farm){
+  const today=rules.dayNumber(farm.dayClock),rows=roster(farm),items=[];
+  const add=(key,rank,title,detail,tab,id,action,cost)=>items.push({key,rank,title,detail,tab,id,action,cost});
+  for(const entry of rules.neighborhood.active(farm,rows)){
+   const issue=rules.neighborhood.retention(farm,entry,rows),name=entry.row.spec.name;
+   if(issue.housing.length||issue.privacy){
+    const choices=rules.neighborhood.housingOptions(farm,entry,rows);
+    const home=choices.suitable[0],quote=choices.construction&&rules.neighborhood.homeQuote(farm,choices.construction);
+    add("move:"+entry.id,issue.privacy?3:today>=issue.deadline?0:1,name+" · Housing assignment",
+     (issue.housing.join(" · ")||"Would prefer a private home. No work penalty.")+
+      (issue.housing.length?" · Work may take 8% longer from Day "+issue.deadline+".":"")+
+      (home?" Suitable vacancy at "+home.name+".":""),
+     "neighborhood",entry.id,home?"Review move":"Find housing",quote&&!home?quote.price:undefined);
+   }
+   if(issue.essentialServices.length){
+    const service=issue.essentialServices[0],quote=rules.neighborhood.serviceQuote(farm,service);
+    add("services:"+entry.id,today>=issue.deadline?0:1,name+" · Essential services",
+     issue.essential.filter(message=>!issue.housing.includes(message)).join(" · ")+" · Work may take 8% longer from Day "+issue.deadline+".",
+     "neighborhood",entry.id,"Review service needs",quote&&!farm.neighborhood.services[service]?quote.price:undefined);
+   }
+  }
+  for(const report of managerReports(farm,"",true)){
+   // Equipment already has an actionable service notice and checklist item.
+   if(report.kind==="equipment"&&rules.business.alertInfo(farm,report.requirement?.id||report.workplace))continue;
+   const urgent=report.kind==="equipment"||(["orders","inactivity","storage","shortage"].includes(report.kind)&&report.elapsed>=120000);
+   add("manager:"+report.id+":"+report.key,urgent?0:1,BUSINESS[report.workplace]+" · "+report.manager,
+    report.message,"gaps",report.id,"Review manager report");
+  }
+  for(const asset of Object.keys(assets(farm))){
+   const alert=rules.business.alertInfo(farm,asset);
+   if(alert)add("service:"+asset,alert.stage>=3?0:alert.stage===2?1:3,alert.name+" · "+alert.label,
+    alert.consequence,"service",asset,alert.broken?"Review repair":"Review service",alert.service);
+  }
+  for(const request of requests(farm))add("request:"+request.code,1,request.employee+" · "+request.label,request.description,"requests",request.code,"Review request");
+  for(const entry of uncovered(farm).filter(row=>row.current&&row.reason!=="Vacancy"))
+   add("gap:"+entry.key+":"+entry.index,1,entry.workplace+" · "+entry.role,entry.reason+" · "+entry.shift.label,"gaps",entry.place,"Arrange cover");
+  for(const loan of farm.business.loans.filter(loan=>loan.overdue||loan.due<=today+1))
+   add("loan:"+loan.id,loan.overdue?0:2,loan.overdue?"Payment overdue":"Payment due Day "+loan.due,
+    "Review payment or restructuring in Finance.","finance",loan.id,"Review payment",Math.min(loan.payment,loan.balance));
+  for(const report of farm.business.reports.filter(item=>!item.resolution)){
+   const info=rules.business.incidentQuote(farm,report.id);
+   if(info)add("incident:"+report.id,report.serious||report.estate?0:1,info.department+" · Incident",info.issue+
+     " · Reputation affected from Day "+info.reputationDay+".","incidents",String(report.id),"Review settlement",info.amount);
+  }
+  for(const id of Object.keys(farm.production.standards)){
+   const cert=rules.production.certification(farm,id);
+   if(cert.grace||cert.active&&cert.renewalDay<=today)
+    add("standard:"+id,cert.grace?1:2,cert.name+" · Renewal",
+     cert.grace?"Grace period ends Day "+cert.graceDay+".":"Certificate expires Day "+cert.until+".",
+     "standards",id,"Review renewal",cert.fee);
+  }
+  for(const order of [farm.production.commercial?.order].filter(order=>order?.accepted))
+   add("contract:active",order.due<=today+1?1:2,order.name,"Delivery before dawn Day "+order.due+".","contracts","","Review delivery");
+  return items.sort((a,b)=>a.rank-b.rank);
+ }
+ function trackBriefing(farm,items){
+  const journal=farm.operations.workforce.daily,day=rules.dayNumber(farm.dayClock);
+  const open=Object.fromEntries(items.map(item=>[item.key,item.title]));
+  if(journal.day!==day){journal.day=day;journal.resolved=[];}
+  const resolved=Object.entries(journal.open).filter(([key])=>!Object.hasOwn(open,key));
+  journal.resolved.push(...resolved.map(([,title])=>title));
+  journal.resolved=journal.resolved.slice(-40);
+  for(const [key] of resolved)delete journal.seen[key];
+  journal.open=open;
+ }
+ function readBriefing(farm,items){
+  trackBriefing(farm,items);
+  farm.operations.workforce.daily.briefed=rules.dayNumber(farm.dayClock);
+  for(const item of items)farm.operations.workforce.daily.seen[item.key]=item.rank;
+ }
+ function unreadBriefing(farm,items){
+  const seen=farm.operations.workforce.daily.seen;
+  return items.filter(item=>item.rank<3&&(!Object.hasOwn(seen,item.key)||item.rank<seen[item.key]));
  }
  function routinePrice(id,level){
   return ({market:440,trailers:420,irrigation:240,dairy:620,coop:440}[id]||0)+
@@ -791,6 +868,13 @@ function create(rules){
     trainingUntil:bound(saved.trainingUntil,1e12),...(saved.busy?{busy:bound(saved.busy,1000000),busyDay:bound(saved.busyDay,1e8),busyToday:bound(saved.busyToday,1000000),busyPrior:bound(saved.busyPrior,1000000)}:{})};
   }
   normalizeWorkforce(raw?.workforce,farm,state);
+  const daily=raw?.workforce?.daily;
+  const record=(source,valid)=>Object.fromEntries(Object.entries(source||{}).slice(0,200)
+   .filter(([key,value])=>/^[\w:|-]{1,150}$/.test(key)&&valid(value)));
+  if(daily)state.workforce.daily={day:bound(daily.day,1e8),briefed:bound(daily.briefed,1e8),
+   seen:record(daily.seen,value=>Number.isInteger(value)&&value>=0&&value<=3),
+   open:record(daily.open,value=>typeof value==="string"&&value.length<=150),
+   resolved:Array.isArray(daily.resolved)?daily.resolved.filter(value=>typeof value==="string"&&value.length<=150).slice(-40):[]};
   return state;
  }
  function fertilizer(farm,field,choice=false,cultivationLevel=farm.cultivation[field]){
@@ -1324,7 +1408,7 @@ function create(rules){
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {initial,normalize,housingCompensation,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+ return {initial,normalize,briefing,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }

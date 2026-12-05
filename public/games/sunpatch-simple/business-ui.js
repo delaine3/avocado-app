@@ -25,12 +25,17 @@ function mount({getFarm,onChange,onOpen,resetInput}){
  dialog.setAttribute("aria-labelledby","businessNotice");
  document.body.append(dialog);
  let item=null,after=0;
+ const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
  const button=(id,label)=>`<button type="button" data-notice="${id}">${label}</button>`;
- function tick(farm,available){
+ function tick(farm,available,items=[]){
   if(!available||dialog.open||farm.dayClock<after)return;
   const asset=business.nextAlert(farm,true),report=business.nextIncident(farm),cert=production.nextCertificate(farm);
-  if(!asset&&!report&&!cert)return;
-  item=asset&&asset.stage>=3?{asset}:report?.serious?{report}:cert?{cert}:asset&&(asset.stage>=2||!report)?{asset}:{report};
+  const day=rules.dayNumber(farm.dayClock),journal=farm.operations.workforce.daily;
+  const urgent=ops.unreadBriefing(farm,items).find(entry=>entry.rank===0&&!/^(service|incident):/.test(entry.key));
+  const daily=journal.briefed!==day&&items.some(entry=>entry.rank<=1);
+  if(!asset&&!report&&!cert&&!urgent&&!daily)return;
+  item=asset&&asset.stage>=3?{asset}:report?.serious||report?.estate?{report}:urgent?{urgent}:cert?{cert}:
+   asset&&(asset.stage>=2||!report)?{asset}:report?{report}:{daily:true};
   if(item.asset){
    const direct=rules.affordability(farm,asset.service).ok;
    const deal=business.supplierQuote(farm,asset.service);
@@ -48,6 +53,13 @@ function mount({getFarm,onChange,onOpen,resetInput}){
     <p>Inspection ${coin(cert.fee)} · +${Math.round((production.PREMIUM[cert.grade]-1)*100)}% · ${cert.buyer}</p>
     <ul class="business-checklist">${cert.checks.map(([label,met,progress])=>`<li>${met?"✓":"○"} ${label} · ${progress}</li>`).join("")}</ul>
     <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`;
+  }else if(item.urgent||item.daily){
+   const issue=item.urgent,counts=[0,1].map(rank=>items.filter(entry=>entry.rank===rank).length);
+   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${issue?safe(issue.title):"Day "+day+" · Farm briefing"}</h2>
+    <p>${issue?safe(issue.detail):counts[0]+" urgent · "+counts[1]+" need action"}</p>
+    ${issue&&Number.isFinite(issue.cost)?`<p>Next step ${coin(issue.cost)}</p>`:""}
+    <div class="dialog-actions">${button("review",issue?safe(issue.action):"Open checklist")}
+     ${button("ignore","Later")}</div>`;
   }else{
    dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious||report.estate?"Major incident":"Incident report"}</h2>
     <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
@@ -65,7 +77,16 @@ function mount({getFarm,onChange,onOpen,resetInput}){
   if(!item)return;
   const farm=getFarm(),{asset,report,cert}=item;
   let next;
-  if(asset){
+  if(item.urgent||item.daily){
+   const journal=farm.operations.workforce.daily;
+   if(item.urgent){
+    journal.seen[item.urgent.key]=item.urgent.rank;
+    if(action==="review")next=[item.urgent.tab,item.urgent.id];
+   }else{
+    journal.briefed=rules.dayNumber(farm.dayClock);
+    if(action==="review")next=["overview"];
+   }
+  }else if(asset){
    if(action==="service"){
     const result=ops.service(farm,asset.id,"service");
     if(!result.ok)next=["terms","service|"+asset.id];
