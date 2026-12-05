@@ -2,6 +2,38 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { supabase } from "../lib/supabase";
+import { SunpatchSaves, saveSummary, type CloudSave, type SaveView } from "../lib/sunpatch-saves";
+
+type Launch = { run: string; text: string | null; canvas: boolean };
+type CheckpointWindow = Window & {
+  sunpatchCheckpoint?: (sender: Window, run: string, text: string) => boolean;
+};
+
+const control = "min-h-11 cursor-pointer rounded-xl border border-[#aabc93] px-3 font-bold hover:bg-[#e8edcf]";
+
+function download(text: string, label: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "sunpatch-" + label + ".json";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function requestTimeout() {
+  const controller = new AbortController();
+  window.setTimeout(() => controller.abort(), 10000);
+  return controller.signal;
+}
+
+function description(text: string) {
+  const farm = saveSummary(text);
+  return farm ? farm.beds + " beds · " + farm.coins.toLocaleString() + " gold · schema " + farm.version
+    : "Unrecognized format · download the original for recovery";
+}
 
 type Props = {
   accountId: string;
@@ -12,44 +44,114 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
 
-  const initialize = useCallback(() => {
-    frame.current?.contentWindow?.postMessage({
-      type: "AVO_FARM_INIT",
-      accountId,
-    }, window.location.origin);
-  }, [accountId]);
+  const [view, setView] = useState<SaveView>({ status: "Checking account save…", prompt: "loading", options: [], cloud: null });
+  const [recovery, setRecovery] = useState(false);
+  const [archiveStatus, setArchiveStatus] = useState("");
+  const [rendererIssue, setRendererIssue] = useState("");
+  const [launch, setLaunch] = useState<Launch | null>(null);
+  const active = useRef<Launch | null>(null);
+  const latest = useRef<string | null>(null);
+  const controller = useRef<SunpatchSaves | null>(null);
 
-  useEffect(() => {
-    initialize();
-  }, [initialize]);
-
-  const exitFullScreen = useCallback(() => {
-    setExpanded(false);
+  const openGame = useCallback((text: string | null, canvas = false) => {
+    const next = { run: crypto.randomUUID(), text, canvas };
+    active.current = next;
+    latest.current = text;
+    setRendererIssue("");
+    setLaunch(next);
   }, []);
 
-  function toggleFullScreen() {
-    if (expanded) {
-      exitFullScreen();
-      return;
-    }
-    setExpanded(true);
-  }
+  useEffect(() => {
+    const saves = new SunpatchSaves(accountId, crypto.randomUUID(), () => window.localStorage, {
+      async read() {
+        const { data, error } = await supabase.rpc("read_sunpatch", { p_account: accountId })
+          .abortSignal(requestTimeout()).maybeSingle<CloudSave>();
+        if (error) throw error;
+        if (data && !saveSummary(data.save_data)) throw new Error("Invalid account save");
+        return data;
+      },
+      async write(text, revision, archive) {
+        const { data, error } = await supabase.rpc("save_sunpatch", {
+          p_account: accountId, p_expected: revision, p_data: text, p_archive: archive,
+        }).abortSignal(requestTimeout()).maybeSingle<Omit<CloudSave, "save_data">>();
+        if (error) throw error;
+        return data;
+      },
+    }, () => navigator.onLine, state => {
+      if (state.prompt) {
+        active.current = null;
+        setLaunch(null);
+      }
+      setView(state);
+    }, openGame);
+    controller.current = saves;
+
+    const owner = window as CheckpointWindow;
+    owner.sunpatchCheckpoint = (sender, run, raw) => {
+      if (sender !== frame.current?.contentWindow || run !== active.current?.run) return false;
+      if (!saveSummary(raw)) return false;
+      latest.current = raw;
+      saves.checkpoint(raw);
+      return true;
+    };
+    const reconnect = () => saves.reconnect();
+    const checkpointOnHide = () => { if (document.visibilityState === "hidden") void saves.flush(); };
+    document.addEventListener("visibilitychange", checkpointOnHide);
+    window.addEventListener("online", reconnect);
+    window.addEventListener("offline", reconnect);
+    saves.connect();
+    return () => {
+      saves.close();
+      controller.current = null;
+      delete owner.sunpatchCheckpoint;
+      document.removeEventListener("visibilitychange", checkpointOnHide);
+      window.removeEventListener("online", reconnect);
+      window.removeEventListener("offline", reconnect);
+    };
+  }, [accountId, openGame]);
+
+  const initialize = useCallback(() => {
+    const game = active.current;
+    if (game) frame.current?.contentWindow?.postMessage({
+      type: "AVO_FARM_LOAD_SAVE", run: game.run, text: game.text, canvas: game.canvas,
+    }, window.location.origin);
+  }, []);
 
   useEffect(() => {
+    if (!launch) return;
+    const usingCanvas = launch.canvas;
+    const timer = window.setTimeout(() => {
+      setRendererIssue(issue => issue || "The farm renderer has not finished loading.");
+    }, 20000);
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === "AVO_FARM_EXIT_FULLSCREEN") exitFullScreen();
-    }
-    function onEscape(event: KeyboardEvent) {
-      if (event.key === "Escape" && expanded) exitFullScreen();
+      if (event.data?.type === "AVO_FARM_EXIT_FULLSCREEN") setExpanded(false);
+      if (event.data?.run !== active.current?.run) return;
+      if (event.data.type === "AVO_FARM_RENDER_READY") {
+        clearTimeout(timer);
+        setRendererIssue("");
+      }
+      if (event.data.type === "AVO_FARM_RENDER_FAILED") {
+        clearTimeout(timer);
+        if (event.data.reason === "context" && !usingCanvas) {
+          openGame(latest.current, true);
+          return;
+        }
+        setRendererIssue("The world could not render. Your save is available in Save recovery.");
+      }
     }
     window.addEventListener("message", onMessage);
-    window.addEventListener("keydown", onEscape);
     return () => {
       window.removeEventListener("message", onMessage);
-      window.removeEventListener("keydown", onEscape);
+      clearTimeout(timer);
     };
-  }, [exitFullScreen, expanded]);
+  }, [launch, openGame]);
+
+  useEffect(() => {
+    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, []);
 
   useEffect(() => {
     if (!expanded) return;
@@ -57,6 +159,16 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = priorOverflow; };
   }, [expanded]);
+
+  async function exportOriginalAccountSave() {
+    setArchiveStatus("Looking for the original account save…");
+    const { data, error } = await supabase.from("sunpatch_save_backups").select("save_data")
+      .eq("user_id", accountId).eq("revision", 1).abortSignal(requestTimeout()).maybeSingle();
+    if (error) { setArchiveStatus("Original account save could not be downloaded."); return; }
+    if (!data) { setArchiveStatus("The first account revision is still the current account save."); return; }
+    download(data.save_data, "account-original");
+    setArchiveStatus("Original account save exported.");
+  }
 
   return (
     <main
@@ -74,22 +186,73 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           {!expanded && <Link href="/" className="inline-flex min-h-11 items-center rounded-xl px-2.5 font-bold hover:bg-[#e8edcf]">
             Real plants ({realPlantCount})
           </Link>}
-          <button type="button" onClick={toggleFullScreen}
+          <span role="status" className="max-w-48 font-medium">{view.status}</span>
+          {launch?.canvas && <span className="font-medium">Compatibility graphics</span>}
+          <button type="button" onClick={() => setRecovery(open => !open)}
+            className={control} aria-expanded={recovery} aria-controls="sunpatch-save-recovery">
+            Save recovery
+          </button>
+          <button type="button" onClick={() => setExpanded(open => !open)}
             aria-label={expanded ? "Exit full screen" : "Enter full screen"}
             className="min-h-11 cursor-pointer rounded-xl bg-[#355831] px-2.5 font-bold text-[#fff8e1] hover:bg-[#284e2d]">
             {expanded ? "↙ Exit full screen" : "⛶ Full screen"}
           </button>
         </div>
       </div>
-      <iframe
+      {(recovery || view.prompt || rendererIssue) && <section id="sunpatch-save-recovery"
+        aria-label="Sunpatch save recovery"
+        className="max-h-[48dvh] shrink-0 overflow-auto border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-3 text-sm text-[#293c27]">
+        {view.prompt === "conflict" && <p className="mb-2 font-semibold">Choose which copy to play. The other copy stays available for recovery.</p>}
+        {view.prompt === "unavailable" && <p className="mb-2">Account sync could not confirm your save. You can retry or open a browser copy offline.</p>}
+        {rendererIssue && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2">
+          <span>{rendererIssue}</span>
+          {launch && !launch.canvas && <button className={control} type="button"
+            onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
+        </div>}
+        {recovery && launch && !launch.canvas && !rendererIssue && <button className={control} type="button"
+          onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
+        {view.prompt === "unavailable" && <button className={control} type="button"
+          onClick={() => controller.current?.reconnect()}>Retry sync</button>}
+        <ul className="space-y-1">
+          {view.cloud && <li className="flex flex-wrap items-center gap-2 py-1">
+            <span><strong>Account save</strong> · {description(view.cloud.save_data)} · revision {view.cloud.revision}</span>
+            <button className={control} type="button" onClick={() => download(view.cloud!.save_data, "account")}>Export account save</button>
+            {view.prompt === "conflict" && <button className={control} type="button"
+              onClick={() => void controller.current?.choose("cloud")}>Play account save</button>}
+          </li>}
+          {view.options.map((option, index) => <li key={option.key} className="flex flex-wrap items-center gap-2 py-1">
+            <span><strong>{option.label}</strong> · {description(option.text)}{option.detail ? " · " + option.detail : ""}</span>
+            <button className={control} type="button" onClick={() => download(option.text, "browser-" + (index + 1))}>
+              Export {option.label.toLowerCase()}
+            </button>
+            {saveSummary(option.text) && view.prompt === "conflict" && <button className={control} type="button"
+              onClick={() => void controller.current?.choose(option)}>Play {option.label.toLowerCase()}</button>}
+            {saveSummary(option.text) && view.prompt === "unavailable" && <button className={control} type="button"
+              onClick={() => controller.current?.playOffline(option)}>Play offline</button>}
+          </li>)}
+        </ul>
+        {recovery && view.cloud && <div className="flex flex-wrap items-center gap-2 py-1">
+          <button className={control} type="button" onClick={() => void exportOriginalAccountSave()}>Export original account revision</button>
+          <span role="status">{archiveStatus}</span>
+        </div>}
+        {recovery && !view.prompt && <div className="flex flex-wrap gap-2">
+          <button className={control} type="button" onClick={() => {
+            if (latest.current) download(latest.current, "current");
+          }} disabled={!launch?.text && !view.cloud && !view.options.some(option => option.label === "This session")}>Export current session</button>
+          {view.options.some(option => option.text !== view.cloud?.save_data && saveSummary(option.text)) &&
+            <button className={control} type="button" onClick={() => void controller.current?.review()}>Review recovery copies</button>}
+        </div>}
+      </section>}
+      {launch && <iframe
+        key={launch.run}
         ref={frame}
         title="Sunpatch Farm"
-        src="/games/sunpatch-simple/index.html"
+        src="/games/sunpatch-simple/index.html?managed=1&v=account-save-1"
         onLoad={initialize}
         className={expanded
           ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"
           : "block h-[max(455px,calc(100dvh-130px))] w-full flex-1 border-0 bg-[#a9cd7b]"}
-      />
+      />}
     </main>
   );
 }

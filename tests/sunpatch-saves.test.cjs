@@ -1,0 +1,150 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { SunpatchSaves } = require("../src/lib/sunpatch-saves.ts");
+
+const originalKey = "avolog-sunpatch-simple-a-v1";
+const estate = (coins = 50000, unlocked = 48) =>
+  JSON.stringify({ version: 19, coins, unlocked, plots: [], retainedLegacyData: { home: "cottage", tractor: 75 } });
+function cache(seed = {}) {
+  return Object.assign(Object.create({
+    getItem(key) { return this[key] ?? null; },
+    setItem(key, value) { this[key] = value; },
+    removeItem(key) { delete this[key]; },
+  }), seed);
+}
+function server(seed) {
+  const row = (text, revision) => ({ save_data: text, revision, schema_version: 19, updated_at: "2026-12-05T00:00:00Z" });
+  let record = seed ? row(seed, 1) : null;
+  const writes = [], history = [];
+  return {
+    writes, history, get record() { return record; },
+    async read() { return record; },
+    async write(text, revision, archive) {
+      writes.push({ text, revision });
+      if (revision !== (record?.revision ?? 0)) return null;
+      if (record && (archive || record.revision === 1)) history.push(record);
+      record = row(text, revision + 1);
+      return record;
+    },
+  };
+}
+function session(t, gateway, storage = cache(), id = "one", account = "a") {
+  let view, launched = [], connected = true;
+  const sync = new SunpatchSaves(account, id, () => storage, gateway, () => connected, v => { view = v; }, text => launched.push(text));
+  t.after(() => sync.close());
+  return { sync, launched, storage, setOnline(value) { connected = value; }, get view() { return view; } };
+}
+
+test("migrates the exact original before launch and restores it from a clean browser", async t => {
+  const original = "  " + estate() + "\n";
+  const gateway = server();
+  const first = session(t, gateway, cache({ [originalKey]: original }));
+  await first.sync.load();
+  assert.deepEqual(first.launched, [original]);
+  assert.equal(gateway.record.save_data, original);
+  first.sync.checkpoint(estate(51000));
+  await first.sync.flush();
+  assert.equal(gateway.history[0].save_data, original);
+  assert.equal(first.storage[originalKey], original);
+  const privateBrowser = session(t, gateway);
+  await privateBrowser.sync.load();
+  assert.deepEqual(privateBrowser.launched, [estate(51000)]);
+});
+
+test("a failed read cannot authorize a new farm or upload a browser copy", async t => {
+  const gateway = server(estate());
+  gateway.read = async () => { throw new Error("Network failed"); };
+  const blank = session(t, gateway);
+  await blank.sync.load();
+  assert.equal(blank.view.prompt, "unavailable");
+  assert.deepEqual(blank.launched, []);
+  const regular = session(t, gateway, cache({ [originalKey]: estate(49000) }));
+  await regular.sync.load();
+  assert.deepEqual(gateway.writes, []);
+  regular.sync.playOffline(regular.view.options[0]);
+  assert.deepEqual(regular.launched, [estate(49000)]);
+  regular.setOnline(false);
+  regular.sync.checkpoint(estate(51000));
+  await regular.sync.flush();
+  assert.match(regular.view.status, /Offline/);
+  assert.equal(gateway.record.save_data, estate());
+  assert.ok(Object.values(regular.storage).some(value => value.includes("51000")));
+});
+
+test("different saves are preserved and explicitly resolved, with starter protection", async t => {
+  const gateway = server(estate(40000));
+  const first = session(t, gateway, cache({ [originalKey]: estate(12, 1) }));
+  await first.sync.load();
+  assert.equal(first.view.prompt, "conflict");
+  await first.sync.choose(first.view.options.find(option => option.key === originalKey));
+  assert.match(first.view.status, /cannot replace/);
+  assert.deepEqual(gateway.writes, []);
+  const second = session(t, gateway, cache({ [originalKey]: estate(90000) }));
+  await second.sync.load();
+  await second.sync.choose(second.view.options.find(option => option.key === originalKey));
+  assert.equal(gateway.record.save_data, estate(90000));
+  assert.equal(gateway.history[0].save_data, estate(40000));
+  assert.equal(second.storage[originalKey], estate(90000));
+});
+
+test("stale sessions cannot overwrite newer progress and keep separate recovery copies", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  const a = session(t, gateway, storage, "one");
+  const b = session(t, gateway, storage, "two");
+  await Promise.all([a.sync.load(), b.sync.load()]);
+  a.sync.checkpoint(estate(70800));
+  b.sync.checkpoint(estate(61200));
+  await a.sync.flush();
+  await b.sync.flush();
+  assert.equal(gateway.record.save_data, estate(70800));
+  assert.equal(b.view.prompt, "conflict");
+  assert.ok(b.view.options.some(option => option.text === estate(61200)));
+  await b.sync.choose("cloud");
+  assert.equal(b.launched.at(-1), estate(70800));
+  assert.ok(b.view.options.some(option => option.label === "Preserved browser copy" && option.text === estate(61200)));
+});
+
+test("failed first write keeps the original available before any scene launches", async t => {
+  const gateway = server();
+  const first = session(t, { ...gateway, write: async () => { throw new Error("network"); } }, cache({ [originalKey]: estate() }));
+  await first.sync.load();
+  assert.deepEqual(first.launched, []);
+  assert.equal(first.view.prompt, "unavailable");
+  assert.equal(first.view.options[0].text, estate());
+  assert.equal(first.storage[originalKey], estate());
+  const differentAccount = session(t, server(), first.storage, "three", "b");
+  await differentAccount.sync.load();
+  assert.deepEqual(differentAccount.launched, [null]);
+  assert.equal(differentAccount.view.options.length, 0);
+});
+
+test("an unreadable legacy payload can be exported without mistaking it for an empty account", async t => {
+  const gateway = server();
+  const broken = session(t, gateway, cache({ [originalKey]: "{old-save:" }));
+  await broken.sync.load();
+  assert.deepEqual(broken.launched, []);
+  assert.equal(gateway.record, null);
+  assert.equal(broken.view.options[0].text, "{old-save:");
+});
+
+test("a lost write response is deduplicated by comparing the successful revision", async t => {
+  const gateway = server(estate());
+  let firstWrite = true;
+  const sync = session(t, {
+    read: gateway.read,
+    async write(...args) {
+      const result = await gateway.write(...args);
+      if (firstWrite) { firstWrite = false; throw new Error("lost response"); }
+      return result;
+    },
+  });
+  await sync.sync.load();
+  sync.sync.checkpoint(estate(50501));
+  await sync.sync.flush();
+  assert.match(sync.view.status, /failed/);
+  await sync.sync.flush();
+  assert.equal(sync.view.prompt, null);
+  assert.equal(gateway.record.revision, 2);
+  assert.equal(sync.view.cloud.save_data, estate(50501));
+});
