@@ -332,7 +332,7 @@ function migrateDayClock(save){
  move(ops,"nextBreakdownAt",day);move(ops?.driver,"arrival",timer);move(converted.production,"milkingAt",timer);
  return converted;
 }
-function normalize(raw,now=Date.now()){
+function normalize(raw,now=Date.now(),onStage){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
@@ -378,6 +378,7 @@ function normalize(raw,now=Date.now()){
    s.loadedByCrop=normalizeInventory(raw.loadedByCrop,s.loaded);
   }
  }
+ onStage?.("Restore fields and crops");
  if(Array.isArray(raw.plots)){
   for(let i=0;i<Math.min(raw.plots.length,plotLimit);i++){
    const p=raw.plots[i];
@@ -453,11 +454,14 @@ function normalize(raw,now=Date.now()){
   const staff=[...s.fieldWorkers,...s.planters,...s.relief,s.hauler,s.market?.worker,...Object.values(s.bakery?.staff||{})];
   for(const worker of staff)if(worker?.hired)worker.paidUntil=worker.paidUntil>now?WORKER_DAY_MS:0;
  }
+ onStage?.("Restore Willow Lane layout and workforce");
  neighborhood.restoreLayout(raw.neighborhood,s);
  s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
+ onStage?.("Restore finances and employee households");
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
  neighborhood.normalize(raw.neighborhood,s);
+ onStage?.("Restore production and crop cycles");
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){
   const currentDay=dayNumber(s.dayClock);
@@ -693,6 +697,11 @@ function payPlanters(s,now=s.dayClock){
  }
  return changed;
 }
+function planterAssignment(s,field){
+ const cover=operations.extraStaff(s,"planter:"+field);
+ // Agency leave cover staffs the station and follows the field's existing crop plan.
+ return Array.isArray(cover?.crops)?cover:s.planters[field];
+}
 function nextPlanterCrop(s,index,{crops,cursor}){
  for(let offset=0;offset<crops.length;offset++){
   const slot=(cursor+offset)%crops.length,id=crops[slot];
@@ -702,7 +711,7 @@ function nextPlanterCrop(s,index,{crops,cursor}){
 }
 function planterTarget(s,field,now=Date.now()){
  if(planterStatus(s,field)!=="working")return null;
- const planter=operations.extraStaff(s,"planter:"+field)||s.planters[field],start=FIELDS[field].start;
+ const planter=planterAssignment(s,field),start=FIELDS[field].start;
  const count=Math.min(STARTER_TOTAL,s.unlocked-start);
  for(let offset=0;offset<count;offset++){
   // Finish the forward sweep before returning to beds behind the last planting.
@@ -715,7 +724,7 @@ function planterTarget(s,field,now=Date.now()){
 }
 function performPlanterAction(s,field,index,now=Date.now()){
  if(planterStatus(s,field)!=="working"||!fieldOwnsPlot(s,field,index)||s.plots[index].phase!=="empty")return {ok:false};
- const worker=operations.extraStaff(s,"planter:"+field)||s.planters[field],choice=nextPlanterCrop(s,index,worker);
+ const worker=planterAssignment(s,field),choice=nextPlanterCrop(s,index,worker);
  if(!choice)return {ok:false};
  const planted=plotAction(s,index,now,choice.id);
  if(planted.ok){

@@ -48,6 +48,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const [recovery, setRecovery] = useState(false);
   const [archiveStatus, setArchiveStatus] = useState("");
   const [rendererIssue, setRendererIssue] = useState("");
+  const [renderTrace, setRenderTrace] = useState<string[]>([]);
   const [launch, setLaunch] = useState<Launch | null>(null);
   const active = useRef<Launch | null>(null);
   const latest = useRef<string | null>(null);
@@ -120,19 +121,28 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   useEffect(() => {
     if (!launch) return;
     const usingCanvas = launch.canvas;
+    let stage = "Connect game frame";
+    let renderer = usingCanvas ? "Canvas requested" : "Automatic";
     const timer = window.setTimeout(() => {
       setRendererIssue(issue => issue || "The farm renderer has not finished loading.");
+      setRenderTrace(traces => [...traces.slice(-1), "Stage · " + stage + "\nRenderer · " + renderer + "\nNo exception was reported."]);
     }, 20000);
     function onMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === "AVO_FARM_EXIT_FULLSCREEN") setExpanded(false);
       if (event.data?.run !== active.current?.run) return;
+      if (event.data.type === "AVO_FARM_RENDER_STAGE") {
+        if (typeof event.data.stage === "string") stage = event.data.stage;
+        if (typeof event.data.renderer === "string") renderer = event.data.renderer;
+      }
       if (event.data.type === "AVO_FARM_RENDER_READY") {
         clearTimeout(timer);
         setRendererIssue("");
       }
       if (event.data.type === "AVO_FARM_RENDER_FAILED") {
         clearTimeout(timer);
+        const trace = event.data.trace;
+        if (typeof trace === "string") setRenderTrace(traces => [...traces.slice(-1), trace]);
         if (event.data.reason === "context" && !usingCanvas) {
           openGame(latest.current, true);
           return;
@@ -209,6 +219,12 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           {launch && !launch.canvas && <button className={control} type="button"
             onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
         </div>}
+        {(rendererIssue || recovery) && renderTrace.length > 0 && <details className="mb-2">
+          <summary className="cursor-pointer py-2 font-semibold">Technical details</summary>
+          <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#f2eddb] p-2 text-xs">
+            {renderTrace.join("\n\n")}
+          </pre>
+        </details>}
         {recovery && launch && !launch.canvas && !rendererIssue && <button className={control} type="button"
           onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
         {view.prompt === "unavailable" && <button className={control} type="button"
@@ -247,7 +263,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
         key={launch.run}
         ref={frame}
         title="Sunpatch Farm"
-        src="/games/sunpatch-simple/index.html?managed=1&v=account-save-1"
+        src="/games/sunpatch-simple/index.html?managed=1&v=estate-diagnostics-1"
         onLoad={initialize}
         className={expanded
           ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"

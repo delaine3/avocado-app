@@ -189,3 +189,28 @@ test("unfunded municipal services can be restored without repeating daily fees",
  assert.ok(lane.serviceInfo(farm,"utilities").available>0);
  assert.equal(lane.tick(farm),false);
 });
+
+test("agency leave cover follows the field's saved crop plan and sweep",()=>{
+ let farm=estate();
+ farm.cropAccess.wheat=true;
+ assert.ok(rules.hirePlanter(farm,0).ok);
+ assert.ok(rules.assignPlanter(farm,0,["carrot","wheat"]).ok);
+ const key="planter:0",plan=farm.planters[0];
+ plan.cursor=1;plan.bedCursor=2;
+ farm.operations.staff[key].shifts=10;
+ assert.ok(ops.decideRequest(farm,key+"|leave","approve","agency").ok);
+ farm=reload(farm);
+ const agency=ops.extraStaff(farm,key);
+ assert.ok(agency?.hired);
+ assert.equal(agency.crops,undefined);
+ assert.equal(rules.planterStatus(farm,0),"working");
+ const first=rules.planterTarget(farm,0);
+ assert.deepEqual(first,{index:2,action:"plant",crop:"wheat"});
+ assert.ok(rules.performPlanterAction(farm,0,first.index).ok);
+ assert.equal(farm.plots[2].crop,"wheat");
+ assert.deepEqual(rules.planterTarget(farm,0),{index:3,action:"plant",crop:"carrot"});
+ assert.equal(agency.crops,undefined);
+ assert.ok(rules.assignPlanter(farm,0,[]).ok);
+ assert.equal(rules.planterTarget(farm,0),null);
+ assert.equal(rules.performPlanterAction(farm,0,3).ok,false);
+});
