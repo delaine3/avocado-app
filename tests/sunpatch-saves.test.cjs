@@ -148,3 +148,14 @@ test("a lost write response is deduplicated by comparing the successful revision
   assert.equal(gateway.record.revision, 2);
   assert.equal(sync.view.cloud.save_data, estate(50501));
 });
+
+test("a verified missing account row recovers the last synced browser mirror", async t => {
+  const storage = cache();
+  const first = session(t, server(estate()), storage);
+  await first.sync.load();
+  const missing = server();
+  const second = session(t, missing, storage, "new");
+  await second.sync.load();
+  assert.deepEqual(second.launched, [estate()]);
+  assert.deepEqual(missing.writes, [{ text: estate(), revision: 0 }]);
+});

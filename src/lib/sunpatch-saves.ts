@@ -156,6 +156,10 @@ export class SunpatchSaves {
       if (this.disposed) return;
       this.rememberCloud(record);
       const copies = this.localOptions(false);
+      if (!record) {
+        const mirror = this.localOptions(true).find(option => option.key === this.prefix + "mirror");
+        if (mirror && !copies.some(option => option.text === mirror.text)) copies.push(mirror);
+      }
       const local = copies.filter(option => saveSummary(option.text) && option.text !== record?.save_data);
       if (!record && !local.length && copies.length) {
         this.prompt = "unavailable";
@@ -185,7 +189,7 @@ export class SunpatchSaves {
     if (this.disposed || this.busy || !this.verified || !this.prompt) return;
     this.busy = true;
     try {
-      if (option === "cloud") {
+      if (option === "cloud" || option.text === this.cloud?.save_data) {
         if (!this.cloud) return;
         if (!this.archiveLocal()) return;
         this.start(this.cloud.save_data);
