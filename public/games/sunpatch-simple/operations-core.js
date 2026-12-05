@@ -372,6 +372,12 @@ function create(rules){
  function workforceWage(farm,key,base,shift=0){
   return Math.round(base*SHIFTS[shift].premium*(1+(person(farm,key).promotion||0)*.12));
  }
+ function housingCompensation(farm,key,base){
+  if(/^(shift|manager):/.test(key))return base;
+  const supplement=Object.values(farm.operations.workforce.managers)
+   .filter(manager=>manager.worker===key).reduce((sum,manager)=>sum+manager.wage,0);
+  return workforceWage(farm,key,payInfo(farm,key,base).wage)+supplement;
+ }
  function coverageQuote(farm,key,index){
   const row=roster(farm).find(r=>r.key===key),id=department(key);
   if(!id||!row||!businessTier(farm,id)||!SHIFTS[index]||(!index&&!row.worker.hired))return null;
@@ -510,6 +516,7 @@ function create(rules){
    name,wage,paidUntil:rules.dayEnd(farm.dayClock),hiredAt:Math.floor(farm.dayClock),shifts:1,
    ...(external?{experience:external.experience,levels:external.levels,qualifications:external.qualifications}:{})};
   if(external)rules.neighborhood.enroll(farm,"manager:"+id,managers[id],0,wage,"commute");
+  rules.neighborhood.reconcile(farm);
   return success(name+" is now supervising "+BUSINESS[id]+".");
  }
  function managerCourse(farm,id){
@@ -539,6 +546,7 @@ function create(rules){
   delete managers[id];
   delete farm.operations.workforce.observations[id];
   delete farm.operations.workforce.observations[id+"-conflict"];
+  rules.neighborhood.reconcile(farm);
   return success("Management duties released.");
  }
  function workplaceBlock(farm,id,rows,manual){
@@ -1092,6 +1100,7 @@ function create(rules){
    if(ledger[key]){ledger[target]=ledger[key];delete ledger[key];}
   }
   for(const report of farm.business.reports)if(report.worker===key)report.worker=target;
+  rules.neighborhood.reconcile(farm);
   return success(workforce.people[target].name+" transferred to "+bakery.STAFF[to].workplace+".");
  }
  function requests(farm){
@@ -1195,7 +1204,10 @@ function create(rules){
     if(candidate==="personal")farm.operations.workforce.personal[key]={from,until};
     else if(candidate&&candidate!=="agency")record.substitute=candidate;
    }
-   if(request.kind==="promote")record.promotion=(record.promotion||0)+1;
+   if(request.kind==="promote"){
+    record.promotion=(record.promotion||0)+1;
+    rules.neighborhood.reconcile(farm);
+   }
    if(result&&!result.ok)return result;
   }
   farm.operations.workforce.inbox[code]=rules.dayNumber(farm.dayClock)+(decision==="defer"?2:decision==="decline"?12:request.kind==="leave"?16:6);
@@ -1312,7 +1324,7 @@ function create(rules){
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {initial,normalize,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+ return {initial,normalize,housingCompensation,employeeRecord,civicWorker,payCivic,tempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,requests,decideRequest,SKILLS,topics,topicQuote,trainTopic,finishTopics,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,managerTick,managerReports,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }

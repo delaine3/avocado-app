@@ -30,6 +30,7 @@ const HOUSEHOLDS=[
 ];
 const hash=value=>Array.from(value).reduce((sum,char)=>(Math.imul(sum,31)+char.charCodeAt(0))>>>0,0);
 const level=value=>Number.isInteger(value)&&value>0?Math.min(value,3):0;
+const housingCost=beds=>22+beds*12;
 const integer=value=>Number.isSafeInteger(value)&&value>=0?value:0;
 const initial=()=>({open:false,homes:{},services:{},households:{},serial:0,paidDay:0,unfunded:{}});
 function create(rules){
@@ -96,14 +97,14 @@ function create(rules){
   const spec=HOMES.find(home=>home.id===id);
   if(!spec)return null;
   const tier=state(farm).homes[id]||0;
-  return {...spec,tier,quality:tier,rent:tier?Math.round((22+spec.beds*12)*[0,1,1.12,1.28][tier]):0,
+  return {...spec,tier,quality:tier,rent:tier?housingCost(spec.beds):0,
    upkeep:tier?Math.round((18+spec.beds*8)*spec.units*tier):0};
  }
  function homeQuote(farm,id){
   const current=homeInfo(farm,id);
   if(!current||current.tier===3)return null;
   const tier=current.tier+1;
-  const next={...current,tier,quality:tier,rent:Math.round((22+current.beds*12)*[0,1,1.12,1.28][tier]),
+  const next={...current,tier,quality:tier,rent:housingCost(current.beds),
    upkeep:Math.round((18+current.beds*8)*current.units*tier)};
   return {current,next,price:Math.round(current.price*[0,1,.64,.92][tier]),blockers:state(farm).open?[]:["Open Willow Lane first"]};
  }
@@ -160,20 +161,40 @@ function create(rules){
   reconcile(farm);
   return pass(quote.current.name+(quote.current.tier?" upgraded.":" built."));
  }
- function moveBlockers(farm,household,home,identity="",rows){
+ function housingBudget(farm,household,entry){
+  const base=entry?Math.round(rules.operations.housingCompensation(farm,entry.row.key,entry.row.spec.dailyWage)*
+   (household.minQuality>=2?.52:.43)):household.budget||0;
+  return base+(household.allowance||0);
+ }
+ function vacancies(farm,home,rows,except=""){
+  const unit=homeInfo(farm,home);
+  return unit?.tier?Math.max(0,unit.units-residents(farm,rows).filter(entry=>entry.id!==except&&entry.household.home===home).length):0;
+ }
+ function moveBlockers(farm,household,home,identity="",rows,budget){
   if(home==="commute")return household.commute?[]:["This household needs estate housing"];
-  if(home==="bunk")return [
-   ...(household.adults+household.children!==1?["Farmhouse bunks only suit one adult"]:[]),
-   ...(rules.housingUsed(farm)>=rules.housingCapacity(farm)&&household.home!=="bunk"?["No spare farmhouse bunk"]:[]),
-   ...(household.minQuality>1?["Private housing is required"]:[])
-  ];
+  if(home==="bunk"){
+   if(household.adults!==1||household.children)return ["Farmhouse bunks are single-person accommodation"];
+   if(household.minQuality>1)return ["This household requires private housing at quality "+household.minQuality+" or higher"];
+   return rules.housingUsed(farm)>=rules.housingCapacity(farm)&&household.home!=="bunk"?["No spare farmhouse bunk"]:[];
+  }
   const unit=homeInfo(farm,home);
   if(!unit?.tier)return ["Build this home first"];
-  const occupied=residents(farm,rows).filter(entry=>entry.id!==identity&&entry.household.home===home).length;
+  const limit=budget??housingBudget(farm,household,identity?active(farm,rows).find(entry=>entry.id===identity):null);
   return [unit.beds<household.beds?"Needs "+household.beds+" bedrooms":"",
    unit.quality<household.minQuality?"Needs housing quality "+household.minQuality:"",
-   unit.rent>household.budget+(household.allowance||0)?"Housing cost exceeds the household budget":"",
-   occupied>=unit.units?"No vacant unit":""].filter(Boolean);
+   unit.rent>limit?"Housing cost exceeds this household’s affordability limit":"",
+   !vacancies(farm,home,rows,identity)?"No vacant unit":""].filter(Boolean);
+ }
+ function housingOptions(farm,entry,rows){
+  const {household,id}=entry,budget=housingBudget(farm,household,entry);
+  const built=HOMES.map(spec=>homeInfo(farm,spec.id)).filter(home=>home.tier&&home.id!==household.home)
+   .map(home=>({...home,vacant:vacancies(farm,home.id,rows),blockers:moveBlockers(farm,household,home.id,id,rows,budget)}));
+  const suitable=built.filter(home=>!home.blockers.length);
+  const future=HOMES.filter(spec=>spec.beds>=household.beds&&housingCost(spec.beds)<=budget).filter(spec=>{
+   const unit=homeInfo(farm,spec.id);
+   return !unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows));
+  }).sort((a,b)=>a.price-b.price);
+  return {budget,built,suitable,construction:future[0]?.id||""};
  }
  function move(farm,identity,home){
   const household=state(farm).households[identity];
@@ -191,38 +212,47 @@ function create(rules){
   return Object.entries(requirements).flatMap(([id,minimum])=>{
    const service=serviceInfo(farm,id,rows);
    const added=demandExtra?(service.demand==="people"?household.adults+household.children:household[service.demand]):0;
-   return service.tier<minimum||!service.available||service.used+added>service.available?[service.label+" · needs quality "+minimum+
-    (service.available<service.used+added?" and available places":"")]:[];
+   return service.tier<minimum||!service.available||service.used+added>service.available?[{id,message:
+    service.label+" needs "+(service.tier<minimum?"quality "+minimum:!service.available?(service.priority||"an operating service"):"more places")}]:[];
   });
  }
  function applicant(farm,key,index,wage,home=""){
   const household=profile(farm,key,index,wage),selected=home||(household.commute?"commute":"");
   const allowance=Math.max(0,(homeInfo(farm,selected)?.rent||0)-household.budget);
   const blockers=selected?moveBlockers(farm,{...household,allowance},selected):["Offer suitable private housing"];
-  if(!household.commute)blockers.push(...serviceNeeds(farm,household,household.essentials,undefined,true));
+  if(!household.commute)blockers.push(...serviceNeeds(farm,household,household.essentials,undefined,true).map(issue=>issue.message));
   return {household,home:selected,blockers,allowance,housingFee:allowance*20};
  }
  function retention(farm,entry,rows){
   const {household,id}=entry;
-  if(household.home==="commute")return {essential:[],preferences:[]};
-  const essential=moveBlockers(farm,household,household.home,id,rows);
-  if(household.home!=="bunk")essential.push(...serviceNeeds(farm,household,{utilities:1,...household.essentials},rows));
+  if(household.home==="commute"&&household.commute)return {essential:[],preferences:[],services:[]};
+  const essential=moveBlockers(farm,household,household.home,id,rows,housingBudget(farm,household,entry));
+  const needed=household.home!=="bunk"?serviceNeeds(farm,household,{utilities:1,...household.essentials},rows):[];
+  essential.push(...needed.map(issue=>issue.message));
   const privacy=household.home==="bunk"&&(farm.operations.staff[entry.row.key]?.shifts||0)>=12&&hash(id)%3===0;
-  const preferences=household.home==="bunk"?(privacy?["Would like a private home"]:[]):
-   state(farm).open?serviceNeeds(farm,household,household.preferences,rows):[];
-  return {essential,preferences,privacy};
+  const preferred=household.home!=="bunk"&&state(farm).open?serviceNeeds(farm,household,household.preferences,rows):[];
+  const preferences=privacy?["Would like a private home"]:preferred.map(issue=>issue.message);
+  return {essential,preferences,privacy,services:[...new Set([...needed,...preferred].map(issue=>issue.id))]};
+ }
+ const GRANT_COST=600,GRANT_INCREASE=30;
+ function grantQuote(farm,entry,rows){
+  const budget=housingBudget(farm,entry.household,entry);
+  const options=housingOptions(farm,entry,rows);
+  const current=homeInfo(farm,entry.household.home);
+  const costs=[current?.rent||0,...options.built.filter(home=>home.vacant&&home.beds>=entry.household.beds&&home.quality>=entry.household.minQuality).map(home=>home.rent)];
+  return !entry.household.allowance&&costs.some(cost=>cost>budget&&cost<=budget+GRANT_INCREASE)?
+   {price:GRANT_COST,before:budget,after:budget+GRANT_INCREASE}:null;
  }
  function allowance(farm,id){
   const entry=active(farm).find(entry=>entry.id===id);
   if(!entry)return fail("This household is no longer employed.");
-  const {household}=entry;
-  if(!household.notice)return fail("There is no current housing concern.");
-  if(household.allowance)return fail("A retention allowance is already in place.");
-  const cost=600,blocked=spend(farm,cost,[],"Housing allowance · "+entry.row.spec.name,"housing");
+  const quote=grantQuote(farm,entry);
+  if(!quote)return fail("No suitable home would become affordable with this grant.");
+  const blocked=spend(farm,quote.price,[],"Housing grant · "+entry.row.spec.name,"housing");
   if(blocked)return blocked;
-  household.allowance=30;
+  entry.household.allowance=GRANT_INCREASE;
   reconcile(farm);
-  return pass("Housing allowance approved. The household can budget 30 more per day.");
+  return pass("One-time housing grant approved. The household’s affordability limit increased.");
  }
  function workRate(farm,key,cover){
   const household=state(farm).households[cover?.identity||rules.operations.person(farm,key).identity];
@@ -242,7 +272,7 @@ function create(rules){
  function reconcile(farm,rows=rules.operations.roster(farm)){
   if(!state(farm).open)return;
   const today=day(farm);
-  for(const entry of residents(farm,rows)){
+  for(const entry of active(farm,rows)){
    const issue=retention(farm,entry,rows);
    const household=entry.household;
    if(issue.essential.length||issue.preferences.length>=2||issue.privacy)household.notice||=today;
@@ -303,9 +333,10 @@ function create(rules){
    else if(homeInfo(farm,home)?.tier&&residents(farm,rows).filter(entry=>entry.id!==who.identity&&entry.household.home===home).length<homeInfo(farm,home).units&&
     household.beds<=homeInfo(farm,home).beds)household.home=home;
   }
+  reconcile(farm,rows);
  }
  return {DISTRICT,HOMES,SERVICES,active,residents,profile,enroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,serviceInfo,serviceQuote,buildService,
-  demand,applicant,retention,move,moveBlockers,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
+  demand,applicant,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
 if(typeof module==="object"&&module.exports)module.exports=api;

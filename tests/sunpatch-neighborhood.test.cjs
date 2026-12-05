@@ -214,3 +214,68 @@ test("agency leave cover follows the field's saved crop plan and sweep",()=>{
  assert.equal(rules.planterTarget(farm,0),null);
  assert.equal(rules.performPlanterAction(farm,0,3).ok,false);
 });
+
+test("live wages, promotions, and a saved grant determine housing affordability",()=>{
+ const farm=estate(),key="bakery:baker";
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const entry=lane.active(farm).find(entry=>entry.row.key===key);
+ const budget=()=>lane.housingBudget(farm,entry.household,entry);
+ const first=budget();
+ farm.operations.staff[key].shifts=15;
+ assert.ok(budget()>first);
+ const raised=budget();
+ assert.ok(ops.decideRequest(farm,key+"|promote","approve").ok);
+ assert.ok(budget()>raised);
+ const promoted=budget();
+ entry.household.allowance=30;
+ assert.equal(budget(),promoted+30);
+ const resumed=reload(farm),saved=lane.active(resumed).find(value=>value.id===entry.id);
+ assert.equal(lane.housingBudget(resumed,saved.household,saved),promoted+30);
+});
+
+test("house upgrades keep household costs fixed and increase estate upkeep",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ const before=lane.homeInfo(farm,"cottage");
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ const after=lane.homeInfo(farm,"cottage");
+ assert.equal(after.rent,before.rent);
+ assert.ok(after.upkeep>before.upkeep);
+ assert.deepEqual(lane.moveBlockers(farm,{beds:1,minQuality:2,budget:before.rent},"cottage"),[]);
+});
+
+test("single-person bunks, commuting, and affordable vacancies share the move rules",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ const couple={adults:2,children:0,beds:1,minQuality:1,budget:100,commute:true};
+ assert.deepEqual(lane.moveBlockers(farm,couple,"bunk"),["Farmhouse bunks are single-person accommodation"]);
+ assert.deepEqual(lane.retention(farm,{household:{...couple,home:"commute"}}).essential,[]);
+ assert.deepEqual(lane.moveBlockers(farm,{...couple,commute:false},"commute"),["This household needs estate housing"]);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(lane.moveBlockers(farm,{...couple,minQuality:2},"cottage").includes("Needs housing quality 2"));
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const worker=lane.active(farm).find(entry=>entry.row.key==="bakery:baker");
+ assert.ok(lane.move(farm,worker.id,"cottage").ok);
+ assert.equal(lane.vacancies(farm,"cottage"),0);
+ assert.ok(lane.moveBlockers(farm,couple,"cottage").includes("No vacant unit"));
+});
+
+test("housing grant shows the actual increase and charges only once",()=>{
+ const farm=estate(),key="field:0";
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ assert.ok(rules.hireFieldWorker(farm,0).ok);
+ const entry=lane.active(farm).find(entry=>entry.row.key===key);
+ entry.household.beds=1;
+ const quote=lane.grantQuote(farm,entry),funds=farm.coins;
+ assert.ok(quote);
+ assert.equal(quote.after-quote.before,30);
+ assert.match(lane.allowance(farm,entry.id).message,/One-time housing grant/);
+ assert.equal(farm.coins,funds-quote.price);
+ assert.equal(lane.housingBudget(farm,entry.household,entry),quote.after);
+ assert.equal(lane.allowance(farm,entry.id).ok,false);
+ assert.equal(farm.coins,funds-quote.price);
+ assert.ok(lane.move(farm,entry.id,"cottage").ok);
+ assert.ok(lane.retention(farm,entry).essential.every(issue=>!issue.includes("affordability")));
+});

@@ -10,7 +10,7 @@ const coin=amount=>polish.gold(amount).outerHTML;
 const resource=id=>art.icon(id,23)?.outerHTML||"";
 const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 function button(action,value,label,disabled=false,style=""){
- return `<button type="button" class="${style}" data-op="${action}" data-value="${value}" ${disabled?"disabled":""}>${label}</button>`;
+ return `<button type="button" class="${style}" data-op="${action}" data-value="${safe(value)}" ${disabled?"disabled":""}>${label}</button>`;
 }
 function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onStation,onVisitLane,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
@@ -33,8 +33,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   return button(action,value,label,!quote.ok)+(quote.ok?"":polish.blockerContent(farm,cost,reasons).outerHTML);
  };
  function status(label){return `<span class="operations-badge">${label}</span>`;}
- function card(title,details,actions="",id=""){
-  return `<article class="operations-card" data-item="${id}"><div><strong>${title}</strong>${details}</div>
+ function card(title,details,actions="",id="",style=""){
+  return `<article class="operations-card ${style}" data-item="${safe(id)}"><div><strong>${title}</strong>${details}</div>
    ${actions?`<div class="operations-actions">${actions}</div>`:""}</article>`;
  }
  function serviceCard(farm,id){
@@ -179,7 +179,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const homes=farm.neighborhood.open?[{id:"bunk",name:"farmhouse bunk"},...lane.HOMES.filter(home=>lane.homeInfo(farm,home.id).tier)].map(home=>{
     const withHome=lane.applicant(farm,row.key,candidate.id,candidate.wage,home.id);
     const total=price+withHome.housingFee;
-    return (withHome.housingFee?`<small>Housing agreement ${coin(withHome.housingFee)} included · Budget +${coin(withHome.allowance)} / day</small>`:"")+
+    return (withHome.housingFee?`<small>One-time housing grant ${coin(withHome.housingFee)} included · Affordability limit +${coin(withHome.allowance)} / day</small>`:"")+
      priced(farm,"recruit",row.key+"|"+candidate.id+"|"+home.id,"Hire with "+home.name+" "+coin(total),total,withHome.blockers);
    }).join(""):"";
    return `<div class="workforce-slot"><strong>${safe(candidate.name)}</strong>
@@ -195,30 +195,61 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${!household.commute&&!homes?button("tab","neighborhood","Build or improve housing"):""}</div>`;
   }).join("")}</details>`;
  }
+ const bedrooms=count=>count+" bedroom"+(count===1?"":"s");
+ function serviceList(values){
+  return Object.entries(values).map(([id,quality])=>safe(lane.SERVICES[id].label)+" (quality "+quality+"+)").join(" · ");
+ }
  function residenceCard(farm,entry,rows){
-  const {row,household,id}=entry,issues=lane.retention(farm,entry,rows);
-  const lodging=household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Commutes";
-  const choices=["commute","bunk",...lane.HOMES.filter(home=>lane.homeInfo(farm,home.id).tier).map(home=>home.id)].filter(home=>home!==household.home);
-  return card(safe(row.spec.name),`<small>${household.type} · ${lodging} · ${row.workplace}</small>
-    <small>${household.beds} bedrooms · Quality ${household.minQuality}+ · Budget ${coin(household.budget+household.allowance)} / day</small>
-    ${issues.essential.length?`<small class="action-blockers">Essential · ${issues.essential.map(safe).join(" · ")}</small>`:""}
-    ${issues.preferences.length?`<small>Preferences · ${issues.preferences.map(safe).join(" · ")}</small>`:""}
-    ${household.notice?`<small>Retention review since Day ${household.notice}. Review due Day ${household.notice+4} · A sustained essential gap can slow work by up to 8%.</small>`:""}
-    <details><summary>Move household</summary>${choices.map(home=>{
-     const blockers=lane.moveBlockers(farm,household,home,id,rows);
-     const name=home==="commute"?"Commute":home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,home).name;
-     return priced(farm,"home-move",id+"|"+home,safe(name),0,blockers);
-    }).join("")}</details>`,
-   household.notice&&!household.allowance?priced(farm,"home-allowance",id,"Approve housing allowance "+coin(600),600)+"<small>Raises housing budget by "+coin(30)+" / day</small>":"",id);
+  const {row,household,id}=entry,issues=lane.retention(farm,entry,rows),options=lane.housingOptions(farm,entry,rows);
+  const lodging=household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Commutes from off-estate";
+  const housingLink=options.construction?
+   button("alert","neighborhood|"+(farm.neighborhood.open?options.construction:"district"),"Build suitable housing"):"";
+  const grant=lane.grantQuote(farm,entry,rows);
+  const workplaceKey=row.key.startsWith("shift:")?row.key.slice(6,row.key.lastIndexOf(":")):
+   row.key.startsWith("manager:")?row.key.slice(8):row.key;
+  const noOptions="<small>No affordable private vacancy.</small>"+
+   button("alert","workforce|"+(ops.department(workplaceKey)||workplaceKey),"Review workplace staffing and pay");
+  const needsHome=issues.privacy||lane.moveBlockers(farm,household,household.home,id,rows,options.budget).length;
+  const today=rules.dayNumber(farm.dayClock);
+  const moveChoice=(home,name,details,blockers)=>`<div class="workforce-slot">
+    <strong>${safe(name)}</strong><small>${details}</small>
+    ${household.home===home?"<small>Current home</small>":blockers.length?
+     `<small class="action-blockers">Unavailable · ${blockers.map(safe).join(" · ")}</small>`:
+     button("home-move",id+"|"+home,"Move here")}</div>`;
+  const vacancies=options.suitable.map(home=>`<div class="workforce-slot"><strong>${safe(home.name)}</strong>
+   <small>${bedrooms(home.beds)} · Quality ${home.quality} · ${coin(home.rent)} / day · ${home.vacant} vacant</small>
+   ${button("home-move",id+"|"+home.id,"Move here")}</div>`).join("");
+  return card(safe(row.spec.name),`<small><b>Household</b> · ${household.type}</small>
+    <small><b>Workplace</b> · ${safe(row.workplace||"Workshops")}</small>
+    <small><b>Lives</b> · ${safe(lodging)}</small>
+    <small><b>Private housing needs</b> · ${household.beds}+ bedroom${household.beds===1?"":"s"} · Housing quality ${household.minQuality}+</small>
+    <small>Can afford up to ${coin(options.budget)} / day${household.allowance?" · Includes housing grant":""}</small>
+    <small><b>Essential services</b> · ${household.home==="commute"&&household.commute?"None while commuting":serviceList({utilities:1,...household.essentials})+" for private homes"}</small>
+    <small><b>Preferences</b> · ${serviceList(household.preferences)||"None"}${household.home==="commute"?" if living locally":""}</small>
+    ${issues.essential.length?`<small class="action-blockers"><b>Essential gaps</b> · ${issues.essential.map(safe).join(" · ")}</small>`:""}
+    ${issues.preferences.length?`<small><b>Unmet preferences</b> · ${issues.preferences.map(safe).join(" · ")}</small>`:""}
+    ${household.notice?`<small>Open since Day ${household.notice} · ${Math.max(0,today-household.notice)} game days unresolved.
+     ${issues.essential.length?(today>=household.notice+4?"Work currently takes 8% longer.":"Work may take 8% longer from Day "+(household.notice+4)+"."):"Preferences alone do not slow work."}</small>`:""}
+    ${issues.services.map(service=>button("alert","neighborhood|"+service,lane.SERVICES[service].name)).join("")}
+    ${needsHome?`<small><b>Private homes that fit</b></small>${vacancies||housingLink||noOptions}`:""}
+    <details><summary>Move household</summary>
+     ${moveChoice("commute","Commute","Live off-estate. No Willow Lane home or services required.",lane.moveBlockers(farm,household,"commute",id,rows))}
+     ${moveChoice("bunk","Farmhouse bunk","Single-person accommodation · Quality 1 · No housing cost",lane.moveBlockers(farm,household,"bunk",id,rows))}
+     ${options.built.map(home=>moveChoice(home.id,home.name,`${bedrooms(home.beds)} · Quality ${home.quality} · ${coin(home.rent)} / day · ${home.vacant} vacant`,home.blockers)).join("")}
+     ${!options.suitable.length?(housingLink||noOptions):""}
+    </details>`,
+   grant?`<small>Affordability ${coin(grant.before)} → ${coin(grant.after)} per day</small>
+    ${priced(farm,"home-allowance",id,"Approve one-time housing grant "+coin(grant.price),grant.price)}`:"",id,"lane-household");
  }
  function laneArt(frame){
   return `<span class="lane-art" data-frame="${frame}" aria-hidden="true"></span>`;
  }
  function renderNeighborhood(farm){
   const district=farm.neighborhood,offer=lane.districtQuote(farm);
+  const rows=ops.roster(farm),active=lane.active(farm,rows),resident=active.filter(entry=>entry.household.home!=="commute");
+  const households=()=>`<h3>Employee households</h3>${active.map(entry=>residenceCard(farm,entry,rows)).join("")||"<p>Hire staff to meet their households.</p>"}`;
   if(!district.open)return card("Willow Lane","<small>Open a residential district beside Sunset Ridge.</small>",
-   priced(farm,"district-open","","Open Willow Lane "+coin(offer.price),offer.price,offer.blockers));
-  const rows=ops.roster(farm),active=lane.active(farm,rows),resident=lane.residents(farm,rows),demand=lane.demand(farm,rows);
+   priced(farm,"district-open","","Open Willow Lane "+coin(offer.price),offer.price,offer.blockers),"district")+households();
   const homes=lane.HOMES.map(spec=>{
    const home=lane.homeInfo(farm,spec.id),quote=lane.homeQuote(farm,spec.id);
    const occupants=resident.filter(entry=>entry.household.home===spec.id),empty=home.tier?home.units-occupants.length:0;
@@ -240,17 +271,26 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     (service.tier&&service.skill?button("department-staff","civic:"+id,"Staff this service"):"")+
     (!service.funded?priced(farm,"service-fund",id,"Fund today "+coin(service.operating),service.operating):""),id);
   }).join("");
-  const bedroom=[1,2,3,4].map(size=>active.filter(entry=>entry.household.beds===size&&!lane.homeInfo(farm,entry.household.home)).length);
-  const vacancies=lane.HOMES.reduce((count,home)=>count+(lane.homeInfo(farm,home.id).tier?home.units-resident.filter(entry=>entry.household.home===home.id).length:0),0);
+  const reviews=active.map(entry=>({entry,issues:lane.retention(farm,entry,rows)}));
+  const looking=reviews.filter(({entry,issues})=>issues.privacy||!entry.household.commute&&entry.household.home==="commute"||
+   entry.household.home!=="commute"&&lane.moveBlockers(farm,entry.household,entry.household.home,entry.id,rows).length);
+  const bedroom=[1,2,3,4].map(size=>looking.filter(({entry})=>entry.household.beds===size).length);
+  const suitable=new Map(looking.flatMap(({entry})=>lane.housingOptions(farm,entry,rows).suitable.map(home=>[home.id,home.vacant])));
+  const vacancies=lane.HOMES.reduce((total,home)=>total+lane.vacancies(farm,home.id,rows),0);
+  const bunk=resident.filter(entry=>entry.household.home==="bunk").length;
   const recommended=Object.keys(lane.SERVICES).map(id=>({id,service:lane.serviceInfo(farm,id,rows),quote:lane.serviceQuote(farm,id)}))
    .filter(({service,quote})=>quote&&!quote.blockers.length&&service.used>service.capacity);
   const advice=recommended.slice(0,3).map(({id,service,quote})=>button("alert","neighborhood|"+id,service.name+" "+coin(quote.price))).join("");
-  return card("Willow Lane",`<small>${demand.people} residents · ${resident.length} households · ${vacancies} vacant homes · ${rules.housingUsed(farm)}/${rules.housingCapacity(farm)} bunks</small>
-   <small>Housing demand outside private homes · ${bedroom.map((count,i)=>`${i+1} BR ${count}`).join(" · ")}</small>
-   <small>Suitable homes and staffed services unlock more applicants and address retention concerns.</small>`,
+  return card("Willow Lane",`<small><b>Households</b> · ${active.length-resident.length} commuting · ${bunk} in bunks · ${resident.length-bunk} in private homes</small>
+   <small>${reviews.filter(({issues})=>issues.essential.length).length} with essential gaps · ${active.filter(({household})=>household.notice).length} retention reviews</small>
+   <small><b>Homes needed by bedroom count</b> · ${bedroom.map((count,i)=>`${i+1} BR ${count}`).join(" · ")}</small>
+   <small>${vacancies} vacant homes · ${[...suitable.values()].reduce((sum,n)=>sum+n,0)} fit households seeking a move</small>
+   <details><summary>How housing works</summary><small>The daily affordability limit is a housing eligibility check. It does not come out of payroll.
+   Housing upgrades improve quality. The farm pays upkeep, and the household housing cost stays fixed.
+   Commuting households live off-estate and need no Willow Lane home or services.</small></details>`,
    button("visit-lane","","Walk to Willow Lane")+advice+
    (district.unfunded.housing?priced(farm,"service-fund","housing","Fund housing upkeep "+coin(lane.housingUpkeep(farm)),lane.housingUpkeep(farm)):""))+
-   `<h3>Housing</h3>${homes}<h3>Neighborhood services</h3>${services}<h3>Employee households</h3>${active.map(entry=>residenceCard(farm,entry,rows)).join("")||"<p>Hire staff to meet their households.</p>"}`;
+   `<h3>Housing</h3>${homes}<h3>Neighborhood services</h3>${services}`+households();
  }
  function managerCard(farm,id){
   const quote=ops.managerQuote(farm,id);
@@ -369,7 +409,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${record.skillUntil>farm.dayClock?`<small>Training in ${bakery.qualificationName(record.skill)} · ${Math.ceil((record.skillUntil-farm.dayClock)/1000)}s left</small>`:""}
     ${coverage}
     ${household?`<small>${household.type} · ${household.home==="commute"?"Commutes":household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Housing"}
-    ${button("alert","neighborhood|"+record.identity,"Household")}</small>`:""}
+    ${button("alert","neighborhood|"+record.identity,"View household")}</small>`:""}
     ${training(assignment)}
     ${roleTraining()}`,transfers+button("workforce-dismiss",key,"Dismiss…"),key);
   }).join("");
