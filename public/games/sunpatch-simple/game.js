@@ -171,7 +171,8 @@ const operationsUI=window.SunpatchOperationsUI.mount({
   returnToKitchen=false;returnFromService=false;
   for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
   if(id==="house"){homestead.open("house");return;}
-  if(id.startsWith("civic:")||id==="lane"){scene?.visitNeighborhood();return;}
+  if(id.startsWith("civic:")){operationsUI.open("laneBuildings",id.slice(6));return;}
+  if(id==="lane"){scene?.visitNeighborhood();return;}
   if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
   if(id==="market"){
    if(scene){

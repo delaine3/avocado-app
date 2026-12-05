@@ -5,11 +5,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { SunpatchSaves, saveSummary, type CloudSave, type SaveView } from "../lib/sunpatch-saves";
 
-type Launch = { run: string; text: string | null; canvas: boolean };
+type Launch = { account: string; run: string; text: string | null; canvas: boolean };
 type CheckpointWindow = Window & {
   sunpatchCheckpoint?: (sender: Window, run: string, text: string) => boolean;
 };
 
+const loading: SaveView = { status: "Checking account save…", prompt: "loading", options: [], cloud: null };
 const control = "min-h-11 cursor-pointer rounded-xl border border-[#aabc93] px-3 font-bold hover:bg-[#e8edcf]";
 
 function download(text: string, label: string) {
@@ -44,23 +45,25 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [expanded, setExpanded] = useState(false);
 
-  const [view, setView] = useState<SaveView>({ status: "Checking account save…", prompt: "loading", options: [], cloud: null });
+  const [syncView, setView] = useState({ account: accountId, view: loading });
+  const view = syncView.account === accountId ? syncView.view : loading;
   const [recovery, setRecovery] = useState(false);
   const [archiveStatus, setArchiveStatus] = useState("");
   const [rendererIssue, setRendererIssue] = useState("");
   const [renderTrace, setRenderTrace] = useState<string[]>([]);
-  const [launch, setLaunch] = useState<Launch | null>(null);
+  const [session, setLaunch] = useState<Launch | null>(null);
+  const launch = session?.account === accountId ? session : null;
   const active = useRef<Launch | null>(null);
   const latest = useRef<string | null>(null);
   const controller = useRef<SunpatchSaves | null>(null);
 
   const openGame = useCallback((text: string | null, canvas = false) => {
-    const next = { run: crypto.randomUUID(), text, canvas };
+    const next = { account: accountId, run: crypto.randomUUID(), text, canvas };
     active.current = next;
     latest.current = text;
     setRendererIssue("");
     setLaunch(next);
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
     const saves = new SunpatchSaves(accountId, crypto.randomUUID(), () => window.localStorage, {
@@ -79,17 +82,13 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
         return data;
       },
     }, () => navigator.onLine, state => {
-      if (state.prompt) {
-        active.current = null;
-        setLaunch(null);
-      }
-      setView(state);
+      setView({ account: accountId, view: state });
     }, openGame);
     controller.current = saves;
 
     const owner = window as CheckpointWindow;
     owner.sunpatchCheckpoint = (sender, run, raw) => {
-      if (sender !== frame.current?.contentWindow || run !== active.current?.run) return false;
+      if (active.current?.account !== accountId || sender !== frame.current?.contentWindow || run !== active.current?.run) return false;
       if (!saveSummary(raw)) return false;
       latest.current = raw;
       saves.checkpoint(raw);
@@ -197,6 +196,8 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
             Real plants ({realPlantCount})
           </Link>}
           <span role="status" className="max-w-48 font-medium">{view.status}</span>
+          {launch && view.prompt === "conflict" && !recovery &&
+            <button className={control} type="button" onClick={() => setRecovery(true)}>Review save conflict</button>}
           {launch?.canvas && <span className="font-medium">Compatibility graphics</span>}
           <button type="button" onClick={() => setRecovery(open => !open)}
             className={control} aria-expanded={recovery} aria-controls="sunpatch-save-recovery">
@@ -209,10 +210,10 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           </button>
         </div>
       </div>
-      {(recovery || view.prompt || rendererIssue) && <section id="sunpatch-save-recovery"
+      {(recovery || (!launch && view.prompt) || rendererIssue) && <section id="sunpatch-save-recovery"
         aria-label="Sunpatch save recovery"
         className="max-h-[48dvh] shrink-0 overflow-auto border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-3 text-sm text-[#293c27]">
-        {view.prompt === "conflict" && <p className="mb-2 font-semibold">These saves have diverged. The account save is the safest default. Browser copies stay available in recovery.</p>}
+        {view.prompt === "conflict" && <p className="mb-2 font-semibold">These saves have diverged. Choose which farm to continue. Other copies stay available in recovery.</p>}
         {view.prompt === "unavailable" && <p className="mb-2">Account sync could not confirm your save. You can retry or open a browser copy offline.</p>}
         {rendererIssue && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2">
           <span>{rendererIssue}</span>

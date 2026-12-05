@@ -13,13 +13,13 @@ const HOMES=[
 const SERVICES={
  utilities:{name:"Utilities station",label:"Water, power & sanitation",demand:"people",capacity:16,price:5200,upkeep:90},
  roads:{name:"Road depot",label:"Roads & transport",demand:"people",capacity:18,price:4200,upkeep:70},
- daycare:{name:"Daycare",label:"Early care",demand:"young",capacity:5,price:5600,upkeep:65,skill:"education",wage:155,needs:{utilities:1}},
- school:{name:"Willow school",label:"Education",demand:"children",capacity:8,price:8900,upkeep:110,skill:"education",wage:240,needs:{utilities:1,safety:1}},
- health:{name:"Health clinic",label:"Healthcare",demand:"people",capacity:14,price:8900,upkeep:100,skill:"health",wage:225,needs:{utilities:1}},
- safety:{name:"Watch house",label:"Streetlights, security & police",demand:"people",capacity:16,price:6800,upkeep:95,skill:"safety",wage:190,needs:{utilities:1}},
- fire:{name:"Fire station",label:"Fire & emergency response",demand:"people",capacity:18,price:7400,upkeep:105,skill:"health",wage:210,needs:{utilities:1,roads:1}},
+ daycare:{role:"Daycare worker",name:"Daycare",label:"Early care",demand:"young",capacity:5,price:5600,upkeep:65,skill:"education",wage:155,needs:{utilities:1}},
+ school:{role:"Teacher",name:"Willow school",label:"Education",demand:"children",capacity:8,price:8900,upkeep:110,skill:"education",wage:240,needs:{utilities:1,safety:1}},
+ health:{role:"Healthcare worker",name:"Health clinic",label:"Healthcare",demand:"people",capacity:14,price:8900,upkeep:100,skill:"health",wage:225,needs:{utilities:1}},
+ safety:{role:"Security officer",name:"Watch house",label:"Streetlights, security & police",demand:"people",capacity:16,price:6800,upkeep:95,skill:"safety",wage:190,needs:{utilities:1}},
+ fire:{role:"Emergency responder",name:"Fire station",label:"Fire & emergency response",demand:"people",capacity:18,price:7400,upkeep:105,skill:"health",wage:210,needs:{utilities:1,roads:1}},
  park:{name:"Willow commons",label:"Parks, recreation & community",demand:"people",capacity:18,price:4400,upkeep:55},
- shops:{name:"Lane grocer",label:"Shops & groceries",demand:"people",capacity:16,price:5700,upkeep:75,skill:"retail",wage:160,needs:{roads:1}}
+ shops:{role:"Grocer",name:"Lane grocer",label:"Shops & groceries",demand:"people",capacity:16,price:5700,upkeep:75,skill:"retail",wage:160,needs:{roads:1}}
 };
 const HOUSEHOLDS=[
  {type:"Single adult",adults:1,children:0,young:0,beds:1},
@@ -141,20 +141,28 @@ function create(rules){
   const spec=SERVICES[id];
   if(!spec)return null;
   const tier=previewLevel??state(farm).services[id]??0,key="civic:"+id;
-  const worker=rules.operations.civicWorker(farm,id),person=rules.operations.person(farm,key);
-  const cover=rules.operations.extraStaff(farm,key,farm.dayClock-(farm.dayClock%rules.WORKER_DAY_MS));
-  const ready=Boolean(cover?.paidUntil>farm.dayClock)||Boolean(worker.hired&&worker.paidUntil>farm.dayClock&&
-   !rules.operations.onLeave(farm,key)&&!(person.skillUntil>farm.dayClock)&&!(farm.operations.staff[key]?.trainingUntil>farm.dayClock)&&
-   !(farm.business.courses[key]?.until>farm.dayClock)&&(person.levels?.[spec.skill]||0)>=1);
+  const ops=rules.operations,worker=ops.civicWorker(farm,id),cover=ops.extraStaff(farm,key,
+   ops.clock(farm).index===0?farm.dayClock:farm.dayClock-farm.dayClock%rules.WORKER_DAY_MS);
+  const onDayShift=ops.clock(farm).index===0;
+  const qualified=ops.proficiency(farm,key,spec.skill)>0||(cover?.levels?.[spec.skill]||0)>0;
+  const scheduled=Boolean(qualified&&((cover?.paidUntil>farm.dayClock&&!(cover.skillUntil>farm.dayClock))||
+   (worker.hired&&worker.paidUntil>farm.dayClock&&!ops.onLeave(farm,key)&&!(ops.person(farm,key).skillUntil>farm.dayClock)&&
+    !(farm.operations.staff[key]?.trainingUntil>farm.dayClock)&&!(farm.business.courses[key]?.until>farm.dayClock))));
+  const ready=onDayShift?qualified&&ops.shift(farm,key,worker)==="working":scheduled;
+  const personal=Boolean(spec.skill&&onDayShift&&!ready&&ops.personalStations(farm).has(key));
   const funded=!(state(farm).paidDay===day(farm)&&state(farm).unfunded[id]);
-  const network=Object.entries(spec.needs||{}).every(([dependency,minimum])=>{
+  const dependencies=Object.entries(spec.needs||{}).filter(([dependency,minimum])=>{
    const feeder=serviceInfo(farm,dependency,rows);
-   return feeder.quality>=minimum&&feeder.available>0;
+   return feeder.quality<minimum||!feeder.available;
   });
-  const staffed=!spec.skill||ready;
+  const network=!dependencies.length,staffed=!spec.skill||ready||personal;
   const capacity=tier?spec.capacity*[0,1,2,3][tier]:0,used=demand(farm,rows)[spec.demand];
-  return {...spec,tier,quality:tier,capacity,used,available:staffed&&funded&&network?capacity:0,staffed,funded,network,
-   operating:tier?spec.upkeep*tier:0,priority:!funded?"Today’s operating cost unpaid":!staffed?"Qualified day staff needed":!network?"An essential service is unavailable":""};
+  return {...spec,tier,quality:tier,capacity,used,available:staffed&&funded&&network?(personal?Math.ceil(capacity/2):capacity):0,
+   staffed,funded,network,personal,onDuty:!spec.skill||onDayShift&&ready,dependencies,
+   operating:tier?spec.upkeep*tier:0,priority:!funded?"Today’s operating cost is unpaid":!network?
+    dependencies.map(([dependency,minimum])=>SERVICES[dependency].name+" must be operating at quality "+minimum+" or higher").join(" · "):
+    !staffed?(qualified?"Needs a paid "+spec.role.toLowerCase()+" on the day shift":"Needs "+ops.SKILLS[spec.skill]+" skill at level 1 or higher"):
+    personal?"Emergency personal cover · half capacity":""};
  }
  function serviceQuote(farm,id){
   const current=serviceInfo(farm,id);

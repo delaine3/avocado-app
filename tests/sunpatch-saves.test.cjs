@@ -236,3 +236,73 @@ test("resolving a conflict cannot acknowledge a sibling tab checkpoint written a
   assert.equal(restarted.view.prompt, "conflict");
   assert.ok(restarted.view.options.some(option => option.text === estate(38000)));
 });
+
+test("reload recovers a newer local checkpoint when the preceding write committed without its response", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  let committed, reply;
+  const wrote = new Promise(resolve => { committed = resolve; });
+  const first = session(t, {
+    read: gateway.read,
+    async write(...args) {
+      const result = await gateway.write(...args);
+      committed();
+      await new Promise(resolve => { reply = resolve; });
+      return result;
+    },
+  }, storage);
+  await first.sync.load();
+  first.sync.checkpoint(estate(47000));
+  const inFlight = first.sync.flush();
+  await wrote;
+  first.sync.checkpoint(estate(46800));
+  first.sync.close();
+  reply();
+  await inFlight;
+  const reload = session(t, gateway, storage, "reload");
+  await reload.sync.load();
+  assert.deepEqual(reload.launched, [estate(46800)]);
+  assert.equal(reload.view.prompt, null);
+  assert.equal(gateway.record.revision, 3);
+});
+
+test("a confirmed browser mirror opens automatically on a failed read and catches up after reconnect", async t => {
+  const gateway = server(estate()), storage = cache();
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  first.sync.close();
+  let reachable = false;
+  const second = session(t, { ...gateway, async read() {
+    if (!reachable) throw new Error("offline");
+    return gateway.read();
+  }}, storage, "reloaded");
+  await second.sync.load();
+  assert.equal(second.view.prompt, null);
+  assert.deepEqual(second.launched, [estate()]);
+  second.sync.checkpoint(estate(47000));
+  reachable = true;
+  await second.sync.flush();
+  assert.equal(gateway.record.save_data, estate(47000));
+  assert.equal(second.view.prompt, null);
+  assert.equal(second.launched.length, 1);
+});
+
+test("a live conflict preserves checkpoints made during review and does not restart the game", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  const a = session(t, gateway, storage), b = session(t, gateway, storage, "other");
+  await a.sync.load();
+  await b.sync.load();
+  a.sync.checkpoint(estate(44000));
+  b.sync.checkpoint(estate(38000));
+  await a.sync.flush();
+  await b.sync.flush();
+  assert.equal(b.view.prompt, "conflict");
+  b.sync.checkpoint(estate(36000));
+  await b.sync.flush();
+  assert.equal(gateway.record.save_data, estate(44000));
+  assert.equal(b.launched.length, 1);
+  await b.sync.choose("cloud");
+  assert.equal(b.launched.at(-1), estate(44000));
+  assert.ok(b.view.options.some(copy => copy.text === estate(36000) && copy.label === "Preserved browser copy"));
+});

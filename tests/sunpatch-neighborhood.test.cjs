@@ -391,3 +391,50 @@ test("housing recommendations still offer construction after occupied homes alre
  const options=lane.housingOptions(farm,household,ops.roster(farm));
  assert.equal(options.construction,"flats:2");
 });
+
+test("all staffed Willow Lane services hire a named permanent applicant and operate when paid and qualified",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ for(const id of ["utilities","roads","safety","daycare","school","health","fire","shops"]){
+  assert.ok(lane.buildService(farm,id).ok);
+  const service=lane.SERVICES[id];
+  if(!service.skill)continue;
+  const key="civic:"+id,row=ops.roster(farm).find(person=>person.key===key);
+  assert.equal(row.role,service.role);
+  assert.equal(row.workplace,service.name);
+  const [applicant]=ops.recruitOptions(farm,key);
+  assert.equal(applicant.levels[service.skill],1);
+  const cash=farm.coins;
+  assert.ok(ops.recruit(farm,key,applicant.id).ok);
+  assert.equal(cash-farm.coins,applicant.fee+applicant.wage);
+  assert.equal(ops.person(farm,key).name,applicant.name);
+  assert.ok(lane.serviceInfo(farm,id).onDuty);
+  assert.ok(lane.serviceInfo(farm,id).available);
+ }
+ farm=reload(farm);
+ ops.payCivic(farm);
+ assert.equal(ops.employeeDuty(farm,"civic:school").state,"working");
+ assert.ok(farm.operations.workforce.activity["civic:school"].name);
+ farm.dayClock=DAY/2;
+ assert.equal(lane.serviceInfo(farm,"school").onDuty,false);
+});
+
+test("daytime personal and qualified agency cover make Willow Lane services usable",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.buildService(farm,"daycare").ok);
+ const key="civic:daycare",before=lane.serviceInfo(farm,"daycare");
+ assert.equal(before.available,0);
+ assert.ok(ops.personalCover(farm,key).ok);
+ assert.equal(lane.serviceInfo(farm,"daycare").available,Math.ceil(before.capacity/2));
+ assert.ok(ops.personalStations(farm).has(key));
+ assert.ok(ops.releasePersonal(farm,key).ok);
+ assert.equal(lane.serviceInfo(farm,"daycare").available,0);
+ assert.ok(ops.hireTemp(farm,key,0).ok);
+ assert.equal(lane.serviceInfo(farm,"daycare").available,before.capacity);
+ assert.equal(ops.proficiency(farm,key,"education"),1);
+ farm.dayClock=DAY/2;
+ assert.equal(lane.serviceInfo(farm,"daycare").onDuty,false);
+ assert.equal(ops.personalCover(farm,key).ok,false);
+});
