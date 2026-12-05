@@ -39,20 +39,25 @@ function compactFacts(node,items){
   return item;
  }));
 }
-function ingredientChips(node,farm,formula){
+function ingredientChips(node,farm,formula,recipe){
  const groups=[[formula.crops||{},farmRules.CROPS,farm.market.stock],[formula.ingredients||{},bakery.INGREDIENTS,farm.bakery.pantry],[formula.reserve||{},farmRules.CROPS,farm.production.reserve]];
- const items=groups.flatMap(([required,defs,stock])=>Object.entries(required).map(([id,qty])=>({
-  id,name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:stock[id]||0
+ const items=groups.flatMap(([required,defs,stock],index)=>Object.entries(required).map(([id,qty])=>({
+  id,from:["market","pantry","reserve"][index],name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:stock[id]||0
  })));
  const key=JSON.stringify(items);
  if(node.dataset.chips===key)return;
  node.dataset.chips=key;
- node.replaceChildren(...items.map(({id,name,qty,onHand})=>{
-  const enough=onHand>=qty,chip=make("span","bakery-chip");
+ node.replaceChildren(...items.map(({id,from,name,qty,onHand})=>{
+  const enough=onHand>=qty,interactive=recipe&&!enough,chip=make(interactive?"button":"span","bakery-chip");
+  if(interactive){
+   chip.type="button";chip.dataset.bakeryAction="find-ingredient";chip.dataset.id=id;
+   chip.dataset.recipe=recipe;chip.dataset.from=from;
+   chip.append(make("small","",name));
+  }
   chip.append(icon(id,32),make("span","bakery-chip-count",`${onHand}/${qty}`),make("span","bakery-chip-mark",enough?"✓":"!"));
   chip.dataset.ready=String(enough);
   chip.title=`${name}: ${onHand} available, ${qty} needed`;
-  chip.setAttribute("role","img");
+  if(!interactive)chip.setAttribute("role","img");
   chip.setAttribute("aria-label",chip.title);
   return chip;
  }));
@@ -139,6 +144,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  for(const [id,recipe] of Object.entries(bakery.RECIPES)){
   const entry=card(recipe.name,null,id);
   entry.element.dataset.bakeryRecipe=id;
+  entry.element.tabIndex=-1;
   entry.heading.querySelector("img")?.remove();
   const hero=make("div","bakery-recipe-hero");
   hero.append(icon(id,76),entry.heading);entry.element.prepend(hero);
@@ -388,7 +394,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const recipe=bakery.RECIPES[id];
    const unlocked=state.licenses[id]===true;
    const enoughLevel=state.level>=recipe.level;
-   ingredientChips(entry.summary,farm,recipe);
+   ingredientChips(entry.summary,farm,recipe,id);
    entry.inventory.hidden=!unlocked;
    setText(entry.inventory,`${state.products[id]||0} on rack`);
    entry.license.hidden=unlocked;
@@ -700,6 +706,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   if(!button)return;
   const {bakeryTab,bakeryAction,id}=button.dataset;
   if(bakeryTab){selectTab(bakeryTab);return;}
+  if(bakeryAction==="find-ingredient"){
+   const recipe=button.dataset.recipe,from=button.dataset.from;
+   const requirement=bakery.recipeInputs(recipe).find(input=>input.id===id&&input.from===from);
+   if(requirement)onRequirement({type:"resource",id,from,amount:requirement.qty},
+    {view:"bakery-recipe",id:recipe},bakery.RECIPES[recipe].name+" · "+(farmRules.CROPS[id]||bakery.INGREDIENTS[id]).name);
+   return;
+  }
   if(bakeryAction==="start-process"){
    const farm=getFarm(),quote=bakery.factoryQuote(farm,id),operator=bakery.operator(farm,quote.facility,id,true);
    if(!operator){dialog.close();onProduction(quote.facility,id);return;}
@@ -730,7 +743,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   if(!dialog.open)dialog.showModal();
   panelContainer.scrollTop=0;
   render();
-  const card=tab==="factories"?factoryCards[id]:tab==="staff"?staffCards[id]:tab==="upgrades"?upgradeCards[id]:null;
+  const card=tab==="kitchen"?recipeCards[id]:tab==="factories"?factoryCards[id]:tab==="staff"?staffCards[id]:tab==="upgrades"?upgradeCards[id]:null;
   if(card){
    card.element.focus({preventScroll:true});
    card.element.scrollIntoView({block:"nearest"});

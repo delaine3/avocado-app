@@ -763,3 +763,94 @@ test("occasional commute delays survive reload and appear in staffing reports wi
  assert.ok(lane.move(farm,identity,"orchard").ok);
  assert.equal(market.status(farm),"working");
 });
+
+test("promotions preview actual payroll and speed, and prolonged stagnation affects cooperation",()=>{
+ const farm=estate(),key="bakery:creamOperator",base=bakery.STAFF.creamOperator.dailyWage;
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ const employee=ops.person(farm,key);
+ farm.operations.staff[key].shifts=19;
+ farm.dayClock=DAY;
+ ops.pay(farm,key,farm.bakery.staff.creamOperator,base,DAY);
+ assert.equal(employee.morale,-1);
+ const preview=ops.promotionInfo(farm,key,base);
+ assert.ok(preview.nextWage>preview.wage);
+ assert.ok(preview.nextActionTime<preview.actionTime);
+ assert.ok(preview.supervision);
+ assert.ok(ops.decideRequest(farm,key+"|promote","approve").ok);
+ assert.equal(Math.round(rules.business.metrics(farm,key).speed*100),preview.nextActionTime);
+ assert.equal(ops.payrollForecast(farm),preview.nextWage);
+ assert.equal(ops.supervisorLevel(farm,key),1);
+ assert.equal(employee.morale,2);
+});
+
+test("paid leave restores morale and fatigue after gradual effects from repeated denials",()=>{
+ let farm=estate();
+ const key="bakery:creamOperator",base=bakery.STAFF.creamOperator.dailyWage;
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[key].shifts=10;
+ let employee=ops.person(farm,key);
+ employee.fatigue=6;
+ for(let i=0;i<5;i++){
+  assert.ok(ops.decideRequest(farm,key+"|leave","decline").ok);
+  if(!i)assert.equal(ops.wellbeing(farm,key).cooperation,true);
+  farm.dayClock+=12*DAY;
+ }
+ assert.equal(ops.wellbeing(farm,key).cooperation,false);
+ assert.ok(ops.decideRequest(farm,key+"|leave","approve").ok);
+ assert.equal(employee.fatigue,2);
+ assert.equal(ops.wellbeing(farm,key).cooperation,true);
+ const before=farm.coins;
+ assert.ok(ops.pay(farm,key,farm.bakery.staff.creamOperator,base,farm.dayClock)>0);
+ assert.ok(farm.coins<before);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ employee=ops.person(farm,key);
+ assert.equal(employee.morale,-3);
+ assert.equal(employee.fatigue,2);
+ assert.ok(ops.onLeave(farm,key));
+});
+
+test("staff, applicants, managers and agency replacements reserve unique name tokens across reloads",()=>{
+ let farm=estate();
+ assert.ok(market.hire(farm).ok);
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ assert.ok(ops.appointManager(farm,"creamery").ok);
+ assert.ok(ops.hireTemp(farm,"field:2",0).ok);
+ const cream=ops.person(farm,"bakery:creamOperator"),marketEmployee=ops.person(farm,"market");
+ // Simulate old saves where tokens were reused across first and last names.
+ farm.operations.workforce.usedNames={};
+ marketEmployee.name="Rosa";
+ cream.name="Ada Velásquez";
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(ops.person(farm,"market").name,"Rosa");
+ assert.notEqual(ops.person(farm,"bakery:creamOperator").name,"Ada Velásquez");
+ const names=()=>[
+  ...ops.roster(farm).flatMap(row=>row.worker.hired?[ops.displayName(row.spec.name,ops.person(farm,row.key).identity)]:ops.recruitOptions(farm,row.key).map(person=>person.name)),
+  ops.managerProfile(farm,"creamery").name,ops.extraStaff(farm,"field:2").name,
+  ...ops.managerQuote(farm,"market").external.map(person=>person.name)
+ ];
+ const actual=names(),tokens=actual.flatMap(name=>name.toLowerCase().split(/\s+/));
+ assert.equal(tokens.length,new Set(tokens).size);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.deepEqual(names(),actual);
+});
+
+test("serious retention concerns appear in the briefing before a worker can leave",()=>{
+ const farm=estate(),key="bakery:creamOperator";
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ farm.operations.staff[key].shifts=10;
+ for(let i=0;i<6;i++){
+  assert.ok(ops.decideRequest(farm,key+"|leave","decline").ok);
+  farm.dayClock+=12*DAY;
+ }
+ assert.ok(farm.bakery.staff.creamOperator.hired);
+ assert.ok(ops.decideRequest(farm,key+"|leave","decline").ok);
+ assert.ok(ops.briefing(farm).some(item=>item.key==="retention:"+key&&item.rank===0));
+ ops.managerTick(farm);
+ assert.ok(farm.bakery.staff.creamOperator.hired);
+ farm.dayClock+=9*DAY;
+ ops.managerTick(farm);
+ assert.ok(farm.bakery.staff.creamOperator.hired);
+ farm.dayClock+=DAY;
+ ops.managerTick(farm);
+ assert.equal(farm.bakery.staff.creamOperator.hired,false);
+});

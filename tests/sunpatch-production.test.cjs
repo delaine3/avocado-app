@@ -338,3 +338,31 @@ test("ordinary market orders request eggs and milk once their buildings operate"
  market.tick(farm,1);
  assert.ok(farm.market.orders[0].items.milk);
 });
+
+test("a filled estate coop can earn free-range certification by expanding rather than reducing its flock",()=>{
+ let farm=rules.initial();
+ farm.coins=400000;farm.unlocked=48;farm.bakery.level=5;
+ farm.bakery.coopLevel=bakery.COOP_TIERS.length-1;
+ const hens=bakery.livestockInfo(farm,"coop").limit;
+ farm.bakery.livestock.coop.animals=hens;
+ farm.bakery.livestock.coop.animals=14;
+ assert.equal(rules.production.certification(farm,"range").ready,true);
+ farm.bakery.livestock.coop.animals=hens;
+ assert.equal(rules.production.certify(farm,"range").ok,false);
+ const quote=bakery.coopRunQuote(farm);
+ assert.equal(quote.current,hens);
+ while(!rules.production.certification(farm,"range").checks.find(row=>row[0]==="Outdoor space")[1]){
+  assert.ok(bakery.expandCoopRun(farm).ok);
+ }
+ assert.ok(rules.production.certify(farm,"range").ok);
+ assert.equal(farm.bakery.livestock.coop.animals,hens);
+ const upkeep=bakery.coopRunQuote(farm).upkeep-120;
+ const cash=farm.coins;
+ bakery.tick(farm,1);
+ assert.equal(farm.coins,cash-upkeep);
+ bakery.tick(farm,1);
+ assert.equal(farm.coins,cash-upkeep);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(farm.bakery.livestock.coop.animals,hens);
+ assert.equal(rules.production.certification(farm,"range").active,true);
+});

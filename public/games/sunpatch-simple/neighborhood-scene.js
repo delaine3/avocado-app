@@ -56,11 +56,12 @@ function create(scene){
  return {
   update(farm){
    const opened=farm.neighborhood.open,roads=farm.neighborhood.services.roads||0,lights=farm.neighborhood.services.safety||0;
-   const households=opened?Object.values(farm.neighborhood.households):[];
+   const householdRecords=opened?Object.entries(farm.neighborhood.households):[];
+   const households=householdRecords.map(([,household])=>household);
    const buildings=new Map(farm.neighborhood.open?window.SunpatchSimple.neighborhood.housingTypes(farm).map(type=>[type.spec.id,type.homes.length]):[]);
    const occupied=new Set(households.map(household=>household.home.split(":")[0]));
    const families=new Set(households.filter(household=>household.children).map(household=>household.home.split(":")[0]));
-   const key=[opened,roads,lights,...view.map(entry=>tier(farm,entry.id)),...buildings.values(),...occupied,...families].join(":");
+   const key=[opened,roads,lights,...view.map(entry=>tier(farm,entry.id)),...buildings.values(),...occupied,...families,...householdRecords.map(([id,household])=>id+"@"+household.home)].join(":");
    if(key===layout)return;
    layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);
    if(opened){
@@ -71,13 +72,20 @@ function create(scene){
      paths.fillStyle(0xffe4a1).fillCircle(x,y+4,4);
     }
    }
+   const rules=window.SunpatchSimple;
+   const residents=opened?rules.neighborhood.residents(farm):[];
    for(const entry of view){
     const level=tier(farm,entry.id);
     entry.sprite.setVisible(opened&&level>0).setDisplaySize(144+level*15,144+level*15).setTint(entry.lot.color);
     const count=buildings.get(entry.id)||0;
     entry.label.setText(entry.lot.name+(count>1?" ×"+count:"")).setVisible(opened);entry.plaque.setVisible(opened);entry.bed.setVisible(opened);
     entry.marker.setVisible(opened&&!level);
-    entry.neighbor.setVisible(opened&&occupied.has(entry.id));
+    const resident=residents.find(person=>person.household.home.split(":")[0]===entry.id);
+    if(resident){
+     const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.id);
+     entry.neighbor.setFrame(visual.worldArt+"-front-idle").setTint(visual.color);
+    }
+    entry.neighbor.setVisible(Boolean(resident));
     entry.child.setVisible(opened&&families.has(entry.id));
    }
   },

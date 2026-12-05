@@ -120,7 +120,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,coopLevel:0,nextMilkAt:0,nextEggAt:0,
+ return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -156,13 +156,15 @@ function normalize(raw){
  state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_TIERS[state.pantryLevel].capacity);
  state.dairyLevel=integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0);
  state.coopLevel=integer(raw.coopLevel,0,COOP_TIERS.length-1,0);
+ state.coopRuns=state.coopLevel===COOP_TIERS.length-1?integer(raw.coopRuns,0,6,0):0;
+ state.coopUpkeepDay=integer(raw.coopUpkeepDay,0,1e8,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
  state.nextEggAt=integer(raw.nextEggAt,0,limit,state.clock);
  for(const [id,spec] of Object.entries(LIVESTOCK)){
   const level=state[spec.level],saved=raw.livestock?.[id];
   if(!level){state[spec.due]=0;continue;}
   state.livestock[id]=saved?{
-   animals:integer(saved.animals,1,spec.limits[level],spec.starter),
+   animals:integer(saved.animals,1,animalLimit(state,id),spec.starter),
    stored:integer(saved.stored,0,spec.tiers[level].capacity,0),equipment:saved.equipment===true||saved.automatic===true
   }:{...emptyPen(),animals:spec.legacy[level]};
   if(!saved&&!state[spec.due])state[spec.due]=state.clock+spec.tiers[level].intervalMs;
@@ -857,10 +859,27 @@ function nextOrder(farm,licensed){
  if(kind==="bulk"&&state.level>=2&&licensed.length>1)items[licensed[id%licensed.length]]=2;
  return orderFor(id,customer,items,state.clock,state.clock+patience);
 }
+function animalLimit(state,id){
+ const spec=LIVESTOCK[id];
+ return spec.limits[state[spec.level]]+(id==="coop"?8*(state.coopRuns||0):0);
+}
+function freeRangeCapacity(state){return [0,4,8,20,21,22][state.coopLevel]+20*(state.coopRuns||0);}
+function coopRunQuote(farm){
+ const state=farm.bakery,runs=state.coopRuns||0;
+ if(state.coopLevel!==COOP_TIERS.length-1||runs>=6)return null;
+ return {price:24500+runs*15500,current:animalLimit(state,"coop"),next:animalLimit(state,"coop")+8,range:freeRangeCapacity(state),nextRange:freeRangeCapacity(state)+20,upkeep:120*(runs+1)};
+}
+function expandCoopRun(farm){
+ const quote=coopRunQuote(farm);
+ if(!quote||!enoughCoins(farm,quote.price))return fail("An estate poultry yard and expansion funds are required.");
+ rules.recordCoins(farm,-quote.price,"expenses",{label:"Coop outdoor run"});
+ farm.bakery.coopRuns++;
+ return {ok:true,message:"Outdoor run expanded to "+quote.next+" hen places."};
+}
 function livestockInfo(farm,id){
  const spec=LIVESTOCK[id],state=farm.bakery,level=state[spec.level],pen=state.livestock[id],tier=spec.tiers[level];
  return {spec,level,pen,tier,due:state[spec.due],feedCount:Math.ceil(pen.animals/2),
-  limit:spec.limits[level],remaining:Math.max(0,state[spec.due]-state.clock)};
+  limit:animalLimit(state,id),remaining:Math.max(0,state[spec.due]-state.clock)};
 }
 function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).level}={}){
  const {spec,pen}=livestockInfo(farm,id),tier=spec.tiers[level];
@@ -1110,6 +1129,11 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  if(!state.level||!Number.isFinite(deltaMs)||deltaMs<1)return {changed:handedOver,events};
  state.clock+=Math.floor(deltaMs);
  tickPayroll(farm,now,events);
+ const coopDay=rules.dayNumber(now),coopUpkeep=120*(state.coopRuns||0);
+ if(coopUpkeep&&state.coopUpkeepDay<coopDay&&enoughCoins(farm,coopUpkeep)){
+  rules.recordCoins(farm,-coopUpkeep,"expenses",{label:"Coop outdoor run upkeep"});
+  state.coopUpkeepDay=coopDay;handedOver=true;
+ }
  for(const id of Object.keys(LIVESTOCK))tickLivestock(farm,id,events,now,activeDepartment);
  tickFactories(farm,events,Math.floor(deltaMs),activeDepartment);
  state.jobs=state.jobs.filter(job=>{
@@ -1164,7 +1188,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,livestockInfo,livestockCycle,feedStock,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
