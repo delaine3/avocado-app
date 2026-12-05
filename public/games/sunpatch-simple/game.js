@@ -1191,10 +1191,14 @@ class LittleFarm extends Phaser.Scene{
  }
  visitNeighborhood(){
   if(!state.neighborhood.open||this.vehicleActive)return;
-  this.cancelWalk();
+  resetInput();this.cancelWalk();
   if(this.heroX<laneArt.START)this.travelToField(7,true);
   this.laneView=true;this.neighborhood.update(state);this.fitCamera();this.renderHUD();
-  if(this.heroX<laneArt.START)this.goToGround(laneArt.entrance.x,laneArt.entrance.y);
+  if(this.heroX<laneArt.START){
+   const point=laneArt.entrance,route=this.safePath(point);
+   if(route?.length)this.startRoute({kind:"lane-approach"},{route,point});
+   else feedback("Follow the road east from Sunset Ridge to Willow Lane.");
+  }
  }
  fitCamera(){
   const w=this.scale.width,h=this.scale.height;
@@ -2116,7 +2120,7 @@ class LittleFarm extends Phaser.Scene{
    const startX=this.heroX,startY=this.heroY;
    const kind=this.destination?.kind;
    const speed=this.vehicleActive?(state.carrier===4?ops.tractorMotion(state).travelSpeed:1060):free?330:
-    kind==="walk"?455:kind==="market"||kind==="cover-market"||kind==="board-vehicle"?880:620;
+    kind==="walk"?455:kind==="market"||kind==="cover-market"||kind==="board-vehicle"||kind==="lane-approach"?880:620;
    const step=free?speed*dt/1000:Math.min(length,speed*dt/1000);
    let nx=startX+dx/length*step,ny=startY+dy/length*step;
    if(free&&this.visibleGround){
@@ -2129,6 +2133,12 @@ class LittleFarm extends Phaser.Scene{
    }else if(free){
     if(this.canStep(nx,this.heroY))this.heroX=nx;
     else if(this.canStep(this.heroX,ny))this.heroY=ny;
+   }
+   if(state.neighborhood.open&&(startX>=laneArt.START)!==(this.heroX>=laneArt.START)){
+    const inLane=this.heroX>=laneArt.START;
+    if(this.laneView!==inLane){
+     this.laneView=inLane;this.fitCamera();this.renderHUD();
+    }
    }
    const movedX=this.heroX-startX,movedY=this.heroY-startY;
    if(this.vehicleActive)this.tripDistance+=Math.hypot(movedX,movedY);
