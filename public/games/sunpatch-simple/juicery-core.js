@@ -348,6 +348,10 @@ function create(rules){
   ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier===4?.75:1);
   return ok((salvage?"Batch salvaged":"Bottled")+" · "+count+" "+grade+" "+PRODUCTS[id].name+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
  }
+ function settleSolved(farm){
+  const run=farm.juicery.run;
+  return run&&status(run)==="solved"&&!blendNeeded(run)?finish(farm):null;
+ }
  function configure(farm,id,source,auto,destination=farm.juicery.destination,options={}){
   if(!plan(farm,id)||!["intake","market"].includes(source)||!["rack","split"].includes(destination))return fail("Choose an available juice and input policy.");
   const j=farm.juicery,allowed=unlocked(farm);
@@ -497,7 +501,7 @@ function create(rules){
   deposit(farm,claim.id,claim.count,"standard");delete j.recovery;
   return ok("Recovered "+claim.count+" Mixed Juice bottles from the earlier batch.");
  }
- return {tier,room,plan,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,status,blendNeeded,blendLot,configure,tick,duty,restore};
+ return {tier,room,plan,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,settleSolved,status,blendNeeded,blendLot,configure,tick,duty,restore};
 }
 const api={FRUIT,TIERS,RECIPES,PRODUCTS,CROP_MARKS,OPERATOR,KEY,initial,create,board,pourSize,complete};
 if(typeof module==="object"&&module.exports)module.exports=api;

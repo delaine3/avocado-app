@@ -112,3 +112,19 @@
  .artisan-glasses {gap:4px 2px;}
  .artisan-game-actions button:not(.artisan-vessel) {padding-inline:7px;font-size:.75rem;}
 }
+
+.juice-dialog[open] {
+ height:min(750px,calc(100dvh - max(22px,env(safe-area-inset-top)) - max(18px,env(safe-area-inset-bottom))));
+}
+.juice-content {flex:1;}
+.juice-header nav {flex-wrap:nowrap;overflow-x:auto;}
+.juice-header nav button {flex:1;white-space:nowrap;}
+.artisan-recipes {display:flex;gap:7px;overflow-x:auto;padding:9px 2px;scroll-snap-type:x proximity;}
+.juice-dialog .artisan-recipes button {display:grid;place-items:center;flex:0 0 96px;min-height:74px;padding:4px;font-size:.76rem;scroll-snap-align:start;}
+.artisan-receipt .artisan-options {justify-content:center;}
+.farm-dialog.juice-dialog .artisan-vessel {outline:none;appearance:none;-webkit-tap-highlight-color:transparent;}
+.farm-dialog.juice-dialog .artisan-vessel:focus-visible:not([aria-pressed="true"]) {outline:2px dotted #52714a;outline-offset:-6px;}
+.artisan-playing .juice-view {min-height:100%;display:flex;}
+.artisan-playing .artisan-workshop {flex:1;display:flex;flex-direction:column;justify-content:center;}
+.artisan-game-head,.artisan-glasses,.artisan-toast,.artisan-game-actions {width:100%;}
+.artisan-game-actions {margin:8px auto 0;}

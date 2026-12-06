@@ -2,13 +2,14 @@
 (function(root){
 "use strict";
 const STAFF=["logisticsCoordinator","logisticsAssistant","logisticsDispatcher"],KEY="bakery:"+STAFF[0];
+const DELEGATES={fertilizer:"fertilizerCoordinator",harvest:"harvestCoordinator"};
 const TIERS=[null,
  {name:"Dispatch office",price:21000,capacity:240,work:22,interval:9000,staff:1},
  {name:"Handling warehouse",price:73000,capacity:650,work:44,interval:6600,staff:2},
  {name:"Estate cold warehouse",price:162000,capacity:1400,work:82,interval:4700,staff:3}];
 const STAPLES={flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null});
+const initial=()=>({tier:0,warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){
@@ -20,6 +21,8 @@ function create(rules){
   const state=initial();state.tier=valid(raw.tier,TIERS.length-1);
   for(const [id,count] of Object.entries(raw.warehouse||{}))if(production.product(id)&&valid(count,1000000))state.warehouse[id]=valid(count,1000000);
   for(const [id,amount] of Object.entries(raw.policy||{}))if(Object.hasOwn(STAPLES,id))state.policy[id]=valid(amount,250);
+  for(const key of Object.keys(DELEGATES))state.delegation[key]=raw.delegation?.[key]!==false;
+  for(const key of ["fields","spentFertilizer","spentFreight","delivered"])state.delegation[key]=valid(raw.delegation?.[key],1e12);
   state.auto=raw.auto!==false;state.rare=raw.rare===true;state.reserves=raw.reserves===true;
   state.freight=Number.isInteger(raw.freight)&&rules.FIELDS[raw.freight]?raw.freight:-1;
   state.next=valid(raw.next,1e12);
@@ -42,6 +45,7 @@ function create(rules){
  function configure(farm,settings){
   const state=farm.logistics;
   if(!state.tier)return {ok:false,message:"Build the dispatch office first."};
+  for(const key of Object.keys(DELEGATES))if(typeof settings[key]==="boolean")state.delegation[key]=settings[key];
   for(const key of ["auto","rare","reserves"])if(typeof settings[key]==="boolean")state[key]=settings[key];
   if(Object.hasOwn(STAPLES,settings.product)&&Number.isInteger(settings.amount)&&settings.amount>=0&&settings.amount<=250)
    state.policy[settings.product]=settings.amount;
@@ -162,17 +166,119 @@ function create(rules){
   const source=production.stock(farm,from)?.[id]||0;
   return Math.min(desired,Math.max(0,source-floor),production.transferQuote(farm,id,from,to,Infinity,min).max);
  }
+ function duty(farm,id){
+  const key="bakery:"+id,worker=farm.bakery.staff[id];
+  return !!(worker?.hired||ops.extraStaff(farm,key))&&root.SunpatchBakery.staffStatus(farm,id)==="working";
+ }
+ function fieldFeed(farm){
+  const preferred=farm.operations.fertilizerPreference;
+  return rules.FIELDS.flatMap((field,index)=>{
+   if(!rules.fieldOpened(farm,index)||ops.fertilizer(farm,index).remaining)return [];
+   const plots=farm.plots.slice(field.start,Math.min(field.start+rules.STARTER_TOTAL,farm.unlocked));
+   if(plots.length<3)return [];
+   const manual=plots.filter(plot=>plot.phase==="planted"||plot.regrows>0&&plot.phase!=="empty").length;
+   const planter="planter:"+index;
+   const permanent=farm.planters[index].hired||Object.values(farm.operations.workforce.extra[planter]||{}).some(worker=>worker.hired&&!worker.until);
+   const planned=permanent&&rules.fieldPlan(farm,index).length;
+   if(!planned&&!manual)return [];
+   const organic=farm.specialties[index]==="organic"||preferred==="organic";
+   const quote=ops.fertilizer(farm,index,organic?"organic":preferred);
+   const supply=organic?quote:quote.blockers.length?ops.fertilizer(farm,index,"standard"):quote;
+   return [{index,name:field.shortName,priority:manual*3+Number(planned)+farm.cultivation[index],supply}];
+  }).sort((a,b)=>b.priority-a.priority);
+ }
+ function freightOption(farm){
+  const market=root.SunpatchMarket;
+  const waiting=rules.FIELDS.flatMap((field,index)=>{
+   if(!ops.opening(farm,"field:"+index).open)return [];
+   const count=rules.crateCount(farm,index),capacity=rules.crateCapacity(farm,index);
+   return count&&count>=Math.min(18,Math.ceil(capacity*.55))?[{index,count,name:field.shortName}]:[];
+  }).sort((a,b)=>b.count-a.count);
+  if(!waiting.length)return {};
+  if(ops.driverActive(farm)&&!ops.driverUsage(farm).needsExtension)return {};
+  const holding=!market.openForTrade(farm);
+  const rooms={},fills=[];
+  for(const field of waiting){
+   for(const [crop,amount] of Object.entries(farm.crates[field.index].cargo)){
+    if(!Object.hasOwn(rooms,crop)){
+     const output=production.outputRooms(farm,crop,"reserve");
+     rooms[crop]=holding?market.stockCapacity(farm,crop)-(farm.production.holding[crop]||0):output.storage+output.market;
+    }
+    const qty=Math.min(amount,Math.max(0,rooms[crop]));
+    if(!qty)continue;
+    rooms[crop]-=qty;fills.push({qty,value:production.unit(crop),field:field.index});
+   }
+  }
+  const deliverable=fills.reduce((sum,line)=>sum+line.qty,0);
+  if(!deliverable)return {issue:"No receiving capacity for "+waiting.map(field=>field.name).join(", ")+". Free Market or holding space."};
+  const current=farm.operations.driver;
+  const upgrade=ops.driverActive(farm)?[current.tier]:Object.keys(ops.DRIVERS);
+  const options=upgrade.flatMap(id=>ops.SERVICE_HOURS.map(hours=>{
+   const q=ops.driverQuote(farm,id,hours);
+   if(!q||q.beds>farm.unlocked)return null;
+   let left=q.throughput,value=0;
+   for(const line of fills){
+    const qty=Math.min(left,line.qty);
+    value+=qty*line.value;left-=qty;
+    if(!left)break;
+   }
+   // Only commit money against cargo already waiting. Discount estimated retail value.
+   return value*.55>=q.price*1.15?{id,hours,q,units:q.throughput-left,net:value*.55-q.price}:null;
+  })).filter(Boolean).sort((a,b)=>b.net-a.net||a.q.price-b.q.price);
+  if(!options.length)return {issue:deliverable+" units can be collected. The current load is too small to justify a contractor."};
+  const first=options.find(item=>rules.affordability(farm,item.q.price).ok),quote=options[0];
+  return first?{...first,field:fills[0].field}:{issue:rules.affordability(farm,quote.q.price).shortfall+" gold short for "+quote.q.name+
+   " · "+deliverable+" units waiting.",funds:true};
+ }
+ function oversee(farm){
+  const state=farm.logistics.delegation;
+  let changed=false;
+  const mark=(kind,message)=>{
+   const issue=message||"";
+   if((state.issues[kind]||"")===issue)return;
+   if(issue)state.issues[kind]=issue;else delete state.issues[kind];
+   changed=true;
+  };
+  if(state.fertilizer&&duty(farm,DELEGATES.fertilizer)){
+   const fields=fieldFeed(farm);
+   const optimum=fields.find(({supply})=>!supply.blockers.length&&rules.affordability(farm,supply.price).ok);
+   if(optimum){
+    const {index,name,supply}=optimum;
+    if(ops.fertilize(farm,index,"cash",supply.blend,false).ok){
+     state.fields++;state.spentFertilizer+=supply.price;changed=true;
+     const action="Treated "+name+" with "+supply.name+" · "+supply.price+" gold";
+     record(farm,action);ops.noteAction(farm,"bakery:"+DELEGATES.fertilizer,action);
+    }
+   }
+   const blocked=!optimum&&fields[0];
+   mark("fertilizer",blocked&&(blocked.name+" · "+(blocked.supply.blockers[0]||
+    rules.affordability(farm,blocked.supply.price).shortfall+" gold short for "+blocked.supply.name)));
+  }
+  if(state.harvest&&duty(farm,DELEGATES.harvest)){
+   const booking=freightOption(farm);
+   if(booking.id&&ops.hireDriver(farm,booking.id,booking.hours).ok){
+    farm.operations.driver.delegated=true;
+    farm.logistics.freight=booking.field;
+    state.spentFreight+=booking.q.price;changed=true;
+    const action="Booked "+booking.q.name+" · "+booking.hours+"h · "+booking.q.price+" gold";
+    record(farm,action);ops.noteAction(farm,"bakery:"+DELEGATES.harvest,action);
+   }
+   mark("harvest",booking.funds||booking.issue?.startsWith("No receiving")?booking.issue:"");
+  }
+  return changed;
+ }
  function tick(farm){
   const state=farm.logistics,installed=tier(farm);
-  if(!installed||!state.auto||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
+  if(!installed||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
   const working=onDuty(farm),relief=auxiliary(farm);
   state.next=Math.floor(farm.dayClock)+installed.interval;
-  if(!working.length&&!relief.length)return false;
+  const delegated=oversee(farm);
+  if(!state.auto||!working.length&&!relief.length)return delegated;
   const training=[...working.map(id=>ops.proficiency(farm,"bakery:"+id,"logistics")),...relief.map(key=>ops.proficiency(farm,key,"logistics"))];
   const limit=Math.round(installed.work*(working.length+relief.length*.5)*(1+training.reduce((n,l)=>n+l*.08,0)));
   const plan=frame(farm);
   let changed=state.freight!==plan.field,remaining=limit,cost=0;
-  state.freight=plan.field;
+  if(!farm.operations.driver.delegated||!ops.driverActive(farm))state.freight=plan.field;
   let blocked;
   const start=Object.fromEntries(Object.entries(farm.juicery.intake));
   for(const task of plan.tasks){
@@ -198,7 +304,7 @@ function create(rules){
    state.blocker=issue;changed=true;
    if(issue)record(farm,issue.message,true);
   }
-  return changed||cost>0;
+  return delegated||changed||cost>0;
  }
  function liveIssue(farm,issue){
   if(issue.id==="funds")return farm.coins<1;
@@ -212,18 +318,33 @@ function create(rules){
   return !!ready&&root.SunpatchBakery.factoryCollectionBlockers(farm,issue.id).length>0;
  }
  function reports(farm){
-  const issue=farm.logistics.blocker;
-  if(!issue||!farm.logistics.auto||!tier(farm)||farm.business.suspended.logistics)return [];
-  if(!liveIssue(farm,issue))return [];
-  return [{
+  const state=farm.logistics,issue=state.blocker,entries=[];
+  if(!tier(farm)||farm.business.suspended.logistics)return entries;
+  if(state.auto&&issue&&liveIssue(farm,issue))entries.push({
    key:"dispatch:"+issue.id,rank:1,title:"Dispatch · "+(issue.id==="funds"?"Handling funds":issue.id==="freight"?"Field freight":"Storage"),
    detail:issue.message,tab:issue.id==="funds"?"finance":issue.id==="freight"?"transport":"logistics",
    id:issue.id,action:issue.id==="funds"?"Review operating cash":"Review dispatch routes"
-  }];
+  });
+  if(state.delegation.fertilizer&&state.delegation.issues.fertilizer){
+   const fields=fieldFeed(farm),blocked=fields[0];
+   if(blocked&&!fields.some(({supply})=>!supply.blockers.length&&rules.affordability(farm,supply.price).ok))entries.push({
+    key:"dispatch:fertilizer",rank:1,title:"Fertilizer coordinator · Treatment blocked",
+    detail:blocked.name+" · "+(blocked.supply.blockers[0]||rules.affordability(farm,blocked.supply.price).shortfall+" gold short"),
+    tab:"fields",id:String(blocked.index),action:"Review field treatment"
+   });
+  }
+  if(state.delegation.harvest&&state.delegation.issues.harvest){
+   const blocked=freightOption(farm);
+   if(blocked.funds||blocked.issue?.startsWith("No receiving"))entries.push({
+    key:"dispatch:harvest",rank:1,title:"Harvest coordinator · Collection blocked",
+    detail:blocked.issue,tab:blocked.funds?"finance":"logistics",id:"",action:blocked.funds?"Review operating cash":"Review storage"
+   });
+  }
+  return entries;
  }
- return {tier,restore,quote,upgrade,room,configure,claim,frame,tick,reports,onDuty};
+ return {tier,restore,quote,upgrade,room,configure,claim,frame,tick,reports,onDuty,fieldFeed,freightOption,oversee};
 }
-const api={STAFF,KEY,TIERS,STAPLES,initial,create};
+const api={STAFF,DELEGATES,KEY,TIERS,STAPLES,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchLogistics=api;
 })(typeof window==="undefined"?globalThis:window);

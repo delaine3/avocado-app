@@ -812,6 +812,7 @@ class LittleFarm extends Phaser.Scene{
   setRenderer(this.game);
   stage("Load textures and atlases");
   expansionScene.preload(this);
+  window.SunpatchJuiceryScene.preload(this);
   estateArt.preload(this);
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
   this.load.atlas("farmer",SPRITES+"farmer_frames.webp",SPRITES+"farmer_frames.json");
@@ -1549,7 +1550,12 @@ class LittleFarm extends Phaser.Scene{
    if(site){this.goToNeighborhoodSite(site);return;}
    this.goToGround(x,y);return;
   }
-  if(this.juicery?.hit(state,x,y)){juiceryUI.open();return;}
+  const juiceStation=this.juicery?.hit(state,x,y);
+  if(juiceStation){
+   if(juiceStation==="crew")operationsUI.open("gaps","juicery");
+   else juiceryUI.open(juiceStation);
+   return;
+  }
   const workshop=this.estate.hit(x,y);
   if(workshop){if(!productionRoom.open(workshop))openBakery("factories",workshop);return;}
   const expansion=this.expansions.hit(x,y);
