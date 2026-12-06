@@ -323,3 +323,62 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 .person-card .operations-actions {justify-content:start;}
 
 .people-workplace-filter {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:8px;}
+
+
+/* Keep the People and Approvals surfaces independent of the base farm button skin. */
+.operations-dialog[data-management-section="workforce"],
+.farm-dialog [data-local-workforce] {
+ --people-panel: #fff7e0;
+ --people-border: #846b39;
+ --people-disabled: #eee2c7;
+ --people-muted-ink: #53472e;
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] .operations-content,
+.operations-dialog[data-management-section="workforce"] > header,
+.farm-dialog [data-local-workforce] .operations-card {
+ background: var(--people-panel);
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] :is(.operations-card, .workforce-slot),
+.farm-dialog [data-local-workforce] .workforce-slot {
+ background: var(--management-cream);
+ border-color: var(--people-border);
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] button:not(.danger):not([aria-pressed="false"]),
+.farm-dialog [data-local-workforce] button:not(.danger) {
+ background: var(--management-avocado);
+ border-color: var(--people-border);
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] button[aria-pressed="false"] {
+ background: var(--people-panel);
+ border-color: var(--people-border);
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] button:disabled:not(.danger),
+.farm-dialog [data-local-workforce] button:disabled:not(.danger) {
+ background: var(--people-disabled);
+ color: var(--people-muted-ink);
+ opacity: 1;
+}
+.operations-dialog[data-management-section="workforce"] :is(summary, .person-role, .person-duty, .operations-badge),
+.farm-dialog [data-local-workforce] :is(summary, .person-role, .person-duty) {
+ color: var(--management-avocado-ink);
+}
+.operations-dialog[data-management-section="workforce"] details > summary,
+.farm-dialog [data-local-workforce] details > summary {
+ background: var(--people-panel);
+ padding: 7px 9px;
+ border: 1px solid var(--people-border);
+ border-radius: 7px;
+}
+.operations-dialog[data-management-section="workforce"] details[open] > summary,
+.farm-dialog [data-local-workforce] details[open] > summary {background: var(--management-avocado);}
+.operations-dialog[data-management-section="workforce"] :is(button, summary, select):focus-visible,
+.farm-dialog [data-local-workforce] :is(button, summary, select):focus-visible {
+ outline: 2px solid var(--management-avocado-ink);
+ outline-offset: 2px;
+}
+.coverage-week {padding-inline-start: 1.25em; margin-block: .4em;}

@@ -199,15 +199,15 @@ function housingCapacity(s){return HOUSE_TIERS[s.farmhouse]?.slots??0;}
 function housingUsed(s){
  const bunk=(key,worker)=>{
   if(!worker?.hired)return false;
-  const resident=s.neighborhood.households[s.operations.workforce.people[key]?.identity];
+  const resident=neighborhood.householdFor(s,s.operations.workforce.people[key]?.identity);
   return !resident||resident.home==="bunk";
  };
  return [...(s.relief||[]).map((worker,index)=>["relief:"+index,worker]),
   ...Object.entries(s.bakery?.staff||{}).map(([id,worker])=>["bakery:"+id,worker])].filter(([key,worker])=>bunk(key,worker)).length+
-  Object.values(s.operations?.workforce?.extra||{}).reduce((total,slots)=>total+Object.values(slots).filter(cover=>!cover.until&&(s.neighborhood.households[cover.identity]?.home||"bunk")==="bunk").length,0)+
+  Object.values(s.operations?.workforce?.extra||{}).reduce((total,slots)=>total+Object.values(slots).filter(cover=>!cover.until&&(neighborhood.householdFor(s,cover.identity)?.home||"bunk")==="bunk").length,0)+
   Object.entries(s.operations?.workforce?.people||{}).filter(([key,person])=>!/^(bakery|relief):/.test(key)&&
-   s.neighborhood.households[person.identity]?.home==="bunk").length+
-  Object.values(s.operations?.workforce?.managers||{}).filter(manager=>!manager.worker&&s.neighborhood.households[manager.identity]?.home==="bunk").length;
+   neighborhood.householdFor(s,person.identity)?.home==="bunk").length+
+  Object.values(s.operations?.workforce?.managers||{}).filter(manager=>!manager.worker&&neighborhood.householdFor(s,manager.identity)?.home==="bunk").length;
 }
 function reliefStatus(s,field,now=s.dayClock){
  if(!fieldOpened(s,field))return "locked";

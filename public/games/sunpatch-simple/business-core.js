@@ -383,7 +383,7 @@ function create(rules){
  }
  function courseBlockers(farm,row,info){
   return [...ops().trainingBlockers(farm,row.key,info.duration),
-   ...(row.status!=="working"?["Employee must be working"]:[]),
+   ...(row.status!=="working"&&!(row.key.startsWith("reserve:")&&row.status==="covering")?["Employee must be working"]:[]),
    ...(info.current.level===2?["Course complete"]:[]),
    ...(info.current.level<2&&info.current.risk===info.next.risk&&info.current.foodRisk===info.next.foodRisk?
     ["No further measured benefit for this employee"]:[])];
@@ -400,8 +400,9 @@ function create(rules){
  }
  function recordTask(farm,key,{value=0,asset="",understaffed=false,action="Completed work"}={}){
   if(key!=="driver")ops().noteAction(farm,key,action);
-  const stats=farm.operations.staff[key];
-  if(stats&&!ops().extraStaff(farm,key)){
+  const substitute=ops().coverIdentity(farm,key);
+  const stats=farm.operations.staff[substitute||key];
+  if(stats&&(substitute||!ops().extraStaff(farm,key))){
    const today=day(farm);
    if(stats.busyDay!==today){
     stats.busyPrior=stats.busyDay===today-1?stats.busyToday||0:0;

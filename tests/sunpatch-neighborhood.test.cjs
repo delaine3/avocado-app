@@ -138,7 +138,7 @@ test("unfunded essentials give a review period and recovery, without surprise di
  const key="bakery:baker",id=ops.person(farm,key).identity;
  assert.ok(lane.move(farm,id,"cottage").ok);
  assert.ok(lane.tick(farm));
- assert.equal(farm.neighborhood.households[id].notice,1);
+ assert.equal(lane.householdFor(farm,id).notice,1);
  assert.equal(lane.workRate(farm,key),1);
  farm.dayClock=4*DAY;lane.tick(farm);
  assert.equal(lane.workRate(farm,key),1.08);
@@ -167,7 +167,7 @@ test("future agency shifts and independent permanent late staff keep distinct sc
  assert.notEqual(overnight.name,evening.name);
  assert.ok(overnight.identity);
  assert.equal(market.status(farm),"working");
- assert.equal(farm.neighborhood.households[overnight.identity].home,"bunk");
+ assert.equal(lane.householdFor(farm,overnight.identity).home,"bunk");
  farm.dayClock=DAY;
  assert.equal(ops.extraStaff(farm,"market"),null);
 });
@@ -368,8 +368,8 @@ test("repeat housing builds have independent upgrades, assignments and upkeep ac
  assert.equal(farm.coins,wallet);
  assert.equal(lane.builtHomes(farm).length,8);
  assert.equal(lane.housingUpkeep(farm),upkeep);
- assert.equal(farm.neighborhood.households[first].home,"cottage");
- assert.equal(farm.neighborhood.households[second].home,"cottage:2");
+ assert.equal(lane.householdFor(farm,first).home,"cottage");
+ assert.equal(lane.householdFor(farm,second).home,"cottage:2");
  assert.deepEqual(bakery.qualifications(farm,"creamOperator"),["cream"]);
 });
 
@@ -502,8 +502,8 @@ test("quality-three capacity expansions admit additional households without chan
  const first=ops.person(farm,"bakery:processor").identity,second=ops.person(farm,"bakery:baker").identity;
  assert.ok(lane.move(farm,first,"cottage").ok);
  // Use a deterministic capacity-saturated district to exercise the exact move blocker.
- farm.neighborhood.households[first].adults=48;
- assert.deepEqual(lane.capacityBlockers(farm,farm.neighborhood.households[second]),["utilities"]);
+ lane.householdFor(farm,first).adults=48;
+ assert.deepEqual(lane.capacityBlockers(farm,lane.householdFor(farm,second)),["utilities"]);
  assert.match(lane.move(farm,second,"cottage:2").message,/needs more places/);
  const before=lane.serviceInfo(farm,"utilities"),quote=lane.expansionQuote(farm,"utilities"),cash=farm.coins;
  assert.ok(lane.expandService(farm,"utilities").ok);
@@ -514,10 +514,10 @@ test("quality-three capacity expansions admit additional households without chan
  assert.ok(after.operating>before.operating);
  assert.ok(lane.expansionQuote(farm,"utilities").price>quote.price);
  assert.ok(lane.move(farm,second,"cottage:2").ok);
- assert.equal(farm.neighborhood.households[first].home,"cottage");
+ assert.equal(lane.householdFor(farm,first).home,"cottage");
  farm=reload(farm);
  assert.equal(lane.serviceInfo(farm,"utilities").capacity,quote.capacity);
- assert.equal(farm.neighborhood.households[second].home,"cottage:2");
+ assert.equal(lane.householdFor(farm,second).home,"cottage:2");
 });
 
 test("administrator ignores old reserves and catches up on essential and optional bills later the same day",()=>{

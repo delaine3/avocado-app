@@ -117,6 +117,7 @@ test("transfers retain qualified staff history; promotions and paid leave change
  const key="bakery:processor",newKey="bakery:creamOperator";
  farm.operations.staff[key].shifts=12;
  farm.business.courses[key]={level:1,until:0};
+ ops.progressDevelopment(farm);
  assert.ok(ops.decideRequest(farm,key+"|transfer","approve").ok);
  assert.equal(ops.person(farm,newKey).name,"Oren");
  assert.equal(farm.operations.staff[newKey].shifts,12);
@@ -667,7 +668,7 @@ test("commuters need advance notice for qualified internal cover; local employee
  assert.ok(bakery.hireStaff(farm,"processor").ok);
  assert.ok(bakery.assignStaff(farm,"processor","cream").ok);
  farm.operations.staff[owner].shifts=9;
- const household=farm.neighborhood.households[ops.person(farm,floater).identity];
+ const household=rules.neighborhood.householdFor(farm,ops.person(farm,floater).identity);
  assert.deepEqual(ops.coverSuggestions(farm,owner).map(candidate=>candidate.key),[floater]);
  household.home="commute";
  assert.equal(ops.coverSuggestions(farm,owner).length,0);
@@ -689,7 +690,7 @@ test("commuting blocks an active-shift transfer while locally housed staff can t
   return farm;
  };
  const key="bakery:processor",farm=setup(),identity=ops.person(farm,key).identity;
- farm.neighborhood.households[identity].home="commute";
+ rules.neighborhood.householdFor(farm,identity).home="commute";
  assert.match(ops.transferEmployee(farm,key,"creamOperator").message,/after the day shift/);
  assert.equal(farm.bakery.staff.creamOperator.hired,false);
  farm.dayClock=evening;
