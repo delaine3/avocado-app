@@ -1,4 +1,5 @@
 export type CloudSave = { save_data: string; revision: number; updated_at: string; schema_version: number };
+type BackupIssue = "quota" | "access" | "write";
 type Attempt = { revision: number; digest: string };
 export type SaveOption = { key: string; label: string; text: string; detail: string; baseRevision?: number; baseUpdatedAt?: string; attempted?: Attempt };
 export type SaveView = {
@@ -6,6 +7,7 @@ export type SaveView = {
   prompt: "loading" | "unavailable" | "conflict" | null;
   options: SaveOption[];
   cloud: CloudSave | null;
+  backupIssue?: BackupIssue;
 };
 type Gateway = {
   read: () => Promise<CloudSave | null>;
@@ -47,8 +49,9 @@ async function fingerprint(text: string) {
 }
 
 export function saveSummary(text: string) {
+  if (text.length > maxSize || (text.length > maxSize / 3 && new TextEncoder().encode(text).length > maxSize)) return null;
   const data = object(text);
-  if (!data || text.length > maxSize || !Number.isSafeInteger(data.version) || Number(data.version) < 1 ||
+  if (!data || !Number.isSafeInteger(data.version) || Number(data.version) < 1 ||
       !Number.isSafeInteger(data.coins) || Number(data.coins) < 0 ||
       !Number.isSafeInteger(data.unlocked) || Number(data.unlocked) < 1 || !Array.isArray(data.plots)) return null;
   return { beds: Number(data.unlocked), coins: Number(data.coins), version: Number(data.version) };
@@ -76,6 +79,8 @@ export class SunpatchSaves {
   private baseUpdatedAt?: string;
   private attempted?: Attempt;
   private cachedPending = true;
+  private backupIssue?: BackupIssue;
+  private mirrorIssue?: BackupIssue;
   private timer?: ReturnType<typeof setTimeout>;
   private pulse?: ReturnType<typeof setInterval>;
 
@@ -102,8 +107,17 @@ export class SunpatchSaves {
     try { return this.getStorage().getItem(key); } catch { return null; }
   }
 
+  private writeBrowser(key: string, text: string): BackupIssue | undefined {
+    try { this.getStorage().setItem(key, text); }
+    catch (error) {
+      const name = (error as { name?: string } | null)?.name;
+      return name === "QuotaExceededError" || name === "NS_ERROR_DOM_QUOTA_REACHED" ? "quota" :
+        name === "SecurityError" || name === "NotAllowedError" ? "access" : "write";
+    }
+  }
+
   private put(key: string, text: string) {
-    try { this.getStorage().setItem(key, text); return true; } catch { return false; }
+    return !this.writeBrowser(key, text);
   }
 
   private remove(key: string) {
@@ -143,7 +157,7 @@ export class SunpatchSaves {
   }
 
   private publish(status: string) {
-    if (!this.disposed) this.display({ status, prompt: this.prompt, options: this.localOptions(true), cloud: this.cloud });
+    if (!this.disposed) this.display({ status, prompt: this.prompt, options: this.localOptions(true), cloud: this.cloud, backupIssue: this.backupIssue ?? this.mirrorIssue });
   }
 
   private rememberCloud(record: CloudSave | null) {
@@ -153,7 +167,7 @@ export class SunpatchSaves {
       const key = this.prefix + "mirror";
       const mirror = object(this.get(key) ?? "");
       if (Number(mirror?.revision ?? 0) <= record.revision) {
-        this.put(key, JSON.stringify({ text: record.save_data, at: Date.parse(record.updated_at), revision: record.revision, updatedAt: record.updated_at }));
+        this.mirrorIssue = this.writeBrowser(key, JSON.stringify({ text: record.save_data, at: Date.parse(record.updated_at), revision: record.revision, updatedAt: record.updated_at }));
       }
     }
   }
@@ -273,9 +287,12 @@ export class SunpatchSaves {
   }
 
   private retainPending() {
-    if (this.pending === null || this.put(this.journal, JSON.stringify({ text: this.pending, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted }))) return true;
-    this.publish("Browser backup is unavailable · export the unsynced copy for recovery");
-    return false;
+    if (this.pending === null) return true;
+    this.backupIssue = this.writeBrowser(this.journal, JSON.stringify({
+      text: this.pending, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted,
+    }));
+    this.cachedPending = !this.backupIssue;
+    return this.cachedPending;
   }
 
   private markArchived(key: string, expected: string) {
@@ -284,7 +301,7 @@ export class SunpatchSaves {
     // Preserve the previous backup if an active tab changes its journal again.
     const archive = key.replace(":pending:", ":archive:");
     const previous = this.get(archive);
-    if (previous !== null && previous !== entry && !this.put(archive + ":" + Date.now(), previous)) return;
+    if (previous !== null && object(previous)?.text !== expected && !this.put(archive + ":" + Date.now(), previous)) return;
     if (this.put(archive, entry) && key === this.journal) this.remove(key);
   }
 
@@ -296,7 +313,10 @@ export class SunpatchSaves {
   }
 
   private archiveLocal(copies: SaveOption[]) {
-    if (!this.retainPending()) return false;
+    if (!this.retainPending()) {
+      this.publish("Browser backup unavailable · export this session before switching saves");
+      return false;
+    }
     for (const copy of copies) {
       if (copy.key.startsWith(this.prefix + "pending:")) this.markArchived(copy.key, copy.text);
       if (copy.key === this.legacy) this.preserveOriginalIfMatching(copy.text);
@@ -312,7 +332,10 @@ export class SunpatchSaves {
       this.publish("A starter farm cannot replace the expanded account estate");
       return;
     }
-    if (selected && !this.retainPending()) return;
+    if (selected && !this.retainPending()) {
+      this.publish("Browser backup unavailable · export this session before switching saves");
+      return;
+    }
     const result = await this.gateway.write(option.text, this.cloud?.revision ?? 0, selected);
     if (this.disposed) return;
     if (!result) {
@@ -333,21 +356,25 @@ export class SunpatchSaves {
   }
 
   checkpoint(text: string) {
-    if (!this.live || this.disposed || !saveSummary(text) || text === (this.pending ?? this.baseline)) return;
+    if (!this.live || this.disposed) return false;
+    if (text === (this.pending ?? this.baseline)) return true;
+    if (!saveSummary(text)) return false;
     const alreadyPending = this.pending !== null;
-    const priorCache = this.cachedPending;
+    const priorIssue = this.backupIssue;
     this.pending = text;
-    this.cachedPending = this.put(this.journal, JSON.stringify({ text, at: Date.now(), baseRevision: this.baseRevision, baseUpdatedAt: this.baseUpdatedAt, attempted: this.attempted }));
+    this.retainPending();
     if (this.prompt === "conflict") {
-      this.publish(this.cachedPending ? "Sync paused · progress kept in this browser" : "Browser backup unavailable · keep this page open");
-      return;
+      if (!alreadyPending || priorIssue !== this.backupIssue) this.publish(this.cachedPending ?
+        "Sync paused · progress kept in this browser" : "Browser backup unavailable · keep this page open");
+      return true;
     }
-    if (!alreadyPending || priorCache !== this.cachedPending) {
+    if (!alreadyPending || priorIssue !== this.backupIssue) {
       this.publish(!this.online() ? this.offlineStatus() :
         this.cachedPending ? "Saving…" : "Browser backup unavailable · keep this page open");
     }
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), pause);
+    return true;
   }
 
   private offlineStatus() {
@@ -385,7 +412,11 @@ export class SunpatchSaves {
 
   async flush() {
     if (this.busy || this.disposed || !this.live || this.prompt === "conflict" || this.pending === null) return;
-    if (!this.online()) { this.publish(this.offlineStatus()); return; }
+    if (!this.online()) {
+      if (!this.cachedPending) this.retainPending();
+      this.publish(this.offlineStatus());
+      return;
+    }
     this.busy = true;
     const submitted = this.pending;
     this.publish("Saving…");
@@ -427,6 +458,8 @@ export class SunpatchSaves {
           return;
         }
       }
+      // An acknowledged journal is redundant. Release its space before replacing the offline mirror.
+      if (this.pending === submitted) this.remove(this.journal);
       this.rememberCloud({ ...result, save_data: submitted });
       this.attempted = undefined;
       this.baseline = submitted;
@@ -434,7 +467,8 @@ export class SunpatchSaves {
       this.baseUpdatedAt = this.cloud?.updated_at;
       if (this.pending === submitted) {
         this.pending = null;
-        this.remove(this.journal);
+        this.cachedPending = true;
+        this.backupIssue = undefined;
         this.publish("Saved to account");
       } else {
         this.retainPending();

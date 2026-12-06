@@ -306,3 +306,80 @@ test("a live conflict preserves checkpoints made during review and does not rest
   assert.equal(b.launched.at(-1), estate(44000));
   assert.ok(b.view.options.some(copy => copy.text === estate(36000) && copy.label === "Preserved browser copy"));
 });
+
+test("quota failures preserve the previous journal and keep the latest complete farm available", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  first.setOnline(false);
+  const journal = "avolog-sunpatch-recovery:a:pending:one";
+  assert.equal(first.sync.checkpoint(estate(51000)), true);
+  const durable = storage[journal];
+  let blocked = true;
+  Object.defineProperty(storage, "setItem", { value(key, text) {
+    if (blocked && key === journal) throw new DOMException("Full", "QuotaExceededError");
+    this[key] = text;
+  }});
+  assert.equal(first.sync.checkpoint(estate(52000)), true);
+  assert.equal(first.view.backupIssue, "quota");
+  assert.equal(storage[journal], durable);
+  assert.equal(first.sync.checkpoint('{"version":19, "coins":'), false);
+  await first.sync.flush();
+  assert.equal(first.view.options.find(option => option.label === "This session").text, estate(52000));
+  assert.equal(gateway.record.save_data, estate());
+  blocked = false;
+  await first.sync.flush();
+  assert.equal(first.view.backupIssue, undefined);
+  assert.equal(JSON.parse(storage[journal]).text, estate(52000));
+  first.setOnline(true);
+  await first.sync.flush();
+  assert.equal(gateway.record.save_data, estate(52000));
+  const reloaded = session(t, gateway, storage, "reload");
+  await reloaded.sync.load();
+  assert.deepEqual(reloaded.launched, [estate(52000)]);
+});
+
+test("blocked browser storage is distinguishable from a failed account write", async t => {
+  const gateway = server(estate());
+  const sync = new SunpatchSaves("a", "blocked", () => {
+    throw new DOMException("Blocked", "SecurityError");
+  }, gateway, () => true, view => { lastView = view; }, () => {});
+  let lastView;
+  t.after(() => sync.close());
+  await sync.load();
+  gateway.write = async () => { throw new Error("Network failed"); };
+  assert.equal(sync.checkpoint(estate(53000)), true);
+  await sync.flush();
+  assert.equal(lastView.backupIssue, "access");
+  assert.match(lastView.status, /sync failed/i);
+  assert.equal(lastView.options.find(option => option.label === "This session").text, estate(53000));
+  assert.equal(gateway.record.save_data, estate());
+});
+
+test("checkpoints larger than the server byte limit cannot replace a valid pending save", async t => {
+  const first = session(t, server(estate()));
+  await first.sync.load();
+  assert.equal(first.sync.checkpoint(estate(51000)), true);
+  const oversized = JSON.stringify({ ...JSON.parse(estate(52000)), note: "🌱".repeat(270000) });
+  assert.ok(oversized.length < 1_048_576);
+  assert.equal(first.sync.checkpoint(oversized), false);
+  assert.equal(first.view.options.find(option => option.label === "This session").text, estate(51000));
+});
+
+test("successful account sync still reports when the offline mirror cannot be written", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  Object.defineProperty(storage, "setItem", { value(key, value) {
+    if (key.endsWith(":mirror")) throw new DOMException("Full", "QuotaExceededError");
+    this[key] = value;
+  }});
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  assert.equal(first.view.backupIssue, "quota");
+  first.sync.checkpoint(estate(54000));
+  await first.sync.flush();
+  assert.equal(first.view.status, "Saved to account");
+  assert.equal(first.view.backupIssue, "quota");
+  assert.equal(gateway.record.save_data, estate(54000));
+});

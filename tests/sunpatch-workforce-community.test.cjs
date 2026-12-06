@@ -278,3 +278,38 @@ test("removing one employed housemate keeps the other resident, the home and the
  assert.equal(lane.demand(farm).people,1);
  assert.equal(lane.vacancies(farm,"orchard"),0);
 });
+
+test("a workforce read shares one roster and refreshes after an employment change",()=>{
+ const farm=estate();
+ let before;
+ ops.withRoster(farm,()=>{
+  before=ops.roster(farm);
+  assert.equal(ops.withRoster(farm,()=>ops.roster(farm)),before);
+  assert.equal(before.find(row=>row.key==="market").worker.hired,false);
+ });
+ assert.ok(market.hire(farm).ok);
+ ops.withRoster(farm,()=>{
+  assert.notEqual(ops.roster(farm),before);
+  assert.equal(ops.roster(farm).find(row=>row.key==="market").worker.hired,true);
+ });
+});
+
+test("household service and occupancy reads refresh after a resident moves",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ const who=solo(farm,"market","commute");
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ const read=()=>ops.withRoster(farm,()=>lane.withSnapshot(farm,()=>{
+  const group=lane.active(farm);
+  assert.equal(lane.active(farm),group);
+  const utilities=lane.serviceInfo(farm,"utilities");
+  assert.equal(lane.serviceInfo(farm,"utilities"),utilities);
+  assert.equal(utilities.used,lane.demand(farm).people);
+  return utilities;
+ }));
+ const before=read();
+ lane.householdFor(farm,who).allowance=30;
+ assert.ok(lane.move(farm,who,"cottage").ok);
+ assert.equal(read().used,before.used+1);
+ assert.equal(lane.vacancies(farm,"cottage"),0);
+});

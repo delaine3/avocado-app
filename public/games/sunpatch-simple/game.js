@@ -299,10 +299,33 @@ marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
 }
+let nextCheckpoint=0,checkpointTimer,checkpointRejected=false;
+function captureCheckpoint(){
+ clearTimeout(checkpointTimer);checkpointTimer=undefined;
+ if(!gameReady||gameFailed)return;
+ try{
+  const text=JSON.stringify({...state,resetId});
+  const submit=window.parent.sunpatchCheckpoint;
+  if(submit){
+   if(!submit(window,managedRun,text))throw new Error("Checkpoint was rejected");
+   checkpointRejected=false;
+   if(scene)scene.daySavedAt=state.dayClock;
+  }
+ }catch(error){
+  if(!checkpointRejected&&document.visibilityState!=="hidden"){
+   console.error("Sunpatch could not capture a checkpoint",error);
+   feedback("Could not capture a new save. Your last complete save is still available in Settings.",5000);
+   checkpointRejected=true;
+  }
+ }
+ nextCheckpoint=performance.now()+1000;
+}
+if(managed)window.sunpatchCapture=()=>captureCheckpoint();
 function save(){
  if(managed){
-  if(gameReady&&!gameFailed&&window.parent.sunpatchCheckpoint?.(window,managedRun,JSON.stringify({...state,resetId}))&&scene)
-   scene.daySavedAt=state.dayClock;
+  const remaining=nextCheckpoint-performance.now();
+  if(remaining<=0)captureCheckpoint();
+  else checkpointTimer??=setTimeout(captureCheckpoint,remaining);
   return;
  }
  // A tab with in-flight farm actions must not restore a save another tab reset.
@@ -735,7 +758,10 @@ window.addEventListener("message",e=>{
  const next=id?"avolog-sunpatch-simple-"+id+"-v1":"avolog-sunpatch-simple-guest-v1";
  if(next!==key)openSaved(next);
 });
-window.addEventListener("pagehide",()=>{if(scene&&scene.daySavedAt!==state.dayClock)save();});
+window.addEventListener("pagehide",()=>{
+ if(managed){if(checkpointTimer!==undefined||scene&&scene.daySavedAt!==state.dayClock)captureCheckpoint();}
+ else if(scene&&scene.daySavedAt!==state.dayClock)save();
+});
 window.addEventListener("storage",e=>{if(!managed&&e.key===key)openSaved(key);});
 STAGE.addEventListener("contextmenu",e=>e.preventDefault());
 const controlsResize=new ResizeObserver(()=>{

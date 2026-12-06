@@ -8,6 +8,7 @@ import { SunpatchSaves, saveSummary, type CloudSave, type SaveView } from "../li
 type Launch = { account: string; run: string; text: string | null; canvas: boolean };
 type CheckpointWindow = Window & {
   sunpatchCheckpoint?: (sender: Window, run: string, text: string) => boolean;
+  sunpatchCapture?: () => void;
 };
 
 const loading: SaveView = { status: "Checking account save…", prompt: "loading", options: [], cloud: null };
@@ -89,13 +90,16 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     const owner = window as CheckpointWindow;
     owner.sunpatchCheckpoint = (sender, run, raw) => {
       if (active.current?.account !== accountId || sender !== frame.current?.contentWindow || run !== active.current?.run) return false;
-      if (!saveSummary(raw)) return false;
+      if (!saves.checkpoint(raw)) return false;
       latest.current = raw;
-      saves.checkpoint(raw);
       return true;
     };
     const reconnect = () => saves.reconnect();
-    const checkpointOnHide = () => { if (document.visibilityState === "hidden") void saves.flush(); };
+    const checkpointOnHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      (frame.current?.contentWindow as CheckpointWindow | null)?.sunpatchCapture?.();
+      void saves.flush();
+    };
     document.addEventListener("visibilitychange", checkpointOnHide);
     window.addEventListener("online", reconnect);
     window.addEventListener("offline", reconnect);
@@ -169,6 +173,11 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     return () => { document.body.style.overflow = priorOverflow; };
   }, [expanded]);
 
+  function exportCurrentSession() {
+    (frame.current?.contentWindow as CheckpointWindow | null)?.sunpatchCapture?.();
+    if (latest.current) download(latest.current, "current");
+  }
+
   async function exportOriginalAccountSave() {
     setArchiveStatus("Looking for the original account save…");
     const { data, error } = await supabase.from("sunpatch_save_backups").select("save_data")
@@ -196,6 +205,9 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
             Real plants ({realPlantCount})
           </Link>}
           <span role="status" className="max-w-48 font-medium">{view.status}</span>
+          {launch && view.backupIssue && <button className={control} type="button" onClick={exportCurrentSession}>
+            Export current session
+          </button>}
           {launch && view.prompt === "conflict" && !recovery &&
             <button className={control} type="button" onClick={() => setRecovery(true)}>Review save conflict</button>}
           {launch?.canvas && <span className="font-medium">Compatibility graphics</span>}
@@ -213,6 +225,11 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
       {(recovery || (!launch && view.prompt) || rendererIssue) && <section id="sunpatch-save-recovery"
         aria-label="Sunpatch save recovery"
         className="max-h-[48dvh] shrink-0 overflow-auto border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-3 text-sm text-[#293c27]">
+        {view.backupIssue && <p role="alert" className="mb-2 font-semibold">
+          {view.backupIssue === "quota" ? "Browser storage is full." : view.backupIssue === "access" ?
+            "The browser blocked access to local storage." : "The browser rejected the backup write."}
+          {" "}You can export the current session to keep a copy outside browser storage.
+        </p>}
         {view.prompt === "conflict" && <p className="mb-2 font-semibold">These saves have diverged. Choose which farm to continue. Other copies stay available in recovery.</p>}
         {view.prompt === "unavailable" && <p className="mb-2">Account sync could not confirm your save. You can retry or open a browser copy offline.</p>}
         {rendererIssue && <div role="alert" className="mb-2 flex flex-wrap items-center gap-2">
@@ -253,7 +270,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
               {view.options.map((option, index) => <li key={option.key} className="flex flex-wrap items-center gap-2 py-1">
                 <span><strong>{option.label}</strong> · {description(option.text)}{option.detail ? " · " + option.detail : ""}
                   {option.baseRevision ? " · Based on revision " + option.baseRevision : ""}</span>
-                <button className={control} type="button" onClick={() => download(option.text, "browser-" + (index + 1))}>
+                <button className={control} type="button" onClick={() => option.label === "This session" ? exportCurrentSession() : download(option.text, "browser-" + (index + 1))}>
                   Export {option.label.toLowerCase()}
                 </button>
                 {saveSummary(option.text) && view.prompt === "conflict" && option.text !== view.cloud?.save_data &&
@@ -263,9 +280,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
               </li>)}
             </ul>
             {recovery && !view.prompt && <div className="flex flex-wrap gap-2">
-              <button className={control} type="button" onClick={() => {
-                if (latest.current) download(latest.current, "current");
-              }} disabled={!launch?.text && !view.cloud && !view.options.some(option => option.label === "This session")}>Export current session</button>
+              <button className={control} type="button" onClick={exportCurrentSession} disabled={!launch?.text && !view.cloud && !view.options.some(option => option.label === "This session")}>Export current session</button>
               {view.options.some(option => option.text !== view.cloud?.save_data && saveSummary(option.text)) &&
                 <button className={control} type="button" onClick={() => void controller.current?.review()}>Review recovery copies</button>}
             </div>}
@@ -275,7 +290,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
         key={launch.run}
         ref={frame}
         title="Sunpatch Farm"
-        src="/games/sunpatch-simple/index.html?managed=1&v=estate-diagnostics-1"
+        src="/games/sunpatch-simple/index.html?managed=1&v=management-performance-1"
         onLoad={initialize}
         className={expanded
           ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"
