@@ -218,5 +218,32 @@ new MutationObserver(records=>{
  }
  if(changed){if(balance!==undefined)wallet(balance);staffing(coverage,gaps);}
 }).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
-window.SunpatchPolish={wallet,staffing,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
+ // Keep local staffing controls in place while employee activity refreshes.
+ function syncControls(current,next){
+  const key=node=>node.nodeType===1?[node.tagName,node.dataset.item,node.dataset.detailKey,node.dataset.op,node.dataset.value,node.dataset.press,node.dataset.input].join("|"):String(node.nodeType);
+  const children=[...next.childNodes];
+  for(const [index,child] of children.entries()){
+   let existing=current.childNodes[index];
+   if(!existing){current.append(child);continue;}
+   if(key(existing)!==key(child)){
+    const lookup=child.nodeType===1&&(child.dataset.item||child.dataset.press||child.dataset.input)?
+     [...current.childNodes].slice(index+1).find(node=>key(node)===key(child)):null;
+    if(lookup){current.insertBefore(lookup,existing);existing=lookup;}
+    else{
+     if(existing.nodeType===1&&existing.dataset.item)current.insertBefore(child,existing);
+     else existing.replaceWith(child);
+     continue;
+    }
+   }
+   if(child.nodeType!==1){
+    if(existing.nodeValue!==child.nodeValue)existing.nodeValue=child.nodeValue;
+    continue;
+   }
+   for(const {name} of [...existing.attributes])if(name!=="open"&&!child.hasAttribute(name))existing.removeAttribute(name);
+   for(const {name,value} of [...child.attributes])if(name!=="open"&&existing.getAttribute(name)!==value)existing.setAttribute(name,value);
+   syncControls(existing,child);
+  }
+  while(current.childNodes.length>children.length)current.lastChild.remove();
+ }
+window.SunpatchPolish={wallet,staffing,syncControls,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
 })();

@@ -2,7 +2,15 @@
 (function(root){
 "use strict";
 const catalog=root.SunpatchJuicery;
-const SITE={x:1843,y:449,left:1757,right:1939,top:305,bottom:491};
+const SITE={x:1792,y:414,left:1648,right:1977,top:228,bottom:461};
+const WIDTHS=[0,202,231,246,255];
+const DOOR={x:SITE.x-53,y:SITE.y+11};
+const LOADING={x:SITE.x+104,y:SITE.y+23};
+const CREW={x:SITE.x-105,y:SITE.y+19};
+function preload(scene){
+ scene.load.image("juicery-annex","/games/sunpatch-simple/sprites/juicery-annex.webp");
+ scene.load.image("juicery-building","/games/sunpatch-simple/sprites/juicery-building.webp");
+}
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const fruitColors={grape:0x8b547f,kiwi:0xa18440,peach:0xf08b63,cherry:0xb13959,apple:0xcb4b43,orange:0xe58a34};
 function renderBlock(g,x,y,id,stage,level){
@@ -45,79 +53,68 @@ function blockTexture(scene,id,stage,level){
  return key;
 }
 function create(scene){
- const art=scene.add.graphics().setDepth(SITE.y),status=scene.add.graphics().setDepth(SITE.y+2);
- const title=scene.add.text(SITE.x,SITE.y-81,"JUICERY",{
-  fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"15px",color:"#f7f4cd"
- }).setOrigin(.5).setDepth(SITE.y+3);
+ const yard=scene.add.graphics().setDepth(-25),status=scene.add.graphics().setDepth(SITE.y+3);
+ const building=scene.add.image(SITE.x,SITE.y,"juicery-building").setOrigin(.5,1).setDepth(SITE.y).setVisible(false);
+ const annex=scene.add.image(SITE.x+105,SITE.y-11,"juicery-annex").setOrigin(.5,1).setDepth(SITE.y-1).setVisible(false);
+ const title=scene.add.text(SITE.x,SITE.y+4,"",{
+  fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"14px",color:"#fff6d8",stroke:"#30412d",strokeThickness:4
+ }).setOrigin(.5,0).setDepth(SITE.y+2);
  let lastTier=-1,lastActive=null,lastFrame=0;
  function paint(level){
-  const {x,y}=SITE;art.clear();
-  art.fillStyle(0x596f47,.35).fillRoundedRect(x-83,y-17,175,59,16);
-  art.fillStyle(0xb99567).fillRoundedRect(x-78,y-14,165,48,10);
-  art.fillStyle(0xe4c491).fillRoundedRect(x-76,y-13,159,42,8);
-  for(let i=0;i<6;i++)art.lineStyle(1,0xb99266).lineBetween(x-67+i*28,y-2,x-67+i*28,y+22);
-  if(!level){
-   art.lineStyle(2,0x9c6d4b).strokeRoundedRect(x-73,y-54,146,49,8);
-   art.fillStyle(0x8b543a).fillRoundedRect(x-45,y-93,90,23,5);
-   return;
+  const {x,y}=SITE,width=WIDTHS[level]||208;
+  yard.clear().fillStyle(0x51694b,.22).fillEllipse(x,y-1,width+12,35);
+  yard.fillStyle(0xad9370,.95).fillRoundedRect(x-width*.5,y-11,width,49,11);
+  yard.fillStyle(0xd7c39e).fillRoundedRect(x-width*.5+3,y-10,width-6,44,9);
+  for(let i=0;i<Math.floor(width/24);i++){
+   const left=x-width*.5+10+i*24;
+   yard.lineStyle(1,0xae9473,.55).lineBetween(left,y+8,left+6,y+29);
   }
-  art.fillStyle(0x526241).fillRoundedRect(x-70,y-78,130,73,8);
-  art.fillStyle(0xd6cb9e).fillRoundedRect(x-67,y-75,124,66,6);
-  art.fillStyle(0xffebbd).fillRoundedRect(x-61,y-72,110,58,4);
-  art.fillStyle(0x485f3d).fillTriangle(x-77,y-72,x-55,y-116,x+49,y-116).fillTriangle(x-77,y-72,x+49,y-116,x+70,y-72);
-  art.fillStyle(0x8da256).fillTriangle(x-74,y-75,x-55,y-113,x+48,y-113).fillTriangle(x-74,y-75,x+48,y-113,x+66,y-75);
-  for(let i=0;i<5;i++)art.lineStyle(2,0xabbb74).lineBetween(x-57+i*21,y-106,x-65+i*28,y-78);
-  art.fillStyle(0x465d3c).fillRoundedRect(x-46,y-93,91,23,5);
-  art.lineStyle(2,0xd8df8e).strokeRoundedRect(x-46,y-93,91,23,5);
-  for(const shift of [-43,-10,23]){
-   art.fillStyle(0x854f39).fillRoundedRect(x+shift-9,y-64,24,24,4);
-   art.fillStyle(0x75adaa).fillRoundedRect(x+shift-6,y-61,18,17,3);
-   art.lineStyle(2,0xd9f3d9).lineBetween(x+shift+1,y-60,x+shift-4,y-47);
-  }
-  for(const side of [-1,1]){
-   const dx=x+side*66;
-   art.fillStyle(0x5d7951).fillEllipse(dx,y-10,21,16).fillEllipse(dx+5,y-19,13,19);
-   art.fillStyle(0x8ba359).fillEllipse(dx-2,y-14,15,10);
-  }
-  art.fillStyle(0x80543f).fillRoundedRect(x-28,y-33,50,24,3);
-  art.fillStyle(0x343c38).fillRect(x-25,y-30,44,19);
-  art.lineStyle(6,0x9e6242).lineBetween(x+43,y-46,x+86,y-46).lineBetween(x+85,y-46,x+85,y-24);
-  art.lineStyle(2,0xe5a663).lineBetween(x+43,y-47,x+85,y-47);
-  for(let i=0;i<Math.min(3,level);i++){
-   const cx=x+55+i*13,bottom=y-8-i*2;
-   art.fillStyle(0x426868).fillRoundedRect(cx-7,bottom-29,14,30,6);
-   art.fillStyle(0x83b8ae).fillRoundedRect(cx-5,bottom-27,9,22,4);
-   art.fillStyle(0xc9dccc).fillEllipse(cx,bottom-25,13,5);
-  }
-  for(const shift of [-73,-53,31,51]){
-   art.fillStyle(0x8c573d).fillRoundedRect(x+shift,y-4,17,13,3);
-   art.lineStyle(2,0xe4b77d).strokeRect(x+shift+2,y-1,13,8);
-   for(const color of [0xc26245,0xf1a745,0xab665d])
-    art.fillStyle(color).fillCircle(x+shift+5+(color%7),y-4,4);
-  }
+  yard.fillStyle(0xe7daba).fillRoundedRect(DOOR.x-15,y+1,32,26,4);
+  yard.fillStyle(0xbb9b71).fillRoundedRect(LOADING.x-21,LOADING.y-10,42,21,5);
+  yard.fillStyle(0xb49f76).fillRoundedRect(CREW.x-18,CREW.y-10,35,20,4);
+  if(level>=3)yard.fillStyle(0xceba91).fillRoundedRect(x+62,y-14,level===4?122:99,50,8);
+  if(level>=2)yard.fillStyle(0xe8d1a0).fillRoundedRect(x+42,y+34,91,8,4);
   if(level>=3){
-   art.fillStyle(0x46594f).fillRoundedRect(x+17,y+8,66,9,3);
-   for(let i=0;i<5;i++)art.fillStyle(level===4?0x89c4af:0xffc374).fillRoundedRect(x+21+i*12,y+2,5,11,2);
+   for(let i=0;i<level;i++){
+    const bx=LOADING.x-43+i*15,by=y+20+(i%2)*9;
+    yard.fillStyle(0x836845).fillRoundedRect(bx,by,13,10,2).fillStyle(0xbfa56e).fillRoundedRect(bx+1,by+1,11,4,2);
+   }
   }
+  building.setVisible(Boolean(level));
+  if(level)building.setScale(width/building.width);
+  annex.setVisible(level>=3);
+  if(level>=3)annex.setScale((level===4?156:128)/annex.width);
+  title.setText(level?["","Juice Shed","Sunpatch Juicery","Bottling Hall","Cold Press Works"][level]:"Juicery site");
  }
  return {
   update(farm,time){
    const available=farm.unlocked>12,level=farm.juicery.tier,active=Boolean(farm.juicery.job||farm.juicery.run);
-   if(!available){art.setVisible(false);title.setVisible(false);status.setVisible(false);return;}
-   art.setVisible(true);title.setVisible(true);status.setVisible(true);
-   if(lastTier!==level){lastTier=level;paint(level);title.setText(level?"JUICERY":"JUICERY SITE");}
+   if(!available){yard.setVisible(false);building.setVisible(false);annex.setVisible(false);title.setVisible(false);status.setVisible(false);return;}
+   yard.setVisible(true);building.setVisible(Boolean(level));annex.setVisible(level>=3);title.setVisible(true);status.setVisible(true);
+   if(lastTier!==level){lastTier=level;paint(level);}
    if(active!==lastActive||active&&!motion.matches&&time>=lastFrame){
-    status.clear();lastActive=active;lastFrame=time+150;
+    status.clear();lastActive=active;lastFrame=time+160;
     if(active){
-     const point=motion.matches?0:(time%1800)/1800;
-     status.fillStyle(0xffd36c,.86).fillCircle(SITE.x+43+41*point,SITE.y-46,4);
-     status.fillStyle(0xffcc83,.7).fillCircle(SITE.x-20,SITE.y-23,4);
+     const progress=motion.matches?.3:(time%1600)/1600;
+     status.fillStyle(0xffd76a,.72).fillCircle(LOADING.x-10+progress*24,LOADING.y-35,2.9);
     }
    }
   },
-  hit(farm,x,y){return farm.unlocked>12&&x>=SITE.left&&x<=SITE.right&&y>=SITE.top&&y<=SITE.bottom;},
-  blocked(farm,x,y){return farm.juicery.tier&&x>SITE.x-64&&x<SITE.x+83&&y>SITE.y-43&&y<SITE.y-9;}
+  hit(farm,x,y){
+   if(farm.unlocked<=12||x<SITE.left||x>SITE.right||y<SITE.top||y>SITE.bottom)return "";
+   if(farm.juicery.tier&&y>SITE.y){
+    if(Math.abs(x-LOADING.x)<22&&Math.abs(y-LOADING.y)<14)return "stock";
+    if(Math.abs(x-CREW.x)<18&&Math.abs(y-CREW.y)<13)return "crew";
+   }
+   return "press";
+  },
+  blocked(farm,x,y){
+   const width=WIDTHS[farm.juicery.tier];
+   const main=width>0&&Math.abs(x-SITE.x)<width*.47&&y>SITE.y-41&&y<SITE.y-2;
+   const wing=farm.juicery.tier>=3&&x>SITE.x+100&&x<SITE.x+(farm.juicery.tier===4?177:163)&&y>SITE.y-44&&y<SITE.y-12;
+   return main||wing;
+  }
  };
 }
-root.SunpatchJuiceryScene={create,blockTexture,SITE};
+root.SunpatchJuiceryScene={create,preload,blockTexture,SITE,DOOR,LOADING,CREW};
 })(window);

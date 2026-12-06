@@ -752,11 +752,11 @@ function payPlanters(s,now=s.dayClock){
 function planterAssignment(s,field){
  const cover=operations.extraStaff(s,"planter:"+field);
  // Agency leave cover staffs the station and follows the field's existing crop plan.
- return Array.isArray(cover?.crops)?cover:s.planters[field];
+ return cover&&Number.isInteger(cover.bedCursor)?cover:s.planters[field];
 }
 function nextPlanterCrop(s,index,worker){
  const {cursor=0}=worker,field=plotField(index);
- const crops=worker===s.planters[field]?fieldPlan(s,field):worker.crops;
+ const crops=worker.crops&&worker!==s.planters[field]?worker.crops:fieldPlan(s,field);
  for(let offset=0;offset<crops.length;offset++){
   const slot=(cursor+offset)%crops.length,id=crops[slot];
   if(plantingEligibility(s,index,id).ok)return {id,slot};
@@ -782,7 +782,7 @@ function performPlanterAction(s,field,index,now=Date.now()){
  if(!choice)return {ok:false};
  const planted=plotAction(s,index,now,choice.id);
  if(planted.ok){
-  worker.cursor=(choice.slot+1)%(worker===s.planters[field]?fieldPlan(s,field):worker.crops).length;
+  worker.cursor=(choice.slot+1)%(worker.crops&&worker!==s.planters[field]?worker.crops:fieldPlan(s,field)).length;
   worker.bedCursor=(index-FIELDS[field].start+1)%STARTER_TOTAL;
   business.recordTask(s,"planter:"+field,{value:planted.spent,action:"Planted "+CROPS[choice.id].name});
  }

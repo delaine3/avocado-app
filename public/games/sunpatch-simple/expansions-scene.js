@@ -12,10 +12,11 @@
  const house={x:405,y:501};
  const pens={dairy:{left:3010,right:3280,top:285,bottom:445},coop:{left:3345,right:3595,top:285,bottom:445}};
  const trailerColors=[0xffffff,0xffe0b7,0xcfdec2,0x9ec6cc,0xe2ba9d];
- const trailerSpacing=87;
+ const trailerSpacing=103, trailerArt="orchard-trailer";
 
  function preload(scene){
   const sprites="/games/sunpatch-simple/sprites/";
+  scene.load.image(trailerArt,sprites+"orchard-trailer.webp");
   scene.load.atlas(art,sprites+"expansion_frames.webp",sprites+"expansion_frames.json");
  }
 
@@ -148,13 +149,13 @@
 
  function appendTrail(trail,x,y,dx,dy){
   const last=trail[0];
-  if(!last||Math.hypot(x-last.x,y-last.y)>95){
+  if(!last||Math.hypot(x-last.x,y-last.y)>124){
    trail.length=0;
-   trail.push({x,y},{x:x-dx*410,y:y-dy*410});
+   trail.push({x,y},{x:x-dx*710,y:y-dy*710});
    return;
   }
-  if(Math.hypot(x-last.x,y-last.y)>=8)trail.unshift({x,y});
-  if(trail.length>70)trail.length=70;
+  if(Math.hypot(x-last.x,y-last.y)>=5)trail.unshift({x,y});
+  if(trail.length>146)trail.length=146;
  }
 
  function towPoint(trail,lead,distance){
@@ -164,12 +165,12 @@
    const length=Math.hypot(dx,dy);
    if(length>=distance){
     const fraction=distance/length;
-    return {x:previous.x+dx*fraction,y:previous.y+dy*fraction,flip:dx>0};
+    return {x:previous.x+dx*fraction,y:previous.y+dy*fraction,dx:dx/length,dy:dy/length};
    }
    distance-=length;
    previous=current;
   }
-  return {x:previous.x+distance,y:previous.y,flip:true};
+  return {x:previous.x+distance,y:previous.y,dx:1,dy:0};
  }
 
  class ExpansionScenery{
@@ -221,11 +222,14 @@
    this.tow=scene.add.graphics().setDepth(-40);
    this.trail=[];
    this.trailers=trailerColors.map((color,index)=>{
-    const sprite=scene.add.image(0,0,art,"trailer").setOrigin(.5,298/320).setTint(color)
-     .setDisplaySize(94+index*6,94+index*6).setVisible(false);
-    const shadow=scene.add.ellipse(0,0,84+index*6,17,0x53623c,.24).setVisible(false);
-    const cargo=Array.from({length:2},()=>scene.add.image(0,0,"carrotArt",7).setOrigin(.5,.9).setVisible(false));
-    return {sprite,shadow,cargo};
+    const size=105+index*5;
+    const sprite=scene.add.image(0,0,trailerArt).setOrigin(.51,.96).setVisible(false);
+    const rail=scene.add.image(0,0,trailerArt).setOrigin(.51,.96).setVisible(false);
+    const railTop=Math.round(rail.height*.33);
+    rail.setCrop(0,railTop,rail.width,rail.height-railTop);
+    const shadow=scene.add.ellipse(0,0,size*.80,12,0x35452b,.27).setVisible(false);
+    const cargo=Array.from({length:3},()=>scene.add.image(0,0,"carrotArt",7).setOrigin(.5,.88).setVisible(false));
+    return {sprite,rail,shadow,cargo,size,flip:false};
    });
    this.key="";
    this.lastMist=-Infinity;
@@ -321,50 +325,69 @@
 
   drawTrailers(farm){
    const count=farm.carrier===4?farm.trailers:0;
-   const next=this.tow.clear();
-   if(!count){this.trailers.forEach(view=>this.hideTrailer(view));return;}
+   const tow=this.tow.clear();
+   if(!count){this.trail.length=0;this.trailers.forEach(view=>this.hideTrailer(view));return;}
    const scene=this.scene,driving=scene.vehicleActive;
    const lead=driving?{x:scene.heroX,y:scene.heroY}:scene.vehicleParkedAt;
    if(driving){
-    const goal=scene.route?.[0];
-    const dx=(goal?.x??lead.x+1)-lead.x,dy=(goal?.y??lead.y)-lead.y;
-    const length=Math.hypot(dx,dy)||1;
-    appendTrail(this.trail,lead.x,lead.y,dx/length,dy/length);
-   }else this.trail.length=0;
-   const marketParking=lead.x>950&&lead.x<1100;
-   const parkedDirection=marketParking?-1:1;
-   let previous=lead;
-   let capacity=farmRules.CARRIERS[4].capacity;
-   const crops=Object.entries(farm.loadedByCrop).filter(([,quantity])=>quantity>0).map(([crop])=>crop);
+    const last=this.trail[0],goal=scene.route?.[0];
+    const vx=last&&Math.hypot(lead.x-last.x,lead.y-last.y)>1?lead.x-last.x:(goal?.x??lead.x+1)-lead.x;
+    const vy=last&&Math.hypot(lead.x-last.x,lead.y-last.y)>1?lead.y-last.y:(goal?.y??lead.y)-lead.y;
+    const length=Math.hypot(vx,vy)||1;
+    appendTrail(this.trail,lead.x,lead.y,vx/length,vy/length);
+   }else if(this.trail[0]&&Math.hypot(lead.x-this.trail[0].x,lead.y-this.trail[0].y)>60)this.trail.length=0;
+   const marketParking=lead.x>950&&lead.x<1100,direction=marketParking?-1:1;
+   let previous=lead,distance=112+farm.operations.cargoBody*4;
+   let capacity=farmRules.operations.cargoBody(farm).capacity;
+   const cargo=Object.entries(farm.loadedByCrop).filter(([,qty])=>qty>0);
    this.trailers.forEach((view,index)=>{
-    view.sprite.setTint(farmRules.operations.condition(farm,"trailers").broken?0xc3b3a0:trailerColors[index]);
     if(index>=count){this.hideTrailer(view);return;}
-    const distance=105+index*trailerSpacing;
-    const point=driving?towPoint(this.trail,lead,distance):
-     {x:lead.x+distance*parkedDirection,y:lead.y-15-index*9,flip:parkedDirection>0};
-    this.placeTrailer(view,point,previous,farm.loaded-capacity,crops,index);
-    next.lineStyle(4,0x4f4934,.82).lineBetween(previous.x,previous.y-10,point.x,point.y-10);
-    capacity+=farmRules.TRAILERS[index].capacity;
-    previous=point;
+    const capacityHere=farmRules.TRAILERS[index].capacity;
+    const tint=farmRules.operations.condition(farm,"trailers").broken?0xc3b3a0:trailerColors[index];
+    const at=()=>this.trail.length?towPoint(this.trail,lead,distance):
+     {x:lead.x+distance*direction,y:lead.y-9-index*4,dx:direction,dy:0};
+    let point=at();
+    const spacing=index?89:103+farm.operations.cargoBody*3;
+    for(let i=0;i<20&&Math.hypot(point.x-previous.x,point.y-previous.y)<spacing;i++){
+     distance+=5;point=at();
+    }
+    const left=Math.max(0,farm.loaded-capacity),loaded=Math.min(left,capacityHere);
+    const hitch=this.placeTrailer(view,point,previous,loaded,cargo,capacity,tint);
+    const start=previous.rear||{x:previous.x+point.dx*48,y:previous.y-20+point.dy*24};
+    tow.lineStyle(5,0x342f26,.87).lineBetween(start.x,start.y,hitch.front.x,hitch.front.y);
+    tow.lineStyle(1,0xe9c695,.9).lineBetween(start.x,start.y-1.5,hitch.front.x,hitch.front.y-1.5);
+    capacity+=capacityHere;
+    previous={...point,rear:hitch.rear};
+    distance+=trailerSpacing+index*4;
    });
   }
 
-  placeTrailer(view,{x,y,flip},previous,loaded,crops,index){
-   view.sprite.setPosition(x,y).setFlipX(flip).setDepth(y).setVisible(true);
-   view.shadow.setPosition(x,y-2).setDepth(y-2).setVisible(true);
+  placeTrailer(view,{x,y,dx,dy},previous,loaded,cargo,offset,tint){
+   if(Math.abs(dx)>.27)view.flip=previous.x>x;
+   const projection=.62+.38*Math.abs(dx),width=view.size*projection,height=view.size*.57;
+   const angle=Math.max(-.12,Math.min(.12,dx*dy*.26));
+   for(const [i,sprite] of [view.sprite,view.rail].entries())sprite.setPosition(x,y).setDisplaySize(width,height)
+    .setFlipX(view.flip).setRotation(angle).setTint(tint).setDepth(y+i*2).setVisible(true);
+   view.shadow.setPosition(x,y-3).setScale(projection,1).setDepth(y-2).setVisible(true);
+   const loadCrop=position=>{
+    for(const [id,qty] of cargo){if(position<qty)return id;position-=qty;}
+    return "";
+   };
    view.cargo.forEach((piece,item)=>{
-    const crop=crops[(index+item)%crops.length];
-    if(!crop||loaded<=item*5){piece.setVisible(false);return;}
-    const texture=window.SunpatchEstateArt.cropTexture(crop);
-    const frame=window.SunpatchEstateArt.produceFrame(crop);
+    const units=Math.ceil(loaded/3),amount=Math.max(0,Math.min(units,loaded-item*units)),crop=loadCrop(offset+item*units);
+    if(!crop||!amount){piece.setVisible(false);return;}
+    const texture=window.SunpatchEstateArt.cropTexture(crop),frame=window.SunpatchEstateArt.produceFrame(crop);
     if(piece.texture.key!==texture||piece.frame.name!==frame)piece.setTexture(texture,frame);
-    const approach=previous.x>x?1:-1;
-    piece.setDisplaySize(39,38).setPosition(x+approach*(item*18-10),y-27-item*3).setDepth(y+1).setVisible(true);
+    const slot=(item-1)*width*.19,sign=view.flip?-1:1;
+    piece.setDisplaySize(24+Math.min(7,amount),26+Math.min(8,amount))
+     .setPosition(x+slot-sign*width*.055,y-height*.52+slot*angle).setDepth(y+1).setVisible(true);
    });
+   const sign=view.flip?1:-1;
+   return {front:{x:x+sign*width*.46,y:y-height*.40},rear:{x:x-sign*width*.43,y:y-height*.37}};
   }
 
-  hideTrailer({sprite,shadow,cargo}){
-   sprite.setVisible(false);shadow.setVisible(false);
+  hideTrailer({sprite,rail,shadow,cargo}){
+   sprite.setVisible(false);rail.setVisible(false);shadow.setVisible(false);
    cargo.forEach(piece=>piece.setVisible(false));
   }
 

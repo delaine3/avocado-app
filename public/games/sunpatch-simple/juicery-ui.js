@@ -18,7 +18,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  document.body.append(dialog);
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
- let workspace,canvas,feedback,visual,backdrop,help=[],symbols=false,audioEnabled=false,phase="",mode="routine",second="",receipt=null;
+ let workspace,canvas,feedback,visual,backdrop,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
  let tab="press",chosen="",selected=-1,markup="",nextRefresh=0,source="market",target="juice-intake",stockId="",amount=1,pouring=false;
  function report(result){
   response.textContent=result.message;
@@ -106,13 +106,14 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     <h3>${receipt.score>=88&&receipt.grade!=="standard"?"Excellent batch":receipt.id==="mixedJuice"?"Batch recovered":"Bottling complete"}</h3>
     <div class="artisan-bottles">${Array.from({length:5},()=>icon(receipt.id,56)).join("")}</div>
     ${receipt.results.map(item=>`<p><b>${item.count} ${item.grade} ${PRODUCTS[item.id].name}</b><small>${item.committed} fruit pressed${item.lost?" · "+item.lost+" lost":" · Full yield"} · ${item.score}% efficiency</small></p>`).join("")}
-    ${button("receipt","Back to the press")}</section>`;
+    <div class="artisan-options">${button("receipt","Replay")}${button("close","Exit")}</div></section>`;
   return `<section class="artisan-prep"><div class="artisan-welcome"><img src="/games/sunpatch-simple/sprites/estate-icons/strawberryJuice.webp" alt="">
-   <div><h3>At the press</h3><p>Sort the juice lots to bottle a fresh batch.</p></div></div>
+   <div><h3>Choose a juice</h3></div></div>
    ${j.recovery?button("claim","Collect "+j.recovery.count+" recovered Mixed Juice"):""}
    ${j.job?`<div class="juice-card"><b>${icon(j.job.id)} ${PRODUCTS[j.job.id].name}</b> · ${j.job.remaining?Math.ceil(j.job.remaining/1000)+"s left":"Ready to unload"}
     <progress max="${j.job.duration}" value="${Math.max(0,j.job.duration-j.job.remaining)}"></progress></div>`:""}
-   <label>Recipe <select data-input="recipe">${choices.map(id=>`<option value="${id}" ${chosen===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>
+   <div class="artisan-recipes" aria-label="Juice recipes">${choices.map(id=>
+    `<button type="button" data-press="recipe:${id}" aria-pressed="${id===chosen}">${icon(id,34)}<span>${PRODUCTS[id].name}</span></button>`).join("")}</div>
    <div class="artisan-options">${Object.entries(press.modes).filter(([,spec])=>spec.minTier<=j.tier).map(([id,spec])=>
     `<button type="button" data-press="mode:${id}" aria-pressed="${mode===id}">${spec.label}</button>`).join("")}</div>
    ${mode==="rush"&&j.tier===4?`<label>Second stage <select data-input="second">${choices.filter(id=>id!==chosen).map(id=>`<option value="${id}" ${second===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>`:""}
@@ -147,7 +148,6 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   visual=workspace.querySelector(".artisan-glasses");
   feedback=workspace.querySelector(".artisan-toast");
   canvas=root.SunpatchArtisanPress.mount(visual);
-  canvas.audio.set(audioEnabled);
  }
  function syncPlay(farm){
   ensurePlay();
@@ -183,8 +183,6 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const controls=`${button("undo","↶ "+run.undo,!run.undo||!run.history.length||pouring)}
    ${run.artisan?button("hint","✧ Hint",!run.hint||state!=="sorting"||pouring):""}
    ${button("symbols",symbols?"Hide symbols":"Show symbols",pouring)}
-   ${button("audio",audioEnabled?"♪ On":"♪ Off",pouring)}
-   ${state==="solved"&&!need?button("bottle",run.queue?.length?"Bottle & next stage":"Bottle "+result,stock<result||pouring):""}
    <details><summary>Batch options</summary>${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
    ${button("salvage","Salvage "+recovery+" · lose "+(totalFruit-recovery),stock<recovery||pouring)}
    ${stock<result?button("stock","Clear rack space",pouring):""}</details>`;
@@ -195,7 +193,21 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   }
   workspace.dataset.frozen=String(pouring);
   if(!feedback.textContent)feedback.textContent=need?"Blend valve · Choose "+rules.CROPS[need].name.toLowerCase():
-   state==="failed"?"Deadlock · Undo, recover or salvage":state==="solved"?"Ready to bottle.":count?"":"Pick a bottle, then pour.";
+   state==="failed"?"Deadlock · Undo, recover or salvage":state==="solved"?"Bottling your batch…":count?"":"Pick a bottle, then pour.";
+ }
+ function completeBatch(farm){
+  const result=press.settleSolved(farm);
+  if(!result)return;
+  if(!result.ok){
+   if(feedback)feedback.textContent=result.message;
+   return;
+  }
+  selected=-1;help=[];
+  if(!result.next)receipt=result;
+  else phase="";
+  report(result);
+  render(true);
+  if(!result.next)bottleAnimation(result.id);
  }
  function render(force=false){
   if(!dialog.open||pouring&&!force)return;
@@ -203,14 +215,25 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   // Never write to the board during an input or pour. Clock and progress updates are polled separately.
   if(!force&&(now<nextRefresh||panel.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))return;
   nextRefresh=now+600;
-  if(j.run&&tab==="press"){syncPlay(farm);return;}
+  if(j.run&&tab==="press"){
+   syncPlay(farm);
+   if(!pouring&&press.status(j.run)==="solved"&&!press.blendNeeded(j.run))completeBatch(farm);
+   return;
+  }
   if(workspace){destroyPlay();markup="";}
   const options=press.unlocked(farm);
   if(!options.includes(chosen))chosen=options.includes(j.assignment)?j.assignment:options[0]||"";
   if(second===chosen||!options.includes(second))second=options.find(id=>id!==chosen)||"";
   const next=tab==="plans"||!j.tier?plans(farm):tab==="stock"?stockView(farm):tab==="production"?productionView(farm):floor(farm);
   const y=scroller.scrollTop;
-  if(next!==markup){panel.innerHTML=next;markup=next;if(Math.abs(scroller.scrollTop-y)>2)scroller.scrollTop=y;}
+  if(next!==markup){
+   const template=document.createElement("template");
+   template.innerHTML=next;
+   if(panel.dataset.tab===tab&&!receipt)root.SunpatchPolish.syncControls(panel,template.content);
+   else panel.replaceChildren(template.content);
+   panel.dataset.tab=tab;markup=next;
+   if(scroller.scrollTop!==y)scroller.scrollTop=y;
+  }
   dialog.querySelectorAll("[data-press^='tab:']").forEach(node=>{
    const active=node.dataset.press==="tab:"+tab;
    if(node.getAttribute("aria-pressed")!==String(active))node.setAttribute("aria-pressed",String(active));
@@ -246,11 +269,11 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    onFind(id,Number(need),chosen);return;
   }
   if(key==="upgrade"){result=press.upgrade(farm);if(result.ok)tab="press";}
+  if(key.startsWith("recipe:")){chosen=key.slice(7);render(true);return;}
   if(key.startsWith("mode:")){mode=key.slice(5);render(true);return;}
   if(key==="start"){result=press.startArtisan(farm,chosen,mode,second);selected=-1;help=[];}
   if(key==="claim")result=press.claimRecovery(farm);
   if(key==="symbols"){symbols=!symbols;syncPlay(farm);return;}
-  if(key==="audio"){audioEnabled=!audioEnabled;canvas.audio.set(audioEnabled);if(audioEnabled)canvas.audio.play("select");syncPlay(farm);return;}
   if(key==="hint"){result=press.recoveryHint(farm);if(result.ok)help=result.move;}
   if(key.startsWith("recover:")){result=press.recover(farm,key.slice(8));selected=-1;help=[];}
   if(key.startsWith("strategy:"))result=press.configure(farm,j.assignment,j.source,j.auto,j.destination,{strategy:key.slice(9)});
@@ -261,7 +284,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   }
   if(key.startsWith("bulk-"))result=bulk(farm,key);
   if(key==="undo"){result=press.rewind(farm);selected=-1;}
-  if(key==="bottle"||key==="salvage"){result=press.finish(farm,key==="salvage");selected=-1;help=[];if(result.ok){canvas?.audio.play("batch");if(!result.next)receipt=result;}}
+  if(key==="salvage"){result=press.finish(farm,true);selected=-1;help=[];if(result.ok)receipt=result;}
   if(key==="auto")result=press.configure(farm,j.assignment,j.source,!j.auto);
   if(key==="transfer"||key==="max"){
    const n=production.transferQuote(farm,stockId,source,target,key==="max"?Infinity:amount).count;
@@ -283,17 +306,17 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     selected=-1;help=[];pouring=true;syncPlay(farm);report(result);
     const active=canvas;
     void active.pour(before,result).then(()=>{
-     if(active!==canvas)return;
+     if(active!==canvas){if(!dialog.open){const completed=press.settleSolved(farm);if(completed?.ok)onChange();}return;}
      pouring=false;
      if(feedback)feedback.textContent="";
-     syncPlay(farm);
+     render(true);
     });
     return;
    }
   }
   if(result)report(result);
   render(true);
-  if(result?.ok&&(key==="bottle"||key==="salvage")&&!result.next)bottleAnimation(result.id);
+  if(result?.ok&&key==="salvage"&&!result.next)bottleAnimation(result.id);
  });
  function bulk(farm,action){
   const j=farm.juicery,order=farm.production.commercial.order;
