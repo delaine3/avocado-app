@@ -105,10 +105,12 @@ function nextOrder(farm,market){
  const crops=cropIds.filter(crop=>rules.hasCrop(farm,crop));
  const livestock=[...(farm.bakery?.dairyLevel?["milk"]:[]),...(farm.bakery?.coopLevel?["eggs"]:[])];
  const tier=MARKET_TIERS[market.tier],every=tier.livestockEvery;
- const crop=livestock.length&&id%every===0?livestock[Math.floor(id/every)%livestock.length]:crops[(id-1)%crops.length];
+ const bottled=market.tier&&farm.juicery.tier&&id%5===0?Object.keys(farm.juicery.finished).concat(Object.keys(market.stock)).filter(product=>production.PRODUCTS[product]?.color&&(market.stock[product]||0)>=3):[];
+ const crop=bottled.length?bottled[id%bottled.length]:livestock.length&&id%every===0?livestock[Math.floor(id/every)%livestock.length]:crops[(id-1)%crops.length];
  const thrivingBonus=farm.production.pressure==="thriving"?Math.min(5,Math.floor(farm.unlocked/12),Math.floor((market.stock[crop]||0)/6)):0;
- const size=kind==="premium"?Math.min(24,8+Math.floor(farm.unlocked/4)+id%4):kind==="bulk"?Math.min(tier.bulk+thrivingBonus,3+Math.floor(farm.unlocked/4)+id%3+thrivingBonus+market.tier*4):
+ const requested=kind==="premium"?Math.min(24,8+Math.floor(farm.unlocked/4)+id%4):kind==="bulk"?Math.min(tier.bulk+thrivingBonus,3+Math.floor(farm.unlocked/4)+id%3+thrivingBonus+market.tier*4):
   farm.unlocked<3&&!rules.ownsCarrier(farm,1)?1:1+id%(rules.ownsCarrier(farm,3)?4:rules.ownsCarrier(farm,2)?3:2)+market.tier;
+ const size=bottled.length?Math.min(requested,market.stock[crop]):requested;
  const quality=kind==="premium"&&[crop,...crops,...livestock].find(id=>stockForOrder(farm,id,"premium")>=size);
  const items={[quality||crop]:size};
  if(kind==="bulk"&&crops.length>1&&id%2===0){
@@ -151,12 +153,12 @@ function serve(farm,orderId,staff=""){
  market.served++;
  if(market.tier)rules.operations.use(farm,"market",1);
  market.nextArrivalAt=Math.min(market.nextArrivalAt,market.clock+(market.orders.length?4500:450));
- const livestock=Object.fromEntries(Object.entries(order.items).filter(([id])=>Object.hasOwn(production.PRODUCTS,id)));
+ const livestock=Object.fromEntries(Object.entries(order.items).filter(([id])=>id==="milk"||id==="eggs"));
  const portions=Object.entries(order.items).map(([id,count])=>count+" "+production.product(id)[count===1?"singular":"plural"]);
  const source=(staff?staff+" sold ":"Market sale · ")+portions.join(", ");
  const livestockRevenue=Object.keys(livestock).length?Math.floor(reward*value(livestock)/value(order.items)):0;
  if(livestockRevenue)rules.recordCoins(farm,livestockRevenue,"revenue",{category:"livestock",label:source,product:Object.keys(livestock)[0]});
- if(reward>livestockRevenue)rules.recordCoins(farm,reward-livestockRevenue,"revenue",{category:"market",label:source,product:Object.keys(order.items)[0]});
+ if(reward>livestockRevenue)rules.recordCoins(farm,reward-livestockRevenue,"revenue",{category:"market",label:source,product:Object.keys(order.items).find(id=>!Object.hasOwn(livestock,id))});
  return {ok:true,action:"serve",order,count:sum(order.items),earned:reward,message:`Served ${order.name} · ${reward} gold`};
 }
 function openForTrade(farm,now=farm.dayClock){

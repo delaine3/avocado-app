@@ -10,7 +10,7 @@
   if(element.textContent!==value)element.textContent=value;
  }
 
- function mount({getFarm,getField,onChange,openBakery,openOperations,resetInput}){
+ function mount({getFarm,getField,onChange,openBakery,openJuicery,openSeeds,openOperations,resetInput}){
   const upgrades=$("farmUpgrades"),planter=$("planterDialog");
   const shortcuts=document.createElement("div");
   shortcuts.className="dialog-actions";
@@ -20,13 +20,25 @@
    shortcut.addEventListener("click",()=>{upgrades.close();openOperations(tab,String(field));});
    shortcuts.append(shortcut);
   }
-  upgrades.querySelector("#farmUpgradeMessage").before(shortcuts);
+  const late=document.createElement("section");
+  late.className="dialog-actions";
+  for(const [label,open] of [["Juicery plans",openJuicery],["Orchard fruit licences",openSeeds]]){
+   const action=document.createElement("button");
+   action.type="button";action.textContent=label;
+   action.addEventListener("click",()=>{upgrades.close();open();});
+   late.append(action);
+  }
+  upgrades.querySelector("#farmUpgradeMessage").before(late,shortcuts);
+  const rotation=document.createElement("button");
+  rotation.type="button";rotation.className="secondary";
+  $("planterCrops").before(rotation);
   let field=0,choicesKey="",confirmDismiss=false,draft=[];
 
   function chooseField(index){field=index??getField();}
   function message(id,value){$(id).hidden=!value;text(id,value);}
 
   function renderUpgrades(farm){
+   late.hidden=farm.unlocked<30;
    const andField=rules.FIELDS[field],irrigation=rules.irrigationTier(farm,field);
    const nextIrrigation=rules.nextIrrigation(farm,field);
    const broken=Boolean(farm.irrigation[field]&&rules.operations.condition(farm,"irrigation:"+field).broken);
@@ -49,7 +61,7 @@
    text("trailerNext",trailer?`${trailer.name} · ${rules.capacity(farm)} → ${rules.capacity(farm)+trailer.capacity} produce · Service ${coins(rules.operations.routinePrice("trailers",farm.trailers+1))}`:hasTractor?"Fully upgraded":"");
    text("buyTrailerBtn",trailer?coins(trailer.price):hasTractor?"Maxed":"Locked");
    $("buyTrailerBtn").disabled=!rules.canBuyTrailer(farm);
-   window.SunpatchPolish.explain($("buyTrailerBtn"),farm,trailer?.price||0,trailer?[]:[hasTractor?"All trailers attached":"Select your tractor to attach trailers"]);
+   window.SunpatchPolish.explain($("buyTrailerBtn"),farm,trailer?.price||0,trailer?(farm.unlocked<(trailer.beds||0)?["Open "+trailer.beds+" beds"]:[]):[hasTractor?"All trailers attached":"Select your tractor to attach trailers"]);
 
    const currentMarket=market.MARKET_TIERS[farm.market.tier],nextMarket=market.nextMarketUpgrade(farm);
    text("marketUpgradeCurrent",`${currentMarket.name} · ${currentMarket.orders} customer slots · ${currentMarket.storage}/item`);
@@ -69,7 +81,7 @@
    text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
     status==="training"?"Training":status==="unpaid"?"Off shift":status==="working"?"On shift":"Choose crops after hiring.");
    const wage=rules.operations.payInfo(farm,"planter:"+field,worker.dailyWage).currentWage;
-   text("planterCosts",job.hired?`${coins(wage)} / day · Choose up to 3 crops · No crops pauses planting`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
+   text("planterCosts",job.hired?`${coins(wage)} / day · ${job.category?"Category rotation · Tap crops to exclude or restore":"Choose up to 3 crops"} · No crops pauses planting`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
    $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);
@@ -78,8 +90,10 @@
    $("assignPlanterBtn").hidden=!job.hired;
    $("dismissPlanterBtn").hidden=!job.hired;
    text("dismissPlanterBtn",confirmDismiss?`Confirm dismissal of ${worker.name}`:"Dismiss planter");
-   const unlocked=Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id));
-   const key=unlocked.join(",")+":"+draft.join(",");
+   rotation.hidden=!job.hired||!rules.SPECIALTIES[farm.specialties[field]].crops.length;
+   rotation.textContent=job.category?"Restore manual crop picks":"Rotate all unlocked crops in this category";
+   const unlocked=job.category?rules.categoryCrops(farm,field):Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id));
+   const key=job.category+":"+unlocked.join(",")+":"+draft.join(",");
    if(choicesKey!==key){
     choicesKey=key;
     const container=$("planterCrops"),focused=document.activeElement?.dataset.planterCrop;
@@ -87,14 +101,14 @@
      const crop=rules.CROPS[id],button=document.createElement("button");
      button.type="button";button.dataset.planterCrop=id;
      button.setAttribute("aria-pressed",String(draft.includes(id)));
-     button.disabled=draft.length>=rules.PLANTER_CROP_LIMIT&&!draft.includes(id);
+     button.disabled=!job.category&&draft.length>=rules.PLANTER_CROP_LIMIT&&!draft.includes(id);
      const icon=window.SunpatchEstateArt.icon(id,23);if(icon)button.append(icon);
      button.append(crop.name);
      return button;
     }));
     if(focused)container.querySelector(`[data-planter-crop="${focused}"]`)?.focus({preventScroll:true});
    }
-   $("assignPlanterBtn").disabled=draft.join(",")===job.crops.join(",");
+   $("assignPlanterBtn").disabled=draft.join(",")===rules.fieldPlan(farm,field).join(",");
    window.SunpatchPolish.explain($("assignPlanterBtn"),farm,0,["Crop plan unchanged"]);
   }
 
@@ -130,6 +144,13 @@
   $("openBakeryBtn").addEventListener("click",()=>{upgrades.close();openBakery("upgrades");});
   $("closePlanter").addEventListener("click",()=>planter.close());
   $("hirePlanterBtn").addEventListener("click",()=>act("planterMessage",rules.hirePlanter));
+  rotation.addEventListener("click",()=>{
+   const farm=getFarm(),result=rules.useCropCategory(farm,field,!farm.planters[field].category);
+   draft=[...rules.fieldPlan(farm,field)];
+   message("planterMessage",result.message);
+   if(result.ok)onChange();
+   render();
+  });
   $("assignPlanterBtn").addEventListener("click",()=>act("planterMessage",(farm,index)=>rules.assignPlanter(farm,index,draft)));
   $("dismissPlanterBtn").addEventListener("click",()=>{
    if(!confirmDismiss){confirmDismiss=true;render();return;}
@@ -140,7 +161,7 @@
    const crop=event.target.closest("[data-planter-crop]")?.dataset.planterCrop;
    if(!crop)return;
    if(draft.includes(crop))draft=draft.filter(id=>id!==crop);
-   else if(draft.length<rules.PLANTER_CROP_LIMIT)draft=[...draft,crop];
+   else if(getFarm().planters[field].category||draft.length<rules.PLANTER_CROP_LIMIT)draft=[...draft,crop];
    render();
   });
   return {render,openUpgrades:showUpgrades,openPlanter:showPlanter,close(){if(upgrades.open)upgrades.close();if(planter.open)planter.close();},isOpen:()=>upgrades.open||planter.open};

@@ -451,6 +451,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     action.type==="staffing"?button("staffing-report",entry.id,action.label):
     action.type==="resume"?button("suspend",entry.workplace,action.label):
     button(action.stock?"go-stock":"go-station",entry.workplace,action.label))+
+   (entry.workplace==="juicery"&&req?.type==="resource"?button("go-stock","juicery","Open intake and routing"):"")+
    (entry.dismissed?"":button("manager-dismiss",entry.id,"Mark read")),entry.id,"person-card");
  }
  function renderFeedReport(farm){
@@ -911,6 +912,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <p class="field-status">${statusLabel}</p>
     <small>Crop previews apply at the next watering. Growing and ready crops keep their yield and timing.</small>
     <section><h4>Cultivation</h4>${next?list(rows(current,upgraded))+previewNotice+workTimes+
+     change("Harvest limit per worker action",tier.harvest||32,next.harvest||32)+
      change("Bed waterings per fertilizer application",selected.uses,ops.fertilizer(farm,index,selected.blend,farm.cultivation[index]+1).uses)+
      priced(farm,"cultivate",index,"Upgrade to "+next.name+" "+coin(next.price),next.price,rules.cultivationBlockers(farm,index)):
      "<small>Highest cultivation tier</small>"}
@@ -918,6 +920,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       button("field-irrigation",index,"Upgrade "+rules.FIELDS[index].shortName+" irrigation"):""}
      ${farm.cultivation[index]>=2?`<details><summary>Specialization · ${rules.SPECIALTIES[farm.specialties[index]].name}</summary>${specialties}</details>`:""}
     </section>
+    <section><h4>Collection space</h4>${(()=>{
+     const nextCrate=rules.nextCrateUpgrade(farm,index);
+     return nextCrate?change("Produce capacity",rules.crateCapacity(farm,index),nextCrate.capacity)+
+      priced(farm,"crate-upgrade",index,"Build "+(nextCrate.name||"larger crate")+" "+coin(nextCrate.price),nextCrate.price,
+      farm.unlocked<(nextCrate.beds||0)?["Open "+nextCrate.beds+" beds"]:[]):"<small>Cold collection depot · "+rules.crateCapacity(farm,index)+" produce</small>";
+    })()}</section>
     <section><h4>Fertilizer</h4>${choices}${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
      <small>${selected.uses} bed waterings · ${coin(Math.round(selected.price/selected.uses*100)/100)} per watering if all doses are used · Expires at dawn on Day ${selected.expiresOn}</small>
      ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+selected.name+" "+coin(selected.price),selected.price,selected.blockers)}
@@ -972,7 +980,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     secondary("service|tractor",tractor.broken?"Repair tractor":"Tractor service")+(farm.trailers?secondary("service|trailers","Trailer service"):""))+
     card("Cargo body",`<small>${body.name} · ${rules.capacity({...farm,carrier:4})} items with current trailers</small>
      ${cargo?change("Total capacity",rules.capacity({...farm,carrier:4}),rules.capacity({...farm,carrier:4,operations:{...farm.operations,cargoBody:farm.operations.cargoBody+1}}))+
-      change("Load animation",seconds(motion.loadAnimation),seconds(cargoMotion.loadAnimation)):"<small>Fully upgraded</small>"}`,
+      change("Load animation",seconds(motion.loadAnimation),seconds(cargoMotion.loadAnimation))+change("Trip wear multiplier",body.wear||1,cargo.wear||1):"<small>Fully upgraded</small>"}`,
      cargo?priced(farm,"cargoBody","",cargo.name+" "+coin(cargo.price),cargo.price,farm.unlocked<cargo.beds?[`Beds ${farm.unlocked} / ${cargo.beds}`]:[]):""):"");
  }
  function renderStandards(farm){
@@ -1013,7 +1021,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     marks("Completed days in window "+eligibility.days.length+" / "+t.window,eligibility.days.length>=t.window))+
    (eligibility.today<eligibility.nextDay?`<small>Next offers from Day ${eligibility.nextDay}</small>`:"")+
    `<details ${eligibility.ready?"":"open"}><summary>Last ${t.window} completed farm days</summary>${history||"<small>Completed days will appear here.</small>"}</details>`);
-  const open=window.SunpatchMarket.openForTrade(farm),names={pantry:"Bakery pantry","pen:dairy":"Dairy","pen:coop":"Coop",reserve:"Reserve"};
+  const open=window.SunpatchMarket.openForTrade(farm),names={pantry:"Bakery pantry","pen:dairy":"Dairy","pen:coop":"Coop",reserve:"Reserve","juice-finished":"Juicery bottling rack"};
   return panel+production.contractOffers(farm).map(order=>{
    const lines=Object.keys(order.items).map(id=>{
     const {required,minimum,market,elsewhere,missing}=production.contractLine(farm,order,id),label=production.product(id).name;
@@ -1025,7 +1033,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       (missing&&row.qualified?button("contract-stock",id+"|"+row.location+"|"+order.key,"Move qualifying "+label.toLowerCase()+" to Market",
        !production.transferQuote(farm,id,row.location,"market",missing,minimum).count)+
        (!production.transferQuote(farm,id,row.location,"market",missing,minimum).count?"<small>Market has no free space for this product.</small>":""):"")).join("")}
-     ${missing?`<small>${missing} more required in Market. ${hint}</small>`:""}</div>`};
+     ${missing?`<small>${missing} more required in Market. ${hint}</small>`+(production.PRODUCTS[id]?.color?button("go-station","juicery|"+id,"Press "+safe(label.toLowerCase())):""):""}</div>`};
    });
    const outstanding=lines.some(line=>line.missing);
    return card(safe(order.name),`<small>Delivery before dawn Day ${order.due} · ${coin(order.reward)}</small>`+lines.map(line=>line.html).join(""),
@@ -1393,6 +1401,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="fertilize")result=ops.fertilize(farm,Number(value));
   if(op==="blend"){const [index,id]=value.split("|");result=ops.fertilize(farm,Number(index),"cash",id);}
   if(op==="cultivate")result=rules.improveCultivation(farm,Number(value));
+  if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
   if(op==="driver"){const [id,hours]=value.split("|");result=ops.hireDriver(farm,id,Number(hours));}

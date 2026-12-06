@@ -157,7 +157,7 @@ function create(rules){
   farm.business.alerts[id]={stage:alert.stage,remindAt:choice==="remind"?Math.floor(farm.dayClock)+120000:0};
   return true;
  }
- function canSuspend(id){return ["tractor","mill","sugarworks","gristmill","creamery"].includes(id);}
+ function canSuspend(id){return ["tractor","mill","sugarworks","gristmill","creamery","juicery"].includes(id);}
  function suspend(farm,id){
   if(!canSuspend(id)||!ops().serviceInfo(farm,id))return fail("This operation is unavailable.");
   if(farm.business.suspended[id]){

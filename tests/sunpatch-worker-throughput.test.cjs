@@ -20,7 +20,7 @@ function sprite(x=0,y=0){
  return node;
 }
 function crews(getState,onPlant,onHarvest){
- const window={SunpatchSimple:rules,SunpatchEstateArt:{cropTexture:id=>id}};
+ const window={SunpatchSimple:rules,SunpatchEstateArt:{cropTexture:id=>id,produceFrame:id=>id}};
  const code=fs.readFileSync(require.resolve("../public/games/sunpatch-simple/workers"),"utf8");
  vm.runInNewContext(code,{window});
  const scene={worldWidth:5400,worldHeight:2000,fieldPage:0,
