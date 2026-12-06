@@ -47,7 +47,7 @@ function blockTexture(scene,id,stage,level){
 function create(scene){
  const art=scene.add.graphics().setDepth(SITE.y),status=scene.add.graphics().setDepth(SITE.y+2);
  const title=scene.add.text(SITE.x,SITE.y-81,"JUICERY",{
-  fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"15px",color:"#fff3cb"
+  fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"15px",color:"#f7f4cd"
  }).setOrigin(.5).setDepth(SITE.y+3);
  let lastTier=-1,lastActive=null,lastFrame=0;
  function paint(level){
@@ -61,18 +61,23 @@ function create(scene){
    art.fillStyle(0x8b543a).fillRoundedRect(x-45,y-93,90,23,5);
    return;
   }
-  art.fillStyle(0x784631).fillRoundedRect(x-70,y-78,130,73,8);
-  art.fillStyle(0xdba978).fillRoundedRect(x-67,y-75,124,66,6);
-  art.fillStyle(0xffd79d).fillRoundedRect(x-61,y-72,110,58,4);
-  art.fillStyle(0x6c3d32).fillTriangle(x-77,y-72,x-55,y-116,x+49,y-116).fillTriangle(x-77,y-72,x+49,y-116,x+70,y-72);
-  art.fillStyle(0xa75c42).fillTriangle(x-74,y-75,x-55,y-113,x+48,y-113).fillTriangle(x-74,y-75,x+48,y-113,x+66,y-75);
-  for(let i=0;i<5;i++)art.lineStyle(2,0xbf7750).lineBetween(x-57+i*21,y-106,x-65+i*28,y-78);
-  art.fillStyle(0x79503a).fillRoundedRect(x-46,y-93,91,23,5);
-  art.lineStyle(2,0xf4c580).strokeRoundedRect(x-46,y-93,91,23,5);
+  art.fillStyle(0x526241).fillRoundedRect(x-70,y-78,130,73,8);
+  art.fillStyle(0xd6cb9e).fillRoundedRect(x-67,y-75,124,66,6);
+  art.fillStyle(0xffebbd).fillRoundedRect(x-61,y-72,110,58,4);
+  art.fillStyle(0x485f3d).fillTriangle(x-77,y-72,x-55,y-116,x+49,y-116).fillTriangle(x-77,y-72,x+49,y-116,x+70,y-72);
+  art.fillStyle(0x8da256).fillTriangle(x-74,y-75,x-55,y-113,x+48,y-113).fillTriangle(x-74,y-75,x+48,y-113,x+66,y-75);
+  for(let i=0;i<5;i++)art.lineStyle(2,0xabbb74).lineBetween(x-57+i*21,y-106,x-65+i*28,y-78);
+  art.fillStyle(0x465d3c).fillRoundedRect(x-46,y-93,91,23,5);
+  art.lineStyle(2,0xd8df8e).strokeRoundedRect(x-46,y-93,91,23,5);
   for(const shift of [-43,-10,23]){
    art.fillStyle(0x854f39).fillRoundedRect(x+shift-9,y-64,24,24,4);
    art.fillStyle(0x75adaa).fillRoundedRect(x+shift-6,y-61,18,17,3);
    art.lineStyle(2,0xd9f3d9).lineBetween(x+shift+1,y-60,x+shift-4,y-47);
+  }
+  for(const side of [-1,1]){
+   const dx=x+side*66;
+   art.fillStyle(0x5d7951).fillEllipse(dx,y-10,21,16).fillEllipse(dx+5,y-19,13,19);
+   art.fillStyle(0x8ba359).fillEllipse(dx-2,y-14,15,10);
   }
   art.fillStyle(0x80543f).fillRoundedRect(x-28,y-33,50,24,3);
   art.fillStyle(0x343c38).fillRect(x-25,y-30,44,19);
