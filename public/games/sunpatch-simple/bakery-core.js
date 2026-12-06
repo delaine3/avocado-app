@@ -430,14 +430,21 @@ function staffName(farm,id){
  return cover?(cover.name||`${STAFF[id].role} · ${rules.operations.clock(farm).name} cover`):rules.operations.person(farm,key).name||STAFF[id].name;
 }
 function qualifications(farm,id){return assignedProducts(farm.bakery.staff[id]);}
+function productTrainingTerms(id,level=0){
+ const recipe=RECIPES[id],formula=PROCESSING[id];
+ if(!recipe&&!formula)return null;
+ const base=recipe?recipe.licensePrice:1200+formula.price*20;
+ return {duration:Math.round(rules.WORKER_DAY_MS*(recipe ? .16 : .10)*(1+level*.25)),
+  price:Math.max(500,Math.ceil(base*.8*(1+level*.65)))};
+}
 function skillQuote(farm,id,product,shift){
  const key="bakery:"+id,staff=shift===undefined?farm.bakery.staff[id]:farm.operations.workforce.extra[key]?.[shift],processor=operatorIds().includes(id);
  const recipe=RECIPES[product],formula=PROCESSING[product];
  if(!staff?.hired||!(id==="baker"?recipe:processor&&formula&&validAssignment(id,product)))return null;
- const settings=shift===undefined?rules.operations.person(farm,key):staff,base=id==="baker"?recipe.licensePrice:1200+(formula.price*20);
+ const settings=shift===undefined?rules.operations.person(farm,key):staff;
  const level=settings.levels?.[product]??Number(assignedProducts(staff).includes(product));
- const duration=Math.round(rules.WORKER_DAY_MS*(id==="baker"?.16:.10)*(1+level*.25));
- return {level,duration,price:Math.max(500,Math.ceil(base*.8*(1+level*.65))),
+ const {duration,price}=productTrainingTerms(product,level);
+ return {level,duration,price,
   speed:productSpeed(level),nextSpeed:productSpeed(Math.min(3,level+1)),
   blockers:[level>=3?"Fully trained":"",...rules.operations.trainingBlockers(farm,key,duration,shift),
    id==="baker"&&!farm.bakery.licenses[product]?"License this recipe first":"",
@@ -459,7 +466,7 @@ function finishSkills(farm,now){
  for(const id of Object.keys(STAFF)){
   const key="bakery:"+id,worker=farm.bakery.staff[id];
   const training=[[worker,rules.operations.person(farm,key)],...Object.values(farm.operations.workforce.extra[key]||{}).map(cover=>[cover,cover])];
-  for(const [person,stats] of training)if(stats.skillUntil&&stats.skillUntil<=now&&person.hired&&(Object.hasOwn(RECIPES,stats.skill)||Object.hasOwn(PROCESSING,stats.skill))){
+  for(const [person,stats] of training)if(!stats.crossProduct&&stats.skillUntil&&stats.skillUntil<=now&&person.hired&&(Object.hasOwn(RECIPES,stats.skill)||Object.hasOwn(PROCESSING,stats.skill))){
    const levels=stats.levels??={};
    levels[stats.skill]=Math.min(3,(levels[stats.skill]??Number(assignedProducts(person).includes(stats.skill)))+1);
    person.skills=[...new Set([...assignedProducts(person),stats.skill])];
@@ -1247,7 +1254,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,openForTrade,staffName,qualificationName,qualifications,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,

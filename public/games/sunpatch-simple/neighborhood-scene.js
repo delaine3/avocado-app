@@ -82,7 +82,7 @@ function create(scene){
     entry.marker.setVisible(opened&&!level);
     const resident=residents.find(person=>person.household.home.split(":")[0]===entry.id);
     if(resident){
-     const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.id);
+     const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.members[0].id);
      entry.neighbor.setFrame(visual.worldArt+"-front-idle").setTint(visual.color);
     }
     entry.neighbor.setVisible(Boolean(resident));
