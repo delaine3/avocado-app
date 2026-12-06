@@ -116,7 +116,7 @@
     this.job={field,bay,route};
     this.sprite.setPosition(start.x,start.y).setVisible(true);
     const crop=Object.keys(farm.crates[field].cargo)[0];
-    this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(crop),crop==="carrot"?7:`${crop}-produce`)
+    this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(crop),window.SunpatchEstateArt.produceFrame(crop))
      .setDisplaySize(49,49).setVisible(true);
    }
    const {sprite}=this,{route}=this.job;

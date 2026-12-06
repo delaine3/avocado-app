@@ -17,6 +17,7 @@
   dairyHand:{x:livestock.anchors.dairy.x+42,y:469},coopHand:{x:livestock.anchors.coop.x+42,y:469},
   counter:{x:2214,y:464},baker:{x:1990,y:476},processor:{x:503,y:468}};
  const iconNames=new Set([
+  ...Object.keys(window.SunpatchJuicery.FRUIT),...Object.keys(window.SunpatchJuicery.PRODUCTS),
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","milk","butter","eggs","cream","gold",
   "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
@@ -33,9 +34,10 @@
   return image;
  }
  function cropTexture(crop){
-  return crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":
+  return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?"estate-resource-"+crop:crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":
    crop==="wheat"||crop==="pineapple"?texture:"cropArt";
  }
+ function produceFrame(crop){return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?undefined:crop==="carrot"?7:crop+"-produce";}
  function preload(scene){
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
   iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,path+"estate-icons/"+id+".webp");});
@@ -175,5 +177,5 @@
   anchor(id){return anchors[id]||null;}
  }
 
- window.SunpatchEstateArt={preload,icon,cropTexture,anchors,create:scene=>new EstateDistrict(scene)};
+ window.SunpatchEstateArt={preload,icon,cropTexture,produceFrame,anchors,create:scene=>new EstateDistrict(scene)};
 })();

@@ -121,8 +121,8 @@
    for(const [i,sprite] of view.produce.entries()){
     sprite.setVisible(i<display);
     if(i>=display)continue;
-    const crop=crops[i%crops.length],carrot=crop==="carrot";
-    sprite.setTexture(window.SunpatchEstateArt.cropTexture(crop),carrot?7:crop+"-produce")
+    const crop=crops[i%crops.length];
+    sprite.setTexture(window.SunpatchEstateArt.cropTexture(crop),window.SunpatchEstateArt.produceFrame(crop))
      .setDisplaySize(43,43).setX(position.x+(i-(display-1)/2)*18);
    }
   }

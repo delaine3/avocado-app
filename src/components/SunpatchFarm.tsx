@@ -290,7 +290,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
         key={launch.run}
         ref={frame}
         title="Sunpatch Farm"
-        src="/games/sunpatch-simple/index.html?managed=1&v=management-performance-1"
+        src="/games/sunpatch-simple/index.html?managed=1&v=juicery-1"
         onLoad={initialize}
         className={expanded
           ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"

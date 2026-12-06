@@ -70,6 +70,8 @@ const PANTRY_TIERS=[
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
 const STAFF={
+ juiceOperator:{name:"Elian",role:"Juicery operator",workplace:"Juicery",facility:"juicery",icon:"🧃",
+  purpose:"Presses the selected juice while working. Uses only the configured intake source.",hirePrice:7800,dailyWage:485},
  dairy:{name:"Mari",role:"Dairy hand",icon:"🐄",purpose:"Feeds cows and sends milk to the pantry and market.",hirePrice:1080,dailyWage:115},
  coop:{name:"Noah",role:"Coop keeper",icon:"🐔",purpose:"Feeds hens and sends eggs to the pantry and market.",hirePrice:820,dailyWage:80},
  baker:{name:"Celia",role:"Bakery assistant",icon:"👩‍🍳",purpose:"Tends ovens, serves orders and bakes recipes she has learned. Customer orders come first.",hirePrice:2300,dailyWage:240},
@@ -416,7 +418,7 @@ function upgradeFactory(farm,id){
  rules.recordCoins(farm,-next.price,"expenses",{label:next.name});building.tier++;
  return {ok:true,action:"upgradeFactory",facility:id,tier:building.tier,spent:next.price,message:`${next.name} is ready.`};
 }
-function operatorIds(){return Object.keys(STAFF).filter(id=>id==="processor"||STAFF[id].facility);}
+function operatorIds(){return Object.keys(STAFF).filter(id=>id==="processor"||Object.hasOwn(FACILITIES,STAFF[id].facility));}
 function assignedProducts(worker){
  return worker.skills??(worker.assignment==="cream+butter"?["cream","butter"]:worker.assignment?[worker.assignment]:[]);
 }
@@ -1063,7 +1065,7 @@ function staffStatus(farm,id,now=farm.dayClock){
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
  const {used,capacity}=staffCapacity(farm);
- const facility=STAFF[id].facility?state.factories[STAFF[id].facility].tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
+ const facility=id==="juiceOperator"?farm.juicery.tier:STAFF[id].facility?state.factories[STAFF[id].facility].tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
   Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:
   id==="dairyHand"?state.dairyLevel>=4:id==="coopHand"?state.coopLevel>=3:id==="counter"?state.level>=4:state.level;
  return facility&&used<capacity?"available":"locked";
@@ -1077,7 +1079,7 @@ function hireStaff(farm,id,now=farm.dayClock,accommodation){
  if(accommodation&&accommodation!=="bunk"?(!rules.operations.bakeryVacancy(farm,"bakery:"+id)||!enoughCoins(farm,STAFF[id].hirePrice+STAFF[id].dailyWage)):!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
  const {hirePrice,dailyWage,name}=STAFF[id];
  rules.recordCoins(farm,-hirePrice,"expenses",{label:"Hired "+name});rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · "+name});
- farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now),assignment:id==="creamOperator"?"cream":"",skills:id==="creamOperator"?["cream"]:id==="baker"?Object.keys(farm.bakery.licenses).slice(0,1):STAFF[id].facility?FACILITIES[STAFF[id].facility].products.slice(0,1):[]};
+ farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now),assignment:id==="creamOperator"?"cream":"",skills:id==="creamOperator"?["cream"]:id==="baker"?Object.keys(farm.bakery.licenses).slice(0,1):FACILITIES[STAFF[id].facility]?.products.slice(0,1)||[]};
  rules.operations.startEmployment(farm,"bakery:"+id);
  if(farm.farmhouse)rules.operations.use(farm,"house",1);
  return {ok:true,action:"hireStaff",staff:id,spent:hirePrice+dailyWage,message:`${name} started a paid shift.`};

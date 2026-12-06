@@ -11,7 +11,7 @@
  const coop={x:3470,y:303};
  const house={x:405,y:501};
  const pens={dairy:{left:3010,right:3280,top:285,bottom:445},coop:{left:3345,right:3595,top:285,bottom:445}};
- const trailerColors=[0xffffff,0xffe0b7,0xcfdec2];
+ const trailerColors=[0xffffff,0xffe0b7,0xcfdec2,0x9ec6cc,0xe2ba9d];
  const trailerSpacing=87;
 
  function preload(scene){
@@ -356,7 +356,7 @@
     const crop=crops[(index+item)%crops.length];
     if(!crop||loaded<=item*5){piece.setVisible(false);return;}
     const texture=window.SunpatchEstateArt.cropTexture(crop);
-    const frame=crop==="carrot"?7:`${crop}-produce`;
+    const frame=window.SunpatchEstateArt.produceFrame(crop);
     if(piece.texture.key!==texture||piece.frame.name!==frame)piece.setTexture(texture,frame);
     const approach=previous.x>x?1:-1;
     piece.setDisplaySize(39,38).setPosition(x+approach*(item*18-10),y-27-item*3).setDepth(y+1).setVisible(true);

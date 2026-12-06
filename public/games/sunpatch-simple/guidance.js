@@ -40,6 +40,14 @@ function create(rules,bakery){
     contracts:{view:"office",tab:"contracts"},capacity:{view:"upgrade",id:"pantry"},licence:{view:"seeds"}}[r.type];
   }
   if(progress(farm,r)>=r.amount)return null;
+  if(r.from==="juice-intake"){
+   const missing=r.amount-progress(farm,r);
+   if(rules.juicery.room(farm,"juice-intake")<missing)return {view:"juicery-stock",id:r.id};
+   for(const source of ["market","reserve"])
+    if(rules.production.transferQuote(farm,id,source,"juice-intake",missing,r.grade).count)
+     return {view:"retrieve",id,from:source,to:"juice-intake"};
+   return route(farm,{...r,from:"market",amount:missing});
+  }
   if(r.from==="market"&&!r.feed&&rules.production.transferQuote(farm,id,"reserve","market",Infinity,r.grade).max)
    return {view:"retrieve",id,from:"reserve",to:"market"};
   if(r.from==="pantry"&&bakery.INGREDIENTS[id]){
@@ -64,7 +72,7 @@ function create(rules,bakery){
     return {view:"field",field:best,id,phase,beds:fields[best].map(item=>item.index)};
    }
    if(!rules.hasCrop(farm,id))return {view:"seeds",id};
-   const field=farm.planters.findIndex(planter=>planter.hired&&planter.crops.includes(id));
+   const field=farm.planters.findIndex((_,field)=>rules.fieldPlan(farm,field).includes(id));
    if(field>=0)return {view:"field",field,id,phase:"planter",beds:[]};
    let candidate=farm.planters.findIndex(planter=>planter.hired);
    if(candidate<0)candidate=farm.planters.findIndex((_,field)=>rules.planterStatus(farm,field)==="available");

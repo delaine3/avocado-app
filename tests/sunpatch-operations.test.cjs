@@ -239,7 +239,7 @@ test("v14 migration preserves livestock, inventory, workers, ovens, trailers and
  old.fieldWorkers[0]={hired:true,paidUntil:900000};
  old.market.stock={corn:80};
  const farm=roundTrip(old);
- assert.equal(farm.version,19);
+ assert.equal(farm.version,20);
  assert.equal(farm.coins,old.coins);
  assert.equal(farm.dayClock,old.dayClock);
  assert.deepEqual(farm.fieldWorkers,[{hired:true,paidUntil:DAY},...old.fieldWorkers.slice(1)]);
