@@ -101,6 +101,9 @@ test("field work practice preview matches the trained pause and planter walking 
  const after=ops.fieldWorkTiming(farm,"planter",0,undefined,quote.nextPractice.speed);
  const balance=farm.coins,cost=ops.trainingPrice(row.spec.dailyWage,0);
  assert.ok(ops.train(farm,{key}).ok);
+ assert.deepEqual(ops.fieldWorkTiming(farm,"planter",0),before);
+ rules.advanceDay(farm,ops.activeTraining(farm,key)[0].remaining,true);
+ ops.finishTraining(farm);
  assert.deepEqual(ops.fieldWorkTiming(farm,"planter",0),after);
  assert.ok(after.rest<before.rest);
  assert.ok(after.walkingFactor>before.walkingFactor);

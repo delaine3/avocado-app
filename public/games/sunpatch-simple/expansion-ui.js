@@ -103,9 +103,10 @@
    if(upgrades.open)renderUpgrades(farm);
    if(planter.open)renderPlanter(farm);
   }
-  function showUpgrades(){
-   chooseField();resetInput();message("farmUpgradeMessage","");
+  function showUpgrades(index){
+   chooseField(Number.isInteger(index)?index:undefined);resetInput();message("farmUpgradeMessage","");
    renderUpgrades(getFarm());upgrades.showModal();
+   if(Number.isInteger(index))$("irrigationTitle").scrollIntoView({block:"nearest"});
   }
   function showPlanter(index){
    chooseField(index);resetInput();confirmDismiss=false;message("planterMessage","");

@@ -5,10 +5,12 @@ function create(rules,bakery){
  function progress(farm,r){
   const key=r.id;
   switch(r.type){
-   case "resource":return r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
+   case "resource":return r.feed?bakery.feedStock(farm,key):r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
     rules.production.stock(farm,r.from)?.[key]||0;
    case "flock":return bakery.freeRangeCapacity(farm.bakery);
    case "beds":return farm.unlocked;
+   case "fieldIrrigation":return farm.irrigation[r.field]||0;
+   case "qualification":return Number(bakery.qualifications(farm,key.slice(7)).some(product=>!r.product||product===r.product));
    case "irrigation":return farm.irrigation.filter(level=>level>0).length;
    case "trainedDairy":return Number(["dairy","dairyHand"].some(role=>farm.bakery.staff[role]?.hired&&
     Math.max(farm.operations.staff["bakery:"+role]?.trained||0,farm.business.courses["bakery:"+role]?.level||0)>0));
@@ -20,6 +22,7 @@ function create(rules,bakery){
    case "condition":return rules.operations.condition(farm,key).condition;
    case "contracts":return farm.production.commercial.done;
    case "capacity":return bakery.pantryCapacity(farm);
+   case "recipeLicence":return Number(farm.bakery.licenses[key]);
    case "licence":return Number(rules.hasCrop(farm,key));
    default:return 0;
   }
@@ -27,6 +30,9 @@ function create(rules,bakery){
  function route(farm,r){
   const id=r.id;
   if(r.type!=="resource"){
+   if(r.type==="fieldIrrigation")return {view:"irrigation",field:r.field};
+   if(r.type==="recipeLicence")return {view:"bakery-recipe",id};
+   if(r.type==="qualification")return {view:"office",tab:"training",id};
    return {flock:{view:"upgrade",id:"coop"},irrigation:{view:"irrigation"},trainedDairy:farm.bakery.staff.dairy.hired||farm.bakery.staff.dairyHand.hired?
     {view:"office",tab:"training",id:farm.bakery.staff.dairy.hired?"bakery:dairy":"bakery:dairyHand"}:{view:"staff",id:"dairy"},beds:{view:"beds"},harvests:{view:"beds"},building:{view:"upgrade",id},
     certification:{view:"office",tab:"standards",id},employee:{view:"office",tab:"staff",id:"bakery:"+id},
@@ -34,11 +40,15 @@ function create(rules,bakery){
     contracts:{view:"office",tab:"contracts"},capacity:{view:"upgrade",id:"pantry"},licence:{view:"seeds"}}[r.type];
   }
   if(progress(farm,r)>=r.amount)return null;
-  if(r.from==="market"&&farm.production.reserve[id]&&root.SunpatchMarket.stockRoom(farm,id)>0)
+  if(r.from==="market"&&!r.feed&&rules.production.transferQuote(farm,id,"reserve","market",Infinity,r.grade).max)
    return {view:"retrieve",id,from:"reserve",to:"market"};
   if(r.from==="pantry"&&bakery.INGREDIENTS[id]){
-   const source=["reserve","market"].find(from=>rules.production.transferQuote(farm,id,from,"pantry").max>0);
+   const source=["reserve","market"].find(from=>rules.production.transferQuote(farm,id,from,"pantry",Infinity,r.grade).max>0);
    if(source)return {view:"retrieve",id,from:source,to:"pantry"};
+  }
+  if(r.feed&&id==="wheat"){
+   if(rules.production.transferQuote(farm,id,"pantry","market").max)return {view:"retrieve",id,from:"pantry",to:"market"};
+   if(!rules.hasCrop(farm,id)&&farm.bakery.level)return {view:"supplies",id};
   }
   if(r.from==="market"&&rules.CROPS[id]){
    if((farm.carriedByCrop[id]||0)+(farm.loadedByCrop[id]||0)>0)return {view:"market",id};
@@ -62,9 +72,8 @@ function create(rules,bakery){
   }
   if(id==="milk"||id==="eggs"){
    const pen=id==="milk"?"dairy":"coop";
-   const available=farm.production.reserve[id]||0;
-   if(available)return {view:"retrieve",id,from:"reserve",to:r.from};
-   if(r.from==="market"&&farm.bakery.pantry[id])return {view:"retrieve",id,from:"pantry",to:r.from};
+   const source=["reserve","pantry","pen:"+pen].find(from=>rules.production.transferQuote(farm,id,from,r.from,Infinity,r.grade).max);
+   if(source)return {view:"retrieve",id,from:source,to:r.from};
    return {view:farm.bakery[pen+"Level"]?"station":"upgrade",id:pen,destination:r.from};
   }
   const factory=bakery.PROCESSING[id]?.facility;
@@ -97,7 +106,7 @@ function create(rules,bakery){
  }
  function stack(limit=6){
   const tasks=[];
-  const key=r=>[r.type,r.from,r.id].join(":");
+  const key=r=>[r.type,r.from,r.id,r.field,r.grade,r.feed,r.product].join(":");
   return {
    push(requirement,origin,label){
     if(tasks.length>=limit||tasks.some(task=>key(task.requirement)===key(requirement)))return false;
@@ -139,7 +148,7 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   const farm=getFarm(),r=task.requirement,step=currentStep(farm,r);
   if(!step)return;
   if(step.view==="retrieve"){
-   const result=rules.production.transferLivestock(farm,step.id,step.from,step.to,r.amount-model.progress(farm,r));
+   const result=rules.production.transferLivestock(farm,step.id,step.from,step.to,r.amount-model.progress(farm,r),false,r.grade);
    if(result.ok)onChange();
    return;
   }
@@ -185,7 +194,7 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   });
   if(quote&&!quote.ok)prompt.append(make("p",quote.message));
   const names={station:"Make it myself",retrieve:"Retrieve stock",market:"Take produce to market",crate:"Open field crate",
-   field:"Go to field",planter:"Open planter",seeds:"Open seed shop",upgrade:"Open upgrades",beds:"Find next bed",office:"Open requirement"};
+   field:"Go to field",planter:"Open planter",seeds:"Open seed shop",upgrade:"Open upgrades",beds:"Find next bed",office:"Open requirement",supplies:"Open wheat supplies"};
   button(prompt,names[step.view]||"Open source",()=>{prompt.close();follow();tick();});
   button(prompt,"Cancel",()=>{prompt.close();tasks.cancel();open(origin);tick();});
   prompt.showModal();tick();return true;

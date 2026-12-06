@@ -122,7 +122,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
     milking?`<small aria-live="polite">Milking · ${seconds(remaining)} remaining</small>`:
     !chosen?guarded(farm,"select","Select cows · herd of "+pen.animals,pen.animals?[]:["No cows available"]):
     guarded(farm,"pump","Start milking",milk.blockers)}
-   ${chosen&&!milking&&!pen.stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
+   ${chosen&&!milking&&!pen.stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
    ${rules.operations.condition(farm,"dairy").broken?`<small>Hand-fed batches take longer while equipment is broken.</small>`+action("repair","Service equipment"):""}</div>`:
    `<div class="production-nests">${Array.from({length:nests},(_,index)=>{
     const count=Math.max(0,Math.min(batch,pen.stored-index*batch));
@@ -134,8 +134,12 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
     <option value="split"${destination==="split"?" selected":""}>Split</option>
     <option value="reserve"${destination==="reserve"?" selected":""}>Reserve</option></select></label>
     <span class="production-receptacle">${icon(id,30)}</span></div>
-    <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining):"Ready for feed"}</p>
-    <div class="dialog-actions">${spec.feed.map(crop=>guarded(farm,"feed:"+crop,`${icon(crop,23)} ${rules.CROPS[crop].name} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))).join("")}</div></details>`;
+    <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining)+" · Expected "+production.finishedGrade(farm,id,farm.production.feed[mode])+" "+id:"Ready for feed"}</p>
+    <div class="dialog-actions">${spec.feed.map(crop=>{
+     const quote=bakery.feedPlan(farm,mode,crop);
+     return guarded(farm,"feed:"+crop,`${icon(crop,23)} ${rules.CROPS[crop].name} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))+
+      `<small>Expected ${quote.grade} ${id}${quote.hasFeed?"":" with standard feed"}</small>`;
+    }).join("")}</div></details>`;
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];

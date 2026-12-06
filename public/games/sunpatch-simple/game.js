@@ -167,7 +167,7 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  onVisitLane:()=>scene?.visitNeighborhood(),
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
- onStation(id){
+ onStation(id,stock=false){
   returnToKitchen=false;returnFromService=false;
   for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
   if(id==="house"){homestead.open("house");return;}
@@ -175,13 +175,14 @@ const operationsUI=window.SunpatchOperationsUI.mount({
   if(id==="lane"){scene?.visitNeighborhood();return;}
   if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
   if(id==="market"){
+   if(stock){marketUI.inspect();return;}
    if(scene){
     if(Math.hypot(scene.heroX-MARKET.approach.x,scene.heroY-MARKET.approach.y)>136)scene.travelToField(0,true);
     scene.goToStation("cover-market",MARKET);
    }
    return;
   }
-  if(id==="bakery"){openBakery();return;}
+  if(id==="bakery"){openBakery(stock?"orders":undefined);return;}
   if(id==="hauler"){scene?.travelToField(scene.fieldPage,true);showFieldDialog(crateDialog,scene?.fieldPage);return;}
   if(id==="bakery:processor"){openBakery("factories");return;}
   if(!productionRoom.open(id)&&["dairy","coop"].includes(id))homestead.open(id);
@@ -273,7 +274,7 @@ const guided=window.SunpatchGuidance.mount({
   if(step.view==="house"){homestead.open("house");return;}
   if(step.view==="office"){operationsUI.open(step.tab,step.id);return;}
   if(step.view==="supplies"){openBakery("supplies");return;}
-  if(step.view==="irrigation"){expansionUI.openUpgrades();return;}
+  if(step.view==="irrigation"){expansionUI.openUpgrades(step.field);return;}
   if(step.view==="seeds"){showSeedDialog();return;}
   if(step.view==="market"){scene?.goToMarket();return;}
   if(step.view==="beds"){
