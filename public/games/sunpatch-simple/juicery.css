@@ -7,10 +7,10 @@
 .juice-header {flex:none;background:#fff2d8;border-bottom:1px solid #c99972;z-index:3;}
 .juice-header h2 {color:#442d25;}
 .juice-header nav {display:flex;flex-wrap:wrap;gap:4px;padding:4px 10px 8px;}
-.juice-dialog button:not(.juice-tank) {background:#fae0ad;color:#422e24;border:1px solid #b48059;box-shadow:none;min-height:43px;padding:7px 12px;}
-.juice-dialog button:not(.juice-tank):hover {background:#f4ce88;color:#3e271d;}
+.juice-dialog button:not(.artisan-vessel) {background:#fae0ad;color:#422e24;border:1px solid #b48059;box-shadow:none;min-height:43px;padding:7px 12px;}
+.juice-dialog button:not(.artisan-vessel):hover {background:#f4ce88;color:#3e271d;}
 .juice-dialog button[aria-pressed="true"]:not(.juice-tank),.juice-dialog [data-press="start"],.juice-dialog [data-press="bottle"] {background:#995238;color:#fff8e6;border-color:#783b28;}
-.juice-dialog button:not(.juice-tank):disabled {opacity:1;background:#ede2d3;color:#624e44;border-color:#c3ada0;}
+.juice-dialog button:not(.artisan-vessel):disabled {opacity:1;background:#ede2d3;color:#624e44;border-color:#c3ada0;}
 .juice-dialog :focus-visible {outline:3px solid #125e69;outline-offset:2px;}
 .juice-content {overflow:auto;overscroll-behavior:contain;padding:0 10px 11px;min-height:0;}
 .juice-view {position:relative;}
@@ -27,11 +27,6 @@
 .juice-card label,.juice-form label {display:grid;gap:4px;font-size:.82rem;font-weight:700;margin-bottom:5px;}
 .juice-card select,.juice-card input[type=number] {padding:6px;min-height:40px;background:#fffdf2;color:#352b25;max-width:100%;border:1px solid #b48059;border-radius:6px;}
 .juice-form {display:grid;grid-template-columns:1fr 1fr;gap:5px 10px;}
-.juice-inputs {display:grid;gap:5px;margin:9px 0;}
-.juice-inputs>div {background:#f4e4c4;border-radius:8px;padding:6px;}
-.juice-inputs button,.juice-options button {margin:2px 3px 2px 0;}
-.juice-card .juice-hold {display:flex;align-items:center;gap:8px;padding:4px 0;}
-.juice-hold input {width:19px;height:19px;accent-color:#92553e;}
 .juice-blueprint {display:grid;grid-template-columns:minmax(75px,25%) 1fr;gap:11px;}
 .juice-kicker {letter-spacing:.11em;color:#7d4d38;font-weight:900;}
 .juice-blueprint dl {display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:.82rem;}
@@ -40,34 +35,80 @@
 .juice-mini-plant {align-self:start;padding:12px 3px;text-align:center;background:linear-gradient(165deg,#ad6139 38%,#efba78 39% 85%,#894d31 86%);border:3px solid #66523e;border-radius:18px 18px 7px 7px;color:#fff4d7;font-weight:900;}
 .juice-mini-plant i {display:inline-block;width:15%;height:31px;background:linear-gradient(90deg,#226669,#b7d8be 35%,#508687 75%);border:2px solid #6f5a43;border-radius:8px;margin:3px;}
 .juice-dialog .juice-blocker {color:#873c30;font-weight:700;}
-.juice-shift {font-size:.83rem;margin:5px 0;}
 .juice-pressing {display:grid;gap:5px;}
 .juice-pressing progress {width:100%;accent-color:#147077;}
-.juice-machine {position:relative;background:repeating-linear-gradient(0deg,transparent 0 28px,#4a352716 29px 30px),linear-gradient(145deg,#fff3d2,#c7a96f);border:2px solid #84583d;border-radius:12px;overflow:hidden;}
-.juice-rafter {position:relative;display:flex;justify-content:space-between;padding:9px 12px 4px;gap:6px;color:#694731;font-size:.56rem;font-weight:950;letter-spacing:.08em;}
-.juice-rafter::after {content:"";position:absolute;top:25px;left:5%;right:5%;height:7px;background:linear-gradient(#d99755,#9f5336);border:1px solid #80513b;border-radius:7px;}
-.juice-tanks {display:grid;grid-template-columns:repeat(var(--tank-count),minmax(43px,1fr));gap:4px;position:relative;padding:6px 8px 2px;}
-.farm-dialog .juice-tank {position:relative;display:grid;justify-items:center;align-items:end;gap:0;padding:0;border:2px solid transparent;min-width:0;border-radius:12px;background:transparent;box-shadow:none;color:#312e26;}
-.farm-dialog .juice-tank:hover {background:#fff5d94f;color:#312e26;}
-.farm-dialog .juice-tank[aria-pressed="true"] {border-color:#874322;background:#fff5d9a0;}
-.farm-dialog .juice-tank:disabled {opacity:1;}
-.juice-valve {z-index:1;width:15px;height:10px;background:linear-gradient(#ca8757,#874833);border:1px solid #704b37;border-radius:4px;}
-.juice-glass {display:flex;flex-direction:column-reverse;position:relative;width:min(100%,63px);height:clamp(108px,17vh,162px);overflow:hidden;border:2px solid #406c66;border-radius:13px 13px 10px 10px;background:linear-gradient(110deg,#e6f2dc70,#46949c3d 75%);box-shadow:inset 0 0 0 2px #f0fcdf92,0 2px 2px #654e3a44;}
-.juice-glass::after {content:"";position:absolute;pointer-events:none;inset:5% 10% 10%;border-radius:14px;border-left:2px solid #fff9e9a8;}
-.juice-liquid {display:grid;place-items:center;flex:0 0 calc(100% / var(--volume));width:100%;font-size:clamp(.59rem,1.4vw,.72rem);font-weight:950;letter-spacing:.02em;color:#fffef1;text-shadow:0 1px 2px #1d1c27,1px 0 2px #1d1c27;background:repeating-linear-gradient(var(--stripe),#29182229 0 2px,transparent 2px 8px),linear-gradient(#ffffff38,transparent 26%),var(--liquid);border-top:2px solid #fff8eb97;box-sizing:border-box;}
-.juice-liquid.hidden-lot {background:repeating-linear-gradient(35deg,#67576d 0 3px,#766583 3px 8px);}
-.juice-pedestal {width:92%;height:7px;background:linear-gradient(#aa744d,#644b3b);border-radius:2px;}
-.juice-tank b {font-size:.69rem;}
-.juice-conveyor {margin:0 8px 8px;display:flex;justify-content:space-around;align-items:center;height:12px;background:repeating-linear-gradient(90deg,#5e6052 0 9px,#3c473e 9px 12px);border-radius:8px;border:2px solid #76583d;}
-.juice-conveyor i {width:5px;height:5px;border-radius:50%;background:#d49b5e;}
-.juice-pour {position:fixed;height:7px;border-radius:9px;pointer-events:none;z-index:20;box-shadow:0 1px 0 #fff8dca6 inset;}
 .juice-bottle-run {position:absolute;top:0;left:0;z-index:2;pointer-events:none;display:flex;gap:13px;}
-.juice-prompt {margin:6px 0;font-size:.82rem;}
-.juice-options {display:flex;flex-wrap:wrap;gap:4px;}
 @media (max-width:500px) {
- .juice-tanks {grid-template-columns:repeat(4,minmax(43px,1fr));row-gap:6px;}
- .juice-tanks[style*="--tank-count: 5"] {grid-template-columns:repeat(5,minmax(43px,1fr));}
- .juice-glass {height:clamp(74px,13dvh,104px);}
  .juice-dialog .sunpatch-dialog-bar h2 {font-size:1rem;}
  .juice-dialog nav button {font-size:.78rem;padding-inline:8px!important;}
+}
+
+/* Artisan workshop. The puzzle itself draws into one active canvas. */
+.farm-dialog.juice-dialog {
+ --artisan-paper:#f7f7e3; --artisan-ink:#294533; --artisan-green:#d8e79c;
+ border:1px solid #668054; background:var(--artisan-paper); color:var(--artisan-ink);
+}
+.juice-header {background:#f9f7e6;border-color:#c0cc97;}
+.juice-header h2,.juice-card h3,.juice-blueprint h3 {color:#284633;}
+.juice-dialog button:not(.artisan-vessel) {background:#e8efc2;border-color:#aabf83;color:#253926;}
+.juice-dialog button:not(.artisan-vessel):hover {background:#dce9a0;color:#213825;}
+.juice-dialog button[aria-pressed="true"]:not(.juice-tank),.juice-dialog [data-press="start"],.juice-dialog [data-press="bottle"] {
+ background:#aeca70;color:#203720;border-color:#7da34d;
+}
+.juice-dialog button:not(.artisan-vessel):disabled {background:#eff1e8;color:#535f52;border-color:#cad1bf;}
+.juice-card,.juice-blueprint,.juice-stats span {background:#fffceb;border-color:#ccd4ad;}
+.artisan-prep,.artisan-receipt {background:#fffcec;border-radius:16px;padding:13px;margin:0 0 12px;}
+.artisan-prep label {display:grid;gap:4px;font-weight:700;}
+.artisan-prep select {padding:7px;min-height:42px;border-radius:8px;border:1px solid #9fb279;background:#f8fae9;color:#284633;}
+.artisan-welcome {display:flex;align-items:center;gap:10px;}
+.artisan-welcome img {width:60px;}
+.artisan-welcome h3 {font-size:1.1rem;margin:4px 0;}
+.artisan-welcome p {margin:0;color:#426351;}
+.artisan-options {display:flex;gap:5px;flex-wrap:wrap;margin:7px 0;}
+.artisan-fruit {display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;}
+.artisan-fruit>span {background:#f2f4da;border-radius:12px;padding:7px;color:#2f513a;}
+.artisan-fruit small,.artisan-receipt small {display:block;}
+.artisan-policy-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:5px 0;border-bottom:1px solid #dce1c8;}
+.artisan-policy-row b {min-width:80px;}
+.juice-dialog.artisan-playing {max-width:780px;background:#f5f6da;}
+.artisan-playing .juice-header {background:#f5f6da;}
+.artisan-playing .juice-header nav,.artisan-playing .sunpatch-dialog-bar h2,.artisan-playing .sunpatch-dialog-bar :is(.sunpatch-shift-strip),.artisan-playing .juice-response {display:none!important;}
+.artisan-playing .juice-content {padding:0;overflow:auto;}
+.artisan-workshop {
+ position:relative;isolation:isolate;overflow:hidden;min-height:410px;
+ border-radius:0 0 16px 16px;
+ background:linear-gradient(180deg,#f6f8e466 0%,#fff3d424 50%,#fff8dd79 100%),
+ url("/games/sunpatch-simple/sprites/artisan-press.webp") center 63% / cover;
+ padding:10px 12px 9px;
+}
+.artisan-game-head {display:flex;justify-content:space-between;gap:5px;align-items:center;margin:0 auto 9px;max-width:620px;}
+.artisan-game-head>span {display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;background:#fbffebef;color:#24432a;border-radius:22px;padding:5px 9px;box-shadow:0 3px 9px #516a3f36;}
+.artisan-game-head small {font-size:.68rem;color:#466347;}
+.artisan-glasses {
+ position:relative;display:grid;grid-template-columns:repeat(var(--columns),minmax(44px,1fr));gap:10px 5px;
+ max-width:620px;margin:0 auto;padding:4px 1px 7px;
+}
+.artisan-glasses canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;}
+.farm-dialog.juice-dialog .artisan-glasses .artisan-vessel,
+.farm-dialog.juice-dialog .artisan-glasses .artisan-vessel:is(:hover,:disabled,[aria-pressed="true"]) {
+ border:0;background:transparent;box-shadow:none;padding:0;min-width:44px;min-height:clamp(107px,18dvh,152px);
+ border-radius:15px;position:relative;z-index:3;touch-action:manipulation;
+}
+.artisan-glasses .artisan-vessel:focus-visible {outline:3px solid #265b51;outline-offset:-3px;}
+.artisan-toast {min-height:1.15em;margin:2px auto 4px;max-width:625px;text-align:center;font-size:.79rem;font-weight:750;color:#294630;}
+.artisan-game-actions {max-width:625px;margin:auto;display:flex;gap:5px;flex-wrap:wrap;justify-content:center;align-items:center;}
+.artisan-game-actions details {background:#f7fbe6e8;border-radius:14px;padding:6px 9px;}
+.artisan-game-actions summary {font-size:.8rem;font-weight:750;cursor:pointer;}
+.artisan-receipt {text-align:center;background:radial-gradient(ellipse,#fffbdc,#d7e8aa);}
+.artisan-stars {letter-spacing:.35em;color:#567e34;font-size:1.8rem;}
+.artisan-bottles {display:flex;justify-content:center;gap:4px;}
+.artisan-receipt p {margin:8px;}
+.artisan-receipt h3 {font-size:1.35rem;margin:0;}
+@media(max-width:500px) {
+ .artisan-workshop {padding-inline:7px;min-height:370px;}
+ .artisan-game-head {margin-bottom:2px;}
+ .artisan-game-head>span {padding:4px 6px;font-size:.78rem;}
+ .artisan-game-head img {width:26px;height:26px;}
+ .artisan-glasses {gap:4px 2px;}
+ .artisan-game-actions button:not(.artisan-vessel) {padding-inline:7px;font-size:.75rem;}
 }

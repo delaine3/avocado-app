@@ -70,6 +70,12 @@ const PANTRY_TIERS=[
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
 const STAFF={
+ logisticsCoordinator:{name:"Sana",role:"Logistics coordinator",workplace:"Dispatch office",facility:"logistics",icon:"📦",
+  purpose:"Replenishes ingredients, clears full racks and queues deliverable crates for existing haulers.",hirePrice:4200,dailyWage:345},
+ logisticsAssistant:{name:"Pavel",role:"Warehouse handler",workplace:"Dispatch office",facility:"logistics",icon:"📦",
+  purpose:"Increases stock moved on each dispatch round.",hirePrice:3650,dailyWage:290},
+ logisticsDispatcher:{name:"Yvette",role:"Estate dispatcher",workplace:"Dispatch office",facility:"logistics",icon:"📦",
+  purpose:"Increases stock moved on each dispatch round.",hirePrice:5400,dailyWage:410},
  juiceOperator:{name:"Elian",role:"Juicery operator",workplace:"Juicery",facility:"juicery",icon:"🧃",
   purpose:"Presses the selected juice while working. Uses only the configured intake source.",hirePrice:7800,dailyWage:485},
  dairy:{name:"Mari",role:"Dairy hand",icon:"🐄",purpose:"Feeds cows and sends milk to the pantry and market.",hirePrice:1080,dailyWage:115},
@@ -1065,7 +1071,7 @@ function staffStatus(farm,id,now=farm.dayClock){
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
  const {used,capacity}=staffCapacity(farm);
- const facility=id==="juiceOperator"?farm.juicery.tier:STAFF[id].facility?state.factories[STAFF[id].facility].tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
+ const facility=STAFF[id].facility==="logistics"?root.SunpatchLogistics.STAFF.indexOf(id)<(rules.logistics.tier(farm)?.staff||0):id==="juiceOperator"?farm.juicery.tier:STAFF[id].facility?state.factories[STAFF[id].facility].tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
   Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:
   id==="dairyHand"?state.dairyLevel>=4:id==="coopHand"?state.coopLevel>=3:id==="counter"?state.level>=4:state.level;
  return facility&&used<capacity?"available":"locked";

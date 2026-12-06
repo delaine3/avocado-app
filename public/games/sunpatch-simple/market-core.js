@@ -124,7 +124,7 @@ function orderById(farm,orderId){
  return farm.market.orders.find(order=>order.id===id);
 }
 function stockForOrder(farm,id,grade){
- return grade==="premium"?production.sum(production.allocate(production.grades(farm,"market",id),Infinity,grade)):farm.market.stock[id]||0;
+ return production.sum(production.allocate(production.availableMarket(farm,id),Infinity,grade));
 }
 function ready(farm,order){
  return !!order&&farm.market.clock<order.dueAt&&
@@ -139,7 +139,7 @@ function removeStock(stock,items){
 }
 function orderReward(farm,order){
  return order.reward+Object.entries(order.items).reduce((bonus,[id,count])=>
-  bonus+Math.max(0,production.proceeds(id,production.allocate(production.grades(farm,"market",id),count,order.grade))-production.unit(id)*count),0);
+  bonus+Math.max(0,production.proceeds(id,production.allocate(production.availableMarket(farm,id),count,order.grade))-production.unit(id)*count),0);
 }
 function serve(farm,orderId,staff=""){
  const market=farm.market;
@@ -147,7 +147,7 @@ function serve(farm,orderId,staff=""){
  if(!order||market.clock>=order.dueAt)return {ok:false,message:"This customer has left."};
  if(!ready(farm,order))return {ok:false,message:`Bring the rest of ${order.name}’s order to the market.`};
  const reward=orderReward(farm,order);
- for(const [id,count] of Object.entries(order.items))production.take(farm,"market",id,count,undefined,order.grade);
+ for(const [id,count] of Object.entries(order.items))production.removeGrades(farm,"market",id,production.allocate(production.availableMarket(farm,id),count,order.grade));
  removeStock(market.stock,order.items);
  market.orders=market.orders.filter(candidate=>candidate!==order);
  market.served++;
@@ -339,18 +339,13 @@ function workerDuty(farm,now=farm.dayClock,takeover=false){
  const stocked=orders.filter(order=>ready(farm,order));
  const contract=farm.production.commercial.order;
  const reserved=contract?.accepted&&contract.due>rules.dayNumber(now)?contract:null;
- const available=stocked.filter(order=>!reserved||Object.entries(order.items).every(([id,count])=>{
-  if(!reserved.items[id])return true;
-  const lots=production.grades(farm,"market",id),grade=production.contractGrades(reserved,id);
-  const held=production.sum(production.allocate(lots,Infinity,grade));
-  const sold=production.allocate(lots,count,order.grade);
-  for(const [quality,qty] of Object.entries(sold))lots[quality]-=qty;
-  return production.sum(production.allocate(lots,Infinity,grade))>=Math.min(held,reserved.items[id]);
- }));
+ const available=stocked;
+ const held=reserved&&orders.some(order=>!ready(farm,order)&&Object.entries(order.items).every(([id,count])=>
+  production.sum(production.allocate(production.grades(farm,"market",id),Infinity,order.grade))>=count));
  const pending=available.length,order=available[0];
  if(takeover)return {state:"blocked",reason:"Player has taken over the counter",pending};
  if(order)return {state:"working",reason:market.clock<market.nextServiceAt?"Between orders":"Ready to serve",pending,order};
- if(stocked.length)return {state:"blocked",reason:"Stock reserved for "+(reserved.name||"an accepted commercial order"),pending:0,orders:orders.length};
+ if(held)return {state:"blocked",reason:"Stock reserved for "+(reserved.name||"an accepted commercial order"),pending:0,orders:orders.length};
  if(orders.length){
   const waiting=orders[0];
   const [id,count]=Object.entries(waiting.items).find(([id,count])=>stockForOrder(farm,id,waiting.grade)<count);

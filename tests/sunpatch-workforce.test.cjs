@@ -359,7 +359,8 @@ test("managers report sustained shortages and genuine shared-stock conflicts wit
  checkManager(farm,6000);
  const reports=ops.managerReports(farm,"creamery");
  assert.ok(reports.some(report=>report.kind==="shortage"&&report.requirement.id==="milk"&&report.available===0));
- assert.deepEqual(reports.find(report=>report.kind==="conflict").people,["Ada","Celia"]);
+ assert.deepEqual(reports.find(report=>report.kind==="shortage").people,["Ada","Celia"]);
+ assert.equal(reports.filter(report=>report.requirement?.id==="milk").length,1);
  assert.equal(farm.coins,before);
  assert.ok(ops.dismissReport(farm,"creamery").ok);
  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));

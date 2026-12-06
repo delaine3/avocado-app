@@ -182,6 +182,7 @@ const operationsUI=window.SunpatchOperationsUI.mount({
    }
    return;
   }
+  if(id==="logistics"){operationsUI.open("logistics");return;}
   if(id==="juicery"||id.startsWith("juicery|")){juiceryUI.open(stock?"stock":"press",id.split("|")[1]);return;}
   if(id==="bakery"){openBakery(stock?"orders":undefined);return;}
   if(id==="hauler"){scene?.travelToField(scene.fieldPage,true);showFieldDialog(crateDialog,scene?.fieldPage);return;}
@@ -516,6 +517,9 @@ function renderHaulerDialog(now=state.dayClock){
  $("dismissHaulerBtn").hidden=!hired;
 }
 function renderHUD(){
+ return ops.withRoster(state,updateHUD);
+}
+function updateHUD(){
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
  scene?.lightBuildings(windows);
@@ -2018,6 +2022,7 @@ class LittleFarm extends Phaser.Scene{
     const juicy=rules.juicery.tick(state,this.marketElapsed,juiceryUI.holdsLine());
     this.marketElapsed=0;
     if(juicy){save();juiceryUI.render();}
+    if(rules.logistics.tick(state)){save();juiceryUI.render();}
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
       this.customers.depart(event.order.id,event.type==="expired");

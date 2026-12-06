@@ -1,13 +1,14 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const logisticsModule=root.SunpatchLogistics||require("./logistics-core.js");
 const juiceModule=root.SunpatchJuicery||require("./juicery-core.js");
 const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
 const neighborhoodModule=root.SunpatchNeighborhood||require("./neighborhood-core.js");
 const operationsModule=root.SunpatchOperations||require("./operations-core.js");
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=20, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=21, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, BAKERY_SAVE_VERSION=10, LEGACY_CRATE_CAPACITY=18;
 const HOUSE_SAVE_VERSION=11, ESTATE_SAVE_VERSION=12, LEGACY_FIELD_COUNT=4;
@@ -182,7 +183,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -457,6 +458,7 @@ function normalize(raw,now=Date.now(),onStage){
  if(previousVersion>=BAKERY_SAVE_VERSION){
   s.bakery=root.SunpatchBakery?.normalize(raw.bakery)??null;
   if(previousVersion>=20)s.juicery=juicery.restore(raw.juicery);
+  if(previousVersion>=21)s.logistics=logistics.restore(raw.logistics);
   for(let field=0;field<FIELDS.length&&fieldOpened(s,field);field++){
    s.irrigation[field]=finite(raw.irrigation?.[field],0,IRRIGATION.length-1,0);
    s.cultivation[field]=finite(raw.cultivation?.[field],0,CULTIVATION.length-1,0);
@@ -1234,6 +1236,7 @@ const business=api.business=businessModule.create(api);
 const production=api.production=productionModule.create(api);
 const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
+const logistics=api.logistics=logisticsModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);

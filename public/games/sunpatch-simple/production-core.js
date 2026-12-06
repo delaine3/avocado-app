@@ -37,6 +37,7 @@ function create(rules){
   return product(id)?.unitValue||specs()?.RECIPES[id]?.unitValue||INGREDIENT_VALUE[id]||0;
  }
  function stock(farm,location){
+  if(location==="logistics-warehouse")return farm.logistics?.warehouse;
   if(location==="juice-intake")return farm.juicery.intake;
   if(location==="juice-finished")return farm.juicery.finished;
   if(location==="market")return farm.market?.stock;
@@ -72,6 +73,10 @@ function create(rules){
  function take(farm,location,id,count,total=stock(farm,location)?.[id]||0,minimum="standard",best=false){
   const available=grades(farm,location,id,total);
   const result=allocate(available,count,minimum,best);
+  removeGrades(farm,location,id,result);
+  return result;
+ }
+ function removeGrades(farm,location,id,result){
   const pools=farm.production.lots[location],lot=pools?.[id];
   if(lot){
    for(const grade of GRADES.slice(1)){
@@ -82,7 +87,6 @@ function create(rules){
    if(!Object.keys(lot).length)delete pools[id];
    if(!Object.keys(pools).length)delete farm.production.lots[location];
   }
-  return result;
  }
  function allocate(available,count,minimum="standard",best=false){
   const result={};
@@ -123,7 +127,7 @@ function create(rules){
   const debt=farm.business.loans.reduce((sum,loan)=>sum+loan.balance,0);
   const bills=farm.business.loans.filter(loan=>loan.due<=day(farm)+1).reduce((sum,loan)=>sum+Math.min(loan.balance,loan.payment),0)
    +Object.entries(farm.business.policies).filter(([,policy])=>policy.renew).reduce((sum,[id])=>sum+rules.business.POLICIES[id].premium,0);
-  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
    net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
@@ -251,6 +255,7 @@ function create(rules){
   return {...plan,count:plan.storage+plan.market};
  }
  function inventory(farm,id,location){
+  if(location==="logistics-warehouse")return {count:stock(farm,location)?.[id]||0,capacity:rules.logistics.tier(farm)?.capacity||0,room:rules.logistics.room(farm)};
   if(location==="juice-intake"||location==="juice-finished"){
    const config=rules.juicery.tier(farm);
    return {count:stock(farm,location)?.[id]||0,capacity:(location==="juice-intake"?config?.input:config?.output)||0,room:rules.juicery.room(farm,location)};
@@ -264,6 +269,7 @@ function create(rules){
  }
  function transferQuote(farm,id,origin,destination,count=Infinity,minimum="standard"){
   const pen=({milk:"pen:dairy",eggs:"pen:coop"})[id],locations=["pantry","reserve","market"];
+  if(farm.logistics?.tier)locations.push("logistics-warehouse");
   if(Object.hasOwn(juice.CROP_MARKS,id))locations.push("juice-intake");
   if(Object.hasOwn(juice.PRODUCTS,id))locations.push("juice-finished");
   if((origin.startsWith("juice-")||destination.startsWith("juice-"))&&[origin,destination].includes("pantry"))
@@ -282,8 +288,16 @@ function create(rules){
   const quote=transferQuote(farm,id,origin,destination,count,minimum),qty=quote.count;
   if(!qty)return fail(quote.reason);
   if(exact&&qty!==count)return fail("Stock changed. Review the updated transfer quantity.");
+  return transferLots(farm,id,origin,destination,allocate(grades(farm,origin,id),qty,minimum));
+ }
+ function transferLots(farm,id,origin,destination,lot){
+  const qty=sum(lot),available=grades(farm,origin,id);
+  const quote=transferQuote(farm,id,origin,destination,qty);
+  if(!qty||quote.count!==qty||Object.entries(lot).some(([grade,n])=>!Number.isSafeInteger(n)||n<=0||n>(available[grade]||0)))
+   return fail(quote.reason||"Stock or capacity changed. Review the transfer.");
   const source=stock(farm,origin),target=stock(farm,destination);
-  add(farm,destination,id,take(farm,origin,id,qty,undefined,minimum));
+  removeGrades(farm,origin,id,lot);
+  add(farm,destination,id,lot);
   if(origin.startsWith("pen:"))farm.bakery.livestock[origin.slice(4)].stored-=qty;
   else {source[id]-=qty;if(!source[id])delete source[id];}
   target[id]=(target[id]||0)+qty;
@@ -405,9 +419,18 @@ function create(rules){
  }
  function contractOffer(farm){return contractOffers(farm)[0]||null;}
  function contractGrades(order,id){return order.grades?.[id]||order.grade;}
+ function availableMarket(farm,id){
+  const available=grades(farm,"market",id),order=farm.production.commercial.order;
+  if(order?.accepted&&order.due>day(farm)&&order.items[id])for(const [grade,count] of Object.entries(allocate(available,order.items[id],contractGrades(order,id)))){
+   available[grade]-=count;
+   if(!available[grade])delete available[grade];
+  }
+  return available;
+ }
  function contractLine(farm,order,id){
   const required=order.items[id],minimum=contractGrades(order,id);
   const locations=Object.hasOwn(juice.PRODUCTS,id)?["market","juice-finished","reserve"]:["market","pantry",...({milk:["pen:dairy"],eggs:["pen:coop"]}[id]||[]),"reserve"];
+  if(farm.logistics?.tier)locations.push("logistics-warehouse");
   const counts=locations.map(location=>({location,total:stock(farm,location)?.[id]||0,
    qualified:sum(allocate(grades(farm,location,id),Infinity,minimum))}));
   const [market,...elsewhere]=counts;
@@ -462,7 +485,7 @@ function create(rules){
   for(const id of ["dairy","coop"]){
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
-  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   for(const location of locations)for(const [id,total] of Object.entries(stock(farm,location)||{})){
    const source=raw.lots?.[location]?.[id];
    if(!source)continue;
@@ -502,8 +525,8 @@ function create(rules){
    Number.isSafeInteger(entry.delta)&&Object.hasOwn(CASH,entry.category)&&typeof entry.label==="string").map(entry=>
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
- return {normalize,product,unit,stock,grades,add,take,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+ return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;
