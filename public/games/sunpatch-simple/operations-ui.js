@@ -822,20 +822,28 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const rows=ops.roster(farm).filter(row=>row.worker.hired);
   const entries=rows.map(row=>({row,options:ops.developmentOptions(farm,row),active:trainingProgress(farm,row.key)}));
   const requests=ops.requests(farm).filter(request=>request.kind==="develop");
-  const recommended=entries.flatMap(({row,options})=>options.find(option=>!option.cross.length)?
-   [developmentCard(farm,row,options.find(option=>!option.cross.length))]:[]);
-  const cross=entries.flatMap(({row,options})=>options.filter(option=>option.cross.length).slice(0,2).map(option=>developmentCard(farm,row,option)));
+  const recommended=entries.flatMap(({row,options})=>{
+   const option=options.find(item=>!item.cross.length);
+   return option?[{row,option}]:[];
+  });
+  const cross=entries.flatMap(({row,options})=>options.filter(option=>option.cross.length).slice(0,2).map(option=>({row,option})));
+  const trainingList=(list,key,label,empty)=>{
+   if(!list.length)return "<p>"+empty+"</p>";
+   const first=6,show=items=>items.map(({row,option})=>developmentCard(farm,row,option)).join("");
+   return show(list.slice(0,first))+(list.length>first?lazyDetails(key,label+" · "+(list.length-first),()=>show(list.slice(first))):"");
+  };
   const active=entries.filter(entry=>entry.active).map(({row,active})=>card(personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace),active,
    button("alert","training|"+row.key,"Review training"),row.key));
-  const team=entries.map(({row})=>button("alert","training|"+row.key,personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace))).join("");
   const finished=entries.filter(({row,active,options})=>!active&&!options.length&&ops.trainingDeveloped(farm,row));
   return "<h3>Training in progress</h3>"+(active.join("")||"<p>No active bookings.</p>")+
    "<h3>Staff requesting training</h3>"+(requests.map(request=>card(safe(request.employee),`<small>${safe(request.description)}</small>`,
     button("alert","requests|"+request.code,"Review request"),request.code)).join("")||"<p>No training requests today.</p>")+
-   "<h3>Recommended training</h3>"+(recommended.join("")||"<p>No useful training available right now.</p>")+
-   "<h3>Cross-training opportunities</h3>"+(cross.join("")||"<p>No new cross-role qualification available right now.</p>")+
-   (finished.length?`<details><summary>Fully developed staff · ${finished.length}</summary>${finished.map(({row})=>button("alert","training|"+row.key,safe(row.spec.name))).join("")}</details>`:"")+
-   (team?`<details><summary>Review any employee</summary>${team}</details>`:"");
+   "<h3>Recommended training</h3>"+trainingList(recommended,"training:recommended","More recommendations","No useful training available right now.")+
+   "<h3>Cross-training opportunities</h3>"+trainingList(cross,"training:cross","More cross-training","No new cross-role qualification available right now.")+
+   (finished.length?lazyDetails("training:finished","Fully developed staff · "+finished.length,
+    ()=>finished.map(({row})=>button("alert","training|"+row.key,safe(row.spec.name))).join("")):"")+
+   (entries.length?lazyDetails("training:team","Review any employee",
+    ()=>entries.map(({row})=>button("alert","training|"+row.key,personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace))).join("")):"");
  }
  function renderTraining(farm){
   const row=ops.roster(farm).find(row=>row.key===target);
