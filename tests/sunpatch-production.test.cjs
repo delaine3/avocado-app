@@ -217,6 +217,8 @@ test("free-range eggs and specialty milk are produced only with compliant batche
  assert.ok(bakery.hireStaff(farm,"dairy").ok);
  const employee=ops.roster(farm).find(row=>row.key==="bakery:dairy");
  assert.ok(ops.train(farm,employee).ok);
+ assert.equal(production.certify(farm,"dairy").ok,false);
+ rules.advanceDay(farm,ops.activeTraining(farm,employee.key)[0].remaining,true);ops.finishTraining(farm);
  assert.ok(production.certify(farm,"dairy").ok);
  assert.ok(bakery.feedAnimals(farm,"coop","wheat").ok);
  assert.ok(bakery.feedAnimals(farm,"dairy","wheat").ok);
@@ -248,7 +250,8 @@ test("bakery quality follows ingredient lots and only all-organic ingredients qu
 
 test("commercial deliveries reserve requested stock and record proceeds once",()=>{
  let farm=estate();
- farm.production.pressure="thriving";farm.business.relationships=10;
+ farm.production.days=[1,2,3].map(day=>({day,revenue:2100,net:800,departments:4,stress:0,cash:8000}));
+ farm.dayClock=3*day;farm.business.relationships=10;
  const offer=production.contractOffer(farm);
  assert.ok(offer?.items.milk&&offer.items.eggs);
  assert.ok(production.contract(farm,"accept").ok);
@@ -262,7 +265,7 @@ test("commercial deliveries reserve requested stock and record proceeds once",()
  assert.equal(production.contract(farm,"fulfil").ok,false);
  assert.equal(farm.coins,cash+offer.reward);
  assert.equal(farm.production.commercial.done,1);
- assert.equal(farm.production.cash.days["day-1"].commercial,offer.reward);
+ assert.equal(farm.production.cash.days["day-4"].commercial,offer.reward);
 });
 
 test("finance captures employee sales and classified costs without turning inventory into cash",()=>{

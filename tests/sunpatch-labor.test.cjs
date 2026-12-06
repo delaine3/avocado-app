@@ -145,7 +145,7 @@ test("thriving opens several capacity-scaled offers without changing wear, base 
  farm.market.stock.wheat=0;farm.market.stock.sugarcane=0;farm.market.stock.corn=0;
  const stable=production.contractOffers(farm);
  const baseline=structuredClone(farm);
- farm.production.pressure="thriving";
+ farm.production.days=[1,2,3].map(day=>({day,revenue:2100,net:800,departments:4,stress:0,cash:9000}));
  const thriving=production.contractOffers(farm);
  assert.equal(stable.length,1);assert.equal(thriving.length,3);
  for(const offer of thriving)for(const [id,count] of Object.entries(offer.items))assert.ok(count<=Math.floor(production.contractCapacity(farm,id)*1.25));

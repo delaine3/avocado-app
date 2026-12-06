@@ -37,9 +37,9 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    ${cycle.storedYield<cycle.quantity?`Only ${cycle.storedYield} fits in local storage right now.`:""}</small>
    <small>Manual cycle ${seconds(cycle.interval)}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
    <div class="dialog-actions">${button("play","Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
-   <div class="animal-feed">${spec.feed.map(crop=>`<div>
+   <div class="animal-feed">${spec.feed.map(crop=>{const quote=bakery.feedPlan(farm,mode,crop);return `<div>
    ${priced(farm,"feed-"+crop,`Feed ${resource(crop,"")} ${rules.CROPS[crop].name} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))}
-   <small>${bakery.feedStock(farm,crop)} in Market + Reserve</small></div>`).join("")}</div>`:""}`);
+   <small>${bakery.feedStock(farm,crop)} in Market + Reserve · Expected ${quote.grade} ${spec.product}${quote.hasFeed?"":" with standard feed"}</small></div>`;}).join("")}</div>`:""}`);
  }
  function renderDetails(farm){
   const {spec,pen,tier,level,limit}=bakery.livestockInfo(farm,mode);

@@ -118,6 +118,10 @@ const SPECIALTIES={
 const SPECIALTY_PRICE=4200;
 function cultivation(s,field){return CULTIVATION[s?.cultivation?.[field]]||CULTIVATION[0];}
 function nextCultivation(s,field){return CULTIVATION[s.cultivation[field]+1]||null;}
+function cultivationIrrigation(s,field){
+ const next=nextCultivation(s,field);
+ return next&&s.irrigation[field]<next.irrigation?{type:"fieldIrrigation",field,amount:next.irrigation}:null;
+}
 function cultivationBlockers(s,field){
  const next=nextCultivation(s,field);
  if(!next||!fieldOpened(s,field))return ["Open this field to cultivate it"];
@@ -1167,7 +1171,7 @@ function facing(dx,dy,old="front"){
     return smooth;
   }
 
-const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationBlockers,improveCultivation,specialize,affordability,cropYield,cropPreview,previewCrops,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
+const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationIrrigation,cultivationBlockers,improveCultivation,specialize,affordability,cropYield,cropPreview,previewCrops,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,HAULER,CRATE_TIERS,fieldOpened,
  IRRIGATION,wateringMode,irrigationTier,nextIrrigation,canUpgradeIrrigation,upgradeIrrigation,plantingEligibility,
  PLANTERS,PLANTER_CROP_LIMIT,fieldPlan,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,

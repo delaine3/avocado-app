@@ -68,7 +68,11 @@ function create(rules){
   const workers=new Set(ops().roster(farm).filter(row=>row.worker.hired).map(row=>row.key));
   for(const key of workers){
    const course=raw.courses?.[key];
-   if(course)state.courses[key]={level:number(course.level,2),until:number(course.until,1e12)};
+   if(course){
+    const until=number(course.until,1e12),level=number(course.level,2),target=number(course.target,2)||level;
+    const pending=until>farm.dayClock&&target>0;
+    state.courses[key]={level:pending?Math.min(level,target-1):target,until:pending?until:0,...(pending?{target}:{})};
+   }
   }
   for(const key of [...workers,"driver"]){
    const exposure=raw.exposure?.[key];
@@ -355,34 +359,43 @@ function create(rules){
   if(group==="bakery")return role.endsWith("Operator")?"processor":{baker:"baker",counter:"counter",processor:"processor",dairy:"dairy",dairyHand:"dairy",coop:"coop",coopHand:"coop"}[role];
   return group==="relief"?"field":group;
  }
- function metrics(farm,key,extra=0,practice=0,ownPromotion){
-  const cover=ownPromotion===undefined?ops().extraStaff(farm,key):null,borrowed=ownPromotion===undefined?ops().coverIdentity(farm,key):null;
-  const identity=borrowed||key,person=ops().person(farm,identity);
-  const type=profile(key),course=cover&&!borrowed?null:farm.business.courses[identity],staff=cover&&!borrowed?null:farm.operations.staff[identity];
-  const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(cover&&!borrowed?0:person.experience||0)>=12;
-  const promotion=ownPromotion??(cover&&!borrowed?0:person.promotion||0);
-  const wellbeing=cover&&!borrowed?{speed:1,risk:0}:ops().wellbeing(farm,identity);
-  const prof=topic=>ownPromotion===undefined?ops().proficiency(farm,key,topic):person.levels?.[topic]||0;
-  const timing=Math.max(...["equipment","customers","animals","crops","logistics"].map(prof));
-  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04)*
-   rules.neighborhood.workRate(farm,identity,cover&&!borrowed?cover:null)*wellbeing.speed;
+ function metrics(farm,key,extra=0,practice=0,ownPromotion,preview){
+  const own=ownPromotion!==undefined||Boolean(preview);
+  const cover=own?null:ops().extraStaff(farm,key),borrowed=own?null:ops().coverIdentity(farm,key);
+  const identity=borrowed||key,person=preview?.record||ops().person(farm,identity);
+  const relief=cover&&!borrowed||preview?.shift!==undefined;
+  const type=profile(key),course=relief?null:farm.business.courses[identity],staff=relief?null:farm.operations.staff[identity];
+  const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(relief?0:person.experience||0)>=12;
+  const promotion=ownPromotion??(relief?0:person.promotion||0);
+  const wellbeing=relief?{speed:1,risk:0}:ops().wellbeing(farm,identity);
+  const prof=topic=>(own?person.levels?.[topic]||0:ops().proficiency(farm,key,topic))+Number(preview?.topic===topic);
+  const timingLevels=["equipment","customers","animals","crops","logistics"].map(prof);
+  const timing=Math.max(...timingLevels),secondary=timingLevels.reduce((a,b)=>a+b,0)-timing;
+  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04)*(1-secondary*.01)*
+   rules.neighborhood.workRate(farm,identity,relief?preview?.record||cover:null)*wellbeing.speed;
   const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)*(1-prof("supervision")*.09))+wellbeing.risk);
   return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2-prof("safety")-prof("allergens")):0};
  }
  function courseInfo(farm,key,wage){
-  const current=metrics(farm,key),next=metrics(farm,key,1),nextPractice=metrics(farm,key,0,1);
+  const promotion=ops().person(farm,key).promotion||0;
+  const current=metrics(farm,key,0,0,promotion),next=metrics(farm,key,1,0,promotion),nextPractice=metrics(farm,key,0,1,promotion);
   return {current,next,nextPractice,cost:700+wage*(6+current.level*3),duration:Math.round(75000*ops().efficiency(farm,"house"))};
  }
+ function courseBlockers(farm,row,info){
+  return [...ops().trainingBlockers(farm,row.key,info.duration),
+   ...(row.status!=="working"?["Employee must be working"]:[]),
+   ...(info.current.level===2?["Course complete"]:[]),
+   ...(info.current.level<2&&info.current.risk===info.next.risk&&info.current.foodRisk===info.next.foodRisk?
+    ["No further measured benefit for this employee"]:[])];
+ }
  function train(farm,key){
-  const row=ops().roster(farm).find(candidate=>candidate.key===key);
-  if(!row||row.status!=="working")return fail("Choose an employee on shift.");
+  const row=ops().roster(farm).find(candidate=>candidate.key===key&&candidate.worker.hired);
+  if(!row)return fail("Choose an employee on shift.");
   const info=courseInfo(farm,key,row.spec.dailyWage);
-  const blockers=[info.current.level===2?"This course is complete":"",
-   ops().reservedDuty(farm,key,farm.dayClock+info.duration)?"Training overlaps approved leave or coverage":""].filter(Boolean);
-  const blocked=ops().costFailure(farm,info.cost,blockers);
+  const blocked=ops().costFailure(farm,info.cost,courseBlockers(farm,row,info));
   if(blocked)return blocked;
-  if(!expense(farm,info.cost,"training",info.next.course))return fail("Training is unavailable.");
-  farm.business.courses[key]={level:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
+  farm.business.courses[key]={level:info.current.level,target:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
+  expense(farm,info.cost,"training",info.next.course);
   return ok(info.next.course+" training started.");
  }
  function recordTask(farm,key,{value=0,asset="",understaffed=false,action="Completed work"}={}){
@@ -514,7 +527,7 @@ function create(rules){
   return ok("Claim paid.");
  }
  return {normalize,score,overdue,premium,alertInfo,nextAlert,acknowledge,canSuspend,suspend,purchase,supplierQuote,collateral,financeQuote,borrow,payLoan,restructure,
-  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,policyPayout,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
+  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,policyPayout,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,courseBlockers,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
   version,POLICIES,role:profile};
 }
 const api={create,initial,version};

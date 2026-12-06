@@ -112,11 +112,13 @@ test("role courses reduce actual incident exposure and training changes live mar
  assert.equal(market.status(trained),"training");
  const course=business.courseInfo(trained,key,market.MARKET_WORKER.dailyWage);
  rules.advanceDay(trained,course.duration,true);
+ ops.finishTraining(trained);
  assert.equal(market.status(trained),"working");
  assert.ok(business.metrics(trained,key).risk<before.risk);
  const employee=ops.roster(trained).find(row=>row.key===key);
  assert.ok(ops.train(trained,employee).ok);
  rules.advanceDay(trained,60001,true);
+ ops.finishTraining(trained);
  for(const farm of [trained,novice]){
   farm.market.orders=[{id:10,items:{carrot:2},reward:24,dueAt:90000}];
   farm.market.nextArrivalAt=90000;
