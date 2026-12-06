@@ -66,7 +66,22 @@ function create(rules){
  }
  function householdId(farm,id){return state(farm).membership[id]||id;}
  function householdFor(farm,id){return state(farm).households[householdId(farm,id)];}
- function active(farm,rows=rules.operations.roster(farm)){
+ let neighborhoodView;
+ function withSnapshot(farm,read,rows){
+  if(neighborhoodView?.farm===farm)return read();
+  const previous=neighborhoodView;
+  neighborhoodView={farm,rows,services:new Map()};
+  try{return read();}finally{neighborhoodView=previous;}
+ }
+ function currentView(farm,rows){
+  return neighborhoodView?.farm===farm&&(!rows||rows===neighborhoodView.rows)?neighborhoodView:null;
+ }
+ function active(farm,rows){
+  const view=currentView(farm,rows);
+  if(view)return view.groups??=buildHouseholds(farm,view.rows??rules.operations.roster(farm));
+  return buildHouseholds(farm,rows??rules.operations.roster(farm));
+ }
+ function buildHouseholds(farm,rows){
   const groups=new Map();
   for(const {row,who} of employees(farm,rows)){
    const key=householdId(farm,who.identity),household=state(farm).households[key];
@@ -149,6 +164,11 @@ function create(rules){
   return pass(quote.current.name+(quote.current.tier?" improved.":" built."));
  }
  function demand(farm,rows){
+  const view=currentView(farm,rows);
+  if(view)return view.demand??=countDemand(farm,rows);
+  return countDemand(farm,rows);
+ }
+ function countDemand(farm,rows){
   const groups=residents(farm,rows).map(entry=>entry.household);
   return groups.reduce((sum,household)=>({
    people:sum.people+household.adults+household.children,
@@ -157,6 +177,12 @@ function create(rules){
  }
  function serviceUpkeep(spec,tier,expansions){return tier?spec.upkeep*(tier+expansions)+Math.ceil(spec.upkeep*expansions/2):0;}
  function serviceInfo(farm,id,rows,previewLevel){
+  const cache=previewLevel===undefined?currentView(farm,rows)?.services:null;
+  if(!cache)return calculateService(farm,id,rows,previewLevel);
+  if(!cache.has(id))cache.set(id,calculateService(farm,id,rows));
+  return cache.get(id);
+ }
+ function calculateService(farm,id,rows,previewLevel){
   const spec=SERVICES[id];
   if(!spec)return null;
   const tier=previewLevel??state(farm).services[id]??0,key="civic:"+id;
@@ -268,8 +294,19 @@ function create(rules){
  }
  function vacancies(farm,home,rows,except=""){
   const unit=homeInfo(farm,home);
+  if(!unit?.tier)return 0;
   const excluded=new Set((Array.isArray(except)?except:[except]).map(id=>householdId(farm,id)));
-  return unit?.tier?Math.max(0,unit.units-residents(farm,rows).filter(entry=>!excluded.has(entry.householdId)&&entry.household.home===home).length):0;
+  const view=currentView(farm,rows);
+  if(!view)return Math.max(0,unit.units-residents(farm,rows).filter(entry=>!excluded.has(entry.householdId)&&entry.household.home===home).length);
+  if(!view.occupancy){
+   view.occupancy=new Map();
+   for(const entry of residents(farm,rows)){
+    const occupants=view.occupancy.get(entry.household.home)||[];
+    occupants.push(entry.householdId);
+    view.occupancy.set(entry.household.home,occupants);
+   }
+  }
+  return Math.max(0,unit.units-(view.occupancy.get(home)||[]).filter(id=>!excluded.has(id)).length);
  }
  function moveBlockers(farm,household,home,identity="",rows,budget){
   if(home==="commute")return household.commute?[]:["This household needs estate housing"];
@@ -485,9 +522,8 @@ function create(rules){
    services:[...new Set([...needed,...preferred].map(issue=>issue.id))]};
  }
  const GRANT_COST=600,GRANT_INCREASE=30;
- function grantQuote(farm,entry,rows){
-  const budget=housingBudget(farm,entry.household,entry);
-  const options=housingOptions(farm,entry,rows);
+ function grantQuote(farm,entry,rows,options=housingOptions(farm,entry,rows)){
+  const budget=options.budget;
   const current=homeInfo(farm,entry.household.home);
   const costs=[current?.rent||0,...options.built.filter(home=>home.vacant&&home.beds>=entry.household.beds&&home.quality>=entry.household.minQuality).map(home=>home.rent)];
   return !entry.household.allowance&&costs.some(cost=>cost>budget&&cost<=budget+GRANT_INCREASE)?
@@ -739,7 +775,7 @@ function create(rules){
   reconcile(farm,rows);
  }
  return {DISTRICT,HOMES,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
-  demand,applicant,applicantHomes,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
+  withSnapshot,demand,applicant,applicantHomes,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
 if(typeof module==="object"&&module.exports)module.exports=api;
