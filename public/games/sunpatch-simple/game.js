@@ -23,7 +23,7 @@ function renderFailure(error,reason="runtime"){
  renderDiagnostic={reason,trace};
  console.error("Sunpatch could not render the farm.\n"+trace);
  $("loading").style.display="none";$("fatal").style.display="flex";
- $("fatalText").textContent=managed?"The farm could not render. Use Save recovery above the game.":"The farm could not render.";
+ $("fatalText").textContent=managed?"The farm could not render. Use Farm Settings above the game.":"The farm could not render.";
  $("renderTrace").textContent=trace;$("renderDetails").hidden=false;
  reportRender("AVO_FARM_RENDER_FAILED",renderDiagnostic);
 }
