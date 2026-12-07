@@ -1123,11 +1123,15 @@ function canHireStaff(farm,id,now=farm.dayClock){
 function hireStaff(farm,id,now=farm.dayClock,accommodation){
  if(accommodation&&accommodation!=="bunk"?(!rules.operations.bakeryVacancy(farm,"bakery:"+id)||!enoughCoins(farm,STAFF[id].hirePrice+STAFF[id].dailyWage)):!canHireStaff(farm,id,now))return fail("An open bunk, a workplace, and enough gold are required.");
  const {hirePrice,dailyWage,name}=STAFF[id];
- rules.recordCoins(farm,-hirePrice,"expenses",{label:"Hired "+name});rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · "+name});
+ const blocker=rules.operations.employmentBlock(farm,"bakery:"+id,name);
+ if(blocker)return fail(blocker);
+ const candidate=rules.operations.employmentCandidate(farm,"bakery:"+id,name);
+ rules.recordCoins(farm,-hirePrice,"expenses",{label:"Hired "+candidate.name});
+ rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · "+candidate.name});
  farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now),assignment:id==="creamOperator"?"cream":"",skills:id==="creamOperator"?["cream"]:id==="baker"?Object.keys(farm.bakery.licenses).slice(0,1):FACILITIES[STAFF[id].facility]?.products.slice(0,1)||[]};
  rules.operations.startEmployment(farm,"bakery:"+id);
  if(farm.farmhouse)rules.operations.use(farm,"house",1);
- return {ok:true,action:"hireStaff",staff:id,spent:hirePrice+dailyWage,message:`${name} started a paid shift.`};
+ return {ok:true,action:"hireStaff",staff:id,spent:hirePrice+dailyWage,message:`${candidate.name} started a paid shift.`};
 }
 function dismissStaff(farm,id){
  if(!farm.bakery.staff[id]?.hired)return fail("This worker has not been hired.");

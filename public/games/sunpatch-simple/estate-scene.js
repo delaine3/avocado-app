@@ -84,7 +84,7 @@
 
   update(farm,time=this.scene.time.now){
    const business=farm.bakery;
-   const bakery=window.SunpatchBakery;
+   const bakery=window.SunpatchBakery,ops=window.SunpatchSimple.operations;
 
    for(const [id,details] of Object.entries(factories)){
     const stock=bakery.FACILITIES[id].products.reduce((sum,product)=>sum+(business.pantry[product]||0),0);
@@ -108,7 +108,15 @@
     const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
     view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";
-    view.picture.setFrame(view.art+"-"+frame).setFlipX(animate&&phase>1).setPosition(x,y).setDepth(y+1);
+    const actor=ops.workingPerson(farm,"bakery:"+id);
+    if(view.identity!==actor.identity){
+     view.identity=actor.identity;
+     view.visual=ops.employeeVisual(actor.name,actor.identity,farm);
+    }
+    const art=view.visual?.worldArt||view.art,texture=view.visual?.worldTexture||"workerArt",viewFrame=art+"-"+frame;
+    if(view.picture.texture.key!==texture)view.picture.setTexture(texture,viewFrame);
+    else view.picture.setFrame(viewFrame);
+    view.picture.setFlipX(animate&&phase>1).setPosition(x,y).setDepth(y+1);
     view.shadow.setPosition(x,y-4).setDepth(y-2);
    }
   }

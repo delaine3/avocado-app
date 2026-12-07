@@ -224,9 +224,9 @@
     }
     const key=this.job.key+":"+index,ops=rules.operations,borrower=ops.coverIdentity(state,key);
     const actor=borrower?ops.person(state,borrower):ops.extraStaff(state,key)||ops.person(state,key);
-    if(actor.name&&worker.person!==actor.name){
-     const visual=ops.employeeVisual(actor.name,actor.identity);
-     worker.person=actor.name;
+    if(actor.identity&&worker.person!==actor.identity){
+     const visual=ops.employeeVisual(actor.name,actor.identity,state);
+     worker.person=actor.identity;
      worker.art=visual.worldArt;worker.texture=visual.worldTexture;
      worker.sprite.setTint(visual.color);
     }

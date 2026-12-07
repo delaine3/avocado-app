@@ -82,11 +82,17 @@ function create(scene){
     entry.marker.setVisible(opened&&!level);
     const resident=residents.find(person=>person.household.home.split(":")[0]===entry.id);
     if(resident){
-     const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.members[0].id);
-     entry.neighbor.setFrame(visual.worldArt+"-front-idle").setTint(visual.color);
+     const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.members[0].id,farm);
+     entry.neighbor.setTexture(visual.worldTexture,visual.worldArt+"-front-idle").setTint(visual.color);
     }
     entry.neighbor.setVisible(Boolean(resident));
-    entry.child.setVisible(opened&&families.has(entry.id));
+    const child=residents.find(person=>person.household.children&&person.household.home.split(":")[0]===entry.id)
+     ?.household.dependents?.at(-1);
+    if(child){
+     const visual=rules.operations.employeeVisual("",child,farm);
+     entry.child.setTexture(visual.worldTexture,visual.worldArt+"-front-idle");
+    }
+    entry.child.setVisible(Boolean(child));
    }
   },
   blocked(farm,x,y){

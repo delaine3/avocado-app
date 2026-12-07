@@ -112,11 +112,22 @@ function create(rules){
   district.households[id]={...household,home:home??household.home};
   return district.households[id];
  }
+ function identifyDependents(farm,household,owner,saved=[],claimed=new Set([owner])){
+  const amount=Math.max(0,household.adults+household.children-1),ops=rules.operations;
+  if(!amount)return;
+  household.dependents=Array.from({length:amount},(_,index)=>{
+   const previous=Array.isArray(saved)?saved[index]:null;
+   const person=ops.householdPerson(farm,!claimed.has(previous)?previous:null,"family:"+owner+":"+index);
+   claimed.add(person.id);
+   return person.id;
+  });
+ }
  function enroll(farm,key,who,index,wage,home,legacy=false){
-  if(!who.identity)who.identity="resident-"+(++state(farm).serial);
   const current=householdFor(farm,who.identity);
   if(current)return current;
-  return attachHousehold(farm,who.identity,profile(farm,key,index,wage,legacy),home||undefined);
+  const household=attachHousehold(farm,who.identity,profile(farm,key,index,wage,legacy),home||undefined);
+  identifyDependents(farm,household,who.identity);
+  return household;
  }
  function unenroll(farm,identity){
   const district=state(farm),key=householdId(farm,identity),household=district.households[key];
@@ -273,10 +284,9 @@ function create(rules){
  function hireAdministrator(farm){
   const district=state(farm);
   if(!district.open||district.administrator)return fail("Open Willow Lane to hire one administrator.");
-  const blocked=spend(farm,ADMIN.price,[],"Hire Willow Lane Administrator");
+  const blocked=spend(farm,ADMIN.price,rules.operations.nameAdministrator(farm)?[]:["No new identities are available in the estate catalogue."],"Hire Willow Lane Administrator");
   if(blocked)return blocked;
-  district.administrator={};
-  rules.operations.nameAdministrator(farm);
+  rules.operations.appointAdministrator(farm);
   return pass("Willow Lane Administrator hired. Routine bills, payroll, service and approved leave cover are handled automatically.");
  }
  function capacityBlockers(farm,household,rows){
@@ -457,7 +467,14 @@ function create(rules){
    candidates.push({kind:"share",first:singles[offset].id,second:singles[(offset+1)%singles.length].id});
   }
   if(!candidates.length)return true;
-  const selected=candidates[hash("community:"+today)%candidates.length],code=selected.kind+":"+selected.first+":"+today;
+  const preferred=candidates.filter(candidate=>{
+   const profile=rules.operations.identityFor(farm,candidate.first)?.profile;
+   return profile&&(candidate.kind==="local"&&profile.housing==="A shorter commute"||
+    candidate.kind==="privacy"&&profile.housing==="Private space"||
+    candidate.kind==="move"&&profile.housing==="Local amenities");
+  });
+  const choices=preferred.length&&hash("housing-preference:"+today)%3===0?preferred:candidates;
+  const selected=choices[hash("community:"+today)%choices.length],code=selected.kind+":"+selected.first+":"+today;
   community.pending[code]={...selected,second:selected.second||"",since:today,expires:today+14};
   community.next=today+7;
   for(const id of [selected.first,selected.second])if(id)householdFor(farm,id).review=today+32;
@@ -730,16 +747,15 @@ function create(rules){
  function normalize(raw,farm){
   const district=state(farm),rows=rules.operations.roster(farm),today=day(farm);
   for(const row of rows.filter(row=>row.worker.hired))farm.operations.workforce.people[row.key]??=rules.operations.employeeRecord();
-  const groups=new Map();
-  for(const {row,who} of employees(farm,rows)){
-   if(!who.identity){
-    if(!row.key.startsWith("shift:"))Object.assign(who,{...rules.operations.employeeRecord(),...who});
-    who.identity="legacy:"+row.key;who.name=row.spec.name;
-   }
-   const from=Object.hasOwn(raw?.membership||{},who.identity)?raw.membership[who.identity]:who.identity;
+  const groups=new Map(),occupants=employees(farm,rows),claimed=new Set(occupants.map(({who})=>who.identity));
+  for(const {row,who} of occupants){
+   const oldId=rules.operations.previousIdentity(farm,who.identity);
+   const from=Object.hasOwn(raw?.membership||{},oldId)?raw.membership[oldId]:oldId;
    const saved=typeof from==="string"&&Object.hasOwn(raw?.households||{},from)?raw.households[from]:null;
    const fallback=profile(farm,row.key,0,row.spec.dailyWage,!saved);
-   const individual=savedProfile(saved?.partners?.[who.identity]||saved,fallback,today);
+   const original=saved?.partners?.[oldId]||saved;
+   const individual=savedProfile(original,fallback,today);
+   identifyDependents(farm,individual,who.identity,original?.dependents,claimed);
    attachHousehold(farm,who.identity,individual);
    if(!groups.has(from))groups.set(from,{saved,members:[]});
    groups.get(from).members.push(who.identity);
@@ -758,18 +774,23 @@ function create(rules){
      continue;
     }
    }
-   const household=householdFor(farm,first),home=saved.home;
-   if(home==="bunk"&&household.adults+household.children===1)household.home=home;
-   else if(homeInfo(farm,home)?.tier&&vacancies(farm,home,rows)&&household.beds<=homeInfo(farm,home).beds)household.home=home;
+   const home=saved.home;
+   for(const id of members){
+    const household=householdFor(farm,id);
+    if(home==="bunk"&&household.adults+household.children===1)household.home=home;
+    else if(homeInfo(farm,home)?.tier&&vacancies(farm,home,rows)&&household.beds<=homeInfo(farm,home).beds)household.home=home;
+   }
   }
   const community=raw?.community;
   if(community){
    district.community.next=integer(community.next);
    district.community.checked=Math.min(today,integer(community.checked));
-   for(const [id,request] of Object.entries(community.pending||{}).slice(0,2))
+   for(const [id,request] of Object.entries(community.pending||{}).slice(0,2)){
+    const first=rules.operations.canonicalIdentity(farm,request?.first),second=rules.operations.canonicalIdentity(farm,request?.second)||"";
     if(request&&["local","privacy","move","share","split"].includes(request.kind)&&integer(request.since)&&integer(request.expires)>=today&&
-     Object.hasOwn(district.membership,request.first)&&(!request.second||Object.hasOwn(district.membership,request.second)))
-     district.community.pending[id]={kind:request.kind,first:request.first,second:request.second||"",since:request.since,expires:request.expires};
+     Object.hasOwn(district.membership,first)&&(!second||second!==first&&Object.hasOwn(district.membership,second)))
+     district.community.pending[id]={kind:request.kind,first,second,since:request.since,expires:request.expires};
+   }
   }
   reconcile(farm,rows);
  }
