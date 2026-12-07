@@ -1,0 +1,120 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const rules=require("../public/games/sunpatch-simple/core");
+const bakery=require("../public/games/sunpatch-simple/bakery-core");
+const market=require("../public/games/sunpatch-simple/market-core");
+const {operations:ops,neighborhood:lane}=rules,DAY=rules.WORKER_DAY_MS;
+const clone=farm=>rules.normalize(JSON.parse(JSON.stringify(farm)));
+function estate(){
+ const farm=rules.initial();
+ Object.assign(farm,{unlocked:48,harvests:650,coins:5000000,farmhouse:6,dayClock:120000});
+ farm.market.tier=2;farm.bakery.level=5;
+ for(let i=0;i<3;i++)assert.ok(ops.expandRelief(farm).ok);
+ for(let i=0;i<20;i++)assert.ok(ops.reserveHire(farm,i).ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ return farm;
+}
+function local(farm,key){
+ lane.householdFor(farm,ops.person(farm,key).identity).home="bunk";
+}
+
+test("20 relief employees show requested-date qualifications, notice, rest, training and competing bookings",()=>{
+ const farm=estate(),key="market";
+ for(let i=0;i<7;i++)ops.person(farm,"reserve:"+i).levels.customers=1;
+ for(const index of [0,1,2,3,4])local(farm,"reserve:"+index);
+ Object.assign(ops.person(farm,"reserve:1"),{leaveFrom:DAY,leaveUntil:2*DAY});
+ ops.person(farm,"reserve:2").skillUntil=DAY+5000;
+ ops.person(farm,"reserve:3").reliefShift=2;
+ Object.assign(ops.person(farm,"reserve:4"),{schedule:"five",scheduleOffset:4});
+ const choices=ops.gapOptions(farm,ops.gapAt(farm,key,2,0),false);
+ assert.equal(choices.length,20);
+ const reason=index=>choices.find(item=>item.row.key==="reserve:"+index).blockers.join();
+ assert.equal(reason(0),"");
+ assert.match(reason(1),/approved leave/);
+ assert.match(reason(2),/Training until Day 2/);
+ assert.match(reason(3),/overnight relief/);
+ assert.match(reason(4),/Scheduled day off/);
+ assert.equal(reason(5),"");
+ assert.match(reason(7),/Qualification missing/);
+ const current=ops.gapOptions(farm,ops.gapAt(farm,key,1,0),false);
+ assert.match(current.find(item=>item.row.key==="reserve:5").blockers.join(),/Commuter/);
+ assert.ok(ops.bookGap(farm,key,2,0,"reserve:0").ok);
+ const conflicting=ops.gapOptions(farm,ops.gapAt(farm,"field:0",2,0),false);
+ assert.match(conflicting.find(item=>item.row.key==="reserve:0").blockers.join(),/Already booked on Day 2 · Day · Market/);
+ assert.equal(ops.bookGap(farm,"field:0",2,0,"reserve:0").ok,false);
+ assert.ok(ops.bookGap(farm,key,2,0,"reserve:5").ok);
+ assert.equal(ops.reliefBookings(farm,"reserve:0").length,0);
+ assert.equal(ops.gapAt(farm,key,2,0),null);
+ assert.equal(ops.dateTempQuote(farm,key,2,0),null);
+ assert.ok(ops.releaseGap(farm,key,2,0).ok);
+ assert.equal(ops.gapAt(farm,key,2,0).state,"uncovered");
+});
+
+test("overnight and evening relief survive reload and serve real market orders",()=>{
+ let farm=estate();
+ const overnight="reserve:0",evening="reserve:1";
+ for(const key of [overnight,evening]){ops.person(farm,key).levels.customers=2;local(farm,key);}
+ assert.ok(ops.setReliefShift(farm,overnight,2).ok);
+ assert.ok(ops.setReliefShift(farm,evening,1).ok);
+ assert.ok(ops.bookGap(farm,"market",2,2,overnight).ok);
+ assert.ok(ops.bookGap(farm,"market",2,1,evening).ok);
+ assert.equal(ops.setReliefShift(farm,overnight,0).ok,false);
+ farm=clone(farm);
+ assert.equal(ops.reliefShift(farm,overnight),2);
+ assert.deepEqual(ops.reliefBookings(farm,overnight),[{date:2,index:2,key:"market"}]);
+ farm.dayClock=DAY;ops.tickRota(farm);
+ for(const [offset,key] of [[8,evening],[13,overnight]]){
+  farm.dayClock=DAY+offset*DAY/24+30000;
+  assert.equal(ops.coverIdentity(farm,"market"),key);
+  assert.equal(market.status(farm),"working");
+  assert.equal(ops.reliefAssignment(farm,key),"market");
+  farm.market.stock.carrot=10;
+  farm.market.orders=[{id:90,name:"Customer",items:{carrot:3},dueAt:farm.market.clock+18000,reward:45}];
+  assert.ok(market.tick(farm,5000).events.some(result=>result.type==="served"));
+  assert.equal(farm.market.stock.carrot,7);
+ }
+ farm.dayClock=2*DAY;ops.tickRota(farm);
+ assert.equal(ops.setReliefShift(farm,overnight,0).ok,false);
+ assert.equal(ops.coverIdentity(farm,"market"),"");
+});
+
+test("expansion retains multiple field and production qualifications without auto-booking",()=>{
+ let farm=estate();
+ assert.ok(ops.expandRelief(farm).ok);
+ assert.equal(ops.reliefCapacity(farm),30);
+ assert.ok(ops.reserveHire(farm,20).ok);
+ const key="reserve:20";
+ assert.ok(bakery.upgradeFactory(farm,"mill").ok);
+ assert.ok(bakery.upgradeFactory(farm,"creamery").ok);
+ assert.ok(ops.startDevelopment(farm,key,"topic","equipment").ok);
+ for(const id of ["cream","flour"]){
+  farm.dayClock=ops.person(farm,key).skillUntil+1;ops.finishTraining(farm);
+  assert.ok(ops.startDevelopment(farm,key,"crossProduct",id).ok);
+ }
+ farm.dayClock=ops.person(farm,key).skillUntil+1;ops.finishTraining(farm);
+ assert.ok(ops.assignBackup(farm,key,"bakery:millOperator").ok);
+ farm=clone(farm);
+ assert.equal(ops.reliefCapacity(farm),30);
+ assert.deepEqual(ops.qualifiedProducts(farm,key),["cream","flour"]);
+ for(const role of ["field:0","planter:0","bakery:millOperator","bakery:creamOperator"])assert.ok(ops.qualifies(farm,key,role));
+ ops.tickRota(farm);
+ assert.deepEqual(ops.reliefBookings(farm,key),[]);
+});
+
+test("briefing reports eligible relief and the schedule accounts for training completed before a shift",()=>{
+ const farm=estate();
+ assert.ok(market.hire(farm).ok);
+ Object.assign(ops.person(farm,"market"),{leaveFrom:DAY,leaveUntil:2*DAY});
+ const key="reserve:0";
+ assert.ok(ops.startDevelopment(farm,key,"topic","customers").ok);
+ const now=ops.gapOptions(farm,ops.gapAt(farm,"market",2,0),false).find(item=>item.row.key===key);
+ assert.deepEqual(now.blockers,[]);
+ assert.match(ops.briefing(farm).find(item=>item.key==="rota:market").detail,/1 eligible employee/);
+ assert.ok(ops.bookGap(farm,"market",2,0,key).ok);
+ farm.dayClock=DAY;ops.finishTraining(farm);ops.tickRota(farm);
+ assert.equal(ops.coverIdentity(farm,"market"),key);
+ const cell=ops.staffingSlot(farm,"market",2,0);
+ assert.equal(cell.reason,"Approved leave");
+ assert.equal(cell.state,"relief");
+});
