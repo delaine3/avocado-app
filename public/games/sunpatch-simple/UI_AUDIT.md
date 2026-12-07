@@ -15,7 +15,7 @@ remote stations without having to walk across the map on every viewport.
 | Operations, Build, Finance, Commerce | Fields, workshops, logistics, transport, service, Build, accounts, transactions, settlements, commercial buyers, contracts, customers and certifications. Guidance prompts and briefing notices inherit the same sizing and scrolling protections. |
 | Market | Orders, stock, attendant, staffing and wholesale controls. Keep tabs fixed and wrap long names or quantities in the stock table. |
 | Bakery management | Recipes, supplies, orders, factory overview, staffing and upgrades. Factory cards use independently sized responsive columns. Workshop staffing opens the facility’s People view and returns to the factory. |
-| Walk-around kitchen | Prepare, ovens and counter have separate task views. Ingredients, bowl and mixing stay together. The pan moves the player to ovens after mixing. Customer orders and finished goods fit on the counter view. Ordinary gameplay requires no vertical scrolling. |
+| Walk-around kitchen | Ingredients, prep, ovens, cooling rack and customer orders share a single worktop. The recipe picker and oven controls stay in place during mixing, baking and service. The interactive worktop does not scroll. |
 | Mill, Sugarworks, Gristmill and Creamery | Compact manual workstation, stock and transfers view, direct staffing shortcut, and stable exit. Durations are rounded for display, including 8.395 seconds shown as 8.4s. |
 | Dairy, coop and farmhouse | Livestock rooms, manual care, feed, collection, stock, staffing, housing links and farmhouse bunks. Long inventory and management sections use the single content scroller. |
 | Juicery | Press, stock, automation and plans. Recipe choices wrap and the active board retains the wallet, clock and close control. |
@@ -57,7 +57,7 @@ height, return from workstation staffing, the Creamery stock view, an active
 Juicery board, an empty counter and insufficient-funds training. Local screenshots of those screens and the kitchen were reviewed.
 The real account shell was exercised in Chromium and WebKit with an isolated save
 API fixture, including recovery export, immersive resize and Escape returning
-body scrolling. Chromium also verified that all three kitchen tasks fit inside
+body scrolling. Chromium also verified that the unified kitchen fits inside
 the shorter, normally embedded game in phone landscape.
 
 ## Running the checks

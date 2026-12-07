@@ -20,7 +20,7 @@ function estate() {
   Object.assign(farm, { unlocked:48, farmhouse:6, dayClock:120000, coins:1800000, harvests:3130,
     carrier:4, ownedCarriers:[0,1,2,3,4], trailers:3 });
   farm.market.tier=2;
-  Object.assign(farm.bakery,{level:5,dairyLevel:4,coopLevel:4,pantryLevel:3});
+  Object.assign(farm.bakery,{level:5,dairyLevel:4,coopLevel:4,pantryLevel:2});
   farm.bakery.livestock.dairy.animals=9;
   farm.bakery.livestock.coop.animals=12;
   for (const id of Object.keys(bakery.RECIPES)) farm.bakery.licenses[id]=true;
@@ -33,7 +33,10 @@ function estate() {
   }
   for (const id of Object.keys(bakery.INGREDIENTS)) farm.bakery.pantry[id]=60;
   farm.bakery.products.carrotCake=4;
-  farm.bakery.orders=[{id:1,name:"Test customer",avatar:1,items:{carrotCake:1},createdAt:0,dueAt:80000,reward:220}];
+  farm.bakery.orders=Array.from({length:6},(_,customer)=>({
+    id:customer+1,customer,items:{carrotCake:1,...(customer%2?{blueberryPie:2}:{})},createdAt:0,dueAt:80000+customer*1000,reward:220
+  }));
+  farm.bakery.products.blueberryPie=3;
   farm.crates[0].level=3;farm.crates[0].cargo={carrot:64};
   farm.neighborhood.open=true;
   farm.neighborhood.homes.cottage=2;
@@ -143,6 +146,7 @@ async function inspect(page,label,strict=false) {
     const body=dialog.querySelector(".kitchen-interior");
     return {fits:within(area,bounds),flags,debug,rootOverflow,scrollAtEnd,chromeAtEnd,scrollHeight:scroll?.clientHeight,
       kitchen:body?{dialog:dialog.scrollHeight-dialog.clientHeight,body:body.scrollHeight-body.clientHeight,
+        layout:body.scrollHeight-body.clientHeight>2?[...dialog.querySelectorAll(".kitchen-interior,.kitchen-workstations,.kitchen-prep,.kitchen-oven-bank,.kitchen-counter,.kitchen-status,.kitchen-flight")].map(el=>[el.className,el.getBoundingClientRect().toJSON(),getComputedStyle(el).gridTemplateAreas]):undefined,
         clipped:[...dialog.querySelectorAll("button")].filter(el=>el.getClientRects().length&&!within(bounds,el.getBoundingClientRect())).map(el=>el.textContent)
       }:null};
   });
@@ -204,7 +208,6 @@ async function detailedJourneys(page,name,width,height){
   await shot("kitchen");
   await page.evaluate(()=>window.layoutAudit.emptyAndLowFunds());
   const kitchen=page.locator("#kitchenRoom");
-  await kitchen.locator("[data-kitchen=view][data-value=counter]").click();
   assert.ok(await kitchen.getByText("Waiting for customers",{exact:true}).isVisible());
   await inspect(page,"Empty counter",true);
   await open("operations","training");
@@ -246,12 +249,11 @@ async function run(browser, name) {
         await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
         await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,`${name}-${width}x${height}-prep.png`)});
       }
-      for(const view of ["oven","counter","prep"]){
-        await page.locator(`#kitchenRoom [data-kitchen=view][data-value=${view}]`).click();
-        try{await inspect(page,"Kitchen "+view,true);}catch(error){failures.push(width+"x"+height+" "+error.message);}
+      const kitchen=page.locator("#kitchenRoom");
+      for(const station of [".kitchen-prep",".kitchen-oven-bank",".kitchen-cooling",".kitchen-customers"]){
+        assert.ok(await kitchen.locator(station).isVisible(),station+" must stay visible alongside the other workstations");
       }
       if(width===844||width===390){
-        const kitchen=page.locator("#kitchenRoom");
         const inputs=await kitchen.locator("[data-kitchen=pour]").count();
         await page.evaluate(()=>window.layoutAudit.resume());
         for(let ingredient=0;ingredient<inputs;ingredient++){
@@ -262,11 +264,15 @@ async function run(browser, name) {
         await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().click();
         assert.ok(await page.evaluate(()=>window.layoutAudit.jobs().length>=1));
         try{await inspect(page,"Baking after a complete manual batch",true);}catch(error){failures.push(error.message);}
-        await kitchen.locator("[data-kitchen=view][data-value=prep]").click();
+        const regular=kitchen.locator("[data-kitchen=order][data-ready=true]").first();
+        if(await regular.isVisible())await regular.click();
+        await inspect(page,"Preparing and serving while ovens run",true);
         await page.evaluate(()=>window.layoutAudit.pause());
       }
       if(width===390){
         await page.setViewportSize({width:844,height:390});
+        await page.waitForFunction(()=>innerWidth===844&&innerHeight===390&&
+          Math.abs(parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sunpatch-view-height"))-390)<1);
         try{await inspect(page,"Kitchen after a live rotation",true);}catch(error){failures.push(error.message);}
         await page.setViewportSize({width,height});
       }

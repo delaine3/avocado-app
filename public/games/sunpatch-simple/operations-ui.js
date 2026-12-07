@@ -46,6 +46,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  const commuteLabel="Commutes · scheduled shifts only · limited emergency/overtime availability";
  const localBenefit="Living locally enables same-day cover, flexible reassignment and emergency staffing.";
  const seconds=window.SunpatchPolish.seconds;
+ const trainingDuration=(farm,quote)=>quote.study?
+  `${Number((quote.study*24/rules.WORKER_DAY_MS).toFixed(1))} scheduled game hours · Ends Day ${rules.dayNumber(farm.dayClock+quote.duration)} ${ops.clock(farm,farm.dayClock+quote.duration).text}`:
+  seconds(quote.duration)+" active farm time";
  const change=(label,before,after)=>before===after?"":`<small>${label} <b>${before} → ${after}</b></small>`;
  const secondary=(value,label)=>button("alert",value,label,false,"operations-secondary");
  const affordable=(farm,cost)=>rules.affordability(farm,cost).ok;
@@ -617,7 +620,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${!quote.level?`<small>Unlocks independent ${safe(name)} production.</small>`:""}
     ${change("Batch time multiplier",Math.round(quote.speed*100)+"%",Math.round(quote.nextSpeed*100)+"%")}
     ${quote.level===1?`<small>${id==="baker"?"Premium needs 25% high-grade ingredients at mastery level 2 in a healthy bakery.":"A level 2 operator can produce Premium output from standard ingredients at 65% equipment condition or better."}</small>`:""}
-    <small>${seconds(quote.duration)} active farm time</small>
+    <small>${trainingDuration(farm,quote)}</small>
     ${id==="baker"&&!farm.bakery.licenses[product]?button("training-license",key+"|"+product,"Open recipe license"):""}
     ${priced(farm,"skill",id+"|"+product+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
   }).join("");
@@ -630,7 +633,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${quote.qualification?"<small>Level 1 qualifies this employee to operate the service.</small>":""}
     ${quote.supervision?"<small>Qualifies for supervisor appointment.</small>":""}
     ${quote.foundation?`<small>${safe(quote.foundation)}</small>`:""}
-    <small>${seconds(quote.duration)} active farm time</small>
+    <small>${trainingDuration(farm,quote)}</small>
     ${priced(farm,"role-train",key+"|"+topic+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
   }).join("");
   return (productRows?`<details ${expanded?"open":""}><summary>Product qualifications</summary>${productRows}</details>`:"")+
@@ -881,7 +884,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <small>Decline · Morale ${impact.morale} → ${impact.declinedMorale} · A single denial has little effect.</small>`:"";
    const promo=request.kind==="promote"?request.value:null;
    const development=request.kind==="develop"?request.value:null,transfer=request.kind==="transfer"?request.value:null;
-   const terms=development?`<small>${coin(development.price)} · ${seconds(development.duration)} active farm time</small>
+   const terms=development?`<small>${coin(development.price)} · ${trainingDuration(farm,development)}</small>
     ${development.cross.length?`<small>Qualifies for ${safe(development.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:""}`:
     transfer?`<small>Current ${safe(transfer.source.workplace)} → ${safe(transfer.target.workplace)} · Wage ${coin(transfer.oldWage)} → ${coin(transfer.newWage)} / day</small>
     <small>Qualification: ${safe(transfer.qualification||"Compatible duties")} · ${safe(transfer.blockers.join(" · ")||transfer.warning)}</small>`:"";
@@ -931,7 +934,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function developmentAction(farm,row,option){
   return `<div class="workforce-slot" data-item="${row.key}|${option.kind}|${option.id}">
    <small><b>${trainingLevel(option.name,option.level,option.level+1)}</b></small>
-   <small>${safe(option.impact)} · ${seconds(option.duration)} active farm time</small>
+   <small>${safe(option.impact)} · ${trainingDuration(farm,option)}</small>
    ${option.cross.length?`<small>Qualifies for ${safe(option.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:""}
    ${priced(farm,"develop",row.key+"|"+option.kind+"|"+option.id,"Start "+safe(option.name)+" "+coin(option.price),option.price)}</div>`;
  }
@@ -965,7 +968,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (ops.reliefAssignment(farm,row.key)?"<p>Starting training opens the current relief assignment.</p>":"");
   if(row.key.startsWith("civic:"))return heading+trainingControls(farm,row.key,undefined,true);
   const wage=row.spec.dailyWage,practice=ops.practiceQuote(farm,row);
-  const info=business.courseInfo(farm,row.key,wage),{current,next,nextPractice,cost,duration}=info;
+  const info=business.courseInfo(farm,row.key,wage),{current,next,nextPractice,cost}=info;
   const role=business.role(row.key),[group,assignment]=row.key.split(":");
   const delay=speed=>["field","relief","planter"].includes(group)?
    ops.fieldWorkTiming(farm,group,Number(assignment),undefined,speed).rest:group==="market"?
@@ -974,10 +977,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const before=delay(current.speed),after=delay(nextPractice.speed);
   return heading+card("Work Practice",`
     ${before&&after?change("Pause between work actions",seconds(before),seconds(after)):""}
-    ${trainingEffects(current,nextPractice)}<small>${seconds(practice.duration)} active farm time · Completed L${practice.level}/2</small>`,
+    ${trainingEffects(current,nextPractice)}<small>${trainingDuration(farm,practice)} · Completed L${practice.level}/2</small>`,
     priced(farm,"train",row.key,"Start "+trainingLevel("Work Practice",practice.level,Math.min(2,practice.level+1))+" "+coin(practice.price),practice.price,practice.blockers))+
    card(safe(current.course)+" course",`${trainingEffects(current,next)}
-    <small>${seconds(duration)} active farm time · Completed L${current.level}/2</small>`,
+    <small>${trainingDuration(farm,info)} · Completed L${current.level}/2</small>`,
     priced(farm,"course",row.key,"Start "+trainingLevel(current.course+" course",current.level,next.level)+" "+coin(cost),cost,business.courseBlockers(farm,row,info)))+
    trainingControls(farm,row.key,undefined,true)+ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>developmentCard(farm,row,option)).join("");
  }

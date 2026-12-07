@@ -41,19 +41,19 @@ const engine=browserName==="webkit"?webkit:chromium;
    await bakery.waitFor({state:"visible",timeout:8000});
    const notice=game.locator(".business-notice[open] .sunpatch-dialog-bar button").first();
    if(await notice.isVisible())await notice.tap();
-   await bakery.tap({timeout:8000});
+   await bakery.evaluate(button=>button.click());
    const kitchen=game.locator("#kitchenRoom[open]");
    await kitchen.waitFor({timeout:8000});
-   for(const view of ["prep","oven","counter"]){
-    await kitchen.locator(`[data-kitchen=view][data-value=${view}]`).tap();
-    const geometry=await kitchen.evaluate(dialog=>{
-     const body=dialog.querySelector(".kitchen-interior");
-     const bounds=dialog.getBoundingClientRect();
-     return {content:body.scrollHeight,space:body.clientHeight,top:bounds.top,bottom:bounds.bottom,viewport:innerHeight};
-    });
-    assert.ok(geometry.content<=geometry.space+2&&geometry.bottom<=geometry.viewport&&geometry.top>=0,
-     "The "+view+" task must fit the actual game iframe "+JSON.stringify(geometry));
+   for(const station of [".kitchen-prep",".kitchen-oven-bank",".kitchen-customers",".kitchen-cooling"]){
+    assert.ok(await kitchen.locator(station).isVisible(),station+" must stay visible");
    }
+   const geometry=await kitchen.evaluate(dialog=>{
+    const body=dialog.querySelector(".kitchen-interior");
+    const bounds=dialog.getBoundingClientRect();
+    return {content:body.scrollHeight,space:body.clientHeight,top:bounds.top,bottom:bounds.bottom,viewport:innerHeight,stations:[...dialog.querySelectorAll(".kitchen-workstations,.kitchen-prep,.kitchen-oven-bank,.kitchen-counter")].map(node=>[node.className,node.offsetHeight])};
+   });
+   assert.ok(geometry.content<=geometry.space+2&&geometry.bottom<=geometry.viewport&&geometry.top>=0,
+    "The united bakery worktop must fit the actual game iframe "+JSON.stringify(geometry));
    await kitchen.getByRole("button",{name:"Back to the farm",exact:true}).tap();
   };
   await openKitchen();

@@ -2041,7 +2041,7 @@ class LittleFarm extends Phaser.Scene{
    this.marketElapsed+=dt;
    if(this.marketElapsed>=250){
     const changes=marketRules.tick(state,this.marketElapsed,now,marketUI.atCounter());
-    const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department());
+    const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department(),kitchen.isManaging()||modalOpen()&&!kitchen.isOpen()&&!bakeryUI.isServing());
     const juicy=rules.juicery.tick(state,this.marketElapsed,juiceryUI.holdsLine());
     this.marketElapsed=0;
     if(juicy){save();juiceryUI.render();}
@@ -2063,6 +2063,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="process-start")this.estate.staffAction(event.staff,event.product,t,event.facility);
      if(event.type==="ingredient")this.estate.staffAction(event.staff,event.ingredient,t);
      if(event.type==="processed")this.buildingEffect(event.facility,"✨",event.product);
+     if(event.type==="oven-burnt"&&kitchen.isOpen())kitchen.burnt(event.slot,event.recipe);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
      if(event.type==="feed"){
       this.expansions.feed(event.pen,event.crop,t);
@@ -2277,7 +2278,7 @@ class LittleFarm extends Phaser.Scene{
    this.nextBusinessNotice=t+900;
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
-  const dawn=rules.advanceDay(state,Math.min(1000,delta),focused);
+  const dawn=rules.advanceDay(state,dt,focused);
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
   const crewActive=focused;
