@@ -552,7 +552,7 @@ test("administrator ignores old reserves and catches up on essential and optiona
  assert.equal(lane.tick(farm),false);
 });
 
-test("administrator pays civic wages and hires qualified approved-leave cover once per shift",()=>{
+test("administrator pays civic wages and leaves agency coverage to the player",()=>{
  let farm=estate();
  for(const action of [()=>lane.buyDistrict(farm),()=>lane.buildService(farm,"utilities"),()=>lane.buildService(farm,"health"),()=>lane.hireAdministrator(farm)])
   assert.ok(action().ok);
@@ -562,13 +562,15 @@ test("administrator pays civic wages and hires qualified approved-leave cover on
  assert.ok(ops.decideRequest(farm,key+"|leave","approve").ok);
  farm.dayClock=DAY+DAY/16;
  farm=reload(farm);
- const cash=farm.coins,wage=ops.payrollForecast(farm);
  assert.ok(lane.tick(farm));
+ assert.equal(ops.extraStaff(farm,key),null);
+ assert.equal(lane.serviceInfo(farm,id).available,0);
+ assert.equal(ops.civicWorker(farm,id).paidUntil,2*DAY);
+ assert.ok(ops.hireTemp(farm,key,0).ok);
  const replacement=ops.extraStaff(farm,key);
  assert.equal(replacement.levels.health,1);
  assert.equal(lane.serviceInfo(farm,id).available,14);
- assert.equal(ops.civicWorker(farm,id).paidUntil,2*DAY);
- assert.ok(farm.coins<cash-wage);
+ lane.tick(farm);
  const paid=farm.coins;
  lane.tick(farm);
  assert.equal(farm.coins,paid);

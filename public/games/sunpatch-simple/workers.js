@@ -227,7 +227,7 @@
     if(actor.name&&worker.person!==actor.name){
      const visual=ops.employeeVisual(actor.name,actor.identity);
      worker.person=actor.name;
-     worker.art=visual.worldArt;
+     worker.art=visual.worldArt;worker.texture=visual.worldTexture;
      worker.sprite.setTint(visual.color);
     }
     const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
@@ -317,7 +317,8 @@
   drawWorker(worker,time,walking){
    const {sprite,facing}=worker;
    const frame=worker.art+"-"+facing+(walking?"-step-"+(Math.floor(time/155)%2+1):"-idle");
-   if(sprite.frame.name!==frame)sprite.setFrame(frame);
+   if(sprite.texture&&sprite.texture.key!==(worker.texture||"workerArt"))sprite.setTexture(worker.texture||"workerArt",frame);
+   else if(sprite.frame.name!==frame)sprite.setFrame(frame);
    sprite.setFlipX(facing==="side"&&worker.flip).setDepth(sprite.y+3);
    if(this.planting){
     const planting=!walking&&this.clock<worker.plantingUntil;

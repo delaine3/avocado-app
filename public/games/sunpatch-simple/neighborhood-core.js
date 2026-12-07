@@ -414,7 +414,7 @@ function create(rules){
   const entries=active(farm),byMember=id=>entries.find(entry=>entry.members.some(member=>member.id===id));
   return Object.entries(state(farm).community.pending).flatMap(([code,request])=>{
    const entry=byMember(request.first),second=request.second&&byMember(request.second);
-   if(!entry||request.second&&!second)return [];
+   if(request.expires<day(farm)||!entry||request.second&&!second)return [];
    if(request.kind==="share"&&(entry===second||entry.members.length!==1||second.members.length!==1))return [];
    if(request.kind==="split"&&entry.members.length!==2)return [];
    if(request.kind==="local"&&entry.household.home!=="commute"||request.kind==="privacy"&&entry.household.home!=="bunk")return [];
@@ -680,8 +680,7 @@ function create(rules){
    if(SERVICES[id].skill){
     if(ops.pay(farm,asset,worker,SERVICES[id].wage,farm.dayClock))changed=true;
     if(ops.clock(farm).index===0&&worker.hired&&worker.paidUntil<=farm.dayClock){essentialPending||=essential;continue;}
-    if(ops.arrangeCivicCover(farm,id))changed=true;
-    else if(essential&&ops.onLeave(farm,asset)&&ops.clock(farm).index===0&&!ops.extraStaff(farm,asset)&&!ops.personalStations(farm).has(asset))
+    if(essential&&ops.onLeave(farm,asset)&&ops.clock(farm).index===0&&!ops.extraStaff(farm,asset)&&!ops.personalStations(farm).has(asset))
      essentialPending=true;
    }
   }

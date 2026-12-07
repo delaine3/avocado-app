@@ -272,25 +272,32 @@ function create(rules){
   if(!installed||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
   const working=onDuty(farm),relief=auxiliary(farm);
   state.next=Math.floor(farm.dayClock)+installed.interval;
-  const delegated=oversee(farm);
-  if(!state.auto||!working.length&&!relief.length)return delegated;
+  const delegated=oversee(farm),runner=duty(farm,"ingredientRunner"),keeper=duty(farm,"storageKeeper");
+  if(!state.auto||!working.length&&!relief.length&&!runner&&!keeper)return delegated;
   const training=[...working.map(id=>ops.proficiency(farm,"bakery:"+id,"logistics")),...relief.map(key=>ops.proficiency(farm,key,"logistics"))];
   const limit=Math.round(installed.work*(working.length+relief.length*.5)*(1+training.reduce((n,l)=>n+l*.08,0)));
   const plan=frame(farm);
   let changed=state.freight!==plan.field,remaining=limit,cost=0;
   if(!farm.operations.driver.delegated||!ops.driverActive(farm))state.freight=plan.field;
   let blocked;
+  const specialist={input:runner?installed.work:0,output:keeper?installed.work:0};
   const start=Object.fromEntries(Object.entries(farm.juicery.intake));
   for(const task of plan.tasks){
-   if(!remaining)break;
+   const role=task.kind==="input"?"input":task.kind==="output"||task.kind==="surplus"?"output":"";
+   const allowance=specialist[role]||0;
+   if(!remaining&&!allowance)continue;
    task.start=start[task.id]||0;
-   let qty=Math.min(remaining,attemptedAmount(farm,task));
+   let qty=Math.min(remaining+allowance,attemptedAmount(farm,task));
    if(!qty)continue;
    if(farm.coins<1){blocked={kind:"blocked",id:"funds",message:"1 gold short for dispatch handling. Transfers and stock replenishment are paused."};break;}
    qty=Math.min(qty,farm.coins*30);
    const moved=claim(farm,task.id,task.from,task.to,qty,task.kind,task.min,task.floor);
    if(!moved)continue;
-   const fee=Math.ceil(moved/30);cost+=fee;remaining-=moved;
+   const fee=Math.ceil(moved/30),dedicated=Math.min(allowance,moved);cost+=fee;remaining-=moved-dedicated;
+   if(dedicated){
+    specialist[role]-=dedicated;
+    ops.noteAction(farm,"bakery:"+(role==="input"?"ingredientRunner":"storageKeeper"),task.label+" · "+dedicated);
+   }
    rules.recordCoins(farm,-fee,"expenses",{label:"Inventory handling",category:"otherExpense"});
    record(farm,task.label+" · "+moved);changed=true;
   }

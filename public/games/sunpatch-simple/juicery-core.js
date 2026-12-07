@@ -40,7 +40,7 @@ const fail=message=>({ok:false,message});
 const cleanCount=(value,max)=>Number.isSafeInteger(value)&&value>=0&&value<=max?value:0;
 const copy=tanks=>tanks.map(tank=>tank.slice());
 const total=items=>Object.values(items).reduce((a,b)=>a+b,0);
-const initial=()=>({tier:0,intake:{},finished:{},serial:0,assignment:"carrotJuice",auto:true,source:"intake",destination:"rack",strategy:"specific",enabled:[],targets:{},rotation:0,manualSupply:"market",job:null,run:null});
+const initial=()=>({tier:0,intake:{},finished:{},serial:0,assignment:"carrotJuice",auto:true,source:"intake",destination:"rack",strategy:"specific",enabled:[],targets:{},rotation:0,manualSupply:"estate",manualScopeChosen:false,job:null,run:null});
 function pourSize(tanks,capacity,from,to){
  if(from===to||!Number.isInteger(from)||!Number.isInteger(to))return 0;
  const source=tanks[from],target=tanks[to],color=source?.at(-1);
@@ -129,22 +129,43 @@ function create(rules){
   const cap=location==="juice-intake"?tier(farm)?.input:tier(farm)?.output;
   return Math.max(0,(cap||0)-total(location==="juice-intake"?farm.juicery.intake:farm.juicery.finished));
  }
+ function manualSources(farm){
+  const scope=farm.juicery.manualSupply;
+  return ["juice-intake",...(scope==="intake"?[]:["market"]),
+   ...(scope==="estate"||scope==="warehouse"?["logistics-warehouse"]:[]),
+   ...(scope==="estate"||scope==="reserve"?["reserve"]:[]),
+   ...(scope==="estate"?["holding",...rules.FIELDS.flatMap((_,i)=>rules.fieldOpened(farm,i)?["crate:"+i]:[])]:[])];
+ }
+ function automaticRackReserved(farm){
+  const job=farm.juicery.job;
+  if(!job)return 0;
+  return job.destination==="split"?Math.max(0,job.count-production.outputRooms(farm,job.id,"juice-finished",false).market):job.count;
+ }
+ function manualOutputReserved(farm){
+  const run=farm.juicery.run;
+  return run?run.committed+(run.queue||[]).reduce((sum,next)=>sum+next.committed,0):0;
+ }
+ function availableFruit(farm,from,id,used={}){
+  const lots=production.grades(farm,from,id);
+  for(const [grade,count] of Object.entries(used))lots[grade]=Math.max(0,(lots[grade]||0)-count);
+  const contract=farm.production.commercial.order;
+  if(from==="market"&&contract?.accepted&&contract.due>rules.dayNumber(farm.dayClock)&&contract.items[id]){
+   const grade=production.contractGrades(contract,id);
+   for(const [kind,count] of Object.entries(production.allocate(lots,contract.items[id],grade)))lots[kind]-=count;
+  }
+  return lots;
+ }
+ function manualAvailability(farm,id){
+  return manualSources(farm).map(from=>({from,count:production.sum(availableFruit(farm,from,id))})).filter(row=>row.count);
+ }
  function stockPlan(farm,recipe,minimum="standard",manual=false,options={}){
   const rows=[],grades={},used=options.used||{};
   const j=farm.juicery;
-  const locations=["juice-intake",...(manual&&options.gather?j.manualSupply==="reserve"?["market","reserve"]:j.manualSupply==="warehouse"?["market","logistics-warehouse"]:j.manualSupply==="market"?["market"]:[]:
-   !manual&&j.source==="market"?["market"]:[])];
+  const locations=manual&&options.gather?manualSources(farm):["juice-intake",...(!manual&&j.source==="market"?["market"]:[])];
   for(const [id,needed] of Object.entries(recipe.inputs)){
    let left=needed;
    for(const from of locations){
-    const lots=production.grades(farm,from,id);
-    const stockKey=from+"|"+id;
-    for(const [grade,count] of Object.entries(used[stockKey]||{}))lots[grade]=Math.max(0,(lots[grade]||0)-count);
-    const contract=farm.production.commercial.order;
-    if(from==="market"&&contract?.accepted&&contract.due>rules.dayNumber(farm.dayClock)&&contract.items[id]){
-     const grade=production.contractGrades(contract,id);
-     for(const [kind,count] of Object.entries(production.allocate(lots,contract.items[id],grade)))lots[kind]-=count;
-    }
+    const lots=availableFruit(farm,from,id,used[from+"|"+id]);
     const lot=production.allocate(lots,left,minimum,manual);
     const count=production.sum(lot);
     if(count){rows.push({id,from,count,lot});production.merge(grades,lot);left-=count;}
@@ -174,10 +195,10 @@ function create(rules){
   const condition=ops.condition(farm,"juicery");
   const quantity=manual?recipe.committed:recipe.quantity;
   const funds=rules.affordability(farm,recipe.fee,[],manual);
-  const reason=j.run||j.job?"The processing line is occupied":farm.business.suspended.juicery?"Production is paused":
+  const reason=j.job||manual&&j.run?"The processing line is occupied":farm.business.suspended.juicery?"Production is paused":
    condition.broken?"Juicery equipment needs repair":input.missing?
    "Need "+input.short+" more "+rules.CROPS[input.missing].name.toLowerCase()+(manual?" in intake":""):
-   outputRoom(farm,id,manual?"rack":j.destination)<quantity?"Finished juice storage needs room for "+quantity+" bottles":
+   outputRoom(farm,id,manual?"rack":j.destination)-(manual?0:manualOutputReserved(farm))<quantity?"Finished juice storage needs room for "+quantity+" bottles":
    funds.shortfall?funds.shortfall+" gold short for this batch":"";
   return {...recipe,input,reason,best:input.grades?quality(farm,input.grades,100,manual):null,funds};
  }
@@ -220,10 +241,10 @@ function create(rules){
   for(const stage of stages)production.merge(inputs,stage.inputs);
   const fee=recipes.reduce((sum,item)=>sum+item.fee,0),committed=total(inputs),funds=rules.affordability(farm,fee);
   const missing=stages.find(stage=>stage.input.missing)?.input;
-  const reason=j.run||j.job?"The production line is occupied":farm.business.suspended.juicery?"Production is paused":
+  const reason=j.run?"Resume the batch already on the tasting press":farm.business.suspended.juicery?"Production is paused":
    ops.condition(farm,"juicery").broken?"Juicery equipment needs repair":missing?
    "Need "+missing.short+" more "+rules.CROPS[missing.missing].name.toLowerCase():
-   room(farm,"juice-finished")<committed?"The bottling rack needs "+committed+" free places":
+   room(farm,"juice-finished")-automaticRackReserved(farm)<committed?"The bottling rack needs "+committed+" free places":
    funds.shortfall?funds.shortfall.toLocaleString()+" gold short including seed reserve":"";
   const minimum=mode==="rush"?production.contractGrades(order,id):"standard";
   const grades=stages.map(stage=>stage.input.grades?quality(farm,stage.input.grades,100,true):null);
@@ -344,7 +365,9 @@ function create(rules){
   const outcome={id,count,grade,lost:committed-count,committed,score};
   const results=[...(run.results||[]),outcome];
   const next=!salvage&&run.queue?.length?buildStage(farm,run.queue[0],run.mode,(run.seed+2957)>>>0,run.index+1,run.queue.slice(1),results):null;
-  deposit(farm,id,count,grade);j.run=next;
+  if(!salvage&&j.destination==="split")production.distribute(farm,id,count,qty=>({[grade]:qty}),"juice-finished","split",false);
+  else deposit(farm,id,count,grade);
+  j.run=next;
   ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier===4?.75:1);
   return ok((salvage?"Batch salvaged":"Bottled")+" · "+count+" "+grade+" "+PRODUCTS[id].name+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
  }
@@ -358,7 +381,7 @@ function create(rules){
   if(options.strategy&&!["specific","rotate","any","contracts","target"].includes(options.strategy))return fail("Choose a production policy.");
   Object.assign(j,{assignment:id,source,destination,auto:Boolean(auto)});
   if(options.strategy)j.strategy=options.strategy;
-  if(options.manualSupply&&["intake","market","warehouse","reserve"].includes(options.manualSupply))j.manualSupply=options.manualSupply;
+  if(options.manualSupply&&["estate","intake","market","warehouse","reserve"].includes(options.manualSupply)){j.manualSupply=options.manualSupply;j.manualScopeChosen=true;}
   if(Array.isArray(options.enabled))j.enabled=[...new Set(options.enabled.filter(id=>allowed.includes(id)))];
   if(Array.isArray(options.excluded))j.excluded=[...new Set(options.excluded.filter(id=>allowed.includes(id)))];
   if(options.targets)j.targets=Object.fromEntries(Object.entries(options.targets).filter(([id,n])=>allowed.includes(id)&&Number.isInteger(n)&&n>=0&&n<=1200));
@@ -382,15 +405,15 @@ function create(rules){
  }
  function tick(farm,elapsed,hold=false){
   const j=farm.juicery;
-  if(!j.tier||j.run||farm.business.suspended.juicery||ops.condition(farm,"juicery").broken)return false;
+  if(!j.tier||farm.business.suspended.juicery||ops.condition(farm,"juicery").broken)return false;
   const active=ops.opening(farm,"juicery").open&&(farm.bakery.staff[OPERATOR]?.hired||ops.extraStaff(farm,KEY))&&root.SunpatchBakery.staffStatus(farm,OPERATOR)==="working";
   if(j.job){
    // The closed press can finish running, but requires a present operator to unload.
    j.job.remaining=Math.max(0,j.job.remaining-elapsed);
-   if(j.job.remaining||!active||outputRoom(farm,j.job.id,j.job.destination)<j.job.count)return false;
+   if(j.job.remaining||!active||outputRoom(farm,j.job.id,j.job.destination)-manualOutputReserved(farm)<j.job.count)return false;
    const {id,count,grade}=j.job;
    const final=production.finishedGrade(farm,id,grade);
-   if(j.job.destination==="split")production.distribute(farm,id,count,qty=>({[final]:qty}),"juice-finished","split",false);
+   if(j.job.destination==="split")production.distribute(farm,id,count,qty=>({[final]:qty}),"juice-finished","split",false,manualOutputReserved(farm));
    else deposit(farm,id,count,final);
    j.job=null;ops.use(farm,"juicery",2,j.tier===4?.75:1);
    ops.noteAction(farm,KEY,"Bottled "+count+" "+PRODUCTS[id].name);
@@ -409,8 +432,7 @@ function create(rules){
  }
  function duty(farm){
   const j=farm.juicery;
-  if(j.run)return {kind:"manual",message:"Player has a manual batch on the line."};
-  if(j.job)return !j.job.remaining&&outputRoom(farm,j.job.id,j.job.destination)<j.job.count?
+  if(j.job)return !j.job.remaining&&outputRoom(farm,j.job.id,j.job.destination)-manualOutputReserved(farm)<j.job.count?
    {kind:"storage",message:"Move finished juice to Market to free the bottling line."}:
    {kind:"working",message:j.job.remaining?"Press is running.":"Waiting for an operator to unload."};
   if(!j.auto)return {kind:"manual",message:"Automatic batches are switched off."};
@@ -430,7 +452,8 @@ function create(rules){
   state.auto=raw.auto!==false;state.source=raw.source==="market"?"market":"intake";
   state.destination=raw.destination==="split"?"split":"rack";
   state.strategy=["specific","rotate","any","contracts","target"].includes(raw.strategy)?raw.strategy:"specific";
-  state.manualSupply=["intake","market","warehouse","reserve"].includes(raw.manualSupply)?raw.manualSupply:"market";
+  state.manualScopeChosen=raw.manualScopeChosen===true;
+  state.manualSupply=["intake","warehouse","reserve"].includes(raw.manualSupply)||state.manualScopeChosen&&raw.manualSupply==="market"?raw.manualSupply:"estate";
   for(const key of ["enabled","excluded"])state[key]=Array.isArray(raw[key])?[...new Set(raw[key].filter(id=>Object.hasOwn(RECIPES,id)))]:[];
   state.targets=readStock(raw.targets,Object.keys(RECIPES),1200);state.rotation=cleanCount(raw.rotation,1200);
   const job=raw.job;
@@ -438,7 +461,7 @@ function create(rules){
    state.job={id:job.id,count:job.count,remaining:float(job.remaining),duration:Math.max(1,float(job.duration),float(job.remaining)),grade:job.grade,destination:job.destination==="split"?"split":"rack"};
   if(raw.recovery?.id==="mixedJuice"&&cleanCount(raw.recovery.count,120))state.recovery={count:raw.recovery.count,id:"mixedJuice"};
   const run=raw.run;
-  if(!run||state.job||!Object.hasOwn(RECIPES,run.id)||!cleanCount(run.committed,config.batch))return state;
+  if(!run||!Object.hasOwn(RECIPES,run.id)||!cleanCount(run.committed,config.batch))return state;
   const size=cleanCount(run.capacity,4),marks=run.marks;
   const committedTotal=run.committed+(Array.isArray(run.queue)?run.queue.slice(0,1).reduce((n,item)=>n+cleanCount(item?.committed,config.batch),0):0);
   if(!size||!Array.isArray(marks)||marks.length<3||marks.length>6||marks.some(crop=>!Object.hasOwn(CROP_MARKS,crop))){
@@ -501,7 +524,7 @@ function create(rules){
   deposit(farm,claim.id,claim.count,"standard");delete j.recovery;
   return ok("Recovered "+claim.count+" Mixed Juice bottles from the earlier batch.");
  }
- return {tier,room,plan,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,settleSolved,status,blendNeeded,blendLot,configure,tick,duty,restore};
+ return {tier,room,plan,manualSources,manualAvailability,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,settleSolved,status,blendNeeded,blendLot,configure,tick,duty,restore};
 }
 const api={FRUIT,TIERS,RECIPES,PRODUCTS,CROP_MARKS,OPERATOR,KEY,initial,create,board,pourSize,complete};
 if(typeof module==="object"&&module.exports)module.exports=api;
