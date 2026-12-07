@@ -198,7 +198,7 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   if(quote?.ok)button(prompt,quote.batches?"Queue "+quote.batches+" batches · "+quote.seconds+"s":"Wait for existing batches",()=>{
    const result=bakery.delegation(getFarm(),step.product,requirement.amount,true);
    if(result.ok){prompt.close();onChange();tick();}
-   else prompt.append(make("p",result.message));
+   else (prompt.querySelector(".dialog-scroll")||prompt).append(make("p",result.message));
   });
   if(quote&&!quote.ok)prompt.append(make("p",quote.message));
   const names={station:"Make it myself",retrieve:"Retrieve stock",market:"Take produce to market",crate:"Open field crate",

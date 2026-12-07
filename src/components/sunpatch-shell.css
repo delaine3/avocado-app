@@ -1,0 +1,51 @@
+.sunpatch-shell {
+ block-size:var(--farm-embedded-height,100dvh);
+ position:relative;
+}
+.sunpatch-shell[data-immersive=true] {
+ position:fixed;
+ z-index:1000;
+ inset:var(--farm-view-top,0) auto auto var(--farm-view-left,0);
+ inline-size:var(--farm-view-width,100vw);
+ block-size:var(--farm-view-height,100dvh);
+}
+.sunpatch-shell-bar {
+ display:flex;
+ align-items:center;
+ flex-wrap:wrap;
+ flex:0 0 auto;
+ gap:4px;
+ padding:max(3px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) 3px max(6px,env(safe-area-inset-left));
+}
+.sunpatch-home,.sunpatch-real-plants {display:inline-flex;}
+.sunpatch-sync-indicator {
+ margin-inline-start:auto;
+ flex:0 1 auto;
+ min-height:38px;
+ color:#4b5239;
+ font-weight:650;
+ text-decoration:underline dotted;
+ text-underline-offset:3px;
+}
+.sunpatch-sync-indicator:has([role=alert]) {color:#7d311e;text-decoration:underline;}
+.sunpatch-play-area {position:relative;display:flex;flex:1 1 0;min-block-size:0;padding-bottom:env(safe-area-inset-bottom);}
+.sunpatch-game-frame {flex:1 1 auto;min-block-size:0;}
+.sunpatch-launch-status,.sunpatch-settings {
+ position:absolute;
+ z-index:2;
+ inset:0 max(4px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));
+ max-inline-size:44rem;
+ margin-inline:auto;
+ padding:8px;
+ border-radius:0 0 12px 12px;
+}
+.sunpatch-launch-status {align-content:center;text-align:center;background:#fff9e9;}
+.sunpatch-settings {display:flex;flex-direction:column;border:1px solid;}
+.sunpatch-settings > header {display:flex;justify-content:space-between;align-items:center;gap:6px;}
+.sunpatch-settings-content {min-block-size:0;overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;}
+.sunpatch-settings-content p,.sunpatch-settings-content details {margin-block:6px;}
+@media(max-width:600px) {.sunpatch-real-plants {display:none;}}
+
+.sunpatch-settings-hud,.sunpatch-settings-hud > span {display:flex;align-items:center;gap:4px;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.sunpatch-settings-hud {margin-inline-start:auto;gap:8px;}
+.sunpatch-settings-hud > span {background:#355831;color:#fff8e1;border-radius:8px;padding:4px 6px;}

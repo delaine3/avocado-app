@@ -1,0 +1,330 @@
+/* The shell owns viewport and safe-area constraints. Each room owns one content surface. */
+:root {
+ --dialog-top:max(6px,env(safe-area-inset-top));
+ --dialog-bottom:max(6px,env(safe-area-inset-bottom));
+ --dialog-left:max(6px,env(safe-area-inset-left));
+ --dialog-right:max(6px,env(safe-area-inset-right));
+ --dialog-width:calc(var(--sunpatch-view-width,100vw) - var(--dialog-left) - var(--dialog-right));
+ --dialog-height:calc(var(--sunpatch-view-height,100dvh) - var(--dialog-top) - var(--dialog-bottom));
+}
+dialog.sunpatch-frame[open] {
+ position:fixed;
+ inset:calc(var(--sunpatch-view-top,0px) + var(--dialog-top))
+  calc(var(--sunpatch-view-right,0px) + var(--dialog-right))
+  calc(var(--sunpatch-view-bottom,0px) + var(--dialog-bottom))
+  calc(var(--sunpatch-view-left,0px) + var(--dialog-left));
+ margin:auto;
+ box-sizing:border-box;
+ max-inline-size:var(--dialog-width);
+ max-block-size:var(--dialog-height);
+ display:flex;
+ flex-direction:column;
+ padding:0;
+ overflow:hidden;
+ overflow:clip;
+ overflow-wrap:anywhere;
+}
+.sunpatch-frame > [data-dialog-chrome] {
+ flex-shrink:0;
+ min-width:0;
+}
+.sunpatch-frame > .sunpatch-scroll {
+ flex:1 1 auto;
+ min-block-size:0;
+ min-inline-size:0;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ scrollbar-gutter:stable;
+}
+.sunpatch-frame > .sunpatch-scroll > :first-child {margin-block-start:0;}
+.dialog-scroll {padding:10px 12px 14px;}
+.sunpatch-chrome {background:#f8e7bf;border-bottom:1px solid #dec291;padding:4px 8px;}
+.sunpatch-chrome > nav {margin:0;}
+.sunpatch-frame .sunpatch-dialog-bar {
+ position:relative;
+ inset:auto;
+ block-size:auto;
+ min-height:44px;
+ margin:0;
+ padding:0;
+ grid-template-columns:44px minmax(0,1fr) minmax(0,3.9rem) auto;
+ grid-template-rows:auto auto;
+ gap:2px 5px;
+}
+.sunpatch-frame .sunpatch-dialog-bar > :is(h2,.dialog-title,.bakery-title) {
+ grid-column:2;
+ grid-row:1;
+ min-inline-size:0;
+ margin:0;
+ font-size:clamp(.92rem,2.5vw,1.18rem);
+ line-height:1.18;
+}
+.sunpatch-frame .sunpatch-dialog-bar > [aria-label]:is(button) {
+ grid-column:1;
+ grid-row:1;
+ min-height:44px;
+ min-width:44px;
+ padding:0;
+ line-height:1;
+}
+.sunpatch-frame .sunpatch-dialog-bar > #walletDelta {
+ grid-column:3;
+ grid-row:1;
+ justify-self:end;
+ padding-inline:4px;
+ font-size:.7rem;
+}
+.sunpatch-frame .sunpatch-dialog-bar > #farmWallet {
+ grid-column:4;
+ grid-row:1;
+ min-height:36px;
+ padding-inline:5px;
+ font-size:clamp(.75rem,2.7vw,.96rem);
+}
+.sunpatch-frame .sunpatch-shift-strip {min-height:32px;gap:4px;}
+.sunpatch-frame .sunpatch-shift-strip button {min-height:32px;padding:2px 6px;}
+.sunpatch-frame .guide-task-badge {
+ position:relative;
+ inset:auto;
+ transform:none;
+ flex:none;
+ max-width:100%;
+ margin:0 auto;
+ padding:3px 5px;
+}
+.sunpatch-frame .guide-task-badge button {margin:0;min-height:38px;}
+.sunpatch-frame :is(input,select,textarea,table,progress) {max-inline-size:100%;}
+.sunpatch-frame :is(input,select,textarea) {min-inline-size:0;}
+.sunpatch-frame .gold-amount {max-inline-size:100%;}
+.sunpatch-frame :is(.dialog-actions,.workforce-slot,.bakery-actions,.operations-actions) > button {max-inline-size:100%;white-space:normal;}
+.sunpatch-frame .seed-license,.sunpatch-frame .farm-upgrade-row {grid-template-columns:minmax(0,1fr) minmax(0,auto);}
+#marketDialog .market-heading {display:block;}
+#marketDialog .market-heading p {margin-block:4px 8px;}
+#marketDialog .market-stock {table-layout:fixed;width:100%;font-size:.78rem;}
+#marketDialog .market-stock th:first-child {width:40%;}
+#marketDialog .market-stock :is(td,th) {padding-inline:3px;overflow-wrap:anywhere;}
+#marketDialog .market-stock img {max-width:20px;}
+#marketDialog .market-tabs,.juice-dialog .juice-header nav,
+#bakeryDialog .bakery-chrome .bakery-tabs {
+ display:flex;
+ flex-wrap:wrap;
+ overflow:visible;
+ gap:4px;
+}
+#marketDialog .market-tabs button,.juice-dialog .juice-header nav button,
+#bakeryDialog .bakery-chrome .bakery-tabs button {
+ flex:1 1 92px;
+ min-width:0;
+ min-height:36px;
+ white-space:normal;
+ padding:4px 6px;
+}
+.farm-dialog.juice-dialog[open],.operations-dialog[open],#bakeryDialog[open] {max-block-size:var(--dialog-height);}
+.operations-dialog[open] {block-size:min(785px,var(--dialog-height));}
+.farm-dialog.juice-dialog[open] {block-size:min(750px,var(--dialog-height));}
+#bakeryDialog[open] {block-size:min(780px,var(--dialog-height));}
+#bakeryDialog .sunpatch-dialog-bar:has(.sunpatch-shift-strip) {block-size:auto;grid-template-rows:auto auto;}
+#bakeryDialog .sunpatch-dialog-bar .bakery-title h2 {
+ white-space:normal;
+ overflow:visible;
+ text-overflow:clip;
+ font-size:inherit;
+ line-height:inherit;
+}
+#bakeryDialog .sunpatch-dialog-bar .bakery-subtitle {display:none;}
+#bakeryDialog .bakery-action-status {flex:none;margin:0;padding:4px 8px;}
+#bakeryDialog .bakery-action-status:empty {display:none;}
+#bakeryDialog [data-bakery-recipe] .action-blockers {max-block-size:none;overflow:visible;}
+.bakery-cards {
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));
+ align-items:start;
+}
+.bakery-factory-grid > .bakery-card {align-self:start;}
+.bakery-factory-grid .bakery-actions {gap:4px;}
+.bakery-factory-grid .bakery-job[hidden],
+.bakery-factory-grid .bakery-jobs:not(:has(.bakery-job:not([hidden]))) {display:none;}
+.workshop-floor {align-items:start;}
+.workshop-floor :is(.workshop-station,.workshop-station button) {min-width:0;overflow-wrap:anywhere;padding-inline:4px;}
+.station-actions .production-building {display:none;}
+.station-actions {justify-content:flex-end;}
+.sunpatch-frame .artisan-recipes {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));
+ overflow:visible;
+}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar .sunpatch-shift-strip {display:flex!important;}
+.juice-dialog.artisan-playing .sunpatch-shift-strip button {display:none;}
+.juice-dialog.artisan-playing .sunpatch-shift-strip {min-height:20px;}
+.artisan-glasses {grid-template-columns:repeat(var(--columns),minmax(0,1fr));}
+@media (max-height:500px) {
+ .upgrade-chrome {padding:3px 7px 5px;}
+ .operations-dialog nav {margin-top:2px;}
+ .operations-dialog nav :is(button,[data-op=tab]) {min-height:31px;}
+ #bakeryDialog .bakery-chrome .bakery-tabs {margin-top:2px;}
+ .juice-dialog.artisan-playing .artisan-workshop {
+  min-height:0;
+  padding-block:4px;
+  justify-content:start;
+ }
+ .farm-dialog.juice-dialog .artisan-glasses .artisan-vessel,
+ .farm-dialog.juice-dialog .artisan-glasses .artisan-vessel:is(:hover,:disabled,[aria-pressed="true"]) {
+  min-height:clamp(72px,25dvh,108px);
+ }
+}
+#footer {max-width:var(--dialog-width);}
+@media (max-width:430px) {
+ #top {inset-inline:var(--dialog-left) var(--dialog-right);gap:3px;}
+ #top .farm-name {padding-inline:6px;font-size:.88rem;}
+ #top .top-actions {justify-content:end;gap:3px;}
+ #top .money {padding-inline:5px;}
+ .sunpatch-frame .sunpatch-dialog-bar {grid-template-columns:44px minmax(0,1fr) minmax(0,3.15rem) auto;}
+ .sunpatch-frame .sunpatch-scroll {scrollbar-gutter:auto;}
+}
+
+/* Each kitchen task has its own visible worktop. Ovens keep running between tasks. */
+#kitchenRoom.sunpatch-frame[open] {
+ block-size:min(470px,var(--dialog-height));
+ width:min(1060px,var(--dialog-width));
+ border:2px solid #8b5535;
+ border-radius:14px;
+}
+#kitchenRoom .kitchen-head {
+ display:block;
+ min-width:0;
+ padding:4px 7px;
+ border-bottom-width:2px;
+}
+#kitchenRoom .kitchen-head h2 {max-width:none;font-family:Georgia,serif;}
+#kitchenRoom .sunpatch-dialog-bar {
+ grid-template-columns:44px minmax(0,1fr) minmax(0,3.5rem) auto 43px;
+ grid-template-rows:auto;
+ padding:0;
+}
+#kitchenRoom .sunpatch-shift-strip {
+ grid-column:5;
+ grid-row:1;
+ min-width:0;
+ min-height:19px;
+ justify-content:center;
+}
+#kitchenRoom .sunpatch-shift-strip span {margin:0;}
+#kitchenRoom .sunpatch-shift-strip button {display:none;}
+#kitchenRoom .kitchen-mode-nav {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+#kitchenRoom .kitchen-mode-nav :is(button,summary) {
+ min-height:44px;
+ min-width:0;
+ padding:4px 3px;
+ font-size:.83rem;
+}
+#kitchenRoom .kitchen-mode-nav button[aria-pressed=true] {background:#ebbc72;border-color:#a2673b;}
+.kitchen-management {position:relative;z-index:40;}
+.kitchen-management summary {
+ display:grid;
+ place-items:center;
+ cursor:pointer;
+ border:2px solid #c99665;
+ border-radius:9px;
+ background:#fff2d6;
+ list-style:none;
+}
+.kitchen-management summary::-webkit-details-marker {display:none;}
+.kitchen-management .kitchen-tools {
+ position:absolute;
+ top:100%;
+ right:0;
+ display:grid;
+ grid-template-columns:repeat(2,minmax(82px,1fr));
+ width:max-content;
+ padding:5px;
+ background:#ffefc9;
+ border-radius:8px;
+ box-shadow:0 4px 14px #5a372b66;
+}
+#kitchenRoom .kitchen-interior {flex:1 1 0;min-height:0;justify-content:start;overflow:clip;}
+#kitchenRoom .kitchen-pane[hidden] {display:none;}
+.kitchen-pane {width:100%;max-width:740px;margin-inline:auto;padding:7px 10px;}
+.kitchen-recipe-bar {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(44px,1fr));
+ gap:3px;
+ padding:4px;
+ border:0;
+ border-radius:9px;
+ overflow:visible;
+ touch-action:manipulation;
+}
+.kitchen-recipe {min-width:0;min-height:44px;}
+.kitchen-recipe img {width:min(37px,100%);height:34px;}
+.kitchen-prep {min-height:0;margin-block:5px;}
+.kitchen-prep-head {min-height:37px;padding:2px 5px;}
+.kitchen-prep-head img {width:32px;height:32px;}
+.kitchen-worktop {
+ grid-template-columns:minmax(0,1fr) minmax(68px,25%);
+ min-height:0;
+ padding:5px;
+}
+.kitchen-ingredients {grid-template-columns:repeat(auto-fit,minmax(49px,1fr));gap:3px;}
+.kitchen-ingredient {min-height:44px;padding:0;}
+.kitchen-ingredient img {width:29px;height:27px;}
+.kitchen-ingredient .kitchen-quantity b {line-height:12px;}
+.kitchen-bowl,.kitchen-pan {width:min(72px,95%);}
+.kitchen-mixer {min-width:62px;min-height:66px;}
+.kitchen-quality-toggle {min-height:36px;margin:0;}
+.kitchen-ovens {grid-template-columns:repeat(auto-fit,minmax(min(100%,94px),1fr));}
+.kitchen-oven {min-height:54px;}
+.kitchen-oven-window {height:25px;}
+.kitchen-oven-window img {width:23px;height:23px;}
+.kitchen-customer-area {min-height:0;padding:4px 3px 0;}
+.kitchen-customers {min-height:0;flex-wrap:wrap;}
+.kitchen-customer {min-height:44px;}
+.kitchen-order {flex-wrap:wrap;justify-content:center;}
+.kitchen-cooling {margin-top:6px;min-height:0;}
+.kitchen-shelf {min-height:44px;gap:2px;}
+.kitchen-shelf-grade {position:static;white-space:normal;}
+.kitchen-status {flex:none;margin:0;min-height:19px;}
+.kitchen-status:empty {display:block;background:transparent;}
+@media(max-height:500px) {
+ .kitchen-pane {padding-block:4px;}
+ .kitchen-recipe-bar {padding:2px;}
+ .kitchen-recipe img {height:31px;}
+ .kitchen-prep {margin-block:3px;}
+ .kitchen-prep-head {min-height:30px;}
+ .kitchen-prep-head img {width:26px;height:26px;}
+ .kitchen-customer-area::before {display:none;}
+ .kitchen-oven-hood {height:10px;}
+ .kitchen-ovens {gap:4px;}
+ .kitchen-shelf {display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));}
+ .kitchen-stock img {width:36px;height:36px;}
+ .kitchen-customer .kitchen-person {width:42px;height:32px;}
+ .kitchen-quality-toggle {min-height:32px;}
+ #kitchenRoom .kitchen-interior {justify-content:start;}
+}
+@media(max-height:340px) and (min-width:620px) {
+ #kitchenRoom .kitchen-mode-nav {grid-template-columns:repeat(4,minmax(0,1fr));}
+ .kitchen-pane {padding-inline:8px;}
+ #kitchenPrep {display:grid;grid-template-columns:minmax(140px,25%) minmax(0,1fr);gap:4px 8px;}
+ #kitchenPrep .kitchen-prep {grid-row:1 / span 2;grid-column:2;}
+ #kitchenPrep .kitchen-recipe-bar {grid-template-columns:repeat(4,minmax(0,1fr));}
+ #kitchenPrep .kitchen-quality-toggle {justify-self:start;}
+ #kitchenCounter {
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+  align-items:start;
+  gap:7px;
+ }
+ #kitchenCounter .kitchen-cooling {margin:0;}
+}
+
+.production-room {width:min(700px,var(--dialog-width));}
+.production-worktop[hidden] {display:none;}
+.station-actions {justify-content:start;flex-wrap:wrap;gap:4px;}
+.station-actions button {padding-inline:7px;}
+.station-actions button[aria-pressed=true] {background:#e9d79e;color:#483721;border-color:#a18b61;}
+@media(max-height:500px) and (min-width:620px) {
+ .workshop-floor {grid-template-columns:repeat(5,minmax(0,1fr));padding:6px;gap:4px;}
+ .workshop-station {min-height:0;padding-block:4px;}
+ .production-room .station-actions button {min-height:38px;}
+}
+
+.juice-dialog.artisan-playing .juice-header .sunpatch-dialog-bar h2 {display:block!important;}

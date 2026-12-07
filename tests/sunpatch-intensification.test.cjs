@@ -216,9 +216,10 @@ test("five-stage estate simulation tracks actual yields, bulk trips, capacity, c
 test("CSS immersive component has no native fullscreen API and game retains escape messaging",()=>{
  const source=fs.readFileSync("src/components/SunpatchFarm.tsx","utf8");
  assert.doesNotMatch(source,/requestFullscreen|fullscreenElement|fullscreenchange|nativeFullScreen|allowFullScreen/);
- assert.match(source,/fixed inset-0/);assert.match(source,/Exit full screen/);
+ assert.match(fs.readFileSync("src/components/sunpatch-shell.css","utf8"),/data-immersive=true[^{}]*\{\s*position:fixed/);
+ assert.match(source,/Exit full screen/);
  assert.match(source,/document.body.style.overflow = priorOverflow/);
- assert.match(source,/event.key === "Escape"/);
+ assert.match(source,/event.key !== "Escape"/);
  assert.match(fs.readFileSync("public/games/sunpatch-simple/game.js","utf8"),/AVO_FARM_EXIT_FULLSCREEN/);
 });
 

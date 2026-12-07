@@ -45,7 +45,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  const commuteLabel="Commutes · scheduled shifts only · limited emergency/overtime availability";
  const localBenefit="Living locally enables same-day cover, flexible reassignment and emergency staffing.";
- const seconds=ms=>ms<1000?`${Number(ms.toFixed(1))} ms`:`${Number((ms/1000).toFixed(3))}s`;
+ const seconds=window.SunpatchPolish.seconds;
  const change=(label,before,after)=>before===after?"":`<small>${label} <b>${before} → ${after}</b></small>`;
  const secondary=(value,label)=>button("alert",value,label,false,"operations-secondary");
  const affordable=(farm,cost)=>rules.affordability(farm,cost).ok;

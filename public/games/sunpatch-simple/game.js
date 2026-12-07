@@ -125,7 +125,7 @@ const marketUI=window.SunpatchMarketUI.mount({
  },
  onGoMarket:()=>scene?.goToMarket(),onContracts:()=>operationsUI.open("contracts")
 });
-let returnToKitchen=false,returnFromService=false;
+let returnToKitchen=false,returnFromService=false,returnFromStaff=null;
 function onBakeryChange(result){
  if(result.action==="bake"||result.action==="upgradeBakery"||result.action==="tendBake")scene?.buildingEffect("bakery",result.action==="upgradeBakery"?"✨":"♨");
  if(result.order&&result.earned)scene?.bakeryCustomers?.depart(result.order.id,false);
@@ -136,6 +136,12 @@ const bakeryUI=window.SunpatchBakeryUI.mount({
  getFarm:()=>state,onLivestock:id=>{returnToKitchen=false;homestead.open(id);},
  onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},
  onService:id=>{returnToKitchen=false;operationsUI.open("service",id);},
+ onStaff:id=>{
+  const cameFromKitchen=returnToKitchen;
+  returnToKitchen=false;
+  returnFromStaff=()=>{returnToKitchen=cameFromKitchen;openBakery("factories",id);};
+  operationsUI.open("workforce",id);
+ },
  onRequirement:(...args)=>guided.begin(...args),
  onProduction:(id,product)=>{returnToKitchen=false;productionRoom.open(id,product);},onChange:onBakeryChange
 });
@@ -166,9 +172,13 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
  onVisitLane:()=>scene?.visitNeighborhood(),
  onChange(){save();scene?.drawBeds();renderHUD();},
- onClose(){if(returnFromService){returnFromService=false;kitchen.open();}},
+ onClose(){
+  const back=returnFromStaff;returnFromStaff=null;
+  if(back)back();
+  else if(returnFromService){returnFromService=false;kitchen.open();}
+ },
  onStation(id,stock=false){
-  returnToKitchen=false;returnFromService=false;
+  returnToKitchen=false;returnFromService=false;returnFromStaff=null;
   for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
   if(id==="house"){homestead.open("house");return;}
   if(id.startsWith("civic:")){operationsUI.open("laneBuildings",id.slice(6));return;}
@@ -203,6 +213,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
+ onStaff:id=>{returnFromStaff=()=>productionRoom.open(id);operationsUI.open("workforce",id);},
  onManage:id=>["dairy","coop"].includes(id)?homestead.open(id):openBakery("factories",id)
 });
 const notices=window.SunpatchBusinessUI.mount({
@@ -231,7 +242,7 @@ const homestead=window.SunpatchHomesteadUI.mount({
  }
 });
 function closeGuidedView(){
- returnToKitchen=false;returnFromService=false;
+ returnToKitchen=false;returnFromService=false;returnFromStaff=null;
  document.querySelectorAll("dialog[open]").forEach(dialog=>dialog.close());
 }
 const crateGuide=window.SunpatchGuidance.create(rules,bakeryRules);
@@ -358,7 +369,7 @@ function openSaved(next){
   if(restart){
    dialogs.forEach(dialog=>{if(dialog.open)dialog.close();});
    marketUI.close();
-   returnToKitchen=false;returnFromService=false;
+   returnToKitchen=false;returnFromService=false;returnFromStaff=null;
    guided.reset();productionRoom.close();juiceryUI.close();notices.close();operationsUI.close();kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
    scene.restoreFarmStart();
   }

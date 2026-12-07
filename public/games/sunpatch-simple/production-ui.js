@@ -7,7 +7,7 @@ const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHT
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
 const livestock=["coop","dairy"],workshops={mill:"flour",sugarworks:"sugar",creamery:"cream",gristmill:"cornmeal"};
 const names={coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
-const seconds=ms=>Math.max(0,Math.ceil(ms/1000))+"s";
+const seconds=window.SunpatchPolish.seconds;
 function action(id,label,disabled=false){
  return `<button type="button" data-production="${id}" ${disabled?"disabled":""}>${label}</button>`;
 }
@@ -92,21 +92,24 @@ function mountInventory(host,getFarm,onChange){
   update();
  };
 }
-function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
+function mount({getFarm,onChange,onManage,onRequirement,resetInput,onStaff}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
  dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
   <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
-  <h2 id="productionTitle"></h2></div><div class="station-actions"><span class="production-building"></span>
-  <button type="button" data-production="manage">Manage</button></div></header>
+  <h2 id="productionTitle"></h2></div><nav class="station-actions" aria-label="Workstation views">
+  <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
+  <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
+  <button type="button" data-production="staff">Staffing</button>
+  <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <details><summary>Staffing</summary><div data-local-workforce></div></details><section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
- let mode="",previous="",destination="split",product="",manual=false;
+ let mode="",previous="",destination="split",product="",manual=false,view="work";
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
@@ -184,12 +187,15 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
  function render(){
   if(!dialog.open)return;
   const farm=getFarm();
-  dialog.querySelector("[data-production=takeover]").hidden=manual;
+  dialog.querySelector("[data-production=takeover]").hidden=manual||view!=="work";
+  for(const pane of ["work","stock"])dialog.querySelector("[data-production="+pane+"-view]").setAttribute("aria-pressed",String(view===pane));
+  work.hidden=view!=="work";
   work.inert=!manual;
   const pen=livestock.includes(mode),job=pen?null:farm.bakery.factories[mode]?.jobs[0];
   const productId=pen?bakery.LIVESTOCK[mode].product:product;
   inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
    job?.product===productId?job.count:bakery.factoryQuote(farm,productId).count,job?.product===productId?job:null);
+  dialog.querySelector(".stock-inventory").hidden=view!=="stock";
   const html=livestock.includes(mode)?renderAnimals(farm):renderFactory(farm);
   if(html===previous){
    const meter=work.querySelector("progress");
@@ -222,6 +228,13 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   const button=event.target.closest("[data-production]");
   if(!button||button.disabled)return;
   const verb=button.dataset.production,farm=getFarm();
+  if(verb==="work-view"||verb==="stock-view"){
+   view=verb.slice(0,-5);
+   dialog.querySelector(".inventory-scroll").scrollTop=0;
+   render();
+   return;
+  }
+  if(verb==="staff"){dialog.close();onStaff(mode);return;}
   if(verb==="close"||verb==="manage"){
    dialog.close();
    if(verb==="manage")onManage(mode);
@@ -267,14 +280,13 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput}){
   if(dialog.open||document.querySelector("dialog[open]")||!Object.hasOwn(names,id))return false;
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
-  dialog.querySelector("[data-local-workforce]").dataset.localWorkforce=id;
+  view="work";dialog.querySelector(".inventory-scroll").scrollTop=0;
   mode=id;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));
   destination=directed||"split";
   dialog.querySelector("h2").textContent=names[id];
-  dialog.querySelector(".production-building").innerHTML=window.SunpatchBusinessUI.sprite(id);
   resetInput();dialog.showModal();render();
   return true;
  }

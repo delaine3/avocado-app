@@ -363,3 +363,27 @@ test("reset protects the latest account edit when another tab saved after the lo
   assert.equal(gateway.backup, estate(66000));
   assert.equal(gateway.record.generation, 1);
 });
+
+
+test("keeps archived recovery available without flagging a healthy account save", async t => {
+  const archived = estate(42000);
+  const saved = session(t, server(estate()), cache({
+    [prefix + "archive:test"]: JSON.stringify({ text: archived, at: 1 }),
+  }));
+  await saved.sync.load();
+  assert.equal(saved.view.status, "Farm saved");
+  assert.equal(saved.view.exportAvailable, true);
+  assert.equal(saved.view.needsBackup, undefined);
+  assert.ok(recovery(saved.sync).includes(archived));
+});
+
+test("only unsafe offline changes need the backup warning", async t => {
+  for (const [storage, needsBackup] of [[cache(), false], [cache({}, 0), true]]) {
+    const saved = session(t, server(estate()), storage);
+    await saved.sync.load();
+    saved.setOnline(false);
+    assert.equal(saved.sync.checkpoint(estate(50123)), true);
+    assert.equal(Boolean(saved.view.needsBackup), needsBackup);
+    if (needsBackup) assert.ok(recovery(saved.sync).includes(estate(50123)));
+  }
+});
