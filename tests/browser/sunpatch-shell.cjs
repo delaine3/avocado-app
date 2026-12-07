@@ -1,0 +1,99 @@
+/* Optional real Next.js shell check, with only the save API mocked. See UI_AUDIT.md. */
+const assert=require("node:assert/strict");
+const {chromium,webkit}=require("playwright");
+const {estate}=require("./sunpatch-layout.cjs");
+const url=process.env.SUNPATCH_SHELL_URL;
+if(!url)throw Error("Set SUNPATCH_SHELL_URL to the local fixture page.");
+const account="00000000-0000-4000-8000-000000000042";
+const browserName=process.env.SUNPATCH_ENGINE==="webkit"?"webkit":"chromium";
+const engine=browserName==="webkit"?webkit:chromium;
+(async()=>{
+ const browser=await engine.launch(browserName==="chromium"?{
+  executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]
+ }:{});
+ try{
+  const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,acceptDownloads:true,reducedMotion:"reduce"});
+  let record={save_data:JSON.stringify(estate()),revision:2,updated_at:"2026-10-10T10:00:00Z",
+   schema_version:21,generation:0,last_operation:null,has_backup:true};
+  await page.route("http://supabase.test/**",async route=>{
+   const request=route.request(),path=new URL(request.url()).pathname;
+   const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"*"};
+   if(request.method()==="OPTIONS")return route.fulfill({status:204,headers});
+   if(path.endsWith("/read_sunpatch_v2"))return route.fulfill({json:[record],headers});
+   if(path.endsWith("/commit_sunpatch")){
+    const data=request.postDataJSON();
+    record={...record,save_data:data.p_save_data??record.save_data,revision:record.revision+1,last_operation:data.p_operation};
+    return route.fulfill({json:[record],headers});
+   }
+   return route.fulfill({status:404,headers});
+  });
+  await page.addInitScript(({account,text})=>localStorage.setItem("avolog-sunpatch-recovery:"+account+":archive:audit",
+   JSON.stringify({at:Date.now(),text})),{account,text:JSON.stringify({...estate(),coins:242500})});
+  await page.goto(url);
+  const game=page.frameLocator(".sunpatch-game-frame");
+  await game.locator("#loading").waitFor({state:"hidden",timeout:30000});
+  assert.equal(await game.locator("#fatal").isVisible(),false);
+  assert.equal(await page.getByText("Download browser progress").count(),0);
+  const frameBefore=await page.locator(".sunpatch-game-frame").boundingBox();
+  assert.ok(frameBefore.height>150&&frameBefore.y+frameBefore.height<=392,JSON.stringify(frameBefore));
+  const openKitchen=async()=>{
+   const bakery=game.locator("#bakeryBtn");
+   await bakery.waitFor({state:"visible",timeout:8000});
+   const notice=game.locator(".business-notice[open] .sunpatch-dialog-bar button").first();
+   if(await notice.isVisible())await notice.tap();
+   await bakery.tap({timeout:8000});
+   const kitchen=game.locator("#kitchenRoom[open]");
+   await kitchen.waitFor({timeout:8000});
+   for(const view of ["prep","oven","counter"]){
+    await kitchen.locator(`[data-kitchen=view][data-value=${view}]`).tap();
+    const geometry=await kitchen.evaluate(dialog=>{
+     const body=dialog.querySelector(".kitchen-interior");
+     const bounds=dialog.getBoundingClientRect();
+     return {content:body.scrollHeight,space:body.clientHeight,top:bounds.top,bottom:bounds.bottom,viewport:innerHeight};
+    });
+    assert.ok(geometry.content<=geometry.space+2&&geometry.bottom<=geometry.viewport&&geometry.top>=0,
+     "The "+view+" task must fit the actual game iframe "+JSON.stringify(geometry));
+   }
+   await kitchen.getByRole("button",{name:"Back to the farm",exact:true}).tap();
+  };
+  await openKitchen();
+  await page.getByRole("button",{name:"Enter full screen"}).click();
+  const parent=page.locator(".sunpatch-shell");
+  assert.equal(await parent.getAttribute("data-immersive"),"true");
+  assert.equal(await page.evaluate(()=>document.body.style.overflow),"hidden");
+  const immersive=await page.locator(".sunpatch-game-frame").boundingBox();
+  assert.ok(immersive.height>frameBefore.height);
+  await page.getByRole("button",{name:"Farm Settings",exact:true}).click();
+  await page.locator(".sunpatch-settings-hud time").waitFor();
+  assert.ok(await page.locator(".sunpatch-settings-hud img").isVisible());
+  await page.getByText("Save recovery",{exact:true}).click();
+  assert.ok(await page.getByRole("button",{name:"Download browser progress"}).isVisible());
+  const download=page.waitForEvent("download");
+  await page.getByRole("button",{name:"Download browser progress"}).click();
+  assert.match((await download).suggestedFilename(),/browser-progress\.json$/);
+  const overlay=await page.locator("#sunpatch-settings").boundingBox();
+  assert.ok(overlay.y+overlay.height<=390);
+  await page.getByRole("button",{name:"Close",exact:true}).click();
+  await page.waitForFunction(()=>!document.querySelector(".sunpatch-game-frame").inert);
+  const briefing=game.locator(".business-notice[open] .sunpatch-dialog-bar button").first();
+  if(await briefing.isVisible())await briefing.tap();
+  await game.locator("#managementHud").tap();
+  const office=game.locator(".operations-dialog[open]");
+  try{await office.waitFor({timeout:8000});}
+  catch(error){
+   const state=await game.locator("body").evaluate(body=>({open:[...body.querySelectorAll("dialog[open]")].map(dialog=>dialog.className),
+    active:body.ownerDocument.activeElement?.id,hud:body.querySelector("#managementHud").getBoundingClientRect().toJSON()}));
+   throw Error("Could not open the management HUD in immersive mode: "+JSON.stringify(state)+" "+error.message);
+  }
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await office.locator("#farmWallet").isVisible());
+  assert.ok(await office.locator("[data-live-time]").isVisible());
+  await office.getByRole("button",{name:"Close farm office"}).click();
+  await game.locator("#stage").focus();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>document.querySelector(".sunpatch-shell").dataset.immersive!=="true"&&document.body.style.overflow==="");
+  assert.equal(await page.evaluate(()=>document.body.style.overflow),"");
+  assert.equal(await page.getByText("Download browser progress").count(),0);
+  console.log(browserName,"real shell: recovery export in Settings, no banner, immersive resize, HUD and Escape");
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

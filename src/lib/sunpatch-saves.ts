@@ -10,6 +10,7 @@ export type CloudSave = {
 export type SaveView = {
   status: string;
   unavailable?: boolean;
+  needsBackup?: boolean;
   exportAvailable?: boolean;
   hasBackup?: boolean;
 };
@@ -216,10 +217,10 @@ export class SunpatchSaves {
     if (head && saveSummary(head.text)) return head;
   }
 
-  private publish(status: string, unavailable = false) {
+  private publish(status: string, unavailable = false, needsBackup = false) {
     const view: SaveView = {
-      status, unavailable, hasBackup: this.cloud?.has_backup === true,
-      exportAvailable: Boolean(this.fallback || !this.retained && !status.startsWith("Saving") || this.copies("safety:").some(copy => !copy.historical) || this.copies("archive:").length),
+      status, unavailable, ...(needsBackup ? { needsBackup } : {}), hasBackup: this.cloud?.has_backup === true,
+      exportAvailable: Boolean(this.fallback || !this.retained && !status.startsWith("Saving") || this.copies("safety:").length || this.copies("archive:").length),
     };
     if (!this.disposed && JSON.stringify(view) !== JSON.stringify(this.view)) {
       this.view = view;
@@ -452,7 +453,7 @@ export class SunpatchSaves {
     if (this.mergeBlocked) return true;
     if (first || wasRetained !== this.retained) {
       this.publish(this.retained ? this.online() ? "Saving farm…" : "Playing offline" :
-        this.online() ? "Saving to your account…" : "Offline changes need an export.");
+        this.online() ? "Saving to your account…" : "Offline changes need an export.", false, !this.retained && !this.online());
     }
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.flush(), debounce);
@@ -467,7 +468,7 @@ export class SunpatchSaves {
         // Storage is unavailable and another unresolved copy already occupies the
         // in-memory backup. Keep the running session and its journal intact.
         this.mergeBlocked = true;
-        this.publish("Export your browser progress before reopening the farm.");
+        this.publish("Export your browser progress before reopening the farm.", false, true);
         return;
       }
     } else this.clearJournal();
@@ -487,7 +488,7 @@ export class SunpatchSaves {
         if (this.disposed) return;
         if (latest && !saveSummary(latest.save_data)) {
           this.fallback ??= latest.save_data;
-          this.publish("The account farm could not be read. Export your progress before replacing it.");
+          this.publish("The account farm could not be read. Export your progress before replacing it.", false, true);
           return;
         }
         if (latest && latest.generation !== (this.cloud?.generation ?? 0)) {
@@ -529,7 +530,7 @@ export class SunpatchSaves {
         if (this.disposed || !latest) return;
         if (!saveSummary(latest.save_data)) {
           this.fallback ??= latest.save_data;
-          this.publish("The account farm could not be read. Export your progress before replacing it.");
+          this.publish("The account farm could not be read. Export your progress before replacing it.", false, true);
           return;
         }
         if (sameSave(latest.save_data, submitted) && latest.generation === proposal.generation) this.acknowledge(latest, submitted);
@@ -537,7 +538,7 @@ export class SunpatchSaves {
       }
     } catch (error) {
       const issue = blockedMessage(error, "save");
-      this.publish(issue || (this.retained ? "Sync paused. Changes are saved in this browser." : "Sync paused. Export your farm to keep your changes."));
+      this.publish(issue || (this.retained ? "Sync paused. Changes are saved in this browser." : "Sync paused. Export your farm to keep your changes."), false, !this.retained);
     } finally {
       this.finishRequest();
     }
@@ -632,7 +633,7 @@ export class SunpatchSaves {
   reconnect() {
     if (!this.live) void this.load();
     else if (this.online()) void this.flush(true);
-    else this.publish(this.retained ? "Playing offline" : "Offline changes need an export.");
+    else this.publish(this.retained ? "Playing offline" : "Offline changes need an export.", false, !this.retained);
   }
 
   storageChanged(key: string | null) {

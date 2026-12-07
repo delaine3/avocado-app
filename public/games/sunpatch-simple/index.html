@@ -289,10 +289,11 @@
       #feedback { transition: none; }
     }
   </style>
-  <link rel="stylesheet" href="/games/sunpatch-simple/bakery-ui.css">
-  <link rel="stylesheet" href="/games/sunpatch-simple/polish.css?v=global-identities-1">
-  <link rel="stylesheet" href="/games/sunpatch-simple/kitchen.css">
+  <link rel="stylesheet" href="/games/sunpatch-simple/bakery-ui.css?v=viewport-audit-1">
+  <link rel="stylesheet" href="/games/sunpatch-simple/polish.css?v=viewport-audit-1">
+  <link rel="stylesheet" href="/games/sunpatch-simple/kitchen.css?v=viewport-audit-1">
   <link rel="stylesheet" href="/games/sunpatch-simple/juicery.css?v=polish-delegation-1">
+  <link rel="stylesheet" href="/games/sunpatch-simple/responsive.css?v=1">
   <script defer src="/games/sunpatch-v2/phaser.min.js"></script>
   <script defer src="/games/sunpatch-simple/artisan-puzzle.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/juicery-core.js?v=global-identities-1"></script>
@@ -308,23 +309,23 @@
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=artisan-1"></script>
-  <script defer src="/games/sunpatch-simple/bakery-ui.js?v=resident-workforce-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-ui.js?v=viewport-audit-1"></script>
   <script defer src="/games/sunpatch-simple/expansions-scene.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/estate-scene.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/expansion-ui.js?v=artisan-1"></script>
-  <script defer src="/games/sunpatch-simple/homestead-ui.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/polish.js?v=polish-delegation-1"></script>
+  <script defer src="/games/sunpatch-simple/expansion-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/homestead-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/polish.js?v=viewport-audit-1"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-ui.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=actionable-management-1"></script>
-  <script defer src="/games/sunpatch-simple/kitchen.js"></script>
-  <script defer src="/games/sunpatch-simple/guidance.js?v=artisan-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/kitchen.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/guidance.js?v=viewport-audit-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/render-diagnostics.js?v=estate-diagnostics-1"></script>
   <script defer src="/games/sunpatch-simple/juicery-scene.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/artisan-press.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/juicery-ui.js?v=living-estate-1"></script>
-  <script defer src="/games/sunpatch-simple/game.js?v=global-identities-1"></script>
+  <script defer src="/games/sunpatch-simple/game.js?v=viewport-audit-1"></script>
 </head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
@@ -405,7 +406,7 @@
       <button type="button" id="openFactoriesBtn">Workshops</button>
     </section>
     <p id="farmUpgradeMessage" role="status" hidden></p>
-    <button type="button" id="closeFarmUpgrades" class="secondary" autofocus>Back</button>
+    <button type="button" id="closeFarmUpgrades" data-dialog-exit class="secondary" autofocus>Back</button>
   </dialog>
   <dialog id="planterDialog" class="farm-dialog" aria-labelledby="planterTitle">
     <h2 id="planterTitle">Field planter</h2>
@@ -417,7 +418,7 @@
       <button type="button" id="hirePlanterBtn" hidden>Hire planter</button>
       <button type="button" id="assignPlanterBtn" hidden>Save crops</button>
       <button type="button" id="dismissPlanterBtn" class="danger" hidden>Dismiss planter</button>
-      <button type="button" id="closePlanter" class="secondary" autofocus>Back</button>
+      <button type="button" id="closePlanter" data-dialog-exit class="secondary" autofocus>Back</button>
     </div>
   </dialog>
   <dialog id="settings" class="farm-dialog" aria-labelledby="settingsTitle">
@@ -430,7 +431,7 @@
       <button type="button" id="openFarmhouse" class="secondary">Farmhouse</button>
       <button type="button" id="manageSeedsBtn" class="secondary" aria-haspopup="dialog">Crop unlocks</button>
       <button type="button" id="resetBtn" class="secondary">Reset farm</button>
-      <button type="button" id="closeSettings">Back to the farm</button>
+      <button type="button" id="closeSettings" data-dialog-exit>Back to the farm</button>
     </div>
   </dialog>
   <dialog id="workers" class="farm-dialog" aria-labelledby="workersTitle">
@@ -445,7 +446,7 @@
     <div class="dialog-actions">
       <button type="button" id="hireFieldWorker" hidden>Hire worker</button>
       <button type="button" id="dismissFieldWorker" class="danger" hidden>Dismiss worker</button>
-      <button type="button" id="closeWorkers" class="secondary" autofocus>Back</button>
+      <button type="button" id="closeWorkers" data-dialog-exit class="secondary" autofocus>Back</button>
     </div>
   </dialog>
   <dialog id="fieldCrate" class="farm-dialog" aria-labelledby="crateTitle">
@@ -460,7 +461,7 @@
       <button type="button" id="loadCrateBtn" hidden disabled>Load vehicle</button>
       <button type="button" id="upgradeCrateBtn" class="secondary">Upgrade crate</button>
       <button type="button" id="haulerBtn" class="secondary" aria-haspopup="dialog" hidden>Hire hauler</button>
-      <button type="button" id="closeCrate" class="secondary" autofocus>Back</button>
+      <button type="button" id="closeCrate" data-dialog-exit class="secondary" autofocus>Back</button>
     </div>
   </dialog>
   <dialog id="hauler" class="farm-dialog" aria-labelledby="haulerTitle">
@@ -473,7 +474,7 @@
     <div class="dialog-actions">
       <button type="button" id="hireHaulerBtn" hidden>Hire hauler</button>
       <button type="button" id="dismissHaulerBtn" class="danger" hidden>Dismiss hauler</button>
-      <button type="button" id="closeHauler" class="secondary" autofocus>Back to crate</button>
+      <button type="button" id="closeHauler" data-dialog-exit class="secondary" autofocus>Back to crate</button>
     </div>
   </dialog>
   <dialog id="seedLicenses" class="farm-dialog" aria-labelledby="seedLicensesTitle">
@@ -481,12 +482,12 @@
     <p>Earn each crop through harvests, then pay once to grow it in every field.</p>
     <div id="seedLicenseList"></div>
     <p id="seedLicenseMessage" role="status" hidden></p>
-    <button type="button" id="closeSeeds" class="secondary" autofocus>Back</button>
+    <button type="button" id="closeSeeds" data-dialog-exit class="secondary" autofocus>Back</button>
   </dialog>
   <dialog id="marketDialog" class="farm-dialog" aria-labelledby="marketTitle">
     <header class="market-heading">
       <div><h2 id="marketTitle">Sunpatch Market</h2><p id="marketSummary"></p></div>
-      <button type="button" id="closeMarket" class="secondary" aria-label="Close market" autofocus>×</button>
+      <button type="button" id="closeMarket" data-dialog-exit class="secondary" aria-label="Close market" autofocus>×</button>
     </header>
     <nav class="market-tabs" aria-label="Market sections">
       <button type="button" id="marketOrdersTab" aria-controls="marketOrdersPanel" aria-pressed="true">Orders</button>
@@ -527,7 +528,7 @@
     <p id="resetDetails">This permanently clears your gold, crops, produce, land, upgrades, and hired workers in this Sunpatch Farm save. Your real AvoLog plant records are kept.</p>
     <p id="resetError" role="alert" hidden></p>
     <div class="dialog-actions">
-      <button type="button" id="cancelReset" class="secondary" autofocus>Keep playing</button>
+      <button type="button" id="cancelReset" data-dialog-exit class="secondary" autofocus>Keep playing</button>
       <button type="button" id="confirmReset" class="danger">Reset farm</button>
     </div>
   </dialog>
@@ -542,7 +543,7 @@
       <li>Bring produce to the market and serve waiting customers to earn gold.</li>
     </ol>
     <p>Drag or use the arrow keys to steer. With the map focused, press Enter to work the nearest bed.</p>
-    <button type="button" id="closeGuide">Back to the farm</button>
+    <button type="button" id="closeGuide" data-dialog-exit>Back to the farm</button>
   </dialog>
 </body>
 </html>

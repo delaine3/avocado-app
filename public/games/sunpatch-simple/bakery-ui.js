@@ -12,7 +12,7 @@ const misses=(farm,inputs)=>inputs.flatMap(({id,from,qty})=>{
  return lack>0?["Need "+lack+" more "+(farmRules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)]:[];
 });
 const gold=amount=>`${number.format(amount)} gold`;
-const exactTime=ms=>`${Number((ms/1000).toFixed(3))}s`;
+const exactTime=ms=>window.SunpatchPolish.seconds(ms);
 const seconds=duration=>`${Math.ceil(Math.max(0,duration)/1000)}s`;
 
 function make(tag,className="",value=""){
@@ -98,7 +98,7 @@ function card(title,glyph,resource){
  return {element,heading,summary,details,status,row};
 }
 
-function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,onRequirement}){
+function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,onRequirement,onStaff}){
  const dialog=make("dialog","farm-dialog bakery-dialog");
  dialog.id="bakeryDialog";
  dialog.setAttribute("aria-labelledby","bakeryTitle");
@@ -232,10 +232,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   station.addEventListener("click",()=>{dialog.close();onProduction(id);});
   const staffing=make("button","secondary","Workshop staff");
   staffing.type="button";
-  const embedded=make("details","bakery-card");
-  embedded.innerHTML=`<summary>Workshop staffing</summary><div data-local-workforce="${id}"></div>`;
-  entry.element.append(embedded);
-  staffing.addEventListener("click",()=>{embedded.open=!embedded.open;if(embedded.open)embedded.scrollIntoView({block:"nearest"});});
+  staffing.addEventListener("click",()=>{dialog.close();onStaff(id);});
   entry.row.append(upgrade,service,station,staffing);
   entry.element.append(work,queue);
   factoryGrid.append(entry.element);
@@ -373,6 +370,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    }
    setText(item.querySelector(".bakery-job-stage"),label);
    item.dataset.occupied=String(Boolean(job));
+   item.hidden=!ovenState&&!job;
    if(ovenState)for(const button of item.querySelectorAll("button")){
     const tend=button.dataset.bakeryAction==="tend-bake";
     button.dataset.id=job?.id||"";

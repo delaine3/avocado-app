@@ -86,20 +86,61 @@ function actionFeedback(result, action){
  if(result.ok)feedbackTimer=setTimeout(()=>toast.remove(),4600);
 }
 
+// Legacy dialogs and purpose-built rooms share the same fixed chrome and scroll contract.
 function dialogBar(dialog){
  let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar, :scope > [data-dialog-chrome] > .sunpatch-dialog-bar");
- if(bar)return bar;
- bar=document.createElement("div");
- bar.className="sunpatch-dialog-bar";
- const close=document.createElement("button");
- close.type="button";close.textContent="×";close.setAttribute("aria-label","Close this window");
- close.onclick=()=>{
-  if(dialog.requestClose)dialog.requestClose();
-  else if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
- };
- bar.append(close);dialog.prepend(bar);
+ if(!bar){
+  const current=document.activeElement,restore=dialog.contains(current);
+  const title=document.getElementById(dialog.getAttribute("aria-labelledby"))||dialog.querySelector("h2");
+  const close=dialog.querySelector("[data-dialog-exit]")||document.createElement("button");
+  if(!close.isConnected){
+   close.type="button";close.setAttribute("aria-label","Close this window");
+   close.onclick=()=>{
+    if(dialog.requestClose)dialog.requestClose();
+    else if(dialog.dispatchEvent(new Event("cancel",{cancelable:true})))dialog.close();
+   };
+  }
+  if(!close.hasAttribute("aria-label"))close.setAttribute("aria-label",close.textContent.trim()||"Close this window");
+  close.textContent="×";
+  bar=document.createElement("div");bar.className="sunpatch-dialog-bar";
+  bar.append(close);
+  if(title){
+   title.classList.add("dialog-title");
+   if(!title.id)title.id="sunpatch-dialog-title-"+(++blockerID);
+   dialog.setAttribute("aria-labelledby",title.id);
+   bar.append(title);
+  }
+  const nav=dialog.querySelector(":scope > nav");
+  const header=document.createElement("header");
+  header.className="sunpatch-chrome";header.dataset.dialogChrome="";
+  header.append(bar);
+  if(nav)header.append(nav);
+  const scroll=document.createElement("div");scroll.className="dialog-scroll";
+  while(dialog.firstChild)scroll.append(dialog.firstChild);
+  dialog.append(header,scroll);
+  if(restore)current.focus({preventScroll:true});
+ }
+ dialog.classList.add("sunpatch-frame");
+ // showModal may have scrolled the old outer box to its autofocus button.
+ if(dialog.scrollTop||dialog.scrollLeft){dialog.scrollTop=0;dialog.scrollLeft=0;}
+ const scroll=dialog.querySelector(":scope > :is(.dialog-scroll,.operations-content,.inventory-scroll,.bakery-panels,.juice-content)");
+ if(scroll)scroll.classList.add("sunpatch-scroll");
  return bar;
 }
+function updateViewport(){
+ const viewport=window.visualViewport;
+ const width=viewport?.width??innerWidth,height=viewport?.height??innerHeight;
+ const top=Math.max(0,viewport?.offsetTop||0),left=Math.max(0,viewport?.offsetLeft||0);
+ const root=document.documentElement;
+ for(const [key,value] of Object.entries({
+  width,height,top,left,right:Math.max(0,innerWidth-width-left),bottom:Math.max(0,innerHeight-height-top)
+ }))root.style.setProperty("--sunpatch-view-"+key,value+"px");
+}
+window.addEventListener("resize",updateViewport);
+window.visualViewport?.addEventListener("resize",updateViewport);
+window.visualViewport?.addEventListener("scroll",updateViewport);
+updateViewport();
+const seconds=ms=>ms<1000?`${Number(ms.toFixed(1))} ms`:`${Number((ms/1000).toFixed(1))}s`;
 function wallet(value){
  const box=document.getElementById("farmWallet"),home=document.getElementById("walletHome");
  const dialog=topDialog();
@@ -213,7 +254,7 @@ new MutationObserver(records=>{
   if(target.tagName!=="DIALOG")continue;
   const index=modalStack.indexOf(target);
   if(index!==-1)modalStack.splice(index,1);
-  if(target.open)modalStack.push(target);
+  if(target.open){dialogBar(target);modalStack.push(target);}
   changed=true;
  }
  if(changed){if(balance!==undefined)wallet(balance);staffing(coverage,gaps);}
@@ -245,5 +286,5 @@ new MutationObserver(records=>{
   }
   while(current.childNodes.length>children.length)current.lastChild.remove();
  }
-window.SunpatchPolish={wallet,staffing,syncControls,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
+window.SunpatchPolish={seconds,wallet,staffing,syncControls,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
 })();

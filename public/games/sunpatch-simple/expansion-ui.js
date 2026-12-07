@@ -44,7 +44,7 @@
    const broken=Boolean(farm.irrigation[field]&&rules.operations.condition(farm,"irrigation:"+field).broken);
    text("irrigationTitle",`${andField.shortName} irrigation`);
    const crops=rules.previewCrops(farm,field);
-   const seconds=ms=>Number((ms/1000).toFixed(3))+"s";
+   const seconds=window.SunpatchPolish.seconds;
    const currentCrop=rules.operations.fertilizer(farm,field).remaining?farm.operations.fertilizer[field].blend||"standard":null;
    const cropBenefits=!nextIrrigation?[]:crops.flatMap(crop=>{
     const current=rules.cropPreview(farm,crop,field,currentCrop),next=rules.cropPreview(farm,crop,field,currentCrop,{irrigation:farm.irrigation[field]+1});

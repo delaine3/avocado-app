@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import "./sunpatch-shell.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { sunpatchSaveGateway } from "../lib/sunpatch-save-gateway";
@@ -39,11 +40,14 @@ type Props = {
 
 export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const shell = useRef<HTMLElement>(null);
+  const settingsButton = useRef<HTMLButtonElement>(null);
   const [expanded, setExpanded] = useState(false);
 
   const [syncView, setView] = useState({ account: accountId, view: loading });
   const view = syncView.account === accountId ? syncView.view : loading;
   const [settings, setSettings] = useState(false);
+  const [settingsHud, setSettingsHud] = useState<{ coins: string; time: string } | null>(null);
   const [settingStatus, setSettingStatus] = useState("");
   const [replacing, setReplacing] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
@@ -154,10 +158,52 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   }, [launch, openGame]);
 
   useEffect(() => {
-    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setExpanded(false); };
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (settings) {
+        setSettings(false);
+        settingsButton.current?.focus();
+      } else setExpanded(false);
+    };
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
-  }, []);
+  }, [settings]);
+
+  useEffect(() => {
+    const element = shell.current;
+    const viewport = window.visualViewport;
+    if (!element || !viewport) return;
+    const resize = () => {
+      element.style.setProperty("--farm-view-height", viewport.height + "px");
+      element.style.setProperty("--farm-view-width", viewport.width + "px");
+      element.style.setProperty("--farm-view-top", viewport.offsetTop + "px");
+      element.style.setProperty("--farm-view-left", viewport.offsetLeft + "px");
+      if (element.dataset.immersive !== "true") {
+        const top = Math.max(0, element.getBoundingClientRect().top - viewport.offsetTop);
+        element.style.setProperty("--farm-embedded-height", Math.max(0, viewport.height - top) + "px");
+      }
+    };
+    resize();
+    viewport.addEventListener("resize", resize);
+    viewport.addEventListener("scroll", resize);
+    return () => {
+      viewport.removeEventListener("resize", resize);
+      viewport.removeEventListener("scroll", resize);
+    };
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!settings || !launch) return;
+    const readHud = () => {
+      const game = frame.current?.contentDocument;
+      const coins = game?.getElementById("coin")?.textContent;
+      const time = game?.querySelector("#farmDay > span")?.textContent;
+      if (coins && time) setSettingsHud(current => current?.coins === coins && current.time === time ? current : { coins, time });
+    };
+    readHud();
+    const timer = window.setInterval(readHud, 500);
+    return () => { window.clearInterval(timer); setSettingsHud(null); };
+  }, [settings, launch]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -223,78 +269,109 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     }
   }
 
+  function exportBrowserProgress() {
+    capture();
+    const text = controller.current?.recoveryExport();
+    if (text) download(text, "browser-progress");
+    else setSettingStatus("There is no separate browser copy to export.");
+  }
+
+  const syncLabel = view.unavailable ? "Load paused" : view.needsBackup ? "Save needs attention" :
+    /^Saving/.test(view.status) ? "Saving…" : /offline/i.test(view.status) ? "Offline" :
+    view.status === "Farm saved" ? "Saved" : /sync paused/i.test(view.status) ? "Sync paused" : "Save status";
+
   return (
-    <main
-      className={expanded
-        ? "fixed inset-0 z-[1000] flex flex-col bg-[#e4efbc]"
-        : "flex min-h-0 flex-1 flex-col bg-[#e4efbc]"}>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#ccd5aa] bg-[#f5f3df] px-2 py-1.5 text-xs text-[#293c27] sm:px-5 sm:text-sm">
-        <div className="flex items-center gap-3">
-          <Link href="/" className="inline-flex min-h-11 items-center rounded-xl px-2.5 font-bold hover:bg-[#e8edcf]">
-            ← AvoLog
-          </Link>
-          {!expanded && <span className="hidden font-bold sm:inline">My Farm</span>}
-        </div>
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          {!expanded && <Link href="/" className="inline-flex min-h-11 items-center rounded-xl px-2.5 font-bold hover:bg-[#e8edcf]">
-            Real plants ({realPlantCount})
-          </Link>}
-          <span role="status" className="max-w-48 font-medium">{view.status}</span>
-          {launch?.canvas && <span className="font-medium">Compatibility graphics</span>}
-          <button type="button" onClick={() => setSettings(open => !open)}
-            className={control} aria-expanded={settings} aria-controls="sunpatch-settings">
-            Farm Settings
-          </button>
-          <button type="button" onClick={() => setExpanded(open => !open)}
-            aria-label={expanded ? "Exit full screen" : "Enter full screen"}
-            className="min-h-11 cursor-pointer rounded-xl bg-[#355831] px-2.5 font-bold text-[#fff8e1] hover:bg-[#284e2d]">
-            {expanded ? "↙ Exit full screen" : "⛶ Full screen"}
-          </button>
-        </div>
-      </div>
-      {settings && <section id="sunpatch-settings" aria-label="Farm Settings"
-        className="shrink-0 border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-3 text-sm text-[#293c27]">
-        <div className="flex flex-wrap gap-2">
-          <button className={control} type="button" disabled={replacing} onClick={() => void replaceFarm("reset", null)}>Reset farm</button>
-          <button className={control} type="button" disabled={replacing} onClick={exportFarm}>Export farm</button>
-          <button className={control} type="button" disabled={replacing} onClick={() => importInput.current?.click()}>Import farm</button>
-          <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            event.currentTarget.value = "";
-            void importFarm(file);
-          }} />
-        </div>
-        {settingStatus && <p role="status" className="mt-2">{settingStatus}</p>}
-        {view.hasBackup && <button className="mt-2 min-h-11 font-semibold underline" type="button"
-          onClick={() => void exportPreviousFarm()}>Download farm from before the last reset or import</button>}
-      </section>}
-      {(view.unavailable || view.exportAvailable || rendererIssue) && <aside
-        className="shrink-0 border-b border-[#ccd5aa] bg-[#fff9e9] px-4 py-2 text-sm text-[#293c27]">
-        {view.unavailable && <button className={control} type="button" onClick={() => controller.current?.reconnect()}>Retry sync</button>}
-        {view.exportAvailable && <button className={control} type="button" onClick={() => {
-          const text = controller.current?.recoveryExport();
-          if (text) download(text, "browser-progress");
-        }}>Download browser progress</button>}
-        {rendererIssue && <div role="alert" className="flex flex-wrap items-center gap-2">
-          <span>{rendererIssue}</span>
-          {launch && !launch.canvas && <button className={control} type="button"
-            onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
+    <main ref={shell} className="sunpatch-shell flex min-h-0 flex-col bg-[#e4efbc]"
+      data-immersive={expanded ? "true" : undefined}>
+      <header className="sunpatch-shell-bar border-b border-[#ccd5aa] bg-[#f5f3df] text-xs text-[#293c27] sm:text-sm">
+        <Link href="/" className="sunpatch-home min-h-11 items-center rounded-xl px-2 font-bold hover:bg-[#e8edcf]">
+          ← AvoLog
+        </Link>
+        {!expanded && <Link href="/" className="sunpatch-real-plants min-h-11 items-center rounded-xl px-2 font-bold hover:bg-[#e8edcf]">
+          Real plants ({realPlantCount})
+        </Link>}
+        <button type="button" className="sunpatch-sync-indicator"
+          title={view.status} onClick={() => setSettings(true)}>
+          <span role={view.needsBackup || view.unavailable ? "alert" : "status"}>{syncLabel}</span>
+        </button>
+        <button ref={settingsButton} type="button" onClick={() => setSettings(open => !open)}
+          className={control} aria-expanded={settings} aria-controls="sunpatch-settings">
+          Farm Settings
+        </button>
+        <button type="button" onClick={() => setExpanded(open => !open)}
+          aria-label={expanded ? "Exit full screen" : "Enter full screen"}
+          className="min-h-11 cursor-pointer rounded-xl bg-[#355831] px-2 font-bold text-[#fff8e1] hover:bg-[#284e2d]">
+          {expanded ? "↙ Exit full screen" : "⛶ Full screen"}
+        </button>
+      </header>
+      <div className="sunpatch-play-area">
+        {launch && <iframe
+          key={launch.run}
+          ref={frame}
+          title="Sunpatch Farm"
+          src="/games/sunpatch-simple/index.html?managed=1&v=viewport-audit-1"
+          onLoad={initialize}
+          inert={settings}
+          className="sunpatch-game-frame block w-full border-0 bg-[#a9cd7b]"
+        />}
+        {!launch && !settings && <div className="sunpatch-launch-status" role="status">
+          <p>{view.status}</p>
+          {view.unavailable && <button className={control} type="button" onClick={() => controller.current?.reconnect()}>Retry loading</button>}
         </div>}
-        {rendererIssue && renderTrace.length > 0 && <details>
-          <summary className="cursor-pointer py-2 font-semibold">Graphics diagnostics</summary>
-          <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#f2eddb] p-2 text-xs">{renderTrace.join("\n\n")}</pre>
-        </details>}
-      </aside>}
-      {launch && <iframe
-        key={launch.run}
-        ref={frame}
-        title="Sunpatch Farm"
-        src="/games/sunpatch-simple/index.html?managed=1&v=save-reliability-1"
-        onLoad={initialize}
-        className={expanded
-          ? "block min-h-0 w-full flex-1 border-0 bg-[#a9cd7b]"
-          : "block h-[max(455px,calc(100dvh-130px))] w-full flex-1 border-0 bg-[#a9cd7b]"}
-      />}
+        {rendererIssue && !settings && <div className="sunpatch-launch-status" role="alert">
+          <p>{rendererIssue}</p>
+          <button className={control} type="button" onClick={() => setSettings(true)}>Open Farm Settings</button>
+        </div>}
+        {settings && <section id="sunpatch-settings" aria-labelledby="sunpatch-settings-title"
+          className="sunpatch-settings border-[#ccd5aa] bg-[#fff9e9] text-sm text-[#293c27]">
+          <header>
+            <h2 id="sunpatch-settings-title" className="font-bold">Farm Settings</h2>
+            {settingsHud && <span className="sunpatch-settings-hud">
+              <time>{settingsHud.time}</time>
+              <span aria-label={settingsHud.coins + " gold"}>
+                {/* The game and Settings use the same small, local coin sprite. */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="" width={17} height={17} />
+                {settingsHud.coins}
+              </span>
+            </span>}
+            <button className={control} type="button" onClick={() => { setSettings(false); settingsButton.current?.focus(); }}>Close</button>
+          </header>
+          <div className="sunpatch-settings-content">
+            <p role={view.needsBackup || view.unavailable ? "alert" : "status"}>{view.status}</p>
+            <div className="flex flex-wrap gap-2">
+              <button className={control} type="button" disabled={replacing} onClick={() => void replaceFarm("reset", null)}>Reset farm</button>
+              <button className={control} type="button" disabled={replacing} onClick={exportFarm}>Export farm</button>
+              <button className={control} type="button" disabled={replacing} onClick={() => importInput.current?.click()}>Import farm</button>
+              <input ref={importInput} type="file" accept=".json,application/json" hidden onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                void importFarm(file);
+              }} />
+            </div>
+            {settingStatus && <p role="status">{settingStatus}</p>}
+            {(view.exportAvailable || view.hasBackup || view.unavailable || view.needsBackup) && <details open={view.needsBackup || undefined}>
+              <summary className="cursor-pointer py-2 font-semibold">Save recovery</summary>
+              <div className="flex flex-wrap gap-2">
+                <button className={control} type="button" onClick={() => controller.current?.reconnect()}>Retry sync</button>
+                {view.exportAvailable && <button className={control} type="button" onClick={exportBrowserProgress}>Download browser progress</button>}
+                {view.hasBackup && <button className={control} type="button"
+                  onClick={() => void exportPreviousFarm()}>Download farm from before the last reset or import</button>}
+              </div>
+            </details>}
+            {launch?.canvas && <p>Compatibility graphics</p>}
+            {rendererIssue && <div role="alert" className="flex flex-wrap items-center gap-2">
+              <span>{rendererIssue}</span>
+              {launch && !launch.canvas && <button className={control} type="button"
+                onClick={() => openGame(latest.current, true)}>Reopen with compatibility graphics</button>}
+            </div>}
+            {renderTrace.length > 0 && <details>
+              <summary className="cursor-pointer py-2 font-semibold">Graphics diagnostics</summary>
+              <pre className="whitespace-pre-wrap break-all rounded-lg bg-[#f2eddb] p-2 text-xs">{renderTrace.join("\n\n")}</pre>
+            </details>}
+          </div>
+        </section>}
+      </div>
     </main>
   );
 }

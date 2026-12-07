@@ -1,0 +1,287 @@
+/* Run with Node and Playwright. The fixture and all requests stay in the browser. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium, webkit } = require("playwright");
+const root = path.resolve(__dirname, "../..");
+const publicDir = path.join(root, "public");
+const gameDir = path.join(publicDir, "games/sunpatch-simple");
+const rules = require(path.join(gameDir, "core"));
+const bakery = require(path.join(gameDir, "bakery-core"));
+const market = require(path.join(gameDir, "market-core"));
+const [landscape, portrait] = [[844,390],[390,844]];
+const viewports = [portrait, landscape, [768,1024], [1024,768], [820,1180], [1180,820], [1440,900]];
+const origin = "http://sunpatch.test";
+const url = origin + "/games/sunpatch-simple/index.html";
+const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".json":"application/json", ".webp":"image/webp", ".png":"image/png" };
+
+function estate() {
+  const farm = rules.initial();
+  Object.assign(farm, { unlocked:48, farmhouse:6, dayClock:120000, coins:1800000, harvests:3130,
+    carrier:4, ownedCarriers:[0,1,2,3,4], trailers:3 });
+  farm.market.tier=2;
+  Object.assign(farm.bakery,{level:5,dairyLevel:4,coopLevel:4,pantryLevel:3});
+  farm.bakery.livestock.dairy.animals=9;
+  farm.bakery.livestock.coop.animals=12;
+  for (const id of Object.keys(bakery.RECIPES)) farm.bakery.licenses[id]=true;
+  for (const item of Object.values(farm.bakery.factories)) item.tier=3;
+  farm.juicery.tier=3;
+  farm.juicery.intake.carrot=45;
+  for (const id of Object.keys(rules.CROPS)) {
+    farm.cropAccess[id]=true;
+    farm.market.stock[id]=60;
+  }
+  for (const id of Object.keys(bakery.INGREDIENTS)) farm.bakery.pantry[id]=60;
+  farm.bakery.products.carrotCake=4;
+  farm.bakery.orders=[{id:1,name:"Test customer",avatar:1,items:{carrotCake:1},createdAt:0,dueAt:80000,reward:220}];
+  farm.crates[0].level=3;farm.crates[0].cargo={carrot:64};
+  farm.neighborhood.open=true;
+  farm.neighborhood.homes.cottage=2;
+  for(const id of Object.keys(rules.neighborhood.SERVICES))farm.neighborhood.services[id]=2;
+  const ops=rules.operations;
+  market.hire(farm);
+  for(const job of ["creamOperator","millOperator","baker","dairy","coop","processor"])bakery.hireStaff(farm,job);
+  for(let field=0;field<8;field++){rules.hireFieldWorker(farm,field);rules.hirePlanter(farm,field);}
+  farm.operations.workforce.reliefOffice=ops.RELIEF_OFFICES.length-1;
+  for(let i=0;i<20;i++)ops.reserveHire(farm,i);
+  ops.appointManager(farm,"creamery");
+  rules.neighborhood.hireAdministrator(farm);
+  for(const row of ops.roster(farm).filter(row=>row.worker.hired)){
+    farm.operations.staff[row.key].shifts=16;
+    ops.person(farm,row.key).levels={equipment:2,animals:2,customers:2,supervision:1};
+  }
+  return farm;
+}
+
+const office = ["overview","reports","requests","workforce","gaps","recruitment","shifts","coverage","reliefPool","training","personal",
+  "fields","workshops","logistics","transport","service","neighborhood","residents","laneBuildings","finance","incidents","contracts","customers","standards"];
+const screens = [
+  ...office.map(view=>["Office "+view,"operations",view]),
+  ...["kitchen","supplies","orders","factories","staff","upgrades"].map(view=>["Bakery "+view,"bakery",view]),
+  ...["mill","sugarworks","gristmill","creamery","dairy","coop"].map(view=>["Station "+view,"station",view]),
+  ...["house","dairy","coop"].map(view=>["Homestead "+view,"home",view]),
+  ...["press","stock","plans"].map(view=>["Juicery "+view,"juicery",view]),
+  ...["settings","workers","fieldCrate","hauler","seedLicenses","resetFarm","guide","farmUpgrades"].map(id=>[id,"legacy",id]),
+  ["Market orders","market","orders"],["Market stock","market","stock"],["Market attendant","market","staff"],
+  ["Planter","planter",0],["Guided requirement","guidance"],["Daily briefing popup","notice"],["Walk-around kitchen","kitchen"]
+];
+
+async function routeAssets(context) {
+  await context.route(origin+"/**",async route=>{
+    const name=new URL(route.request().url()).pathname;
+    const asset=path.resolve(publicDir,"."+name);
+    if(!asset.startsWith(publicDir+"/")||!fs.existsSync(asset)||!fs.statSync(asset).isFile())return route.fulfill({status:404});
+    let body=fs.readFileSync(asset);
+    if(name.endsWith("/game.js"))body=body.toString().replace("startManaged=bootGame;",`
+     window.layoutAudit={
+      open(kind,id){
+       for(const d of document.querySelectorAll("dialog[open]")) d.close();
+       guided.reset();returnToKitchen=false;returnFromService=false;returnFromStaff=null;
+       switch(kind){
+        case "operations": operationsUI.open(id);break;
+        case "bakery": bakeryUI.open(id);break;
+        case "station": productionRoom.open(id);break;
+        case "home": homestead.open(id);break;
+        case "juicery": juiceryUI.open(id);break;
+        case "legacy":
+         if(id==="workers"||id==="fieldCrate")showFieldDialog($(id),0);
+         else if(id==="hauler")openHauler();
+         else if(id==="seedLicenses")showSeedDialog();
+         else if(id==="farmUpgrades")expansionUI.openUpgrades();
+         else $(id).showModal();
+         break;
+        case "market":
+         marketUI.inspect();
+         if(id!=="orders")$("market"+(id==="stock"?"Stock":"Staff")+"Tab").click();
+         break;
+        case "planter":expansionUI.openPlanter(id);break;
+        case "guidance":
+         state.bakery.pantry.cream=0;
+         guided.begin({type:"resource",id:"cream",from:"pantry",amount:2},{view:"bakery-recipe",id:"pineappleCreamCake"},"Cream · Pineapple cream cake");
+         break;
+        case "notice":
+         state.operations.workforce.daily.briefed=0;
+         notices.tick(state,true,[{key:"fixture-issue",rank:1,title:"Uncovered creamery shift"}]);
+         break;
+        case "kitchen":kitchen.open("carrotCake");break;
+       }
+      },
+      pause:()=>scene.game.loop.sleep(),
+      resume:()=>scene.game.loop.wake(),
+      prep:()=>state.bakery.prep,
+      jobs:()=>state.bakery.jobs,
+      emptyAndLowFunds(){
+       state.coins=0;state.bakery.orders=[];state.bakery.products={};renderHUD();
+      }
+     };startManaged=bootGame;`);
+    return route.fulfill({body,contentType:mime[path.extname(asset)]||"application/octet-stream"});
+  });
+}
+async function inspect(page,label,strict=false) {
+  await page.evaluate(()=>Promise.resolve());
+  const found=await page.evaluate(()=>{
+    const dialog=[...document.querySelectorAll("dialog[open]")].at(-1);
+    if(!dialog)return {error:"Dialog did not open"};
+    const within=(outer,inner)=>inner.width>0&&inner.height>0&&inner.top>=outer.top-1&&inner.left>=outer.left-1&&inner.bottom<=outer.bottom+1&&inner.right<=outer.right+1;
+    const bounds=dialog.getBoundingClientRect(),viewport=window.visualViewport;
+    const area={top:viewport.offsetTop,left:viewport.offsetLeft,bottom:viewport.offsetTop+viewport.height,right:viewport.offsetLeft+viewport.width};
+    const bar=dialog.querySelector(".sunpatch-dialog-bar"),scroll=dialog.querySelector(".sunpatch-scroll");
+    const chrome=()=>["button","#farmWallet","[data-live-time]"].map(selector=>{
+      const el=bar?.querySelector(selector),box=el?.getBoundingClientRect();
+      return box&&within(bounds,box)&&el.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+    });
+    const flags=chrome();
+    const debug=flags.every(Boolean)?undefined:[...document.querySelectorAll("dialog[open]")].map(node=>node.id||node.className);
+    const rootOverflow=[dialog.scrollWidth-dialog.clientWidth,scroll?scroll.scrollWidth-scroll.clientWidth:0];
+    let scrollAtEnd=true,chromeAtEnd=true;
+    if(scroll){
+      scroll.scrollTop=scroll.scrollHeight;
+      scrollAtEnd=Math.abs(scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop)<=2;
+      chromeAtEnd=chrome().every(Boolean);
+      scroll.scrollTop=0;
+    }
+    const body=dialog.querySelector(".kitchen-interior");
+    return {fits:within(area,bounds),flags,debug,rootOverflow,scrollAtEnd,chromeAtEnd,scrollHeight:scroll?.clientHeight,
+      kitchen:body?{dialog:dialog.scrollHeight-dialog.clientHeight,body:body.scrollHeight-body.clientHeight,
+        clipped:[...dialog.querySelectorAll("button")].filter(el=>el.getClientRects().length&&!within(bounds,el.getBoundingClientRect())).map(el=>el.textContent)
+      }:null};
+  });
+  assert.equal(found.error,undefined,label);
+  assert.ok(found.fits&&found.flags.every(Boolean)&&found.chromeAtEnd&&found.scrollAtEnd&&
+    found.rootOverflow.every(n=>n<=2)&&(found.scrollHeight??20)>=20,label+" "+JSON.stringify(found));
+  if(strict)assert.ok(found.kitchen.dialog<=2&&found.kitchen.body<=2&&!found.kitchen.clipped.length,label+" "+JSON.stringify(found));
+}
+
+async function detailedJourneys(page,name,width,height){
+  const open=(kind,id)=>page.evaluate(([kind,id])=>window.layoutAudit.open(kind,id),[kind,id]);
+  const shot=async label=>{
+    if(process.env.SUNPATCH_SCREENSHOTS){
+      await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
+      await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,`${name}-${width}x${height}-${label}.png`)});
+    }
+  };
+  await open("operations","workforce");
+  const office=page.locator(".operations-dialog");
+  await office.getByText("Employment & activity",{exact:true}).first().click();
+  await inspect(page,"Expanded employee profile");
+  await shot("employee");
+  await open("operations","coverage");
+  await inspect(page,"Coverage schedule");
+  await shot("coverage");
+  await open("bakery","factories");
+  const bakeryBook=page.locator("#bakeryDialog");
+  const cards=bakeryBook.locator(".bakery-factory-grid > .bakery-card");
+  assert.ok(await cards.count()>=4);
+  const separate=await cards.evaluateAll(nodes=>{
+    if(nodes[0].offsetTop!==nodes[1].offsetTop)return true;
+    const first=nodes[0],second=nodes[1],height=second.getBoundingClientRect().height;
+    const detail=document.createElement("details");detail.open=true;detail.innerHTML="<summary>Long factory detail</summary>";
+    const content=document.createElement("div");content.style.height="210px";detail.append(content);
+    first.append(detail);
+    const unchanged=Math.abs(height-second.getBoundingClientRect().height)<2;
+    detail.remove();
+    return unchanged;
+  });
+  assert.ok(separate,"A taller factory card must not stretch its neighbor");
+  await shot("factory");
+  await bakeryBook.getByRole("button",{name:"Workshop staff"}).first().click();
+  await inspect(page,"Dedicated workshop staffing");
+  await office.getByRole("button",{name:"Close farm office"}).click();
+  await bakeryBook.waitFor({state:"visible"});
+  await open("station","creamery");
+  const factory=page.locator(".production-room");
+  await factory.getByRole("button",{name:"Stock & transfers"}).click();
+  await inspect(page,"Creamery transfer inventory");
+  await factory.getByRole("button",{name:"Work station",exact:true}).click();
+  await inspect(page,"Creamery workstation after returning");
+  await open("juicery","press");
+  await page.locator(".juice-dialog [data-press=start]").click();
+  await page.locator(".juice-dialog .artisan-vessel").first().waitFor();
+  await inspect(page,"Active Juicery puzzle");
+  await shot("juicery");
+  await open("kitchen");
+  await inspect(page,"Interactive kitchen",true);
+  await shot("kitchen");
+  await page.evaluate(()=>window.layoutAudit.emptyAndLowFunds());
+  const kitchen=page.locator("#kitchenRoom");
+  await kitchen.locator("[data-kitchen=view][data-value=counter]").click();
+  assert.ok(await kitchen.getByText("Waiting for customers",{exact:true}).isVisible());
+  await inspect(page,"Empty counter",true);
+  await open("operations","training");
+  assert.ok(await page.locator(".operations-dialog .action-blockers").count(),"Training should expose real affordability blockers");
+  await inspect(page,"Training with insufficient funds");
+  console.log(name,width+"x"+height,"expanded People, factory independence and return, inventory and an active juice puzzle");
+}
+
+async function run(browser, name) {
+  const context=await browser.newContext({hasTouch:true,reducedMotion:"reduce"});
+  await routeAssets(context);
+  const save=JSON.stringify(estate());
+  await context.addInitScript(text=>{
+    localStorage.setItem("avolog-sunpatch-simple-guest-v1",text);
+  },save);
+  const page=await context.newPage(),errors=[];
+  const failures=[];
+  page.on("pageerror",error=>errors.push(String(error)));
+  const sizes=process.env.SUNPATCH_VIEWPORT?viewports.filter(size=>size.join("x")===process.env.SUNPATCH_VIEWPORT):viewports;
+  try{
+    if(sizes[0])await page.setViewportSize({width:sizes[0][0],height:sizes[0][1]});
+    await page.goto(url);
+    await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+    assert.equal(await page.locator("#fatal").isVisible(),false,await page.locator("#renderTrace").textContent());
+    for(const [width,height] of sizes){
+      await page.setViewportSize({width,height});
+      await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_DETAIL_JOURNEYS){
+        await detailedJourneys(page,name,width,height);
+        continue;
+      }
+      for(const [label,kind,id] of screens){
+        try{
+          await page.evaluate(([kind,id])=>window.layoutAudit.open(kind,id),[kind,id]);
+          await inspect(page,label,kind==="kitchen");
+        }catch(error){failures.push(width+"x"+height+" "+error.message);}
+      }
+      if(process.env.SUNPATCH_SCREENSHOTS){
+        await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
+        await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,`${name}-${width}x${height}-prep.png`)});
+      }
+      for(const view of ["oven","counter","prep"]){
+        await page.locator(`#kitchenRoom [data-kitchen=view][data-value=${view}]`).click();
+        try{await inspect(page,"Kitchen "+view,true);}catch(error){failures.push(width+"x"+height+" "+error.message);}
+      }
+      if(width===844||width===390){
+        const kitchen=page.locator("#kitchenRoom");
+        const inputs=await kitchen.locator("[data-kitchen=pour]").count();
+        await page.evaluate(()=>window.layoutAudit.resume());
+        for(let ingredient=0;ingredient<inputs;ingredient++){
+          await kitchen.locator("[data-kitchen=pour]").nth(ingredient).click();
+        }
+        assert.equal(await page.evaluate(()=>window.layoutAudit.prep().added.length),inputs);
+        for(let tap=0;tap<bakery.MIX_TAPS;tap++)await kitchen.locator("[data-kitchen=mix]").click();
+        await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().click();
+        assert.ok(await page.evaluate(()=>window.layoutAudit.jobs().length>=1));
+        try{await inspect(page,"Baking after a complete manual batch",true);}catch(error){failures.push(error.message);}
+        await kitchen.locator("[data-kitchen=view][data-value=prep]").click();
+        await page.evaluate(()=>window.layoutAudit.pause());
+      }
+      if(width===390){
+        await page.setViewportSize({width:844,height:390});
+        try{await inspect(page,"Kitchen after a live rotation",true);}catch(error){failures.push(error.message);}
+        await page.setViewportSize({width,height});
+      }
+      console.log(name,width+"x"+height,screens.length+" screen entries checked");
+    }
+    if(errors.length||failures.length)throw Error([...new Set([...errors,...failures])].join("\n"));
+  }finally{await context.close();}
+}
+
+if(require.main===module)(async()=>{
+  const browserName=process.env.SUNPATCH_ENGINE||"chromium";
+  const engine=browserName==="webkit"?webkit:chromium;
+  const options=browserName==="chromium"?{executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox","--disable-dev-shm-usage"]}:{};
+  const browser=await engine.launch(options);
+  try{await run(browser,browserName);}finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});
+
+module.exports={estate};

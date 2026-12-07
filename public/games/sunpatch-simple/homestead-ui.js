@@ -23,7 +23,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   return button(action,label,!quote.ok)+(quote.ok?"":window.SunpatchPolish.blockerContent(farm,cost,reasons).outerHTML);
  };
  const section=(title,contents)=>`<section class="animal-card"><h3>${title}</h3>${contents}</section>`;
- const seconds=ms=>Number((ms/1000).toFixed(3))+"s";
+ const seconds=window.SunpatchPolish.seconds;
  function renderLivestock(farm){
   const {spec,pen,tier,due,feedCount,limit}=bakery.livestockInfo(farm,mode);
   const product=bakery.INGREDIENTS[spec.product],cycle=bakery.livestockCycle(farm,mode),staffed=bakery.livestockCycle(farm,mode,{assisted:true});
