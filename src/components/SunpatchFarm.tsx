@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabase";
-import { SunpatchSaves, saveSummary, SUNPATCH_SAVE_BYTES, type CloudSave, type SaveView } from "../lib/sunpatch-saves";
+import { sunpatchSaveGateway } from "../lib/sunpatch-save-gateway";
+import { SunpatchSaves, saveSummary, SUNPATCH_SAVE_BYTES, type SaveView } from "../lib/sunpatch-saves";
 
 type Launch = { account: string; run: string; text: string | null; canvas: boolean };
 type CheckpointWindow = Window & {
@@ -64,31 +65,10 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   }, [accountId]);
 
   useEffect(() => {
-    const saves = new SunpatchSaves(accountId, crypto.randomUUID(), () => window.localStorage, {
-      async read() {
-        const { data, error } = await supabase.rpc("read_sunpatch_v2", { p_account: accountId })
-          .abortSignal(requestTimeout()).maybeSingle<CloudSave>();
-        if (error) throw error;
-        return data;
-      },
-      async write(request) {
-        const commit = supabase.rpc("commit_sunpatch", {
-          p_account: accountId, p_expected: request.revision, p_generation: request.generation,
-          p_operation: request.operation, p_mode: request.mode, p_data: request.text, p_backup: request.backup,
-        }).abortSignal(requestTimeout());
-        if (request.mode === "save" && request.text !== null) {
-          const { data, error } = await commit.select("revision,updated_at,schema_version,generation,last_operation,has_backup")
-            .maybeSingle<Omit<CloudSave, "save_data">>();
-          if (error) throw error;
-          return data ? { ...data, save_data: request.text } : null;
-        }
-        const { data, error } = await commit.maybeSingle<CloudSave>();
-        if (error) throw error;
-        return data;
-      },
-    }, () => navigator.onLine, state => {
-      setView({ account: accountId, view: state });
-    }, openGame);
+    const saves = new SunpatchSaves(accountId, crypto.randomUUID(), () => window.localStorage,
+      sunpatchSaveGateway(supabase, accountId), () => navigator.onLine, state => {
+        setView({ account: accountId, view: state });
+      }, openGame);
     controller.current = saves;
 
     const owner = window as CheckpointWindow;
