@@ -36,47 +36,47 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    <div class="sunpatch-dialog-bar">
     <button type="button" data-kitchen="exit" aria-label="Back to the farm" autofocus>←</button>
     <h2 id="kitchenTitle">Sunpatch Bakery</h2>
-   </div>
-   <nav class="kitchen-mode-nav" aria-label="Kitchen stations">
-    <button type="button" data-kitchen="view" data-value="prep" aria-controls="kitchenPrep">Prepare</button>
-    <button type="button" data-kitchen="view" data-value="oven" aria-controls="kitchenOvens">Ovens</button>
-    <button type="button" data-kitchen="view" data-value="counter" aria-controls="kitchenCounter">Counter</button>
-    <details class="kitchen-management"><summary>Manage</summary>
-     <div class="kitchen-tools" aria-label="Bakery management">
-      <button type="button" data-kitchen="manage" data-value="kitchen">Recipe book</button>
-      <button type="button" data-kitchen="manage" data-value="supplies">Pantry</button>
-      <button type="button" data-kitchen="manage" data-value="staff">Staff</button>
-      <button type="button" data-kitchen="manage" data-value="upgrades">Upgrades</button>
+     <div class="kitchen-prep-tools">
+      <details class="kitchen-management"><summary>Manage</summary>
+       <div class="kitchen-tools" aria-label="Bakery management">
+        <button type="button" data-kitchen="manage" data-value="kitchen">Recipes</button>
+        <button type="button" data-kitchen="manage" data-value="supplies">Pantry</button>
+        <button type="button" data-kitchen="manage" data-value="staff">Staff</button>
+        <button type="button" data-kitchen="manage" data-value="upgrades">Upgrades</button>
+        <button type="button" data-kitchen="acceptance">Pause orders</button>
+        <button class="kitchen-quality-toggle" type="button" data-kitchen="quality" aria-pressed="false">Standard first</button>
+       </div>
+      </details>
      </div>
-    </details>
-   </nav>
+   </div>
+
   </header>
   <main class="kitchen-interior">
-   <section id="kitchenPrep" class="kitchen-pane" data-kitchen-pane="prep" aria-label="Preparation counter">
-    <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
-    <div class="kitchen-prep">
+   <div class="kitchen-workstations">
+    <section class="kitchen-prep" aria-label="Preparation counter">
+     <div class="kitchen-recipe-bar"></div>
      <div class="kitchen-prep-head"></div>
      <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><div class="kitchen-mixing"></div></div>
-    </div>
-    <button class="kitchen-quality-toggle" type="button" data-kitchen="quality" aria-pressed="false">Use highest grades</button>
-   </section>
-   <section id="kitchenOvens" class="kitchen-pane" data-kitchen-pane="oven" aria-label="Ovens" hidden>
-    <div class="kitchen-oven-bank"><div class="kitchen-oven-hood"></div><div class="kitchen-ovens"></div><div class="oven-blockers"></div></div>
-   </section>
-   <section id="kitchenCounter" class="kitchen-pane" data-kitchen-pane="counter" aria-label="Counter" hidden>
-    <div class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div>
-     <div class="kitchen-counter-edge"></div></div>
-    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
-   </section>
-   <p class="kitchen-status" role="status" aria-live="polite"></p>
+
+    </section>
+    <section class="kitchen-oven-bank" aria-label="Ovens">
+     <div class="kitchen-oven-hood">Ovens</div><div class="kitchen-ovens"></div><div class="oven-blockers"></div>
+     <p class="kitchen-status" role="status" aria-live="polite"></p>
+    </section>
+    <section class="kitchen-counter" aria-label="Sales counter">
+     <div class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div>
+      <div class="kitchen-counter-edge"></div></div>
+     <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
+    </section>
+   </div>
   </main>`;
  const find=selector=>dialog.querySelector(selector);
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
   recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf"),
   status=find(".kitchen-status");
- let selected="",useBest=false,view="prep";
+ let selected="",useBest=false;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
- const stock=(farm,item)=>item.from==="market"?farm.market.stock[item.id]||0:farm.bakery.pantry[item.id]||0;
+ const stock=(farm,item)=>bakery.recipeStock(farm,selected,item);
  function update(node,key,build){
   if(node.dataset.render===key)return;
   const active=document.activeElement;
@@ -124,36 +124,39 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  function render(){
   if(!dialog.open)return;
   const farm=getFarm(),state=farm.bakery,tier=bakery.BAKERY_TIERS[state.level];
-  for(const pane of dialog.querySelectorAll("[data-kitchen-pane]"))pane.hidden=pane.dataset.kitchenPane!==view;
-  for(const button of dialog.querySelectorAll("[data-kitchen=view]")){
-   button.setAttribute("aria-pressed",String(view===button.dataset.value));
-   const label=button.dataset.value==="oven"?"Ovens"+(state.jobs.length?" · "+state.jobs.length:""):
-    button.dataset.value==="counter"?"Counter"+(state.orders.length?" · "+state.orders.length:""):"Prepare";
-   if(button.textContent!==label)button.textContent=label;
-  }
+  const acceptance=find("[data-kitchen=acceptance]"),paused=state.trade.pausedDay===rules.dayNumber(farm.dayClock);
+  const label=paused?"Resume orders":"Pause orders";
+  if(acceptance.textContent!==label)acceptance.textContent=label;
   const qualityButton=find("[data-kitchen=quality]");
   qualityButton.setAttribute("aria-pressed",String(useBest));
-  qualityButton.textContent=useBest?"Highest grades first":"Standard lots first";
+  qualityButton.textContent=useBest?"Best grades first":"Standard first";
   if(!tier)return;
   const owned=Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]);
   if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
   const added=batch?.added||[],stirs=batch?.stirs||0,phase=batch?.mixed?"pan":"ingredients";
-  update(recipes,owned.join(",")+":"+selected,()=>owned.length?owned.map(id=>{
-   const button=touch("recipe",id,bakery.RECIPES[id].name,"kitchen-recipe");
-   button.setAttribute("aria-pressed",String(id===selected));button.append(picture(id,42));
-   return button;
-  }):[Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})]);
+  update(recipes,owned.join(",")||"no-recipes",()=>{
+   if(!owned.length)return [Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})];
+   const select=make("select","kitchen-recipe-select");
+   select.setAttribute("aria-label","Recipe");
+   for(const id of owned)select.append(Object.assign(make("option","",bakery.RECIPES[id].name),{value:id}));
+   return [select];
+  });
+  const picker=recipes.querySelector("select");
+  if(picker&&picker.value!==selected)picker.value=selected;
 
-  update(customers,JSON.stringify(state.orders.map(o=>[o.id,bakery.canServe(farm,o.id)])),()=>state.orders.length?state.orders.map(order=>{
+
+  const quotes=state.orders.map(order=>bakery.trade.quoteOrder(farm,order));
+  update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,quotes[i].count,quotes[i].complete])),()=>state.orders.length?state.orders.map((order,index)=>{
    const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.RECIPES[id].name).join(", ");
-   const ready=bakery.canServe(farm,order.id);
-   const button=touch("order",order.id,ready?`Serve ${order.name}, ${names}`:`${order.name} wants ${names}`,"kitchen-customer");
+   const quote=quotes[index],ready=quote.count>0;
+   const button=touch("order",order.id,ready?`${quote.complete?"Serve":"Part order for"} ${order.name}, ${names}`:`${order.name} wants ${names}`,"kitchen-customer");
    button.dataset.ready=String(ready);
+   button.dataset.partial=String(ready&&!quote.complete);
    const person=make("span","kitchen-person");person.style.setProperty("--portrait",order.avatar*100/3+"%");
    const bubble=make("span","kitchen-order");bubble.append(...Object.entries(order.items).map(([id,n])=>{
-    const item=make("span","kitchen-quantity");item.append(picture(id,38),make("b","",String(n)));return item;
+    const item=make("span","kitchen-quantity");item.append(picture(id,26),make("b","",String(n)));return item;
    }));
    const patience=make("progress","kitchen-patience");
    patience.setAttribute("aria-label",order.name+"'s patience");
@@ -162,16 +165,19 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }):[make("span","kitchen-empty","Waiting for customers")]);
   for(const [i,order] of state.orders.entries()){
    const meter=customers.children[i]?.querySelector("progress");
-   if(meter){meter.max=order.dueAt-order.createdAt;meter.value=Math.max(0,order.dueAt-state.clock);}
+   if(meter){
+    meter.max=order.dueAt-order.createdAt;meter.value=Math.max(0,order.dueAt-state.clock);
+    customers.children[i].dataset.hurry=String(meter.value<=15000);
+   }
   }
 
-  const bakeSeconds=recipe?Math.ceil(bakery.bakeDuration(farm,selected)/1000):0;
+  const bakeSeconds=recipe?polish.seconds(bakery.bakeDuration(farm,selected)):"";
   update(prep,[selected,bakeSeconds,state.products[selected]||0].join(":"),()=>{
    if(!recipe)return [make("span","kitchen-empty","Choose a recipe")];
    const name=make("strong","",recipe.name);
    const time=bakeSeconds,count=state.products[selected]||0;
-   const details=make("span","kitchen-batch",`×${recipe.yield} · ${time}s`);
-   details.setAttribute("aria-label",`${recipe.yield} per batch, ${time} seconds`);
+   const details=make("span","kitchen-batch",`×${recipe.yield} · ${time}`);
+   details.setAttribute("aria-label",`${recipe.yield} per batch, ${time}`);
    const stock=make("span","kitchen-batch",`${count} on rack`);
    return [picture(selected,40),name,details,polish.gold(recipe.bakeFee),stock];
   });
@@ -226,11 +232,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   update(ovenBlockers,JSON.stringify([phase,quote.shortfall,quote.reserve,requirements]),()=>
    phase==="pan"&&!quote.ok?[polish.blockerContent(farm,fees,requirements)]:[]);
   update(ovens,JSON.stringify([phase,free,jobs.map((job,i)=>[job?.id,stages[i]?.label,stages[i]?.readyToTend])]),()=>jobs.map((job,i)=>{
-   const stage=stages[i],ready=stage?.label==="Ready";
+   const stage=stages[i],ready=stage?.collecting;
    const broken=!job&&!free.includes(i);
-   const label=job?(ready?craft[job.recipe][1]:stage.readyToTend?"Tend oven":stage.label):broken?"Repair":phase==="pan"?"Load oven":"Empty";
+   const label=job?(ready?(stage.label==="Overbaked"?"Salvage":stage.label==="Held warm"?"Lift · Off":"Lift"):stage.readyToTend?"Tend":stage.label):broken?"Repair":phase==="pan"?"Load oven":"Empty";
    const button=touch("oven",i,`Oven ${i+1}: ${label}`,"kitchen-oven");
-   button.dataset.stage=ready?"ready":job?stage.label.toLowerCase():broken?"broken":"empty";
+   button.dataset.stage=job?stage.label.toLowerCase().replace(" ","-"):broken?"broken":"empty";
    if(stage?.readyToTend)button.dataset.tend="true";
    if(!job&&!broken&&phase==="pan")button.dataset.accept="true";
    const window=make("span","kitchen-oven-window");
@@ -240,29 +246,50 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.append(window,make("span","kitchen-oven-label",label+(job?.grade&&ready?" · "+job.grade:"")),meter);
    return button;
   }));
-  stages.forEach((stage,index)=>{if(stage)ovens.children[index].querySelector("progress").value=stage.progress;});
+  stages.forEach((stage,index)=>{
+   if(!stage)return;
+   const button=ovens.children[index],meter=button.querySelector("progress");
+   meter.value=stage.collecting?stage.remaining/stage.window:stage.progress;
+   if(stage.collecting){
+    const caption=stage.label==="Held warm"?"Auto shutoff":Math.ceil(stage.remaining/1000)+"s left";
+    const text=stage.label==="Overbaked"?"Salvage · "+caption:stage.label==="Held warm"?caption:"Lift · "+caption;
+    if(button.lastElementChild.previousElementSibling.textContent!==text)button.lastElementChild.previousElementSibling.textContent=text;
+    button.setAttribute("aria-label","Oven "+(index+1)+": "+stage.label+" · "+caption);
+    meter.setAttribute("aria-label",stage.label==="Overbaked"?"Time before burning":"Collection window");
+   }
+  });
 
-  update(shelf,JSON.stringify([state.products,farm.production.lots.baked]),()=>Object.entries(state.products).filter(([,count])=>count>0).map(([id,count])=>{
+  const freshness=Object.keys(state.products).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
+  update(shelf,JSON.stringify([state.products,farm.production.lots.baked,freshness]),()=>freshness.map(([id,info])=>{
+   const count=state.products[id];
    const item=touch("stock",id,`${count} ${bakery.RECIPES[id].name} on the rack`,"kitchen-stock kitchen-quantity");
    item.append(picture(id,46),make("b","",String(count)));
    const lots=rules.production.grades(farm,"baked",id);
    const quality=Object.entries(lots).filter(([grade])=>grade!=="standard").map(([grade,qty])=>qty+" "+grade).join(" · ");
-   if(quality){item.title+=" · "+quality;item.append(make("small","kitchen-shelf-grade",quality));}
+   if(quality)item.title+=" · "+quality;
+   if(info["day-old"]||info["last chance"])item.title+=" · "+(info["day-old"]+info["last chance"])+" marked down";
+   if(info.reserved)item.title+=" · "+info.reserved+" reserved";
+   item.setAttribute("aria-label",item.title);
+   if(info["day-old"]||info["last chance"])item.dataset.aged="true";
+   if(info.reserved)item.dataset.reserved="true";
    return item;
   }));
  }
+ dialog.addEventListener("change",event=>{
+  if(event.target.matches(".kitchen-recipe-select")){choose(event.target.value);render();}
+ });
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-kitchen]");
   if(!button||button.disabled)return;
   const {kitchen:action,value}=button.dataset;
   const farm=getFarm(),state=farm.bakery;
-  if(action==="view"){view=value;note("");render();return;}
   const phase=state.prep?.mixed?"pan":"ingredients";
   if(action==="exit"){dialog.close();return;}
   if(action==="manage"){dialog.close();onManage(value);return;}
   let result;
   if(action==="quality"){useBest=!useBest;render();return;}
-  if(action==="recipe")choose(value);
+  if(action==="acceptance"){result=bakery.trade.toggle(farm);find(".kitchen-management").open=false;}
+
   if(action==="pour"){
    const input=bakery.recipeInputs(selected)[Number(value)];
    if(stock(farm,input)<input.qty){
@@ -275,8 +302,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }
   if(action==="mix"){
    result=bakery.mixPrep(farm);
-   if(result.ok&&state.prep?.mixed){view="oven";}
    if(result.ok){
+    if(result.complete)note("Batter ready · tap an empty oven.");
     onChange(result);render();
     if(!motion.matches){
      mix.querySelector(".kitchen-whisk")?.animate([
@@ -292,7 +319,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const job=state.jobs.find(job=>job.slot===Number(value));
    if(job){
     const stage=bakery.bakeStage(state,job);
-    if(stage.label==="Ready"){
+    if(stage.collecting){
      result=bakery.unloadBake(farm,job.id);
      if(result.ok)fly(job.recipe,button,shelf);
     }else if(stage.readyToTend)result=bakery.tendBake(farm,job.id);
@@ -312,8 +339,9 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(action==="order"){
    const order=state.orders.find(row=>row.id===Number(value));
    if(!order)return;
-   if(bakery.canServe(farm,order.id)){
-    for(const id of Object.keys(order.items))fly(id,shelf.querySelector(`[data-value="${id}"]`)||shelf,button);
+   const quote=bakery.trade.quoteOrder(farm,order);
+   if(quote.count){
+    for(const id of Object.keys(quote.items))fly(id,shelf.querySelector(`[data-value="${id}"]`)||shelf,button);
     result=bakery.serve(farm,order.id);
     if(result.ok){
      polish.reward(button,document.getElementById("coin"),dialog);
@@ -328,28 +356,28 @@ function mount({getFarm,onChange,onManage,onRequirement}){
      }
     }
    }else{
-    const recipe=Object.keys(order.items).find(id=>(state.products[id]||0)<order.items[id]);
+    const recipe=Object.keys(order.items).find(id=>(quote.available[id]||0)<order.items[id]);
     if(known(recipe)&&phase!=="pan")choose(recipe);
     else note("Put the prepared tray in an oven.");
    }
   }
   if(result){
    if(result.ok)onChange(result);
-   note(result.ok&&["bake","unloadBake","tendBake","addIngredient"].includes(result.action)?"":result.message);
+   note(result.ok&&["bake","tendBake","addIngredient"].includes(result.action)?"":result.message);
   }
   render();
  });
  function open(recipe){
   if(dialog.open||document.querySelector("dialog[open]")||!getFarm().bakery.level)return;
   if(recipe&&getFarm().bakery.licenses[recipe])choose(recipe);
-  view=getFarm().bakery.prep?.mixed?"oven":"prep";
   find(".kitchen-management").open=false;
   dialog.showModal();
   render();
  }
  document.body.append(dialog);
- return {open,render,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();},
-  reset(){selected="";useBest=false;view="prep";note("");}};
+ return {open,render,isOpen:()=>dialog.open,isManaging:()=>dialog.open&&find(".kitchen-management").open,close:()=>{if(dialog.open)dialog.close();},
+  burnt(slot,id){note(`Oven ${slot+1} · ${bakery.RECIPES[id].name} burnt.`);},
+  reset(){selected="";useBest=false;note("");}};
 }
 window.SunpatchKitchen={mount};
 })();

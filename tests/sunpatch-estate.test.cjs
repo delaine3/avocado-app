@@ -162,8 +162,10 @@ test("staff process only assigned batches and a baker can fulfill a real queued 
  assert.equal(farm.bakery.pantry.flour,undefined);
  assert.equal(farm.bakery.factories.mill.jobs.length,1);
  const reward=farm.bakery.orders[0].reward;
- const result=bakery.tick(farm,17000,NOW);
- assert.ok(result.events.some(event=>event.type==="staff-served"&&event.earned===reward));
+ const events=[];
+ for(let i=0;i<45&&!events.some(event=>event.type==="staff-served"&&event.earned===reward);i++)
+  events.push(...bakery.tick(farm,1000,NOW).events);
+ assert.ok(events.some(event=>event.type==="staff-served"&&event.earned===reward));
  assert.equal(farm.bakery.sold,1);
  assert.equal(rules.housingUsed(farm),2);
 });

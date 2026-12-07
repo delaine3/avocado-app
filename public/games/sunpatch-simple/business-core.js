@@ -131,7 +131,7 @@ function create(rules){
  function score(farm){
   const {repayments,missed,settlements,relationships,reports}=farm.business;
   const aged=reports.filter(report=>!report.resolution&&report.day+2<day(farm)).length;
-  return Math.min(100,Math.max(0,50+Math.min(14,Math.floor(((farm.market?.served||0)+(farm.bakery?.sold||0))/6))+Math.min(12,(farm.production?.commercial.done||0)*3)-Math.min(10,(farm.production?.commercial.missed||0)*2)-Math.min(8,Math.floor(((farm.market?.missed||0)+(farm.bakery?.missed||0))/20))+Math.min(18,relationships*2)+Math.min(26,repayments*4)+Math.min(12,settlements*2)-missed*6-aged*4));
+  return Math.min(100,Math.max(0,50+Math.round(((farm.bakery?.trade?.reputation??60)-60)/10)+Math.min(14,Math.floor(((farm.market?.served||0)+(farm.bakery?.sold||0))/6))+Math.min(12,(farm.production?.commercial.done||0)*3)-Math.min(10,(farm.production?.commercial.missed||0)*2)-Math.min(8,Math.floor(((farm.market?.missed||0)+(farm.bakery?.missed||0))/20))+Math.min(18,relationships*2)+Math.min(26,repayments*4)+Math.min(12,settlements*2)-missed*6-aged*4));
  }
  function overdue(farm){return farm.business.loans.some(loan=>loan.overdue>0);}
  function premium(farm){return farm.unlocked>=24&&score(farm)>=68&&!overdue(farm);}
@@ -371,21 +371,26 @@ function create(rules){
   const prof=topic=>(own?person.levels?.[topic]||0:ops().proficiency(farm,key,topic))+Number(preview?.topic===topic);
   const timingLevels=["equipment","customers","animals","crops","logistics"].map(prof);
   const timing=Math.max(...timingLevels),secondary=timingLevels.reduce((a,b)=>a+b,0)-timing;
-  const speed=(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04)*(1-secondary*.01)*
+  const bakeryExperience=(type==="baker"||type==="counter")?
+   1+Math.max(0,14-((staff?.shifts||0)+(relief?(preview?.record||cover)?.experience||0:person.experience||0)))*.065:1;
+  const coursePace=(type==="baker"||type==="counter")?1-level*.06:1;
+  const speed=bakeryExperience*coursePace*(1-trained*.1)*(experienced ? .95 : 1)*(1-promotion*.07)*(1-timing*.04)*(1-secondary*.01)*
    rules.neighborhood.workRate(farm,identity,relief?preview?.record||cover:null)*wellbeing.speed;
   const risk=Math.max(1,Math.round((TYPES[type]?.rate||4)*(experienced ? .65 : 1)*(1-trained*.12)*(1-level*.34)*(1-promotion*.12)*(1-prof("supervision")*.09))+wellbeing.risk);
-  return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2-prof("safety")-prof("allergens")):0};
+  return {course:TYPES[type]?.course||"Equipment handling",level,speed,risk,foodRisk:type==="baker"?Math.max(1,4-level*2-prof("safety")-prof("allergens")-Number(experienced)):0};
  }
  function courseInfo(farm,key,wage){
   const promotion=ops().person(farm,key).promotion||0;
   const current=metrics(farm,key,0,0,promotion),next=metrics(farm,key,1,0,promotion),nextPractice=metrics(farm,key,0,1,promotion);
-  return {current,next,nextPractice,cost:700+wage*(6+current.level*3),duration:Math.round(75000*ops().efficiency(farm,"house"))};
+  const study=ops().isBakeryTraining(key)?rules.WORKER_DAY_MS*(5+current.level*2)/24:0;
+  const duration=study?ops().bakeryTrainingTime(farm,key,study):Math.round(75000*ops().efficiency(farm,"house"));
+  return {current,next,nextPractice,cost:700+wage*(6+current.level*3),duration,study};
  }
  function courseBlockers(farm,row,info){
   return [...ops().trainingBlockers(farm,row.key,info.duration),
    ...(row.status!=="working"&&!(row.key.startsWith("reserve:")&&row.status==="covering")?["Employee must be working"]:[]),
    ...(info.current.level===2?["Course complete"]:[]),
-   ...(info.current.level<2&&info.current.risk===info.next.risk&&info.current.foodRisk===info.next.foodRisk?
+   ...(info.current.level<2&&info.current.risk===info.next.risk&&info.current.foodRisk===info.next.foodRisk&&info.current.speed===info.next.speed?
     ["No further measured benefit for this employee"]:[])];
  }
  function train(farm,key){

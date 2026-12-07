@@ -78,11 +78,11 @@ test("tap mixing saves partial progress and only loads an oven after the final t
  assert.equal(bakery.placePreparedBake(farm,1).ok,false);
 });
 
-test("entering the kitchen hands over active ovens and serving while preserving the next staff shift",()=>{
+test("entering the kitchen keeps manually loaded ovens and takes over serving until exit",()=>{
  const farm=estate(),id="blueberryPie";
  assert.ok(bakery.hireStaff(farm,"baker").ok);
  assert.ok(bakery.assignStaff(farm,"baker",id).ok);
- const paid=bakery.bake(farm,id);
+ const paid=bakery.placeBake(farm,id,0);
  assert.ok(paid.ok);
  assert.ok(bakery.prepareIngredient(farm,id,1).ok);
  farm.bakery.orders=[{id:1,items:{[id]:2},reward:625,dueAt:600000}];

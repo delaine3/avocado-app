@@ -42,7 +42,7 @@ function compactFacts(node,items){
 function ingredientChips(node,farm,formula,recipe){
  const groups=[[formula.crops||{},farmRules.CROPS,farm.market.stock],[formula.ingredients||{},bakery.INGREDIENTS,farm.bakery.pantry],[formula.reserve||{},farmRules.CROPS,farm.production.reserve]];
  const items=groups.flatMap(([required,defs,stock],index)=>Object.entries(required).map(([id,qty])=>({
-  id,from:["market","pantry","reserve"][index],name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:stock[id]||0
+  id,from:["market","pantry","reserve"][index],name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:recipe?bakery.recipeStock(farm,recipe,{id,from:["market","pantry","reserve"][index]}):stock[id]||0
  })));
  const key=JSON.stringify(items);
  if(node.dataset.chips===key)return;
@@ -298,13 +298,19 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  }
 
  const orderSummary=make("p","bakery-band");
+ const accepting=actionButton("acceptance");
+ const forecast=make("p","bakery-detail");
+ const bookings=card("Advance orders",null,"carrotCake");
+ const history=make("details","bakery-history");
+ history.append(make("summary","","Sales and service history"),make("ul",""));
+ const discount=actionButton("sell-aged");
  const orderList=make("div","bakery-cards");
  const emptyOrders=make("p","bakery-detail");
  const surplus=card("Surplus counter stock","🧺");
  const surplusButton=actionButton("wholesale");
- setText(surplus.details,"Goods reserved for waiting customers stay on the shelf.");
- surplus.row.append(surplusButton);
- panels.orders.append(orderSummary,emptyOrders,orderList,surplus.element);
+ setText(surplus.details,"Older goods sell at a markdown. Stock held for customers and advance orders stays on the rack.");
+ surplus.row.append(discount,surplusButton);
+ panels.orders.append(orderSummary,accepting,forecast,emptyOrders,orderList,bookings.element,surplus.element,history);
  const orderCards=new Map();
 
  const upgradeGrid=make("div","bakery-cards");
@@ -355,10 +361,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    progress.hidden=!job;
    const name=id?definitions[id].name:ovenState?"Oven "+(index+1):"Queue "+(index+1);
    setText(item.querySelector(".bakery-job-name"),name);
-   setText(item.querySelector(".bakery-timer"),job?seconds(job.dueAt-clock):"");
+   setText(item.querySelector(".bakery-timer"),job?(stage?.collecting?(stage.label==="Held warm"?"Off":seconds(stage.remaining)):seconds(job.dueAt-clock)):"");
    if(job){
     progress.max=Math.max(1,job.dueAt-job.startedAt);
-    progress.value=progress.max*Math.max(0,Math.min(1,stage?.progress??(clock-job.startedAt)/progress.max));
+    progress.value=progress.max*Math.max(0,Math.min(1,stage?.collecting?stage.remaining/stage.window:stage?.progress??(clock-job.startedAt)/progress.max));
     progress.setAttribute("aria-label",name+" progress");
    }
    let label="Empty";
@@ -374,7 +380,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    if(ovenState)for(const button of item.querySelectorAll("button")){
     const tend=button.dataset.bakeryAction==="tend-bake";
     button.dataset.id=job?.id||"";
-    const available=Boolean(tend?stage?.readyToTend:job?.manual&&stage?.label==="Ready");
+    const available=Boolean(tend?stage?.readyToTend:stage?.collecting);
     if(!available&&button===document.activeElement)buttons[activeTab].focus({preventScroll:true});
     button.hidden=!available;
     setText(button,tend?"Tend":"Lift tray");
@@ -394,14 +400,18 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const enoughLevel=state.level>=recipe.level;
    ingredientChips(entry.summary,farm,recipe,id);
    entry.inventory.hidden=!unlocked;
-   setText(entry.inventory,`${state.products[id]||0} on rack`);
+   const shelf=bakery.trade.stockInfo(farm,id),older=shelf["day-old"]+shelf["last chance"];
+   setText(entry.inventory,`${state.products[id]||0} on rack${older?" · "+older+" marked down":""}${shelf.reserved?" · "+shelf.reserved+" reserved":""}`);
    entry.license.hidden=unlocked;
    entry.license.disabled=!bakery.canUnlockRecipe(farm,id);
    explain(entry.license,farm,recipe.licensePrice,enoughLevel?[]:[`Bakery level ${state.level} / ${recipe.level}`]);
    entry.bakeButton.hidden=!unlocked;
    entry.bakeButton.disabled=!bakery.canBake(farm,id);
    entry.summary.setAttribute("aria-label","Available / required ingredients");
-   explain(entry.bakeButton,farm,recipe.bakeFee,[...(misses(farm,bakery.recipeInputs(id)).length?["Missing ingredients"]:[]),
+   explain(entry.bakeButton,farm,recipe.bakeFee,[...bakery.recipeInputs(id).flatMap(input=>{
+    const lack=input.qty-bakery.recipeStock(farm,id,input);
+    return lack>0?[`Need ${lack} more ${farmRules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id]?.name||input.id}`]:[];
+   }),
     ...(!bakery.freeOvens(farm).length?["No usable oven free"]:[]),
     ...(!bakery.hasProductSpace(farm,id)?["Finished rack full"]:[])]);
    const recipeTime=bakery.bakeDuration(farm,id);
@@ -563,8 +573,12 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
 
  function renderOrders(farm){
   const state=farm.bakery;
-  setText(orderSummary,`${state.orders.length} waiting · ${state.sold} served`);
-  emptyOrders.hidden=Boolean(state.level);
+  const outlook=bakery.trade.forecast(farm);
+  setText(orderSummary,`${state.orders.length} waiting · Bakery reputation ${Math.round(outlook.reputation)}/100`);
+  setText(accepting,state.trade.pausedDay===farmRules.dayNumber(farm.dayClock)?"Resume new orders":"Stop taking new orders");
+  accepting.hidden=!state.level;
+  setText(forecast,state.level?`${outlook.accepting?(outlook.rush?"Rush · ":"Steady · ")+"About one order every "+seconds(outlook.pace):"New orders closed or paused"} · ${farmRules.operations.opening(farm,"bakery").label} · Recent sales ${gold(outlook.sales)} · ${outlook.served} served · ${outlook.walked} left · ${outlook.waste} wasted`:"");
+  emptyOrders.hidden=state.orders.length>0;
   setText(emptyOrders,!state.level?"Open the bakery to welcome customers.":
    Object.keys(state.licenses).length?"More customers are on the way.":"Customers arrive once you unlock a recipe.");
   const capacity=bakery.BAKERY_TIERS[state.level]?.orderLimit||0;
@@ -593,16 +607,65 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    setText(entry.timer,seconds(remaining));
    entry.timer.dataset.urgent=String(remaining<=15000);
    entry.timer.title=`${seconds(remaining).slice(0,-1)} seconds until ${order.name} leaves`;
-   orderItems(entry.request,order.items,state.products);
-   entry.button.disabled=!bakery.canServe(farm,order.id);
-   entry.button.setAttribute("aria-label",`Serve ${order.name} for ${gold(bakery.orderReward(farm,order))}`);
-   setText(entry.button,`Serve · ${gold(bakery.orderReward(farm,order))}`);
+   const quote=bakery.trade.quoteOrder(farm,order);
+   orderItems(entry.request,order.items,quote.available);
+   entry.button.disabled=!quote.count;
+   const label=quote.count?(quote.complete?"Serve":"Offer "+quote.count+" now")+" · "+gold(quote.earned):
+    order.partial?"Need at least half the order":order.kind==="premium"?"Needs fresh stock":"Needs full order";
+   entry.button.setAttribute("aria-label",label);
+   setText(entry.button,label);
   }
-  const overflow=bakery.wholesaleDetails(farm);
+  const overflow=bakery.wholesaleDetails(farm),aged=bakery.wholesaleDetails(farm,true);
   surplus.element.hidden=!state.level;
   surplusButton.disabled=!overflow.count;
-  setText(surplus.summary,`${overflow.count} spare baked ${overflow.count===1?"good":"goods"}`);
+  discount.disabled=!aged.count;
+  setText(surplus.summary,`${overflow.count} spare baked ${overflow.count===1?"good":"goods"} · ${aged.count} older surplus`);
   setText(surplusButton,`Sell surplus · ${gold(overflow.earned)}`);
+  setText(discount,`Sell older goods · ${gold(aged.earned)}`);
+  const order=bakery.trade.offer(farm);
+  const selected=order?Object.entries(order.items).map(([id,n])=>[id,n,bakery.trade.line(farm,order,id)]):[];
+  const time=order?farmRules.operations.clock(farm,order.due).text:"";
+  const status=order?.accepted?bakery.trade.pickupBlock(farm,order):"";
+  const holdings=order?.accepted?Object.values(order.ingredients).reduce((n,locations)=>n+
+   Object.values(locations).flatMap(Object.values).reduce((sum,lot)=>sum+farmRules.production.sum(lot),0),0):0;
+  const key=JSON.stringify([order?.key,order?.accepted,order?.reserve,status,selected,holdings,state.trade.refundDue]);
+  if(bookings.element.dataset.order!==key){
+   bookings.element.dataset.order=key;
+   setText(bookings.summary,order?order.name:state.trade.refundDue?"Deposit refund due · "+gold(state.trade.refundDue):
+    state.level<2?"Advance orders open at the Stone Oven Bakery.":"Check again tomorrow.");
+   setText(bookings.details,order?`Day ${farmRules.dayNumber(order.due)} at ${time} · Fresh ${order.minimum} or better · Payment ${gold(order.reward)} including a refundable ${gold(order.deposit)} deposit.${order.accepted?` · ${holdings} ingredients reserved.`:""} After 15 active game minutes, pickup pays 20% less. Missed after two active game hours. Missing or cancelling refunds the deposit.`:"");
+   const goods=make("ul","bakery-advance-lines");
+   for(const [id,qty,ready] of selected){
+    const item=make("li");
+    item.append(icon(id,28),make("span","",`${bakery.RECIPES[id].name} ${ready}/${qty} qualifying`));goods.append(item);
+   }
+   bookings.status.replaceChildren(goods);
+   const controls=[];
+   if(order){
+    const put=(verb,label)=>{
+     const button=actionButton("advance-"+verb,order.key);
+     setText(button,label);controls.push(button);return button;
+    };
+    if(!order.accepted)put("accept","Accept advance order");
+    else{
+     put("reserve",order.reserve?"Update reservations":"Reserve stock & ingredients");
+     put("fulfil","Hand over order").disabled=Boolean(status);
+     if(status)controls.push(make("small","action-blockers",status));
+     put("cancel","Cancel & refund deposit");
+    }
+   }
+   const active=document.activeElement;
+   const focus=bookings.row.contains(active)?active.dataset.bakeryAction:null;
+   bookings.row.replaceChildren(...controls);
+   if(focus)controls.find(el=>el.dataset.bakeryAction===focus&&!el.disabled)?.focus({preventScroll:true});
+  }
+  const rows=state.trade.history.slice(-10).reverse(),list=history.lastElementChild;
+  const historyKey=JSON.stringify(rows);
+  if(list.dataset.history!==historyKey){
+   list.dataset.history=historyKey;
+   list.replaceChildren(...rows.map(e=>make("li","",`Day ${e.day} · ${e.type} · ${e.units} items${e.gold?" · "+gold(e.gold):""}`)));
+  }
+
  }
 
  function renderUpgrades(farm){
@@ -618,7 +681,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const capacity=tierInfo=>isOven?`${tierInfo.slots} ${tierInfo.slots===1?"oven":"ovens"}${
     tierInfo.bakeMultiplier<1?` · ${Math.round((1-tierInfo.bakeMultiplier)*100)}% shorter bakes`:""}`:
     isPantry?`${tierInfo.capacity} of each ingredient`:`${tierInfo.quantity} ${ingredient} · ${seconds(tierInfo.intervalMs)}`;
-   const details=owns?`${tier.name} · ${capacity(tier)}`:isOven?"Open a farm-to-counter bakery.":
+   const window=isOven?bakery.ovenWindow(state):null;
+   const details=owns?`${tier.name} · ${capacity(tier)}${window?` · ${seconds(window.collect)} collection window${window.shutoff?" · Automatic shutoff":""}`:""}`:isOven?"Open a farm-to-counter bakery.":
     id==="dairy"?"Raise cattle to produce milk for baking and butter.":"Raise hens to collect eggs while you play.";
    setText(entry.summary,details);
    setText(entry.details,next?`Next: ${next.name} · ${capacity(next)}${isOven?` · ${tier?.slots||0} → ${next.slots} ovens · ${tier?.orderLimit||0} → ${next.orderLimit} orders · Time ${Math.round((tier?.bakeMultiplier||1)*100)}% → ${Math.round(next.bakeMultiplier*100)}% · Recommended staff ${level>=4?2:level?1:0} → ${level+1>=4?2:1}${level===3?` · Counter base wage ${gold(bakery.STAFF.counter.dailyWage)}/day`:""}`:""}`:"Fully upgraded");
@@ -626,6 +690,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
     const cream=bakery.factoryQuote(farm,"cream"),chilled=bakery.factoryQuote(farm,"cream",undefined,{pantryLevel:level+1});
     const pause=bakery.staffDelay(farm,"baker"),nextPause=bakery.staffDelay(farm,"baker",undefined,level+1);
     setText(entry.details,[`Storage per ingredient · ${tier.capacity} → ${next.capacity}`,
+     `Freshness · ${(bakery.trade.life(level,"carrotCake")/farmRules.WORKER_DAY_MS).toFixed(2)} → ${(bakery.trade.life(level+1,"carrotCake")/farmRules.WORKER_DAY_MS).toFixed(2)} farm days for ordinary baked goods`,
      `Pause between staff actions · ${exactTime(pause)} → ${exactTime(nextPause)}`,
      ...(state.factories.creamery.tier?[`Cream run · ${exactTime(cream.durationMs)} → ${exactTime(chilled.durationMs)}`]:[])].join("\n"));
    }
@@ -687,7 +752,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  const actions={
   ...Object.fromEntries(Object.entries(upgrades).map(([id,upgrade])=>[`upgrade-${id}`,upgrade.buy])),
   "unlock-recipe":bakery.unlockRecipe,
-  bake:bakery.bake,
+  bake:(farm,recipe)=>bakery.placeBake(farm,recipe,bakery.freeOvens(farm)[0]),
   "tend-bake":bakery.tendBake,
   "unload-bake":bakery.unloadBake,
   "buy-wheat":farm=>bakery.buySupply(farm,"wheat"),
@@ -697,7 +762,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   "hire-staff":bakery.hireStaff,
   "dismiss-staff":bakery.dismissStaff,
   serve:bakery.serve,
-  wholesale:bakery.wholesale
+  wholesale:farm=>bakery.wholesale(farm),
+  "sell-aged":farm=>bakery.wholesale(farm,true),
+  acceptance:bakery.trade.toggle,
+  ...Object.fromEntries(["accept","reserve","fulfil","cancel"].map(action=>["advance-"+action,(farm,id)=>bakery.trade.advance(farm,action,id)]))
  };
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("button");
@@ -747,7 +815,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    card.element.scrollIntoView({block:"nearest"});
   }
  }
- return {dialog,open,close:()=>dialog.close(),render,isOpen:()=>dialog.open};
+ return {dialog,open,close:()=>dialog.close(),render,isOpen:()=>dialog.open,isServing:()=>dialog.open&&activeTab==="orders"};
 }
 
 window.SunpatchBakeryUI={mount};

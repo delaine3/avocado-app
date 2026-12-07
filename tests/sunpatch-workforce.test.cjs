@@ -79,6 +79,8 @@ test("after-hours delivery holds physical stock and grades, then releases it at 
 test("Ada and Celia learn paid skills and autonomously finish multiple products on one shift",()=>{
  const farm=estate();
  farm.bakery.licenses={carrotCake:true,strawberryShortcake:true};
+ farm.bakery.pantryLevel=2;
+ farm.bakery.pantry.milk=330;
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  assert.ok(bakery.hireStaff(farm,"baker").ok);
  assert.deepEqual(bakery.qualifications(farm,"creamOperator"),["cream"]);
@@ -89,7 +91,7 @@ test("Ada and Celia learn paid skills and autonomously finish multiple products 
  assert.equal(balance-farm.coins,ada.price+celia.price);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"training");
  assert.equal(bakery.trainSkill(farm,"creamOperator","butter").ok,false);
- const events=tick(farm,300000);
+ const events=tick(farm,celia.duration+100000);
  assert.ok(events.some(e=>e.type==="processed"&&e.product==="cream"));
  assert.ok(events.some(e=>e.type==="processed"&&e.product==="butter"));
  for(const recipe of ["carrotCake","strawberryShortcake"])
