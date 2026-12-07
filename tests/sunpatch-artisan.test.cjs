@@ -176,7 +176,7 @@ test("dispatch reports a cash blocker, leaves stock intact and clears the briefi
  assert.ok(farm.bakery.pantry.sugar<130);
 });
 
-test("relief offices open permanent positions and a qualified backup complements a four-day role",()=>{
+test("relief offices open permanent positions and backup preferences require player bookings",()=>{
  let farm=estate();
  assert.ok(market.hire(farm).ok);
  for(let i=0;i<6;i++)assert.ok(ops.reserveHire(farm,i).ok);
@@ -189,6 +189,8 @@ test("relief offices open permanent positions and a qualified backup complements
  assert.ok(ops.setSchedule(farm,"market","four",0).ok);
  assert.ok(ops.setSchedule(farm,"reserve:6","three",3).ok);
  assert.ok(ops.assignBackup(farm,"reserve:6","market").ok);
+ assert.equal(ops.coverageWeek(farm).find(line=>line.row.key==="market").days.filter(day=>day.relief).length,0);
+ for(const date of [5,6,7])assert.ok(ops.bookGap(farm,"market",date,0,"reserve:6").ok);
  const coverage=ops.coverageWeek(farm).find(line=>line.row.key==="market");
  assert.equal(coverage.days.filter(day=>day.relief==="reserve:6").length,3);
  assert.equal(coverage.days.filter(day=>day.reason&&!day.relief).length,0);

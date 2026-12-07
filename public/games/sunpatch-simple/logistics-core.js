@@ -81,10 +81,6 @@ function create(rules){
   return STAFF.slice(0,tier(farm)?.staff||0)
    .filter(id=>(farm.bakery.staff[id]?.hired||ops.extraStaff(farm,"bakery:"+id))&&bakery.staffStatus(farm,id)==="working");
  }
- function auxiliary(farm){
-  if(!farm.operations.workforce.managers.logistics)return [];
-  return ops.availableReliefForLogistics(farm).slice(0,Math.max(1,(tier(farm)?.staff||1)-1));
- }
  function frame(farm){
   const state=farm.logistics,j=farm.juicery,wants={...state.policy},issues=[],tasks=[];
   const priority=rules.juicery.automaticChoices(farm);
@@ -270,12 +266,12 @@ function create(rules){
  function tick(farm){
   const state=farm.logistics,installed=tier(farm);
   if(!installed||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
-  const working=onDuty(farm),relief=auxiliary(farm);
+  const working=onDuty(farm);
   state.next=Math.floor(farm.dayClock)+installed.interval;
   const delegated=oversee(farm),runner=duty(farm,"ingredientRunner"),keeper=duty(farm,"storageKeeper");
-  if(!state.auto||!working.length&&!relief.length&&!runner&&!keeper)return delegated;
-  const training=[...working.map(id=>ops.proficiency(farm,"bakery:"+id,"logistics")),...relief.map(key=>ops.proficiency(farm,key,"logistics"))];
-  const limit=Math.round(installed.work*(working.length+relief.length*.5)*(1+training.reduce((n,l)=>n+l*.08,0)));
+  if(!state.auto||!working.length&&!runner&&!keeper)return delegated;
+  const training=working.reduce((sum,id)=>sum+ops.proficiency(farm,"bakery:"+id,"logistics"),0);
+  const limit=Math.round(installed.work*working.length*(1+training*.08));
   const plan=frame(farm);
   let changed=state.freight!==plan.field,remaining=limit,cost=0;
   if(!farm.operations.driver.delegated||!ops.driverActive(farm))state.freight=plan.field;
@@ -301,10 +297,7 @@ function create(rules){
    rules.recordCoins(farm,-fee,"expenses",{label:"Inventory handling",category:"otherExpense"});
    record(farm,task.label+" · "+moved);changed=true;
   }
-  if(remaining<limit){
-   if(working.length)ops.noteAction(farm,"bakery:"+working[0],"Coordinated "+(limit-remaining)+" inventory units");
-   for(const key of relief)ops.noteAction(farm,key,"Helped dispatch stock");
-  }
+  if(remaining<limit&&working.length)ops.noteAction(farm,"bakery:"+working[0],"Coordinated "+(limit-remaining)+" inventory units");
   const issues=blocked?[blocked]:plan.issues.filter(issue=>liveIssue(farm,issue));
   const issue=issues[0]||null;
   if(JSON.stringify(issue)!==JSON.stringify(state.blocker)){

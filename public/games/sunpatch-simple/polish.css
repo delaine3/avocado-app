@@ -383,8 +383,87 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 }
 .coverage-week {padding-inline-start: 1.25em; margin-block: .4em;}
 
-.operations-dialog[open] {height:min(785px,calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom))));}
+.operations-dialog[open] {height:min(785px,calc(100vh - 24px)); height:min(785px,calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom))));}
 .operations-content {flex:1;overflow-anchor:none;}
 .operations-dialog nav.management-subsections {flex-wrap:nowrap;overflow-x:auto;min-height:48px;}
 .operations-dialog nav.management-subsections button {flex:none;}
 .training-current {min-height:1.45em;}
+
+/* One scrolling surface in the office. Keep its size stable across sections. */
+.operations-dialog[open] {
+ display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+ width:min(860px,calc(100% - 16px)); min-width:0;
+}
+.operations-dialog > .operations-content {
+ min-width:0; min-height:0; overflow:auto; overflow-anchor:none;
+}
+.operations-dialog > .upgrade-chrome {min-width:0; padding-bottom:6px;}
+.operations-dialog nav.management-sections,
+.operations-dialog nav.management-subsections {
+ flex-wrap:wrap; overflow:visible; min-height:0; column-gap:4px; row-gap:3px;
+}
+.operations-dialog nav.management-sections {grid-template-columns:repeat(6,minmax(0,1fr));}
+.operations-dialog nav :is(button,[data-op=tab]) {min-height:34px; padding:4px 8px;}
+.operations-dialog .management-subsections button {white-space:normal;}
+.operations-content > :first-child:is(p,h3) {margin-block-start:6px;}
+.operations-content :is(.operations-card,.workforce-slot) {min-width:0;}
+.operations-content .operations-card:has(> div:only-child) {grid-template-columns:minmax(0,1fr);}
+@media(max-width:520px) {
+ .operations-dialog nav.management-sections {grid-template-columns:repeat(3,minmax(0,1fr));}
+ .operations-dialog > .operations-content {padding-inline:8px;}
+}
+.coverage-tools,.relief-head {
+ display:flex; flex-wrap:wrap; align-items:end; gap:7px 11px; padding-block:5px;
+}
+.coverage-tools label,.relief-head label {font-size:.8rem; font-weight:700;}
+.coverage-tools select,.relief-head input {min-height:37px; max-width:100%; font:inherit;}
+.coverage-tools label:has(select),.relief-head label {display:grid; gap:3px;}
+.coverage-tools input[type=checkbox] {width:1.15rem;height:1.15rem;vertical-align:middle;}
+.relief-head :is(h3,small),.shift-resolution h3 {margin:0;}
+.coverage-key {display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; color:#58441f;}
+.staffing-calendar {
+ table-layout:fixed; width:100%; border-spacing:2px;
+ font-size:clamp(.68rem,1.6vw,.86rem); text-align:center;
+}
+.staffing-calendar .calendar-role {width:25%;}
+.staffing-calendar thead th {
+ position:sticky; top:0; z-index:1; padding:5px 1px; background:#f5e1b7; color:#47361e;
+}
+.staffing-calendar th b {display:block;}
+.staffing-calendar tbody th {text-align:start; overflow-wrap:anywhere; padding-inline:4px;}
+.staffing-calendar tbody th small {display:block; font-weight:500;}
+.staffing-calendar .calendar-workplace th {padding:6px 5px 4px; background:#f5e1b7; border-radius:5px;}
+.staffing-calendar td {padding:0; color:#6d604d;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button {
+ display:block; width:100%; min-height:44px; padding:0; border:1px solid #b5a077;
+ border-radius:7px; font-size:.92rem; color:#322d23; background:#f4e8cc; box-shadow:none;
+}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-state=regular] {background:#e5ebac;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button:is([data-state=relief],[data-state=staffed]) {background:#c5d66a;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-state=uncovered] {background:#fae1bb;color:#762d1c;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-leave] {border:2px dashed #8c6631;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button[aria-pressed=true] {box-shadow:inset 0 0 0 2px #34391d;}
+.shift-resolution {margin-block:8px; padding:9px; border:1px solid #dec291; border-radius:10px; background:#fffaed;}
+.shift-resolution > header {display:flex; flex-wrap:wrap; justify-content:space-between; align-items:start; gap:6px;}
+.shift-resolution h4 {margin:8px 0 2px;}
+.shift-resolution > p {margin-block:6px;}
+.shift-candidates,.relief-directory {list-style:none; padding:0; margin:5px 0 10px;}
+.shift-candidates > li,.relief-directory > li {
+ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 8px; align-items:center;
+ min-width:0; padding:5px 0; border-block-end:1px solid #e6d3aa;
+}
+.shift-candidates .person-heading {grid-column:1; grid-row:1;}
+.shift-candidates > li > small {grid-column:1;}
+.shift-candidates > li > button {grid-column:2;grid-row:1 / span 2;}
+.shift-candidates > li > details {grid-column:1 / -1;}
+.relief-directory > li > div > small {display:block;margin-block:3px;}
+.relief-actions,.relief-shifts,.relief-bookings,.shift-alternatives {display:flex; flex-wrap:wrap; align-items:center; gap:4px 6px;}
+.relief-actions {justify-content:end;}
+.shift-alternatives {padding:5px; align-items:start;}
+.shift-alternatives > * {max-width:100%;}
+.relief-actions :is(button,summary),.relief-bookings button,.shift-candidates button {padding:4px 8px; font-size:.82rem;}
+@media(max-width:520px) {
+ .relief-directory > li {grid-template-columns:1fr;}
+ .relief-actions {justify-content:start;}
+ .staffing-calendar th:first-child {font-size:.68rem;}
+}
