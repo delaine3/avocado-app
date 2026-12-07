@@ -457,9 +457,11 @@ function renderWorkerDialog(now){
  const field=dialogField,worker=rules.FIELD_WORKERS[field],status=rules.fieldWorkerStatus(state,field,now);
  const hired=state.fieldWorkers[field].hired;
  const cost=worker.hirePrice+worker.dailyWage;
- setText("workersTitle",worker.name);
+ const key="field:"+field,actor=ops.workingPerson(state,key);
+ const name=ops.employeeName(state,key,worker.name,true);
+ setText("workersTitle",name);
+ window.SunpatchEmployeeIdentities.paintPortrait($("workerPortrait"),ops.employeeVisual(name,actor.identity,state));
  setText("workerField",rules.FIELDS[field].name);
- $("workerPortrait").style.backgroundPosition=`${(field%4)*100/3}% 50%`;
  setText("workerPay",hired?`${ops.payInfo(state,"field:"+field,worker.dailyWage).currentWage} gold per Sunpatch day`:
   `${worker.hirePrice} gold to hire · ${worker.dailyWage} gold per Sunpatch day`);
  const nextPay=state.fieldWorkers[field].paidUntil;
@@ -472,7 +474,7 @@ function renderWorkerDialog(now){
  polish.explain($("hireFieldWorker"),state,cost,state.unlocked<worker.unlockAt?[`Beds ${state.unlocked} / ${worker.unlockAt}`]:[]);
  setText("hireFieldWorker",`Hire ${worker.name} · ${cost} gold`);
  $("dismissFieldWorker").hidden=!hired;
- setText("dismissFieldWorker",confirmDismiss?`Confirm dismissal of ${worker.name}`:`Dismiss ${worker.name}`);
+ setText("dismissFieldWorker",confirmDismiss?`Confirm dismissal of ${name}`:`Dismiss ${name}`);
 }
 function renderCrateDialog(){
  const field=dialogField,amount=rules.crateCount(state,field),capacity=rules.crateCapacity(state,field);
@@ -769,13 +771,16 @@ window.addEventListener("message",e=>{
  if(e.data?.type!=="AVO_FARM_INIT")return;
  const id=String(e.data.accountId||"").replace(/[^a-zA-Z0-9-]/g,"").slice(0,120);
  const next=id?"avolog-sunpatch-simple-"+id+"-v1":"avolog-sunpatch-simple-guest-v1";
- if(next!==key)openSaved(next);
+ if(next!==key){
+  if(gameStarted)window.SunpatchEmployeeIdentities.ready.then(()=>openSaved(next));
+  else key=next;
+ }
 });
 window.addEventListener("pagehide",()=>{
  if(managed){if(checkpointTimer!==undefined||scene&&scene.daySavedAt!==state.dayClock)captureCheckpoint();}
  else if(scene&&scene.daySavedAt!==state.dayClock)save();
 });
-window.addEventListener("storage",e=>{if(!managed&&e.key===key)openSaved(key);});
+window.addEventListener("storage",e=>{if(!managed&&e.key===key)window.SunpatchEmployeeIdentities.ready.then(()=>openSaved(key));});
 STAGE.addEventListener("contextmenu",e=>e.preventDefault());
 const controlsResize=new ResizeObserver(()=>{
  const bottom=window.innerHeight-$("footer").getBoundingClientRect().top+10;
@@ -2370,10 +2375,12 @@ class LittleFarm extends Phaser.Scene{
 
  }
 }
-function bootGame(text,canvas=false){
+async function bootGame(text,canvas=false){
  if(gameStarted)return;
  gameStarted=true;
  try{
+  stage("Load employee identity catalogue");
+  await window.SunpatchEmployeeIdentities.ready;
   rendererType=canvas?"Canvas requested":"Automatic";
   if(managed){
    stage("Read save JSON");

@@ -59,8 +59,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${actions?`<div class="operations-actions">${actions}</div>`:""}</article>`;
  }
  function personHeading(name,identity,role,workplace){
-  const visual=ops.employeeVisual(name,identity);
-  return `<span class="person-heading"><span class="person-portrait" style="--portrait-x:${(visual.portrait%4)*100/3}%;--portrait-y:${Math.floor(visual.portrait/4)*100/3}%${visual.portraitFile?";background-image:url("+safe(visual.portraitFile)+");background-position:center;background-size:cover":""}" aria-hidden="true"></span>
+  const registry=window.SunpatchEmployeeIdentities;
+  const visual=ops.employeeVisual(name,identity,getFarm());
+  return `<span class="person-heading"><span class="person-portrait identity-portrait" style="${safe(registry.portraitStyle(visual))}" aria-hidden="true">${visual.look?"":safe(registry.initials(visual))}</span>
    <span class="person-label"><span class="person-name">${safe(visual.name)}</span><span class="person-role">${[role,workplace].filter(Boolean).map(safe).join(" · ")}</span></span></span>`;
  }
  function serviceCard(farm,id){
@@ -220,12 +221,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${button("replace-cover",key+"|"+candidate.key,"Book "+safe(candidate.name))}`).join(""):"";
   const permanent=index===0&&!row.worker.hired?interview(farm,row,true):index>0?(()=>{
    const offer=ops.coverageQuote(farm,key,index);
-   return offer?personHeading(offer.name,offer.name,row.role,row.workplace)+
+   return offer?personHeading(offer.name,offer.identity,row.role,row.workplace)+
     `<small>${entry.shift.label} · ${coin(offer.wage)} per shift · ${offer.skills.map(bakery.qualificationName).join(", ")||"Core duties"} · Farmhouse bunk required</small>`+
     priced(farm,"cover",key+"|"+index,"Hire regular shift staff "+coin(offer.fee),offer.fee,offer.blockers):"";
   })():"";
   const transfers=index===0&&!row.worker.hired?ops.vacancyTransfers(farm,key).map(from=>
-   `<small>${safe(ops.displayName(from.spec.name,ops.person(farm,from.key).identity))} · ${from.key.startsWith("reserve:")?"Permanent relief pool":safe(from.workplace)+" is paused"}</small>
+   `<small>${safe(ops.displayName(from.spec.name,ops.person(farm,from.key).identity,farm))} · ${from.key.startsWith("reserve:")?"Permanent relief pool":safe(from.workplace)+" is paused"}</small>
    ${button("vacancy-transfer",from.key+"|"+key,"Transfer qualified employee")}`).join(""):"";
   const train=index===0&&entry.reason==="Qualification missing"?button("alert","training|"+key,"Review training"):"";
   const wage=entry.reason==="Wage unpaid"?index>0?ops.coverageQuote(farm,key,index)?.wage:
@@ -239,9 +240,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    emergencyCover(farm,entry);
  }
  function interview(farm,row,expanded=false){
-  const options=ops.recruitOptions(farm,row.key,row);
-  if(!options.length)return "";
-  return `<details ${expanded?"open":""}><summary>Interview ${safe(row.role)} candidates</summary>${options.map(candidate=>{
+  return lazyDetails(detailKey(row.key,"interview"),"Interview "+safe(row.role)+" candidates",()=>{
+   const options=ops.recruitOptions(farm,row.key,row);
+   if(!options.length)return "<small>No unused identities are available for this interview.</small>";
+   return options.map(candidate=>{
    const offer=lane.applicant(farm,row.key,candidate.id,candidate.wage),household=offer.household;
    const price=candidate.fee+candidate.wage;
    const describe=values=>Object.entries(values).map(([id,level])=>lane.SERVICES[id].name+" · Quality "+level).join(" · ");
@@ -259,7 +261,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const homes=offers.map(offerAction).join("")+(bunk&&!bunk.blockers.length?offerAction({id:"bunk",name:"Farmhouse bunk",beds:1,quality:1,rent:0,
     vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),spareBedrooms:0,offer:bunk}):"");
 
-   return `<div class="workforce-slot" data-item="${safe(row.key)}:interview:${candidate.id}">${personHeading(candidate.name,candidate.name,row.role,row.workplace)}
+   return `<div class="workforce-slot" data-item="${safe(row.key)}:interview:${candidate.id}">${personHeading(candidate.name,candidate.identity,row.role,row.workplace)}
     <small>${ops.SHIFTS[0].label} · ${candidate.experience} prior shifts · ${coin(candidate.wage)} per day · ${coin(candidate.fee)} recruitment</small>
     <small><b>Qualifications</b> · ${Object.entries(candidate.levels).map(([skill,level])=>ops.SKILLS[skill]+" skill · Level "+level).join(" · ")}
      ${candidate.qualifications.length?" · "+candidate.qualifications.map(bakery.qualificationName).join(", "):""}</small>
@@ -272,8 +274,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${priced(farm,"recruit",row.key+"|"+candidate.id,household.commute?"Hire commuter "+coin(price):"Hire "+safe(candidate.name)+" "+coin(price),price,offer.blockers)}
     <details><summary>Interview questions and follow-up offer</summary>
      <details><summary>What did you do before this?</summary><small>${safe(candidate.previous)} · ${candidate.experience} shifts of experience</small></details>
-     <details><summary>What matters most in this job?</summary><small>${safe(profile.personality)} · ${safe(profile.preference)} · ${safe(profile.ambition)}</small></details>
-     <details><summary>What shift and housing can you accept?</summary><small>Day shift · ${household.commute?"Can commute":"Needs estate housing"} · ${safe(profile.preference)}</small></details>
+     <details><summary>What matters most in this job?</summary><small>${safe(profile.personality)} · ${safe(profile.hours)} · ${safe(profile.temperament)} · ${safe(profile.ambition)}</small></details>
+     <details><summary>What shift and housing can you accept?</summary><small>Day shift offered · ${household.commute?"Can commute":"Needs estate housing"} · Prefers ${safe(profile.hours.toLowerCase())} and ${safe(profile.housing.toLowerCase())}</small></details>
      ${candidate.minimum<candidate.wage?priced(farm,"recruit",row.key+"|"+candidate.id+"||negotiate","Offer "+coin(candidate.minimum)+" daily · Hire "+coin(offered),offered,negotiated.blockers):"<small>Asking wage is firm.</small>"}
      ${referral?priced(farm,"recruit",row.key+"|"+candidate.id+"||referral","Hire through "+safe(candidate.referral)+" "+coin(referral),referral,offer.blockers):""}
      ${priced(farm,"recruit",row.key+"|"+candidate.id+"||development","Hire with a study-time agreement "+coin(price),price,offer.blockers)}
@@ -281,7 +283,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${homes?`<details><summary>Make a housing offer</summary><small>${localBenefit}</small>${homes}</details>`:""}
     ${!homes&&farm.neighborhood.open?button("alert","laneBuildings","Build or improve housing"):""}
     ${!homes?lane.capacityBlockers(farm,household).map(id=>button("alert","laneBuildings|"+id,"Expand capacity · "+safe(lane.SERVICES[id].name))).join(""):""}</div>`;
-  }).join("")}</details>`;
+   }).join("");
+  },expanded,"interviews:"+row.key);
  }
  const bedrooms=count=>count+" bedroom"+(count===1?"":"s");
  function housingChoice(home,action){
@@ -335,13 +338,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const today=rules.dayNumber(farm.dayClock),outage=lane.serviceOutage(farm,household);
   const home=lane.homeInfo(farm,household.home);
   const appearances=(entry.members||[entry]).map(member=>personHeading(member.row.spec.name,member.id,member.row.role||"Household",member.row.workplace)).join("");
+  const dependents=(household.dependents||[]).map(id=>ops.displayName("",id,farm)).join(", ");
   const preferences=Object.values(farm.neighborhood.community.pending).filter(request=>request.expires>=today&&
    entry.members.some(member=>request.first===member.id||request.second===member.id));
   return card(appearances,`<small><b>Household</b> · ${household.type} · ${household.adults+household.children} people</small>
     ${home?`<small>Bedrooms needed ${household.beds} / ${home.beds} available · Quality ${home.quality}</small>`:""}
     ${preferences.length?button("alert","requests","Review open housing preference"):""}
     <small><b>Lives</b> · ${safe(lodging)}</small>
-    ${household.children||household.adults>entry.members.length?`<small>Other household members · ${household.adults-entry.members.length} adults · ${household.children} children</small>`:""}
+    ${household.children||household.adults>entry.members.length?`<small>Other household members · ${household.adults-entry.members.length} adults · ${household.children} children${dependents?" · "+safe(dependents):""}</small>`:""}
     <small><b>Needs ${bedrooms(household.beds)} · Quality ${household.minQuality}+</b></small>
     <small>Can afford up to ${coin(budget)} / day${household.allowance?" · Includes housing grant":""}</small>
     <small><b>Essential services</b> · ${household.home==="commute"&&household.commute?"None while commuting":serviceList({utilities:1,...household.essentials})+" for private homes"}</small>
@@ -366,7 +370,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const groups=[{id:"bunk",name:"Farmhouse bunks",beds:0},{id:"commute",name:"Commuters",beds:0},...homes];
    const query=residentSearch.trim().toLocaleLowerCase();
    const results=groups.filter(home=>!residentBeds||residentBeds===String(home.beds)||residentBeds===home.id).map(home=>{
-    const people=active.filter(entry=>entry.household.home===home.id&&(!query||entry.members.some(member=>ops.displayName(member.row.spec.name,member.id).toLocaleLowerCase().includes(query))));
+    const people=active.filter(entry=>entry.household.home===home.id&&(!query||(entry.members.some(member=>ops.displayName(member.row.spec.name,member.id,farm).toLocaleLowerCase().includes(query))||
+     entry.household.dependents?.some(id=>ops.displayName("",id,farm).toLocaleLowerCase().includes(query)))));
     if(query&&!people.length)return "";
     const group="residence:"+home.id;
     return lazyDetails("residents:"+home.id,safe(home.name)+" · "+(home.beds?bedrooms(home.beds)+" · ":"")+people.length+" households",
@@ -393,7 +398,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const occupants=resident.filter(entry=>entry.household.home===home.id),empty=home.units-occupants.length;
    return card(laneArt(home.type==="Apartment"?"bakery-grand":home.beds<2?"coop":"dairy")+safe(home.name),`<small>${bedrooms(home.beds)} / unit · ${empty} of ${home.units} vacant · Quality ${home.quality}/3</small>
     <small>Housing cost ${coin(home.rent)} / day · Estate upkeep ${coin(home.upkeep)} / day</small>
-    ${occupants.length?`<small>Residents · ${occupants.map(entry=>safe(ops.displayName(entry.row.spec.name,entry.id))).join(", ")}</small>`:""}
+    ${occupants.length?`<small>Residents · ${occupants.map(entry=>safe(ops.displayName(entry.row.spec.name,entry.id,farm))).join(", ")}</small>`:""}
     ${quote?`<small>Quality ${home.quality} → ${quote.next.quality} · Upkeep ${coin(home.upkeep)} → ${coin(quote.next.upkeep)} / day</small>`:""}`,
     quote?priced(farm,"home-build",home.id,"Upgrade "+coin(quote.price),quote.price,quote.blockers):"",home.id);
   }).join("");
@@ -484,13 +489,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${priced(farm,"manager-appoint",id+"|"+row.key,"Promote "+safe(row.spec.name)+" "+coin(wage),wage,
      ops.reservedDuty(farm,row.key,rules.dayEnd(farm.dayClock))?["Scheduled leave or cover overlaps this shift"]:[])}</div>`;
   }).join("");
-  const external=quote.external.map(candidate=>`<div class="workforce-slot">${personHeading(candidate.name,candidate.name,"Applicant","")}
+  const external=quote.external.map(candidate=>`<div class="workforce-slot">${personHeading(candidate.name,candidate.identity,"Applicant","")}
    <small>${ops.SHIFTS[0].label} · ${candidate.experience} prior shifts · ${coin(candidate.wage)} per day · ${coin(candidate.fee)} recruitment</small>
    <small>${Object.entries(candidate.levels).map(([skill,level])=>ops.SKILLS[skill]+" L"+level).join(" · ")}</small>
    <small>${safe(candidate.strength)}${candidate.missing.length?" · Missing "+candidate.missing.join(", "):""}</small>
+   <small>${safe(candidate.profile.personality)} · ${safe(candidate.profile.ambition)} · Prefers ${safe(candidate.profile.hours.toLowerCase())}</small>
    ${priced(farm,"manager-appoint",id+"|"+candidate.key,"Hire "+safe(candidate.name)+" "+coin(candidate.wage+candidate.fee),candidate.wage+candidate.fee)}</div>`).join("");
   return `<details><summary>Management candidates</summary>${staff||"<small>No internal candidate has supervision training.</small>"}
-   <details><summary>Interview external managers</summary>${external}</details>${history}</details>`;
+   <details><summary>Interview external managers</summary>${external||"<small>No unused identities are available for this interview.</small>"}</details>${history}</details>`;
  }
 
  function managerReport(farm,entry){
@@ -654,7 +660,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function renderReliefPool(farm){
   const pool=ops.roster(farm).filter(row=>row.key.startsWith("reserve:")&&row.worker.hired),slots=ops.reliefCapacity(farm),next=ops.reliefOfficeQuote(farm);
   const search=reliefSearch.trim().toLocaleLowerCase();
-  const matches=pool.filter(row=>ops.displayName(row.spec.name,ops.person(farm,row.key).identity).toLocaleLowerCase().includes(search));
+  const matches=pool.filter(row=>ops.displayName(row.spec.name,ops.person(farm,row.key).identity,farm).toLocaleLowerCase().includes(search));
   return `<div class="relief-head" data-item="relief-head"><div><h3>Permanent relief</h3><small>${pool.length} / ${slots} salaried employees</small></div>
    <label>Find employee <input data-relief-search data-input="relief-search" type="search" value="${safe(reliefSearch)}"></label>
    ${pool.length<slots&&farm.farmhouse>=4?button("alert","recruitment|reserve","Hire relief employee"):""}
@@ -815,7 +821,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${scheduleControls(farm,key)}
     ${lazyDetails(detailKey(key,"relief"),"Qualified relief roles",()=>`<small>${safe(ops.qualifiedRoles(farm,key).map(row=>row.role+" · "+row.workplace).join(", ")||"No additional roles yet")}</small>`)}
     ${wellbeing.reasons.length?`<small>${wellbeing.label} · ${wellbeing.reasons.map(safe).join(" · ")}</small>`:""}
-    ${lazyDetails(detailKey(key,"life"),"Ambitions & preferences",()=>{const profile=ops.lifeProfile(farm,key);return `<small>${safe(profile.personality)} · ${safe(profile.ambition)} · ${safe(profile.preference)}</small>`;})}
+    ${lazyDetails(detailKey(key,"life"),"Ambitions & preferences",()=>{const profile=ops.lifeProfile(farm,key);return `<small>${safe(profile.personality)} · ${safe(profile.temperament)} · ${safe(profile.ambition)} · ${safe(profile.hours)} · ${safe(profile.housing)}</small>`;})}
     <details><summary>Employment & activity</summary><small>${coin(wage)} / day · Promotion ${record.promotion||0}/2</small>
     <small>Morale ${wellbeing.morale}/8 · Fatigue ${wellbeing.fatigue}/6
     ${wellbeing.speed>1?" · Actions take 8% longer from low morale":""}

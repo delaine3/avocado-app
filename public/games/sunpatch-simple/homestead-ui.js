@@ -85,7 +85,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return `<tr><th scope="row">${key.startsWith("day-")?"Day "+key.slice(4):key}</th><td>${revenue.toLocaleString()} gold</td><td>${wages.toLocaleString()} gold</td><td>${expenses.toLocaleString()} gold</td><td>${(revenue-wages-expenses).toLocaleString()} gold</td></tr>`;
   });
   const residents=rules.neighborhood.active(farm).filter(entry=>entry.household.home==="bunk");
-  const occupants=residents.map(({row,id})=>window.SunpatchOperationsUI.escape(rules.operations.displayName(row.spec.name,id))).join(", ");
+  const occupants=residents.map(({row,id})=>window.SunpatchOperationsUI.escape(rules.operations.displayName(row.spec.name,id,farm))).join(", ");
   return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
    <p class="bakery-detail">${occupants||"No bunk occupants."}</p>
    <div class="dialog-actions">${button("operations","Farm office")}${button("residents","Bunk residents")}${button("hr","Staff & bunks")}</div>

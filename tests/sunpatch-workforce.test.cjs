@@ -271,7 +271,7 @@ test("personal coverage carries actionable station details and releases without 
  assert.ok(ops.personalCover(farm,"field:2").ok);
  let [creamery,field]=ops.personalCoverage(farm);
  assert.equal(creamery.id,"creamery");
- assert.equal(creamery.employee,"Ada");
+ assert.equal(creamery.employee,"Ada Eze");
  assert.equal(creamery.reason,"Approved leave");
  assert.equal(creamery.shift.label,"09:00–17:00");
  assert.equal(creamery.shiftEnd,evening);
@@ -490,7 +490,7 @@ test("Rosa respects only matching-grade contract stock and resumes after explici
  assert.match(ops.employeeDuty(farm,"market","market").reason,/taken over/);
  assert.equal(market.tick(farm,250,0,true).events.some(event=>event.type==="served"),false);
  const events=market.tick(farm,250);
- assert.ok(events.events.some(event=>event.type==="served"&&event.worker==="Rosa"));
+ assert.ok(events.events.some(event=>event.type==="served"&&event.worker==="Rosa Velásquez"));
  assert.equal(production.grades(farm,"market","carrot").premium,4);
  assert.equal(farm.market.stock.carrot,4);
  assert.equal(ops.employeeDuty(farm,"market").last.label,"Served Asha");
@@ -639,14 +639,14 @@ test("employee portraits and readable names are stable without rewriting saved e
  const farm=estate();
  assert.ok(market.hire(farm).ok);
  const person=ops.person(farm,"market"),identity=person.identity;
- const visual=ops.employeeVisual(person.name,identity);
+ const visual=ops.employeeVisual(person.name,identity,farm);
  assert.equal(person.name,"Rosa");
  assert.match(visual.name,/^Rosa \S+/);
- assert.ok(visual.portrait>=0&&visual.portrait<16);
- const restored=ops.person(rules.normalize(JSON.parse(JSON.stringify(farm))),"market");
- assert.deepEqual(ops.employeeVisual(restored.name,restored.identity),visual);
+ assert.ok(visual.portraitRow>=0&&visual.portraitRow<4);
+ const restoredFarm=rules.normalize(JSON.parse(JSON.stringify(farm))),restored=ops.person(restoredFarm,"market");
+ assert.deepEqual(ops.employeeVisual(restored.name,restored.identity,restoredFarm),visual);
  assert.equal(ops.displayName("Aina da Silva",identity),"Aina da Silva");
- assert.match(ops.displayName("",identity),/\S+\s+\S+/);
+ assert.match(ops.displayName("",identity,farm),/\S+\s+\S+/);
  const managers=Object.keys(ops.BUSINESS).flatMap(site=>ops.managerQuote(farm,site)?.external?.map(person=>person.name)||[]);
  assert.equal(new Set(managers).size,managers.length);
 });
@@ -819,7 +819,7 @@ test("staff, applicants, managers and agency replacements reserve unique name to
  assert.ok(ops.hireTemp(farm,"field:2",0).ok);
  const cream=ops.person(farm,"bakery:creamOperator"),marketEmployee=ops.person(farm,"market");
  // Simulate old saves where tokens were reused across first and last names.
- farm.operations.workforce.usedNames={};
+ delete farm.operations.workforce.identities;
  marketEmployee.name="Rosa";
  cream.name="Ada Velásquez";
  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));

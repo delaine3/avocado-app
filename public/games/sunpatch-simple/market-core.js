@@ -311,11 +311,13 @@ function hire(farm,now=farm.dayClock){
  if(farm.market.worker.hired)return {ok:false,message:`${name} is already hired.`};
  const cost=hirePrice+dailyWage;
  if(!canHire(farm))return {ok:false,message:`Save ${cost+rules.seedReserve(farm)} gold to hire ${name}.`};
+ const identity=rules.operations.employmentBlock(farm,"market",name);
+ if(identity)return {ok:false,message:identity};
  rules.recordCoins(farm,-hirePrice);rules.recordCoins(farm,-dailyWage,"wages",now);
  farm.market.worker={hired:true,paidUntil:rules.dayEnd(now)};
  rules.operations.startEmployment(farm,"market");
  farm.market.nextServiceAt=farm.market.clock+SERVICE_MS;
- return {ok:true,action:"hire",spent:cost,message:`${name} hired for the market`};
+ return {ok:true,action:"hire",spent:cost,message:`${rules.operations.employeeName(farm,"market",name)} hired for the market`};
 }
 function dismiss(farm){
  if(!farm.market.worker.hired)return {ok:false,message:"You’re already running the market."};

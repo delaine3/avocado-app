@@ -239,6 +239,8 @@ function hireRelief(s,field,now=s.dayClock,accommodation){
  if((accommodation==="bunk"||!accommodation?reliefStatus(s,field,now)!=="available":!fieldOpened(s,field)||s.relief[field].hired)||s.coins<RELIEF.hirePrice+RELIEF.dailyWage+seedReserve(s)){
   return {ok:false,message:"An open bunk and enough gold are required."};
  }
+ const identity=operations.employmentBlock(s,"relief:"+field);
+ if(identity)return {ok:false,message:identity};
  recordCoins(s,-RELIEF.hirePrice);recordCoins(s,-RELIEF.dailyWage,"wages",now);
  s.relief[field]={hired:true,paidUntil:dayEnd(now)};
  operations.startEmployment(s,"relief"+":"+field);
@@ -493,8 +495,9 @@ function normalize(raw,now=Date.now(),onStage){
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  onStage?.("Restore finances and employee households");
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
+ operations.normalizePeople(s,raw.neighborhood,raw.operations?.workforce);
  neighborhood.normalize(raw.neighborhood,s);
- operations.normalizePeople(s);
+ operations.clearIdentityMigration(s);
  onStage?.("Restore production and crop cycles");
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){
@@ -697,10 +700,12 @@ function hirePlanter(s,field,now=s.dayClock){
  const {name,hirePrice,dailyWage}=PLANTERS[field],cost=hirePrice+dailyWage;
  if(status!=="available")return {ok:false,message:name+" is already hired."};
  if(!canHirePlanter(s,field,now))return {ok:false,message:"Save "+(cost+seedReserve(s))+" gold to hire "+name+"."};
+ const identity=operations.employmentBlock(s,"planter:"+field,name);
+ if(identity)return {ok:false,message:identity};
  recordCoins(s,-hirePrice);recordCoins(s,-dailyWage,"wages",now);
  s.planters[field]={...emptyPlanter(),hired:true,paidUntil:dayEnd(now),...(s.planters[field].category||["vegetables","soft","orchard"].includes(s.specialties[field])?{category:true,excluded:[]}:{})};
  operations.startEmployment(s,"planter"+":"+field);
- return {ok:true,action:"hirePlanter",field,spent:cost,message:name+" hired. Assign up to three crops."};
+ return {ok:true,action:"hirePlanter",field,spent:cost,message:operations.employeeName(s,"planter:"+field,name)+" hired. Assign up to three crops."};
 }
 function dismissPlanter(s,field){
  if(!fieldOpened(s,field)||!s.planters[field].hired)return {ok:false,message:"There is no planter to dismiss here."};
@@ -805,10 +810,12 @@ function hireFieldWorker(s,index,now=s.dayClock){
  const worker=FIELD_WORKERS[index],price=worker.hirePrice+worker.dailyWage;
  if(status!=="available")return {ok:false,message:worker.name+" is already hired."};
  if(!canHireFieldWorker(s,index,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire "+worker.name+"."};
+ const identity=operations.employmentBlock(s,"field:"+index,worker.name);
+ if(identity)return {ok:false,message:identity};
  recordCoins(s,-worker.hirePrice);recordCoins(s,-worker.dailyWage,"wages",now);
  s.fieldWorkers[index]={hired:true,paidUntil:dayEnd(now)};
  operations.startEmployment(s,"field"+":"+index);
- return {ok:true,action:"hire",field:index,spent:price,message:worker.name+" hired"};
+ return {ok:true,action:"hire",field:index,spent:price,message:operations.employeeName(s,"field:"+index,worker.name)+" hired"};
 }
 function dismissFieldWorker(s,index){
  if(!fieldOpened(s,index)||!s.fieldWorkers[index].hired)return {ok:false,message:"There is no worker to dismiss here."};
@@ -836,6 +843,8 @@ function hireHauler(s,now=s.dayClock){
  if(status==="locked")return {ok:false,message:"Unlock six beds and a wheelbarrow to hire a hauler."};
  if(status!=="available")return {ok:false,message:"The hauler is already hired."};
  if(!canHireHauler(s,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire the hauler."};
+ const identity=operations.employmentBlock(s,"hauler",HAULER.name);
+ if(identity)return {ok:false,message:identity};
  recordCoins(s,-HAULER.hirePrice);recordCoins(s,-HAULER.dailyWage,"wages",now);
  s.hauler={hired:true,paidUntil:dayEnd(now)};
  operations.startEmployment(s,"hauler");

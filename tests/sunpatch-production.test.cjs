@@ -273,7 +273,7 @@ test("finance captures employee sales and classified costs without turning inven
  assert.ok(market.hire(farm).ok);
  farm.market.orders=[{id:31,name:"Nora",items:{carrot:3},dueAt:70000,reward:44}];
  market.tick(farm,3000);
- assert.ok(farm.production.cash.recent.some(entry=>entry.label.includes("Rosa sold 3 carrots")));
+ assert.ok(farm.production.cash.recent.some(entry=>entry.label.includes("Rosa Velásquez sold 3 carrots")));
  assert.ok(ops.fertilize(farm,0).ok);
  ops.wear(farm,"mill",100);
  assert.ok(ops.service(farm,"mill","service").ok);

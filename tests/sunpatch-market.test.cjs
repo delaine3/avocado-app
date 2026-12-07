@@ -140,7 +140,7 @@ test("market hire covers one paid shift and starts automatically serving complet
  assert.equal(marketRules.tick(farm,2000,at).events.length,0);
  const result=marketRules.tick(farm,100,at).events[0];
  assert.equal(result.type,"served");
- assert.equal(result.worker,marketRules.MARKET_WORKER.name);
+ assert.equal(result.worker,"Rosa Velásquez");
  assert.equal(farm.coins,farmRules.SEED_COST+14);
  assert.equal(marketRules.dismiss(farm).ok,true);
  assert.equal(marketRules.status(farm,at),"player");
