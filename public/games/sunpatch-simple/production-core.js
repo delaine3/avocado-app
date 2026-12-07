@@ -241,9 +241,9 @@ function create(rules){
   }
   return {storage:stored,market,next,queuedStorage};
  }
- function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true){
+ function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true,storageHold=0){
   const room=outputRooms(farm,id,storage,reserveJobs);
-  const plan=splitPlan(count,room.storage,room.market,room.next,destination);
+  const plan=splitPlan(count,Math.max(0,room.storage-storageHold),room.market,room.next,destination);
   for(const [location,qty] of [[storage,plan.storage],["market",plan.market]]){
    if(!qty)continue;
    const ledger=stock(farm,location);

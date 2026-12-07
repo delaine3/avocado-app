@@ -116,7 +116,7 @@ test("5/2 and 4/3 schedules keep a salary and recover fatigue on rest days",()=>
  assert.equal(ops.wellbeing(farm,key).fatigue,4);
  assert.equal(market.status(farm),"rest");
 });
-test("salaried managers' relief assignments run production, never double-book, and persist across reload",()=>{
+test("managers surface rest gaps and player-approved relief runs production without double-booking",()=>{
  let farm=estate();assert.ok(market.hire(farm).ok);assert.ok(bakery.hireStaff(farm,"counter").ok);
  assert.ok(ops.appointManager(farm,"market").ok);assert.ok(ops.appointManager(farm,"bakery").ok);
  assert.ok(row(farm,"reserve:0").hire().ok);
@@ -130,29 +130,19 @@ test("salaried managers' relief assignments run production, never double-book, a
  assert.ok(ops.setSchedule(farm,"market","four",4).ok);
  assert.ok(ops.setSchedule(farm,"bakery:counter","four",4).ok);
  ops.tickRota(farm);
- const assignments=farm.operations.workforce.rota.slots;
- assert.equal(Object.values(assignments).filter(key=>key==="reserve:0").length,1);
- const target=assignments.market?"market":"bakery:counter";
+ assert.deepEqual(farm.operations.workforce.rota.slots,{});
+ assert.equal(ops.gapAt(farm,"market",1,0).reason,"Scheduled day off");
+ assert.ok(ops.bookGap(farm,"market",1,0,"reserve:0").ok);
+ assert.equal(ops.bookGap(farm,"bakery:counter",1,0,"reserve:0").ok,false);
  farm=reload(farm);
  assert.equal(id(farm,"reserve:0"),reserve);
  assert.equal(ops.person(farm,"reserve:0").levels.customers,1);
- assert.equal(ops.coverIdentity(farm,target),"reserve:0");
- // A single compatible station can operate with the assigned relief employee.
- const other=target==="market"?"bakery:counter":"market";
- ops.setSchedule(farm,other,"standard");
- if(target!=="market")ops.setSchedule(farm,other,"four",4);
- if(target!=="market")ops.setSchedule(farm,"bakery:counter","standard");
- ops.tickRota(farm);
+ assert.equal(ops.coverIdentity(farm,"market"),"reserve:0");
  assert.equal(market.status(farm),"working");
  farm.market.stock.carrot=40;farm.market.orders=[{id:902,items:{carrot:4},dueAt:999999,reward:40}];
  assert.ok(market.tick(farm,5000).events.some(event=>event.type==="served"));
  assert.equal(ops.payrollForecast(farm)>=ops.RESERVE.dailyWage,true);
- assert.ok(ops.startDevelopment(farm,"reserve:0","topic","animals").ok);
- assert.equal(ops.coverIdentity(farm,"market"),"","starting training releases the automatic assignment");
- rules.advanceDay(farm,60000,true);ops.finishTraining(farm);
- assert.ok(ops.qualifies(farm,"reserve:0","bakery:dairy"));
- assert.ok(ops.qualifies(farm,"reserve:0","bakery:coop"));
- assert.equal(ops.qualifies(farm,"reserve:0","bakery:creamOperator"),false);
+ assert.equal(ops.startDevelopment(farm,"reserve:0","topic","animals").ok,false,"training cannot replace a booked shift");
  farm.dayClock=DAY;ops.tickRota(farm);
  assert.equal(farm.operations.workforce.reserve[0].paidUntil,2*DAY);
 });
@@ -248,7 +238,9 @@ test("a commuting relief worker needs an advance booking, while local relief can
  assert.ok(ops.setSchedule(farm,"market","four",4).ok);
  ops.tickRota(farm);
  assert.equal(ops.coverIdentity(farm,"market"),"");
- assert.equal(farm.operations.workforce.rota.tomorrow.market,"reserve:0");
+ assert.equal(farm.operations.workforce.rota.tomorrow.market,undefined);
+ assert.equal(ops.bookGap(farm,"market",1,0,"reserve:0").ok,false);
+ assert.ok(ops.bookGap(farm,"market",2,0,"reserve:0").ok);
  const booked=farm.operations.workforce.rota;
  farm=reload(farm);
  assert.deepEqual(farm.operations.workforce.rota,booked);
@@ -259,8 +251,12 @@ test("a commuting relief worker needs an advance booking, while local relief can
  // Clear future bookings and introduce a same-day absence with an employee living locally.
  solo(farm,"reserve:0","bunk");
  farm.operations.workforce.rota={day:0,slots:{},tomorrow:{}};
- ops.tickRota(farm);
+ delete farm.operations.workforce.bookings[2];
+ assert.ok(ops.bookGap(farm,"market",2,0,"reserve:0").ok);
  assert.equal(ops.coverIdentity(farm,"market"),"reserve:0");
+ assert.ok(ops.releaseGap(farm,"market",2,0).ok);
+ assert.equal(ops.coverIdentity(farm,"market"),"");
+ assert.equal(ops.gapAt(farm,"market",2,0).reason,"Scheduled day off");
 });
 test("removing one employed housemate keeps the other resident, the home and their independent history",()=>{
  let farm=estate();

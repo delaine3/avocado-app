@@ -66,7 +66,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     <details><summary>Supply and routing</summary>
     <label>Operator source <select data-input="policy"><option value="intake" ${j.source==="intake"?"selected":""}>Intake only</option><option value="market" ${j.source==="market"?"selected":""}>Intake and Market</option></select></label>
     <label>Manual batch source <select data-input="manualSupply">
-    ${[["intake","Intake only"],["market","Intake and Market"],...(farm.logistics.tier?[["warehouse","Intake, Market and warehouse"]]:[]),["reserve","Intake, Market and Reserve"]].map(([id,label])=>`<option value="${id}" ${j.manualSupply===id?"selected":""}>${label}</option>`).join("")}</select></label>
+    ${[["estate","Accessible estate stores"],["intake","Intake only"],["market","Intake and Market"],...(farm.logistics.tier?[["warehouse","Intake, Market and warehouse"]]:[]),["reserve","Intake, Market and Reserve"]].map(([id,label])=>`<option value="${id}" ${j.manualSupply===id?"selected":""}>${label}</option>`).join("")}</select></label>
     <label>Finished stock <select data-input="destination"><option value="rack" ${j.destination==="rack"?"selected":""}>Bottling rack</option><option value="split" ${j.destination==="split"?"selected":""}>Split with Market</option></select></label></details>
     ${button("auto",j.auto?"Pause automatic batches":"Enable automatic batches")} ${button("staff","Staff & shifts")} ${button("service","Press service")}
     </section>`;
@@ -118,12 +118,11 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     `<button type="button" data-press="mode:${id}" aria-pressed="${mode===id}">${spec.label}</button>`).join("")}</div>
    ${mode==="rush"&&j.tier===4?`<label>Second stage <select data-input="second">${choices.filter(id=>id!==chosen).map(id=>`<option value="${id}" ${second===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>`:""}
    ${q.inputs?`<div class="artisan-fruit">${Object.entries(q.inputs).map(([id,count])=>{
-    const locations=["juice-intake",...(j.manualSupply==="intake"?[]:["market"]),
-     ...(j.manualSupply==="reserve"?["reserve"]:j.manualSupply==="warehouse"?["logistics-warehouse"]:[])];
-    const available=locations.reduce((sum,key)=>sum+(production.stock(farm,key)?.[id]||0),0);
-    const missing=q.missing?.missing===id;
+    const locations=press.manualAvailability(farm,id);
+    const available=locations.reduce((sum,row)=>sum+row.count,0);
+    const missing=available<count;
     return `<span>${icon(id,33)} <b>${rules.CROPS[id].name} ${available} / ${count}</b>
-     <small>${locations.map(key=>(names[key]||"Warehouse")+" "+(production.stock(farm,key)?.[id]||0)).join(" · ")}</small>
+     ${locations.length?`<small>${locations.map(({from,count})=>(names[from]||(from==="holding"?"Delivery holding":from.startsWith("crate:")?rules.FIELDS[Number(from.slice(6))].shortName+" crate":"Warehouse"))+" "+count).join(" · ")}</small>`:""}
      ${missing?button("find:"+id+":"+count,"Find fruit"):""}</span>`;
    }).join("")}</div>
     <p><b>${q.difficulty}</b> · ${q.committed} bottles maximum · ${coins(q.fee)}<br>
@@ -131,7 +130,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    ${q.minimum&&q.grades?.[0]&&production.GRADES.indexOf(q.grades[0])<production.GRADES.indexOf(q.minimum)?
     '<p class="juice-blocker">This batch cannot reach the contract grade with the current fruit and equipment.</p>':""}
    ${q.reason?`<p class="juice-blocker">${html(q.reason)}</p>`:""}
-   ${recipe?button("start","Gather fruit & begin",Boolean(q.reason)):""}
+   ${recipe?button("start","Play batch",Boolean(q.reason)):""}
    </section>`;
  }
  function destroyPlay(){
@@ -369,7 +368,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(result)report(result);
   render(true);
  });
- return {open,render,isOpen:()=>dialog.open,holdsLine:()=>dialog.open&&tab==="press",close:()=>dialog.close()};
+ return {open,render,isOpen:()=>dialog.open,holdsLine:()=>false,close:()=>dialog.close()};
 }
 root.SunpatchJuiceryUI={mount};
 })(window);

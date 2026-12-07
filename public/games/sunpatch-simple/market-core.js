@@ -53,7 +53,7 @@ function orderFor(id,customer,items,createdAt,dueAt,incentive="",grade){
 }
 function initial(){
  return {tier:0,clock:0,stock:{},orders:[orderFor(1,0,{carrot:1},0,CUSTOMERS[0].patience)],
-  nextOrderId:2,nextArrivalAt:ARRIVAL_MS,nextServiceAt:0,served:0,missed:0,worker:{hired:false,paidUntil:0}};
+  nextOrderId:2,nextArrivalAt:ARRIVAL_MS,nextServiceAt:0,secondCounter:false,nextCounterAt:0,served:0,missed:0,worker:{hired:false,paidUntil:0}};
 }
 function normalize(raw){
  const market=initial();
@@ -64,6 +64,8 @@ function normalize(raw){
  market.nextOrderId=number(raw.nextOrderId,2,Number.MAX_SAFE_INTEGER,2);
  market.nextArrivalAt=number(raw.nextArrivalAt,0,Number.MAX_SAFE_INTEGER,market.clock);
  market.nextServiceAt=number(raw.nextServiceAt,0,Number.MAX_SAFE_INTEGER,market.clock);
+ market.secondCounter=market.tier===2&&raw.secondCounter===true;
+ market.nextCounterAt=number(raw.nextCounterAt,0,Number.MAX_SAFE_INTEGER,market.clock);
  market.served=number(raw.served,0,Number.MAX_SAFE_INTEGER,0);
  market.missed=number(raw.missed,0,Number.MAX_SAFE_INTEGER,0);
  if(raw.worker?.hired===true){
@@ -332,8 +334,22 @@ function payWorker(farm,now=farm.dayClock,events=[]){
 function serviceDelay(farm,tier=farm.market.tier,speed=rules.operations.trainedRate(farm,"market")){
  return Math.round(SERVICE_MS*MARKET_TIERS[tier].service*speed*rules.operations.efficiency(farm,"market"));
 }
-function workerDuty(farm,now=farm.dayClock,takeover=false){
- const shift=status(farm,now),market=farm.market;
+function counterQuote(farm){
+ if(farm.market.secondCounter)return null;
+ return {price:46000,blockers:[farm.market.tier<2?"Build Market Hall first":"",farm.unlocked<36?"Open 36 beds first":""].filter(Boolean)};
+}
+function expandCounter(farm){
+ const quote=counterQuote(farm);
+ if(!quote)return {ok:false,message:"The second counter is already installed."};
+ const funds=rules.affordability(farm,quote.price,quote.blockers);
+ if(!funds.ok)return {ok:false,message:[...funds.blockers,...(funds.shortfall?[funds.shortfall+" gold short"]:[])].join(" · ")};
+ rules.recordCoins(farm,-quote.price,"expenses",{label:"Market Hall · second counter"});
+ farm.market.secondCounter=true;
+ return {ok:true,message:"Second counter installed. Recruit its attendant under People."};
+}
+function workerDuty(farm,now=farm.dayClock,takeover=false,key="market"){
+ const assistant=key==="bakery:marketAssistant";
+ const shift=assistant?root.SunpatchBakery.staffStatus(farm,"marketAssistant",now):status(farm,now),market=farm.market;
  if(shift!=="working")return {state:shift,pending:0};
  const orders=market.orders.filter(order=>order.dueAt>market.clock);
  const stocked=orders.filter(order=>ready(farm,order));
@@ -344,7 +360,7 @@ function workerDuty(farm,now=farm.dayClock,takeover=false){
   production.sum(production.allocate(production.grades(farm,"market",id),Infinity,order.grade))>=count));
  const pending=available.length,order=available[0];
  if(takeover)return {state:"blocked",reason:"Player has taken over the counter",pending};
- if(order)return {state:"working",reason:market.clock<market.nextServiceAt?"Between orders":"Ready to serve",pending,order};
+ if(order)return {state:"working",reason:market.clock<(assistant?market.nextCounterAt:market.nextServiceAt)?"Between orders":"Ready to serve",pending,order};
  if(held)return {state:"blocked",reason:"Stock reserved for "+(reserved.name||"an accepted commercial order"),pending:0,orders:orders.length};
  if(orders.length){
   const waiting=orders[0];
@@ -367,24 +383,25 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
   events.push({type:"expired",order,message:`${order.name} left without their order.`});
   return false;
  });
- const name=rules.operations.employeeName(farm,"market",MARKET_WORKER.name,true);
  const open=openForTrade(farm,now);
  if(open&&Object.keys(farm.production.holding).length){
   const result=unload(farm,"holding",Infinity);
   if(result.count)events.push({type:"holding-unloaded",count:result.count});
  }
  payWorker(farm,now,events);
- if(market.nextServiceAt>market.clock+serviceDelay(farm)+2500)market.nextServiceAt=market.clock+serviceDelay(farm);
- if(market.clock>=market.nextServiceAt){
-  const work=workerDuty(farm,now,playerAtCounter);
-  if(work.order){
-   const result=serve(farm,work.order.id,name);
-   if(result.ok){
-    market.nextServiceAt=market.clock+serviceDelay(farm);
-    if(rules.business.recordTask(farm,"market",{value:result.earned,asset:"market",action:"Served "+result.order.name}))market.nextServiceAt+=2500;
-    events.push({type:"served",worker:name,...result});
-   }
-  }
+ const counters=[["market","nextServiceAt",MARKET_WORKER.name]];
+ if(market.secondCounter)counters.push(["bakery:marketAssistant","nextCounterAt",root.SunpatchBakery.STAFF.marketAssistant.name]);
+ for(const [key,slot,fallback] of counters){
+  const delay=serviceDelay(farm,market.tier,rules.operations.trainedRate(farm,key));
+  if(market[slot]>market.clock+delay+2500)market[slot]=market.clock+delay;
+  if(market.clock<market[slot])continue;
+  const work=workerDuty(farm,now,playerAtCounter,key);
+  if(!work.order)continue;
+  const name=rules.operations.employeeName(farm,key,fallback,true),result=serve(farm,work.order.id,name);
+  if(!result.ok)continue;
+  market[slot]=market.clock+delay;
+  if(rules.business.recordTask(farm,key,{value:result.earned,asset:"market",action:"Served "+result.order.name}))market[slot]+=2500;
+  events.push({type:"served",worker:name,...result});
  }
 
  const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
@@ -397,7 +414,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={openForTrade,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,canServe,canIncentivize,
+const api={openForTrade,counterQuote,expandCounter,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;

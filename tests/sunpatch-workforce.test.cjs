@@ -836,7 +836,7 @@ test("staff, applicants, managers and agency replacements reserve unique name to
  assert.deepEqual(names(),actual);
 });
 
-test("serious retention concerns appear in the briefing before a worker can leave",()=>{
+test("serious retention concerns stay visible without managers making personnel decisions",()=>{
  const farm=estate(),key="bakery:creamOperator";
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  farm.operations.staff[key].shifts=10;
@@ -854,5 +854,6 @@ test("serious retention concerns appear in the briefing before a worker can leav
  assert.ok(farm.bakery.staff.creamOperator.hired);
  farm.dayClock+=DAY;
  ops.managerTick(farm);
- assert.equal(farm.bakery.staff.creamOperator.hired,false);
+ assert.equal(farm.bakery.staff.creamOperator.hired,true);
+ assert.ok(ops.briefing(farm).some(item=>item.key==="retention:"+key));
 });

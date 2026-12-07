@@ -816,6 +816,7 @@ class LittleFarm extends Phaser.Scene{
   estateArt.preload(this);
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
   this.load.atlas("farmer",SPRITES+"farmer_frames.webp",SPRITES+"farmer_frames.json");
+  for(const [id,look] of Object.entries(window.SunpatchEmployeeIdentities.installed))this.load.atlas(id,look.world,look.frames);
   this.load.atlas("workerArt",SPRITES+"worker_frames.webp",SPRITES+"worker_frames.json");
   this.load.atlas("market",SPRITES+"market_frames.webp",SPRITES+"market_frames.json");
   this.load.atlas("carry",SPRITES+"carry_frames.webp",SPRITES+"carry_frames.json");
