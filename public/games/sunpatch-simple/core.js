@@ -65,13 +65,13 @@ const CROPS={
 };
 const WORKER_DAY_MS=25*60*1000;
 const HOUSE_TIERS=[
- {name:"Farmhouse",price:0,beds:0,slots:0},
- {name:"Farmhouse & bunkroom",price:4800,beds:12,slots:1},
- {name:"Farmstead lodge",price:9700,beds:18,slots:2},
- {name:"Estate bunkhouse",price:14800,beds:24,slots:5},
- {name:"Orchard manor",price:34500,beds:36,slots:8},
- {name:"Estate offices",price:48000,beds:42,slots:12},
- {name:"Sunpatch headquarters",price:72500,beds:48,slots:16}
+ {name:"Farmhouse",price:0,farmBeds:0,slots:0},
+ {name:"Farmhouse & bunkroom",price:4800,farmBeds:12,slots:2},
+ {name:"Farmstead lodge",price:9700,farmBeds:18,slots:4},
+ {name:"Estate bunkhouse",price:14800,farmBeds:24,slots:8},
+ {name:"Orchard manor",price:34500,farmBeds:36,slots:16},
+ {name:"Estate offices",price:48000,farmBeds:42,slots:32},
+ {name:"Sunpatch headquarters",price:72500,farmBeds:48,slots:64}
 ];
 const RELIEF={hirePrice:780,dailyWage:110};
 const FIELD_WORKERS=[
@@ -210,9 +210,11 @@ function recordCoins(s,delta,kind="expenses",details){
 }
 function upgradeHouse(s){
  const tier=HOUSE_TIERS[s.farmhouse+1];
- if(!tier||s.unlocked<tier.beds||s.coins<tier.price+seedReserve(s))return {ok:false,message:"Meet the bed and gold requirements to upgrade."};
+ if(!tier)return {ok:false,message:"The farmhouse is fully upgraded."};
+ if(s.unlocked<tier.farmBeds)return {ok:false,message:"Requires "+tier.farmBeds+" farm beds opened."};
+ if(s.coins<tier.price+seedReserve(s))return {ok:false,message:"Not enough gold to upgrade the farmhouse."};
  recordCoins(s,-tier.price,"expenses",{label:tier.name});s.farmhouse++;
- if(tier.slots>8&&s.operations.equipment.house)s.operations.equipment.house.wear=0;
+ if(s.farmhouse>=5&&s.operations.equipment.house)s.operations.equipment.house.wear=0;
  return {ok:true,message:tier.name+" built."};
 }
 function housingCapacity(s){return HOUSE_TIERS[s.farmhouse]?.slots??0;}

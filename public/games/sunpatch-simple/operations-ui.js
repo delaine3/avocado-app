@@ -261,8 +261,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const offered=candidate.fee+candidate.minimum;
    const referral=candidate.referral&&Math.max(candidate.fee-Math.ceil(candidate.fee*.12),row.spec.hirePrice)+candidate.wage;
    const profile=candidate.profile;
-   const homes=offers.map(offerAction).join("")+(bunk&&!bunk.blockers.length?offerAction({id:"bunk",name:"Farmhouse bunk",beds:1,quality:1,rent:0,
-    vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),spareBedrooms:0,offer:bunk}):"");
+   const homes=offers.map(offerAction).join("")+(bunk&&!bunk.blockers.length?offerAction({id:"bunk",name:"Farmhouse bunk",
+    vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),offer:bunk}):"");
 
    return `<div class="workforce-slot" data-item="${safe(row.key)}:interview:${candidate.id}">${personHeading(candidate.name,candidate.identity,row.role,row.workplace)}
     <small>${ops.SHIFTS[0].label} · ${candidate.experience} prior shifts · ${coin(candidate.wage)} per day · ${coin(candidate.fee)} recruitment</small>
@@ -291,6 +291,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  const bedrooms=count=>count+" bedroom"+(count===1?"":"s");
  function housingChoice(home,action){
+  if(home.id==="bunk")return `<div class="workforce-slot"><strong>${safe(home.name)}</strong>
+   <small>Single-person accommodation · No rent · ${home.vacant} vacant ${home.vacant===1?"bunk":"bunks"}</small>${action}</div>`;
   return `<div class="workforce-slot"><strong>${safe(home.name)}</strong>
    <small>${bedrooms(home.beds)} · Quality ${home.quality} · Rent ${coin(home.rent)} / day · ${home.vacant} vacant</small>
    ${home.spareBedrooms?`<small class="action-blockers">Larger than needed · ${home.spareBedrooms} spare bedroom${home.spareBedrooms===1?"":"s"}. Uses a larger home that could serve another household.</small>`:
@@ -323,8 +325,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const bunkAvailable=household.home!=="bunk"&&!lane.moveBlockers(farm,household,"bunk",id,rows).length;
   const commuteAvailable=household.home!=="commute"&&!lane.moveBlockers(farm,household,"commute",id,rows).length;
   const vacancies=options.suitable.map(home=>housingChoice(home,button("home-move",id+"|"+home.id,"Move here"))).join("");
-  const bunk=bunkAvailable?housingChoice({name:"Farmhouse bunk",beds:1,quality:1,rent:0,
-   vacant:rules.housingCapacity(farm)-rules.housingUsed(farm),spareBedrooms:0},
+  const bunk=bunkAvailable?housingChoice({id:"bunk",name:"Farmhouse bunk",
+   vacant:rules.housingCapacity(farm)-rules.housingUsed(farm)},
    button("home-move",id+"|bunk","Move to bunk")):"";
 
   return `${household.home==="commute"?`<small>${localBenefit}</small>`:""}
@@ -381,7 +383,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     return lazyDetails("residents:"+home.id,safe(home.name)+" · "+(home.beds?bedrooms(home.beds)+" · ":"")+people.length+" households",
      ()=>people.map(entry=>residenceCard(farm,entry,rows)).join("")||"<small>No occupants</small>",Boolean(query)||target==="bunk",group);
    }).join("");
-   return `${target==="bunk"?card("Farmhouse bunks",`<small>${rules.housingUsed(farm)} / ${rules.housingCapacity(farm)} bunks used</small>`,
+   return `${target==="bunk"?card("Farmhouse bunks",`<small>Bunk capacity: ${rules.housingCapacity(farm)} people · ${rules.housingUsed(farm)} / ${rules.housingCapacity(farm)} bunks occupied</small>`,
     button("go-station","house","Farmhouse upgrades")+button("alert","neighborhood","Willow Lane housing")):""}<h3>Who lives where?</h3><label>Resident name <input type="search" data-resident-search value="${safe(residentSearch)}"></label>
     <label>Housing <select data-resident-beds>${[["","All housing"],["bunk","Farmhouse bunks"],["commute","Commuters"],...["1","2","3","4"].map(b=>[b,bedrooms(Number(b))])].map(([id,label])=>
     `<option value="${id}" ${id===residentBeds?"selected":""}>${label}</option>`).join("")}</select></label>

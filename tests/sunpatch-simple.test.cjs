@@ -827,16 +827,17 @@ test("farmhouse relief capacity is additive and wages stay separate from expense
  assert.equal(farm.hireRelief(s,0,now).ok,false);
  assert.ok(farm.upgradeHouse(s).ok);
  assert.ok(farm.hireRelief(s,0,now).ok);
- assert.equal(farm.hireRelief(s,1,now).ok,false);
+ assert.ok(farm.hireRelief(s,1,now).ok);
+ assert.equal(farm.hireRelief(s,2,now).ok,false);
  assert.ok(farm.plotAction(s,0,now).ok);
  assert.ok(farm.performFieldWorkerAction(s,0,0,now,true).ok);
- assert.equal(farm.performFieldWorkerAction(s,1,0,now,true).ok,false);
- assert.deepEqual(s.ledger[day],{revenue:0,wages:farm.RELIEF.dailyWage,expenses:4800+780+2});
+ assert.equal(farm.performFieldWorkerAction(s,2,0,now,true).ok,false);
+ assert.deepEqual(s.ledger[day],{revenue:0,wages:2*farm.RELIEF.dailyWage,expenses:4800+2*780+2});
  const loaded=farm.normalize(JSON.parse(JSON.stringify(s)),now);
  assert.deepEqual(loaded.ledger,s.ledger);
  assert.equal(farm.reliefStatus(loaded,0,now),"working");
  assert.ok(farm.dismissRelief(loaded,0).ok);
- assert.ok(farm.hireRelief(loaded,1,now).ok);
+ assert.ok(farm.hireRelief(loaded,2,now).ok);
 });
 
 test("v11 migration preserves progress while replacing eggplant across crops, inventories, staff and orders",t=>{
@@ -918,15 +919,30 @@ test("estate housing counts specialized staff and relief hands in the same capac
  s.unlocked=36;s.coins=100000;s.farmhouse=2;
  assert.ok(farm.hireRelief(s,0,now).ok);
  assert.ok(farm.hireRelief(s,1,now).ok);
- assert.equal(farm.housingUsed(s),2);
- assert.equal(farm.housingCapacity(s),2);
- assert.ok(farm.upgradeHouse(s).ok);
- assert.equal(farm.housingCapacity(s),5);
- s.bakery={staff:{baker:{hired:true},miller:{hired:true},dairyCare:{hired:true},coopCare:{hired:false}}};
- assert.equal(farm.housingUsed(s),5);
+ assert.equal(farm.housingCapacity(s),4);
+ s.bakery={staff:{baker:{hired:true},miller:{hired:true},coopCare:{hired:false}}};
+ assert.equal(farm.housingUsed(s),4);
  assert.equal(farm.hireRelief(s,2,now).ok,false);
  assert.ok(farm.upgradeHouse(s).ok);
  assert.equal(farm.housingCapacity(s),8);
  assert.ok(farm.hireRelief(s,2,now).ok);
- assert.equal(farm.housingUsed(s),6);
+ assert.equal(farm.housingUsed(s),5);
+});
+
+test("farmhouse upgrades keep their prices, farm-bed gates and equipment service milestones",()=>{
+ const s=farm.initial();
+ s.coins=1000000;
+ s.operations.equipment.house={wear:35};
+ const capacities=[2,4,8,16,32,64],prices=[4800,9700,14800,34500,48000,72500],requirements=[12,18,24,36,42,48];
+ for(let i=0;i<capacities.length;i++){
+  const before=s.coins;
+  s.unlocked=requirements[i]-1;
+  assert.deepEqual(farm.upgradeHouse(s),{ok:false,message:`Requires ${requirements[i]} farm beds opened.`});
+  assert.equal(s.coins,before);
+  s.unlocked=requirements[i];
+  assert.ok(farm.upgradeHouse(s).ok);
+  assert.equal(s.coins,before-prices[i]);
+  assert.equal(farm.housingCapacity(s),capacities[i]);
+  assert.equal(s.operations.equipment.house.wear,i<4?35:0);
+ }
 });

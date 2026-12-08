@@ -202,7 +202,7 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   });
   if(quote&&!quote.ok)prompt.append(make("p",quote.message));
   const names={station:"Make it myself",retrieve:"Retrieve stock",market:"Take produce to market",crate:"Open field crate",
-   field:"Go to field",planter:"Open planter",seeds:"Open seed shop",upgrade:"Open upgrades",beds:"Find next bed",office:"Open requirement",supplies:"Open wheat supplies"};
+   field:"Go to field",planter:"Open planter",seeds:"Open seed shop",upgrade:"Open upgrades",beds:"Find next farm bed",office:"Open requirement",supplies:"Open wheat supplies"};
   button(prompt,names[step.view]||"Open source",()=>{prompt.close();follow();tick();});
   button(prompt,"Cancel",()=>{prompt.close();tasks.cancel();open(origin);tick();});
   prompt.showModal();tick();return true;
