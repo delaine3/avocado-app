@@ -109,6 +109,8 @@ async function routeAssets(context) {
         case "kitchen":kitchen.open("carrotCake");break;
        }
       },
+      field(index){scene.travelToField(index,true);},
+      hours:id=>state.operations.workforce.hours[id]||0,
       pause:()=>scene.game.loop.sleep(),
       resume:()=>scene.game.loop.wake(),
       prep:()=>state.bakery.prep,
@@ -216,12 +218,110 @@ async function detailedJourneys(page,name,width,height){
   console.log(name,width+"x"+height,"expanded People, factory independence and return, inventory and an active juice puzzle");
 }
 
+async function workplaceJourneys(page,external){
+  const open=(kind,id)=>page.evaluate(([kind,id])=>window.layoutAudit.open(kind,id),[kind,id]);
+  const office=page.locator(".operations-dialog[open]"),station=page.locator(".production-room[open]");
+  const title=() => office.locator("#operationsTitle").textContent();
+  const hours=(id)=>office.locator('[data-op=hours][data-value="'+id+'"]');
+  const back=()=>office.getByRole("button",{name:"← Back",exact:true}).click();
+  const body=office.locator(".operations-content");
+  const workshops={creamery:"Creamery",mill:"Flour Mill",sugarworks:"Sugarworks",gristmill:"Gristmill"};
+  for(const [id,name] of Object.entries(external?{creamery:"Creamery"}:workshops)){
+    await open("station",id);
+    await station.getByRole("button",{name:"Manage "+name,exact:true}).click();
+    assert.equal(await title(),name+" management");
+    assert.match(await body.innerText(),/09:00–17:00/);
+    assert.match(await hours(id).getAttribute("data-value"),new RegExp("^"+id+"$"));
+    assert.match(await body.innerText(),/Employees and coverage/);
+    await office.getByRole("button",{name:name+" service",exact:true}).click();
+    assert.match(await title(),/maintenance/);
+    assert.equal(await body.locator('article[data-item="'+id+'"]').count(),1);
+    assert.equal(await body.locator("article").count(),1);
+    await back();
+    assert.equal(await title(),name+" management");
+    await back();
+    await station.getByRole("heading",{name,exact:true}).waitFor();
+    await station.getByRole("button",{name:name+" service",exact:true}).click();
+    assert.equal(await body.locator('article[data-item="'+id+'"]').count(),1);
+    await back();
+    await station.getByRole("button",{name:"Staff & shifts",exact:true}).click();
+    assert.equal(await title(),name+" management");
+    assert.match(await body.innerText(),/Operating hours/);
+    if(id==="creamery"){
+      assert.match(await hours(id).innerText(),/09:00–22:00/);
+      assert.match(await hours(id).locator(".gold-amount").getAttribute("aria-label"),/4,800/);
+      assert.ok(await hours(id).isEnabled());
+      await hours(id).click();
+      await body.getByText(/09:00–22:00 ·/).first().waitFor();
+      assert.match(await body.innerText(),/Evening/i);
+      assert.match(await hours(id).locator(".gold-amount").getAttribute("aria-label"),/12,800/);
+      await office.getByRole("button",{name:"Go to Creamery workstation",exact:true}).click();
+      await station.getByRole("heading",{name:"Creamery",exact:true}).waitFor();
+      await page.reload();
+      await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+      await page.evaluate(()=>window.layoutAudit.pause());
+      assert.equal(await page.evaluate(()=>window.layoutAudit.hours("creamery")),1);
+      await open("station","creamery");
+      await station.getByRole("button",{name:"Manage Creamery",exact:true}).click();
+      await body.getByText(/09:00–22:00 ·/).first().waitFor();
+    }
+  }
+  if(external){console.log("Isolated supplied estate: Creamery hours purchase, workstation return and reload verified");return;}
+  await open("juicery","production");
+  await page.locator(".juice-dialog[open]").getByRole("button",{name:"Staff & shifts",exact:true}).click();
+  assert.equal(await title(),"Juicery management");
+  assert.match(await body.innerText(),/Juicery operator/);
+  await hours("juicery").waitFor();
+  await back();
+  await page.locator(".juice-dialog[open]").waitFor();
+  await open("home","house");
+  const home=page.locator("#homesteadBody");
+  await home.getByRole("button",{name:"Staff & bunks",exact:true}).click();
+  assert.match(await body.innerText(),/Farmhouse bunks.*bunks used/s);
+  assert.match(await body.innerText(),/Eligible to move into a bunk/);
+  await open("home","house");
+  await home.getByRole("button",{name:"Bakery staff",exact:true}).click();
+  await page.locator('#bakeryDialog[open] [data-local-workforce="bakery"]').waitFor();
+  await open("market","staff");
+  await page.locator("#marketStaffPanel").getByText(/09:00–17:00 ·/).first().waitFor();
+  await page.locator("#marketStaffPanel [data-op=hours][data-value=market]").waitFor();
+  await page.locator("#marketStaffPanel").getByRole("button",{name:"Market hours & coverage"}).click();
+  assert.equal(await title(),"Market management");
+  await open("kitchen");
+  await page.evaluate(()=>{document.querySelector("#kitchenRoom").close();window.layoutAudit.field(3);});
+  await page.locator("#fieldStaffBtn").click();
+  assert.equal(await title(),"Willowbank management");
+  await hours("field:3").waitFor();
+  await office.getByRole("button",{name:"Set planter crops"}).waitFor();
+  await open("bakery","factories");
+  const creamery=page.locator('[data-bakery-factory="creamery"]');
+  await creamery.getByText(/09:00–22:00 ·/).waitFor();
+  await creamery.getByRole("button",{name:"Workshop staff"}).click();
+  assert.equal(await title(),"Creamery management");
+  await back();
+  await creamery.waitFor();
+  for(const [id,name] of [...Object.entries(workshops),["dairy","Dairy"],["coop","Chicken Coop"],["bakery","Bakery"],["juicery","Juicery"],["logistics","Dispatch office"]]){
+    await open("operations","workshops");
+    await office.getByRole("button",{name:"Manage "+name,exact:true}).click();
+    assert.equal(await title(),name+" management");
+    assert.match(await body.innerText(),/Operating hours/);
+    await back();
+    await office.getByRole("button",{name:id==="logistics"?"Open Dispatch & Storage":"Open "+name,exact:true}).click();
+    if(id==="logistics")await office.getByText(/Dispatch & storage/i).first().waitFor();
+    else if(id==="bakery")await page.locator("#kitchenRoom[open]").waitFor();
+    else if(id==="juicery")await page.locator(".juice-dialog[open]").waitFor();
+    else await station.getByRole("heading",{name,exact:true}).waitFor();
+  }
+  console.log("Workplace routing and contextual Back passed");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,reducedMotion:"reduce"});
   await routeAssets(context);
-  const save=JSON.stringify(estate());
+  const external=process.env.SUNPATCH_ROUTE_SAVE;
+  const save=external?fs.readFileSync(external,"utf8"):JSON.stringify(estate());
   await context.addInitScript(text=>{
-    localStorage.setItem("avolog-sunpatch-simple-guest-v1",text);
+    if(!localStorage.getItem("avolog-sunpatch-simple-guest-v1"))localStorage.setItem("avolog-sunpatch-simple-guest-v1",text);
   },save);
   const page=await context.newPage(),errors=[];
   const failures=[];
@@ -235,6 +335,7 @@ async function run(browser, name) {
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
       if(process.env.SUNPATCH_DETAIL_JOURNEYS){
         await detailedJourneys(page,name,width,height);
         continue;

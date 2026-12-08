@@ -123,7 +123,8 @@ const marketUI=window.SunpatchMarketUI.mount({
   if(result.earned)polish.reward(marketUI.dialog.querySelector("[data-market-action]:focus")||marketUI.dialog);
   save();renderHUD();
  },
- onGoMarket:()=>scene?.goToMarket(),onContracts:()=>operationsUI.open("contracts")
+ onGoMarket:()=>scene?.goToMarket(),onContracts:()=>operationsUI.open("contracts"),
+ onStaff:()=>navigateWorkplace("market","staffing",marketUI.openStaff)
 });
 let returnToKitchen=false,returnFromService=false,returnFromStaff=null;
 function onBakeryChange(result){
@@ -135,20 +136,16 @@ function onBakeryChange(result){
 const bakeryUI=window.SunpatchBakeryUI.mount({
  getFarm:()=>state,onLivestock:id=>{returnToKitchen=false;homestead.open(id);},
  onFarmhouse:()=>{returnToKitchen=false;homestead.open("house");},
- onService:id=>{returnToKitchen=false;operationsUI.open("service",id);},
- onStaff:id=>{
-  const cameFromKitchen=returnToKitchen;
-  returnToKitchen=false;
-  returnFromStaff=()=>{returnToKitchen=cameFromKitchen;openBakery("factories",id);};
-  operationsUI.open("workforce",id);
- },
+ onService:id=>factoryCardRoute(id,"service"),
+ onStaff:id=>factoryCardRoute(id,"staffing"),
  onRequirement:(...args)=>guided.begin(...args),
- onProduction:(id,product)=>{returnToKitchen=false;productionRoom.open(id,product);},onChange:onBakeryChange
+ onProduction:(id,product)=>{returnToKitchen=false;navigateWorkplace(id,"work",null,product);},onChange:onBakeryChange
 });
 const kitchen=window.SunpatchKitchen.mount({
  getFarm:()=>state,onChange:onBakeryChange,onRequirement:(...args)=>guided.begin(...args),
  onManage:(tab,id)=>{
   if(tab==="service"){returnFromService=true;operationsUI.open(tab,id);return;}
+  if(tab==="staff"){navigateWorkplace("bakery","staffing",()=>kitchen.open());return;}
   returnToKitchen=true;bakeryUI.open(tab);
  }
 });
@@ -165,39 +162,80 @@ function openBakery(tab,id){
  if(!tab&&state.bakery.level)kitchen.open();
  else bakeryUI.open(tab,id);
 }
+function factoryCardRoute(id,action){
+ const cameFromKitchen=returnToKitchen;
+ returnToKitchen=false;
+ navigateWorkplace(id,action,()=>{returnToKitchen=cameFromKitchen;openBakery("factories",id);});
+}
+const workplaceNav=window.SunpatchWorkplaceNavigation;
+function navigateWorkplace(id,action="work",back,product,directed){
+ const destination=workplaceNav.workplace(id)?.[action];
+ if(!destination)return false;
+ const [screen,view,focus]=destination;
+ switch(screen){
+  case "office":
+   if(back)returnFromStaff=back;
+   operationsUI.open(view,focus,Boolean(back));
+   break;
+  case "production":
+  case "production-stock":
+   return productionRoom.open(view,product,directed,screen==="production-stock"?"stock":"work");
+  case "bakery-factory":openBakery("factories",view);break;
+  case "bakery":openBakery(view);break;
+  case "juice":juiceryUI.open(view,product);break;
+  case "homestead":homestead.open(view);break;
+  case "market-upgrade":
+   expansionUI.openUpgrades(scene?.fieldPage??0);
+   $("upgradeMarketBtn").scrollIntoView({block:"nearest"});
+   break;
+  case "market-stock":marketUI.inspect();break;
+  case "market":
+   if(scene){
+    if(Math.hypot(scene.heroX-MARKET.approach.x,scene.heroY-MARKET.approach.y)>136)scene.travelToField(0,true);
+    scene.goToStation("cover-market",MARKET);
+   }
+   break;
+  case "field":scene?.travelToField(view,true);break;
+  case "crate":showFieldDialog(crateDialog,view??scene?.fieldPage??0);break;
+  case "hauler":openHauler();break;
+  default:return false;
+ }
+ return true;
+}
 const operationsUI=window.SunpatchOperationsUI.mount({
  onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  getManual:()=>marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department(),
  getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
  onVisitLane:()=>scene?.visitNeighborhood(),
+ onLocalOpen(site,view,id){
+  const back={market:()=>marketUI.openStaff(),bakery:()=>openBakery("staff"),
+   dairy:()=>homestead.open("dairy",true),coop:()=>homestead.open("coop",true)}[site];
+  if(back)returnFromStaff=back;
+  operationsUI.open(view,id,Boolean(back));
+ },
  onChange(){save();scene?.drawBeds();renderHUD();},
  onClose(){
   const back=returnFromStaff;returnFromStaff=null;
   if(back)back();
   else if(returnFromService){returnFromService=false;kitchen.open();}
  },
- onStation(id,stock=false){
+ onStation(id,action="work",origin){
   returnToKitchen=false;returnFromService=false;returnFromStaff=null;
   for(const dialog of document.querySelectorAll("dialog[open]"))dialog.close();
   if(id==="house"){homestead.open("house");return;}
   if(id.startsWith("civic:")){operationsUI.open("laneBuildings",id.slice(6));return;}
   if(id==="lane"){scene?.visitNeighborhood();return;}
-  if(id.startsWith("field:")){scene?.travelToField(Number(id.slice(6)),true);return;}
-  if(id==="market"){
-   if(stock){marketUI.inspect();return;}
-   if(scene){
-    if(Math.hypot(scene.heroX-MARKET.approach.x,scene.heroY-MARKET.approach.y)>136)scene.travelToField(0,true);
-    scene.goToStation("cover-market",MARKET);
-   }
-   return;
-  }
-  if(id==="logistics"){operationsUI.open("logistics");return;}
-  if(id==="juicery"||id.startsWith("juicery|")){juiceryUI.open(stock?"stock":"press",id.split("|")[1]);return;}
-  if(id==="bakery"){openBakery(stock?"orders":undefined);return;}
-  if(id==="hauler"){scene?.travelToField(scene.fieldPage,true);showFieldDialog(crateDialog,scene?.fieldPage);return;}
   if(id==="bakery:processor"){openBakery("factories");return;}
-  if(!productionRoom.open(id)&&["dairy","coop"].includes(id))homestead.open(id);
+  const [site,product]=id.split("|");
+  const routed=navigateWorkplace(site,action===true?"stock":action===false?"work":action,null,product);
+  if(!routed&&["dairy","coop"].includes(site))homestead.open(site);
+  if(origin){
+   const target=document.querySelector("dialog[open]");
+   target?.addEventListener("close",()=>{
+    if(!document.querySelector("dialog[open]"))operationsUI.open(...origin);
+   },{once:true});
+  }
  },
  onWorkplace(id){
   if(id.startsWith("planter:"))expansionUI.openPlanter(Number(id.split(":")[1]));
@@ -207,14 +245,14 @@ const operationsUI=window.SunpatchOperationsUI.mount({
 });
 const juiceryUI=window.SunpatchJuiceryUI.mount({
  getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
- onStaff:()=>operationsUI.open("gaps","juicery"),onService:()=>operationsUI.open("service","juicery"),
+ onStaff:view=>navigateWorkplace("juicery","staffing",()=>juiceryUI.open(view)),
+ onService:view=>navigateWorkplace("juicery","service",()=>juiceryUI.open(view)),
  onCommerce:()=>operationsUI.open("contracts"),
  onFind(id,need,product){guided.begin({type:"resource",id,from:"juice-intake",amount:need},{view:"juicery",id:product},"Juicery intake");}
 });
 const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
- onStaff:id=>{returnFromStaff=()=>productionRoom.open(id);operationsUI.open("workforce",id);},
- onManage:id=>["dairy","coop"].includes(id)?homestead.open(id):openBakery("factories",id)
+ onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
 });
 const notices=window.SunpatchBusinessUI.mount({
  getFarm:()=>state,resetInput,onOpen:operationsUI.open,onChange(){save();scene?.drawBeds();renderHUD();}
@@ -226,13 +264,19 @@ const expansionUI=window.SunpatchExpansionUI.mount({
 const homestead=window.SunpatchHomesteadUI.mount({
  onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
- workers:()=>showFieldDialog(workerDialog,scene.fieldPage),
+ workers:()=>navigateWorkplace("field:"+(scene?.fieldPage??0),"staffing",()=>homestead.open("house")),
  planters:()=>expansionUI.openPlanter(scene.fieldPage),
  hauler:()=>{resetInput();renderHaulerDialog();$("haulerMessage").hidden=true;haulerDialog.showModal();},
  market:()=>marketUI.openStaff(),
  bakeryBook:()=>openBakery("kitchen"),
  staff:(id)=>openBakery("staff",id),
- factories:()=>openBakery("factories"),operations:operationsUI.open,play:productionRoom.open,
+ factories:()=>openBakery("factories"),
+ operations:(view,id,origin)=>{
+  if(origin)returnFromStaff=()=>homestead.open(origin);
+  operationsUI.open(view,id,Boolean(origin));
+ },
+ workplace:(id,action)=>navigateWorkplace(id,action,()=>homestead.open(id)),
+ play:id=>navigateWorkplace(id),
  onChange(result){
   save();renderHUD();
   const badge={feed:"🌾",collectAnimal:result.pen==="dairy"?"🥛":"🥚",buyAnimal:"✨"}[result.action]||"✨";
@@ -258,7 +302,7 @@ function actOnCrate(step){
  crateDialog.close();
  switch(step.view){
   case "market":scene.goToMarket();break;
-  case "market-stock":marketUI.inspect();break;
+  case "market-stock":navigateWorkplace("market","stock");break;
   case "load-crate":scene.goToWorkerCrate(step.field,true);break;
   case "collect-crate":scene.goToWorkerCrate(step.field);break;
   case "unload-crate-vehicle":scene.goToLoad();break;
@@ -283,18 +327,17 @@ const guided=window.SunpatchGuidance.mount({
   if(crateActions.has(step.view)){actOnCrate(step);return;}
   if(step.view==="bakery-recipe"){openBakery("kitchen",step.id);return;}
   if(step.view==="kitchen"){if(state.bakery.licenses[step.id])kitchen.open(step.id);return;}
-  if(step.view==="station"){if(!productionRoom.open(step.id,step.product,step.destination))openBakery("factories",step.id);return;}
+  if(step.view==="station"){if(!navigateWorkplace(step.id,"work",null,step.product,step.destination))navigateWorkplace(step.id,"upgrade");return;}
   if(step.view==="upgrade"){
-   if(["dairy","coop"].includes(step.id))homestead.open(step.id);
-   else openBakery(bakeryRules.FACILITIES[step.id]?"factories":"upgrades",step.id);
+   if(!navigateWorkplace(step.id,"upgrade"))openBakery("upgrades",step.id);
    return;
   }
   if(step.view==="staff"){openBakery("staff",step.id);return;}
-  if(step.view==="juicery-stock"){juiceryUI.open("stock");return;}
+  if(step.view==="juicery-stock"){navigateWorkplace("juicery","stock");return;}
   if(step.view==="juicery"){juiceryUI.open("press",step.id);return;}
   if(step.view==="house"){homestead.open("house");return;}
   if(step.view==="office"){operationsUI.open(step.tab,step.id);return;}
-  if(step.view==="supplies"){openBakery("supplies");return;}
+  if(step.view==="supplies"){navigateWorkplace("bakery","stock");return;}
   if(step.view==="irrigation"){expansionUI.openUpgrades(step.field);return;}
   if(step.view==="seeds"){showSeedDialog();return;}
   if(step.view==="market"){scene?.goToMarket();return;}
@@ -708,7 +751,7 @@ $("transportRepair").addEventListener("click",()=>operationsUI.open("service",$(
 $("manageTransport").addEventListener("click",()=>{settingsDialog.close();operationsUI.open("transport");});
 $("openFarmhouse").addEventListener("click",()=>{settingsDialog.close();homestead.open();});
 $("bakeryBtn").addEventListener("click",()=>openBakery());
-$("fieldStaffBtn").addEventListener("click",()=>operationsUI.open("workforce","field:"+(scene?.fieldPage??0)));
+$("fieldStaffBtn").addEventListener("click",()=>navigateWorkplace("field:"+(scene?.fieldPage??0),"staffing"));
 $("personalCoverHud").addEventListener("click",()=>operationsUI.open("personal"));
 $("managementHud").addEventListener("click",()=>operationsUI.open("overview"));
 $("uncoveredHud").addEventListener("click",()=>operationsUI.open("gaps"));
@@ -1569,7 +1612,7 @@ class LittleFarm extends Phaser.Scene{
   }
   const juiceStation=this.juicery?.hit(state,x,y);
   if(juiceStation){
-   if(juiceStation==="crew")operationsUI.open("gaps","juicery");
+   if(juiceStation==="crew")navigateWorkplace("juicery","staffing");
    else juiceryUI.open(juiceStation);
    return;
   }

@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,play,onRequirement,resetInput}){
+function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,workplace,play,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -88,11 +88,11 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const occupants=residents.map(({row,id})=>window.SunpatchOperationsUI.escape(rules.operations.displayName(row.spec.name,id,farm))).join(", ");
   return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
    <p class="bakery-detail">${occupants||"No bunk occupants."}</p>
-   <div class="dialog-actions">${button("operations","Farm office")}${button("residents","Bunk residents")}${button("hr","Staff & bunks")}</div>
+   <div class="dialog-actions">${button("operations","Farm office")}${button("hr","Staff & bunks")}</div>
    <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-   <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field worker")}${button("planters","Planter")}
-   ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Specialists")}</div>
+   <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field staff")}${button("planters","Planter")}
+   ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Bakery staff")}</div>
    <h3>Production</h3><div class="dialog-actions">${button("bakeryBook","Recipe book")}${button("factories","Workshops")}
    ${farm.bakery.level?button("dairy","Dairy")+button("coop","Chicken coop"):""}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
@@ -127,10 +127,10 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
 
   }
  }
- function open(next="house"){
+ function open(next="house",showStaff=false){
   if(dialog.open||document.querySelector("dialog[open]"))return;
   const staffing=dialog.querySelector(".local-animal-staff");
-  staffing.hidden=next==="house";staffing.open=false;
+  staffing.hidden=next==="house";staffing.open=showStaff;
   staffing.querySelector("[data-local-workforce]").dataset.localWorkforce=next==="house"?"":next;
   mode=next;previous="";notice.hidden=true;resetInput();
   title.textContent=mode==="house"?"🏡 Farmhouse":bakery.LIVESTOCK[mode].icon+" "+bakery.LIVESTOCK[mode].label;
@@ -144,7 +144,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return;
   }
   if(!action)return;
-  const links={play:()=>play(mode),maintenance:()=>operations("service",mode),standards:()=>operations("standards",mode==="coop"?"range":"dairy"),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("staff"),residents:()=>operations("residents","bunk"),dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={play:()=>play(mode),maintenance:()=>workplace(mode,"service"),standards:()=>operations("standards",mode==="coop"?"range":"dairy",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("residents","bunk","house"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
