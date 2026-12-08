@@ -116,6 +116,7 @@ test("care specialists share bunks with relief workers and respect paid shifts",
  assert.ok(bakery.upgradeDairy(farm).ok);
  assert.ok(bakery.upgradeCoop(farm).ok);
  assert.ok(rules.hireRelief(farm,0,NOW).ok);
+ assert.ok(rules.hireRelief(farm,1,NOW).ok);
  assert.equal(bakery.hireStaff(farm,"dairy",NOW).ok,false);
  assert.ok(rules.dismissRelief(farm,0).ok);
  assert.ok(bakery.hireStaff(farm,"dairy",NOW).ok);

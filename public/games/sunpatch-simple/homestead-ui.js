@@ -79,6 +79,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
  function renderHouse(farm){
   const tier=rules.HOUSE_TIERS[farm.farmhouse],next=rules.HOUSE_TIERS[farm.farmhouse+1],field=getField(),relief=rules.reliefStatus(farm,field);
   const hired=farm.relief[field].hired,crew=rules.housingUsed(farm),bunks=rules.housingCapacity(farm);
+  const needed=next?`Requires ${next.farmBeds} farm beds opened`:"";
+  const blocked=next&&farm.unlocked<next.farmBeds;
   const day=rules.ledgerDay(farm),days=[...new Set([day,...Object.keys(farm.ledger)])].sort((a,b)=>rules.ledgerOrder(b)-rules.ledgerOrder(a));
   const rows=days.map(key=>{
    const {revenue=0,wages=0,expenses=0}=farm.ledger[key]||{};
@@ -86,7 +88,8 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   });
   const residents=rules.neighborhood.active(farm).filter(entry=>entry.household.home==="bunk");
   const occupants=residents.map(({row,id})=>window.SunpatchOperationsUI.escape(rules.operations.displayName(row.spec.name,id,farm))).join(", ");
-  return `<p class="bakery-band">${tier.name} · ${crew}/${bunks} staff bunks used</p>
+  return `<p class="bakery-band">${tier.name}</p>
+   <p class="bakery-detail">Bunk capacity: ${bunks} people · ${crew} / ${bunks} bunks occupied</p>
    <p class="bakery-detail">${occupants||"No bunk occupants."}</p>
    <div class="dialog-actions">${button("operations","Farm office")}${button("hr","Staff & bunks")}</div>
    <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
@@ -98,9 +101,10 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
     priced(farm,"hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,rules.RELIEF.hirePrice+rules.RELIEF.dailyWage,relief==="available"?[]:["Field or housing requirement incomplete"])}
-   ${next&&farm.unlocked<next.beds?button("require-beds",`Open ${next.beds} beds`):""}
-   ${next?priced(farm,"upgrade",`${next.name} · ${gold(next.price)}`,next.price,farm.unlocked<next.beds?[`Beds ${farm.unlocked} / ${next.beds}`]:[]):""}</div>
-   <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.${next?` Next tier: ${next.slots} bunks at ${next.beds} beds.`:""}</p>`;
+   ${blocked?button("require-beds",`Open farm beds · ${farm.unlocked} / ${next.farmBeds}`):""}
+   ${next?priced(farm,"upgrade",`${next.name} · ${gold(next.price)}`,next.price,blocked?[needed]:[]):""}</div>
+   <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.</p>
+   ${next?`<p class="bakery-detail">Next bunk capacity: ${bunks} → ${next.slots} people. ${needed}.</p>`:""}`;
  }
  function render(){
   if(!dialog.open)return;
@@ -140,7 +144,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const action=event.target.closest("[data-do]")?.dataset.do;
   if(action==="require-beds"){
    const next=rules.HOUSE_TIERS[getFarm().farmhouse+1];
-   if(next)onRequirement({type:"beds",amount:next.beds},{view:"house"},next.name);
+   if(next)onRequirement({type:"beds",amount:next.farmBeds},{view:"house"},`Requires ${next.farmBeds} farm beds opened`);
    return;
   }
   if(!action)return;

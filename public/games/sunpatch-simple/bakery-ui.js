@@ -511,7 +511,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
 
  function renderStaff(farm){
   const state=farm.bakery,capacity=bakery.staffCapacity(farm);
-  setText(staffSummary,`Bunks ${capacity.used} / ${capacity.capacity}`);
+  setText(staffSummary,`${capacity.used} / ${capacity.capacity} bunks occupied`);
   for(const [id,entry] of Object.entries(staffCards)){
    const status=bakery.staffStatus(farm,id),worker=state.staff[id];
    const ops=farmRules.operations,key="bakery:"+id,coverage=ops.extraStaff(farm,key);

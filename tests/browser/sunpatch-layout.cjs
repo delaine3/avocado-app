@@ -110,6 +110,7 @@ async function routeAssets(context) {
        }
       },
       field(index){scene.travelToField(index,true);},
+      houseTier(tier,unlocked){state.farmhouse=tier;state.unlocked=unlocked;},
       hours:id=>state.operations.workforce.hours[id]||0,
       pause:()=>scene.game.loop.sleep(),
       resume:()=>scene.game.loop.wake(),
@@ -309,9 +310,14 @@ async function workplaceJourneys(page,external){
   await page.locator(".juice-dialog[open]").waitFor();
   await open("home","house");
   const home=page.locator("#homesteadBody");
+  assert.match(await home.innerText(),/Bunk capacity: 64 people/);
   await home.getByRole("button",{name:"Staff & bunks",exact:true}).click();
-  assert.match(await body.innerText(),/Farmhouse bunks.*bunks used/s);
+  assert.match(await body.innerText(),/Farmhouse bunks.*Bunk capacity: 64 people.*bunks occupied/s);
   assert.match(await body.innerText(),/Eligible to move into a bunk/);
+  await page.evaluate(()=>window.layoutAudit.houseTier(5,47));
+  await open("home","house");
+  assert.match(await home.innerText(),/Bunk capacity: 32 people.*Requires 48 farm beds opened/s);
+  await page.evaluate(()=>window.layoutAudit.houseTier(6,48));
   await open("home","house");
   await home.getByRole("button",{name:"Bakery staff",exact:true}).click();
   await page.locator('#bakeryDialog[open] [data-local-workforce="bakery"]').waitFor();

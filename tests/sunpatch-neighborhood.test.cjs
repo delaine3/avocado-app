@@ -17,6 +17,31 @@ function estate(){
 }
 const reload=farm=>rules.normalize(JSON.parse(JSON.stringify(farm)));
 
+test("existing farmhouse tiers gain capacity on reload with their residents and farm progress intact",()=>{
+ const capacities=[0,2,4,8,16,32,64],farmBeds=[1,12,18,24,36,42,48];
+ for(let tier=0;tier<capacities.length;tier++){
+  const farm=estate();
+  farm.farmhouse=tier;farm.unlocked=farmBeds[tier];farm.harvests=75;
+  if(tier)assert.ok(rules.hireRelief(farm,0,farm.dayClock).ok);
+  const residents=lane.active(farm).map(({id,household})=>[id,household.home]);
+  // Bunk capacity is derived from the saved tier, never copied from a stored count.
+  const saved=JSON.parse(JSON.stringify(farm));
+  const restored=rules.normalize(saved);
+  assert.equal(restored.farmhouse,tier);
+  assert.equal(restored.unlocked,farmBeds[tier]);
+  assert.equal(restored.coins,farm.coins);
+  assert.equal(restored.harvests,75);
+  assert.equal(restored.market.stock.carrot,100);
+  assert.equal(rules.housingCapacity(restored),capacities[tier]);
+  assert.equal(rules.housingUsed(restored),tier?1:0);
+  assert.deepEqual(lane.active(restored).map(({id,household})=>[id,household.home]),residents);
+  const single={adults:1,children:0,beds:1,minQuality:1,home:"commute"};
+  assert.deepEqual(lane.moveBlockers(restored,single,"bunk"),tier?[]:["No spare farmhouse bunk"]);
+  assert.match(lane.moveBlockers(restored,{...single,adults:2,children:1,beds:2},"bunk")[0],/single-person/);
+  assert.match(lane.moveBlockers(restored,{...single,minQuality:2},"bunk")[0],/requires private housing/);
+ }
+});
+
 test("temporary relief staffs a genuine vacancy without bunks and expires without wages or renewal",()=>{
  let farm=estate();
  farm.farmhouse=0;
