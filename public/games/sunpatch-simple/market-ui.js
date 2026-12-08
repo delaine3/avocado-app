@@ -26,7 +26,7 @@ function itemList(items){
 }
 function lowStock(row){return row.stock>0&&row.stock<=2;}
 
-function mount({getFarm,onChange,onGoMarket,onContracts}){
+function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
  const dialog=$("marketDialog"),demandButton=$("marketDemand"),queue=$("marketOrders");
  const message=$("marketMessage"),stockRows=$("marketStockRows"),contracts=make("button","secondary","Commercial orders");
  contracts.type="button";contracts.hidden=true;
@@ -37,6 +37,10 @@ function mount({getFarm,onChange,onGoMarket,onContracts}){
  takeover.addEventListener("click",()=>{manualCounter=!manualCounter;render();});
  $("marketSummary").after(takeover);
  const cards=new Map();
+ const shifts=document.createElement("button");
+ shifts.type="button";shifts.textContent="Market hours & coverage";
+ shifts.addEventListener("click",()=>{dialog.close();onStaff();});
+ $("marketStaffPanel").insertBefore(shifts,$("marketStaffPanel").querySelector("[data-local-workforce]"));
  let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false,manualCounter=false;
 
  function showMessage(value){

@@ -308,25 +308,26 @@
   <script defer src="/games/sunpatch-simple/bakery-trade.js?v=bakery-operations-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-core.js?v=bakery-operations-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/market-ui.js?v=global-identities-1"></script>
+  <script defer src="/games/sunpatch-simple/market-ui.js?v=workplace-navigation-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=artisan-1"></script>
-  <script defer src="/games/sunpatch-simple/bakery-ui.js?v=bakery-operations-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-ui.js?v=workplace-navigation-1"></script>
   <script defer src="/games/sunpatch-simple/expansions-scene.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/estate-scene.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/expansion-ui.js?v=viewport-audit-1"></script>
-  <script defer src="/games/sunpatch-simple/homestead-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/homestead-ui.js?v=workplace-navigation-1"></script>
   <script defer src="/games/sunpatch-simple/polish.js?v=viewport-audit-1"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-ui.js?v=bakery-operations-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=viewport-audit-1"></script>
+  <script defer src="/games/sunpatch-simple/workplace-navigation.js?v=1"></script>
+  <script defer src="/games/sunpatch-simple/operations-ui.js?v=workplace-navigation-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=workplace-navigation-1"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js?v=bakery-artwork-1"></script>
   <script defer src="/games/sunpatch-simple/guidance.js?v=viewport-audit-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/render-diagnostics.js?v=estate-diagnostics-1"></script>
   <script defer src="/games/sunpatch-simple/juicery-scene.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/artisan-press.js?v=polish-delegation-1"></script>
-  <script defer src="/games/sunpatch-simple/juicery-ui.js?v=living-estate-1"></script>
-  <script defer src="/games/sunpatch-simple/game.js?v=bakery-operations-1"></script>
+  <script defer src="/games/sunpatch-simple/juicery-ui.js?v=workplace-navigation-1"></script>
+  <script defer src="/games/sunpatch-simple/game.js?v=workplace-navigation-1"></script>
 </head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
@@ -493,7 +494,7 @@
     <nav class="market-tabs" aria-label="Market sections">
       <button type="button" id="marketOrdersTab" aria-controls="marketOrdersPanel" aria-pressed="true">Orders</button>
       <button type="button" id="marketStockTab" aria-controls="marketStockPanel" aria-pressed="false">Stock</button>
-      <button type="button" id="marketStaffTab" aria-controls="marketStaffPanel" aria-pressed="false">Attendant</button>
+      <button type="button" id="marketStaffTab" aria-controls="marketStaffPanel" aria-pressed="false">Staff &amp; shifts</button>
     </nav>
     <p id="marketMessage" role="status" hidden></p>
     <section id="marketOrdersPanel" aria-labelledby="marketOrdersTab">

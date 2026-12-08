@@ -262,7 +262,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(key==="stock"){tab="stock";render(true);return;}
   if(key==="receipt"){receipt=null;render(true);return;}
   if(key.startsWith("tab:")){tab=key.slice(4);scroller.scrollTop=0;render(true);return;}
-  if(key==="staff"||key==="service"||key==="commerce"){dialog.close();({staff:onStaff,service:onService,commerce:onCommerce})[key]();return;}
+  if(key==="staff"||key==="service"||key==="commerce"){dialog.close();({staff:onStaff,service:onService,commerce:onCommerce})[key](tab);return;}
   if(key.startsWith("find:")){
    const [,id,need]=key.split(":");
    onFind(id,Number(need),chosen);return;

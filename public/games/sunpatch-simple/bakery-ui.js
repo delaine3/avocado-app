@@ -218,6 +218,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  panels.factories.append(factoryGrid);
  for(const [id,factory] of Object.entries(bakery.FACILITIES||{})){
   const entry=card(factory.name,null,factory.products[0]);
+  const hours=make("small","factory-operating-hours");
+  entry.details.append(hours);
   const upgrade=actionButton("upgrade-factory",id);
   const work=make("div","bakery-work");
   const queue=make("ul","bakery-jobs");
@@ -252,7 +254,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    work.append(row);
    recipes[product]={inputs,facts,start};
   }
-  factoryCards[id]={...entry,upgrade,service,station,staffing,work,queue,recipes};
+  factoryCards[id]={hours,...entry,upgrade,service,station,staffing,work,queue,recipes};
  }
 
  const staffSummary=make("p","bakery-band");
@@ -454,9 +456,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   entry.replaceChildren(button);
  }
  function renderFactories(farm){
-  const state=farm.bakery;
+  const state=farm.bakery,ops=farmRules.operations;
   for(const [id,entry] of Object.entries(factoryCards)){
    const config=bakery.FACILITIES[id],factory=state.factories[id];
+   const opening=farmRules.operations.opening(farm,id);
+   const count=Object.keys(bakery.STAFF).filter(role=>ops.department("bakery:"+role)===id&&bakery.staffStatus(farm,role)==="working").length;
+   const line=opening.label+" · "+(opening.open?opening.shift.name+" shift · "+count+" on duty":"Closed · next opens "+opening.next);
+   setText(entry.hours,factory.tier?line:"Available to build");
    const tier=config.tiers[factory.tier],next=config.tiers[factory.tier+1];
    const condition=window.SunpatchSimple.operations.condition(farm,id);
    setText(entry.summary,tier?`Queue ${factory.jobs.length} / ${tier.queue} · ${farm.business.suspended[id]?"Paused":condition.label}`:"Construction site");

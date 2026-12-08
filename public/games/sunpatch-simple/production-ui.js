@@ -92,7 +92,7 @@ function mountInventory(host,getFarm,onChange){
   update();
  };
 }
-function mount({getFarm,onChange,onManage,onRequirement,resetInput,onStaff}){
+function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
@@ -102,6 +102,7 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput,onStaff}){
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
   <button type="button" data-production="staff">Staffing</button>
+  <button type="button" data-production="service">Service</button>
   <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
@@ -234,10 +235,9 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput,onStaff}){
    render();
    return;
   }
-  if(verb==="staff"){dialog.close();onStaff(mode);return;}
-  if(verb==="close"||verb==="manage"){
+  if(["staff","service","manage","close"].includes(verb)){
    dialog.close();
-   if(verb==="manage")onManage(mode);
+   if(verb!=="close")onNavigate(mode,verb==="staff"?"staffing":verb,product,view);
    return;
   }
   if(verb==="takeover"){manual=true;render();return;}
@@ -276,17 +276,21 @@ function mount({getFarm,onChange,onManage,onRequirement,resetInput,onStaff}){
    if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:"wheat",sugarworks:"sugarcane",creamery:"milk",gristmill:"corn"}[mode]:id,event.clientX,event.clientY);
   }
  });
- function open(id,requested,directed){
+ function open(id,requested,directed,pane="work"){
   if(dialog.open||document.querySelector("dialog[open]")||!Object.hasOwn(names,id))return false;
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
-  view="work";dialog.querySelector(".inventory-scroll").scrollTop=0;
+  view=pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
   mode=id;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));
   destination=directed||"split";
-  dialog.querySelector("h2").textContent=names[id];
+  const name=window.SunpatchWorkplaceNavigation.workplace(id).name;
+  dialog.querySelector("h2").textContent=name;
+  dialog.querySelector("[data-production=manage]").textContent="Manage "+name;
+  dialog.querySelector("[data-production=staff]").textContent="Staff & shifts";
+  dialog.querySelector("[data-production=service]").textContent=name+" service";
   resetInput();dialog.showModal();render();
   return true;
  }
