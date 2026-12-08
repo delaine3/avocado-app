@@ -10,7 +10,7 @@ const rules = require(path.join(gameDir, "core"));
 const bakery = require(path.join(gameDir, "bakery-core"));
 const market = require(path.join(gameDir, "market-core"));
 const [landscape, portrait] = [[844,390],[390,844]];
-const viewports = [portrait, landscape, [768,1024], [1024,768], [820,1180], [1180,820], [1440,900]];
+const viewports = [portrait, landscape, [768,1024], [1024,768], [820,1180], [1180,820], [1440,900], [960,1280]];
 const origin = "http://sunpatch.test";
 const url = origin + "/games/sunpatch-simple/index.html";
 const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".json":"application/json", ".webp":"image/webp", ".png":"image/png" };
@@ -115,6 +115,39 @@ async function routeAssets(context) {
       resume:()=>scene.game.loop.wake(),
       prep:()=>state.bakery.prep,
       jobs:()=>state.bakery.jobs,
+      bakeryScene(mature=false){
+       const shop=state.bakery;
+       shop.level=mature?5:3;
+       shop.jobs=[];
+       bakeryRules.cancelPrep(state);
+       shop.orders=[1,0,3,4,5,2].slice(0,mature?6:4).map((customer,i)=>({
+        id:100+i,customer,name:["Eli","Tess","June","Farah","Marcos","Nia"][customer],
+        items:[{carrotCake:2},{blueberryPie:3},{strawberryShortcake:1},{blueberryPie:2},{carrotCake:2},{blueberryPie:1}][i],
+        createdAt:shop.clock-28000,dueAt:shop.clock+(i===3?13000:80000),reward:500
+       }));
+       shop.products={strawberryShortcake:7,blueberryPie:3,carrotCake:6};
+       shop.pantry.sugar=30;
+       state.market.stock.blueberry=60;
+       bakeryRules.placeBake(state,"blueberryPie",0);
+       const shortcake=bakeryRules.placeBake(state,"strawberryShortcake",1);
+       shortcake.job.startedAt=shop.clock-10000;
+       shortcake.job.dueAt=shop.clock;
+       shop.jobs[0].tended=true;
+       shop.pantry.sugar=0;
+       state.market.stock.blueberry=5;
+       state.bakery.trade.shelf={};
+       kitchen.close();kitchen.open("blueberryPie");renderHUD();
+      },
+      heatBakery(elapsed){
+       const result=bakeryRules.tick(state,elapsed,state.dayClock,true);
+       for(const event of result.events)if(event.type==="oven-burnt")kitchen.burnt(event.slot,event.recipe);
+       kitchen.render();
+      },
+      fillBakeryPantry(){
+       for(const id of Object.keys(bakeryRules.INGREDIENTS)) state.bakery.pantry[id]=60;
+       for(const id of Object.keys(rules.CROPS)) state.market.stock[id]=60;
+       kitchen.render();
+      },
       emptyAndLowFunds(){
        state.coins=0;state.bakery.orders=[];state.bakery.products={};renderHUD();
       }
@@ -315,8 +348,63 @@ async function workplaceJourneys(page,external){
   console.log("Workplace routing and contextual Back passed");
 }
 
+async function illustratedBakery(page,name,width,height) {
+  await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.open("kitchen");window.layoutAudit.bakeryScene(false);});
+  const kitchen=page.locator("#kitchenRoom[open]");
+  const ready=kitchen.locator('[data-stage="ready"]');
+  await assertVisibleSprite(kitchen.locator(".kitchen-person").first());
+  assert.equal(await kitchen.locator(".kitchen-customer").count(),4);
+  assert.equal(await kitchen.locator(".kitchen-oven").count(),3);
+  assert.equal(await ready.count(),1);
+  assert.equal(await kitchen.locator('[data-missing="true"]').count(),2);
+  assert.equal(await kitchen.locator('[data-kitchen="mix"]').isDisabled(),true);
+  if(height>625){
+    const boxes=await kitchen.locator(".kitchen-workstations > section").evaluateAll(sections=>
+      sections.map(section=>({y:section.offsetTop,h:section.offsetHeight,x:section.offsetLeft,w:section.offsetWidth})));
+    assert.equal(boxes[0].x,boxes[1].x,"Counter and cooling rack start on the same left edge");
+    assert.equal(boxes[0].w,boxes[1].w,"Counter and cooling rack both span the worktop");
+    assert.ok(boxes[0].y+boxes[0].h<=boxes[1].y&&boxes[1].y+boxes[1].h<=boxes[2].y,"Counter, rack, then workstations");
+    assert.equal(boxes[2].y,boxes[3].y,"Ovens sit beside prep");
+  }
+  await inspect(page,"Approved bakery scene",true);
+  if(process.env.SUNPATCH_SCREENSHOTS){
+    await page.evaluate(()=>Promise.all([...document.querySelectorAll("#kitchenRoom img")].map(img=>img.decode().catch(()=>{}))));
+    await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
+    await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,`${name}-bakery-${width}x${height}.png`)});
+  }
+  await ready.tap();
+  await kitchen.locator("[data-kitchen=order][data-ready=true]").first().tap();
+  await page.evaluate(()=>window.layoutAudit.fillBakeryPantry());
+  const inputs=await kitchen.locator("[data-kitchen=pour]").count();
+  for(let ingredient=0;ingredient<inputs;ingredient++)await kitchen.locator("[data-kitchen=pour]").nth(ingredient).tap();
+  for(let tap=0;tap<bakery.MIX_TAPS;tap++)await kitchen.locator("[data-kitchen=mix]").tap();
+  await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().tap();
+  assert.equal(await page.evaluate(()=>window.layoutAudit.jobs().length),2);
+  await inspect(page,"Served a customer, collected and loaded an oven on the same worktop",true);
+  await page.evaluate(()=>window.layoutAudit.bakeryScene(true));
+  await kitchen.getByLabel("Recipe",{exact:true}).selectOption("celebrationCake");
+  assert.equal(await kitchen.locator(".kitchen-customer").count(),6);
+  assert.equal(await kitchen.locator(".kitchen-oven").count(),6);
+  assert.equal(await kitchen.locator("[data-kitchen=pour]").count(),7);
+  await inspect(page,"Six customers, six ovens, seven ingredients",true);
+  await page.evaluate(()=>window.layoutAudit.bakeryScene(false));
+  await page.evaluate(()=>window.layoutAudit.heatBakery(31000));
+  assert.ok(await kitchen.locator('[data-stage="overbaked"]').first().isVisible());
+  await page.evaluate(()=>window.layoutAudit.heatBakery(27000));
+  assert.ok(await kitchen.locator('[data-stage="burnt"]').first().isVisible());
+  await inspect(page,"Burnt trays leave the oven usable",true);
+  console.log(name,width+"x"+height,"approved artwork, shortages, collect, serve, mix, bake and mature capacity");
+}
+async function assertVisibleSprite(locator) {
+  await locator.waitFor();
+  assert.ok(await locator.evaluate(async img=>{
+    await img.decode();
+    return img.naturalWidth>0&&img.src.includes("/sprites/bakery/");
+  }));
+}
+
 async function run(browser, name) {
-  const context=await browser.newContext({hasTouch:true,reducedMotion:"reduce"});
+  const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
   const external=process.env.SUNPATCH_ROUTE_SAVE;
   const save=external?fs.readFileSync(external,"utf8"):JSON.stringify(estate());
@@ -326,7 +414,7 @@ async function run(browser, name) {
   const page=await context.newPage(),errors=[];
   const failures=[];
   page.on("pageerror",error=>errors.push(String(error)));
-  const sizes=process.env.SUNPATCH_VIEWPORT?viewports.filter(size=>size.join("x")===process.env.SUNPATCH_VIEWPORT):viewports;
+  const sizes=process.env.SUNPATCH_VIEWPORT?[process.env.SUNPATCH_VIEWPORT.split("x").map(Number)]:viewports;
   try{
     if(sizes[0])await page.setViewportSize({width:sizes[0][0],height:sizes[0][1]});
     await page.goto(url);
@@ -334,8 +422,18 @@ async function run(browser, name) {
     assert.equal(await page.locator("#fatal").isVisible(),false,await page.locator("#renderTrace").textContent());
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});
+      await page.waitForFunction(([w,h])=>{
+        const view=window.visualViewport,style=getComputedStyle(document.documentElement);
+        return Math.abs(view.width-w)<1&&Math.abs(view.height-h)<1&&
+          Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-width"))-w)<1&&
+          Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
+      },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
+      if(process.env.SUNPATCH_BAKERY_ART){
+        await illustratedBakery(page,name,width,height);
+        continue;
+      }
       if(process.env.SUNPATCH_DETAIL_JOURNEYS){
         await detailedJourneys(page,name,width,height);
         continue;
