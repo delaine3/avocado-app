@@ -29,6 +29,7 @@ const POLICIES={
 };
 const CATEGORIES=["maintenance","incidents","premiums","repayments","claims","finance","assetSales"];
 const SERVICE={
+ chocolateFactory:["Roaster and tempering drive","Chocolate production stops.","Queued batches resume after repair."],
  tractor:["Engine wear","The farm switches to the best usable transport you own.","The tractor stays unavailable until repair."],
  wheelbarrow:["Wheel bearings","The farm switches to a basket.","The wheelbarrow stays unavailable until repair."],
  trailers:["Wagon bearings","Towing slows down as the bearings deteriorate.","Wagons stay attached and usable."],
@@ -157,7 +158,7 @@ function create(rules){
   farm.business.alerts[id]={stage:alert.stage,remindAt:choice==="remind"?Math.floor(farm.dayClock)+120000:0};
   return true;
  }
- function canSuspend(id){return ["tractor","mill","sugarworks","gristmill","creamery","juicery"].includes(id);}
+ function canSuspend(id){return ["tractor","mill","sugarworks","gristmill","creamery","chocolateFactory","juicery"].includes(id);}
  function suspend(farm,id){
   if(!canSuspend(id)||!ops().serviceInfo(farm,id))return fail("This operation is unavailable.");
   if(farm.business.suspended[id]){
