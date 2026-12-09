@@ -563,6 +563,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${locations.flatMap(([id,name])=>{const qty=production.stock(farm,id)?.[req.id];return qty?[`<small>${name} · ${qty}</small>`]:[];}).join("")}`,
    [...options,...fields,button("go-stock",entry.workplace,"Open affected work area")].join(""));
  }
+ function collectionHistory(farm){
+  const state=farm.logistics,day=rules.dayNumber(farm.dayClock);
+  const total=cargo=>Object.values(cargo||{}).reduce((a,b)=>a+b,0);
+  const breakdown=cargo=>Object.entries(cargo).map(([id,n])=>safe(rules.CROPS[id]?.name||id)+" "+n).join(" · ");
+  const days=Object.entries(state.collectionDays||{}).filter(([date])=>Number(date)>=day-29).sort((a,b)=>Number(b[0])-Number(a[0]));
+  const trips=(state.collections||[]).filter(entry=>rules.dayNumber(entry.at)>=day-29);
+  return card("Tractor collection history",`<small>Today · ${Object.values(state.collectionDays?.[day]||{}).reduce((n,cargo)=>n+total(cargo),0)} items collected</small>
+   <small>Daily totals for the last 30 farm days; up to 400 recent field pickups. Records begin with this update.</small>
+   ${days.length?days.map(([date,fields])=>`<details ${Number(date)===day?"open":""}><summary>Day ${date} · ${Object.values(fields).reduce((n,cargo)=>n+total(cargo),0)} items</summary>
+    ${Object.entries(fields).map(([field,cargo])=>`<div class="workforce-slot"><strong>${safe(rules.FIELDS[field].name)} · ${total(cargo)}</strong><small>${breakdown(cargo)}</small></div>`).join("")}
+    <details><summary>Individual pickups</summary>${trips.filter(entry=>rules.dayNumber(entry.at)===Number(date)).map(entry=>`<div class="workforce-slot"><strong>${ops.clock(farm,entry.at).text} · ${safe(rules.FIELDS[entry.field].name)} · ${total(entry.cargo)} items</strong>
+     <small>${breakdown(entry.cargo)}</small><small>${safe(entry.receiving)} · ${entry.delegated?"Automatic collection":safe(ops.DRIVERS[entry.tier]?.name||"Contractor")} · Capacity ${entry.capacity}</small></div>`).join("")||"<small>Detailed pickups no longer retained for this day.</small>"}</details></details>`).join(""):"<small>No collections recorded yet.</small>"}`,"","collection-history");
+ }
  function renderLogistics(farm){
   const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm);
   const stock=Object.entries(state.warehouse).filter(([,count])=>count);
@@ -587,7 +600,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     `<small>Storage ${current?.capacity||0} → ${offer.next.capacity} · Units per employee ${current?.work||0} → ${offer.next.work} · Paid dispatch positions ${current?.staff||0} → ${offer.next.staff}</small>`+
      (offer.next.staff===3?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
    (current?button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
-  if(!current)return office;
+  if(!current)return office+collectionHistory(farm);
   const delegated=state.delegation;
   const roles=card("Field logistics",
    `<small>Fertilizer · ${delegated.fields} field applications · ${coin(delegated.spentFertilizer)} spent</small>
@@ -601,7 +614,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${button("logistics-target",id,"Save target")}</div>`).join("");
   const autoBody=logistics.autoTractor(farm),autoNext=logistics.autoTractorQuote(farm);
   const autoCard=card("Automatic tractor cargo",`<small>${safe(autoBody.name)} · ${autoBody.capacity} items per trip</small>`+(autoNext?change("Capacity per trip",autoBody.capacity,autoNext.capacity):"<small>Fully upgraded</small>"),autoNext?priced(farm,"auto-tractor-upgrade","",safe(autoNext.name)+" "+coin(autoNext.price),autoNext.price,autoNext.blockers):"");
-  return office+roles+autoCard+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
+  return office+roles+autoCard+collectionHistory(farm)+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
    `<details><summary>Pantry targets</summary>${targets}</details>`,
    button("logistics-policy","auto",state.auto?"Pause transfers":"Resume transfers")+
    button("logistics-policy","rare",state.rare?"Protect graded stock":"Allow graded stock for routine work")+
@@ -1262,7 +1275,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <small>${usage.purchased}h purchased · ${usage.used.toFixed(2)}h used · ${usage.remaining.toFixed(2)}h left</small>
     <small>${driver.trips||0} trips · About ${coin(ops.driverQuote(farm,driver.tier).hourly)} / productive hour</small>
     ${usage.needsExtension?button("end-driver","","End contract and forfeit "+usage.remaining.toFixed(2)+"h"):""}`:
-    "<small>Unused hours carry forward. Collection starts during the 09:00–17:00 field shift.</small>"}`)+options+
+    "<small>Unused hours carry forward. Collection starts during the 09:00–17:00 field shift.</small>"}`)+options+collectionHistory(farm)+
    (rules.ownsCarrier(farm,4)?card(tractor.name||"Farm tractor",tractor.next?`
      ${travelImprovement>0?`<small>${travelImprovement}% less time on the same route</small>`:""}
      ${change("Load animation",seconds(motion.loadAnimation),seconds(nextMotion.loadAnimation))}
