@@ -187,7 +187,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
     entry.append(name,make("td",null,`${row.stock} / ${market.stockCapacity(farm)}${lowStock(row)?" · Low":""}${detail?" · "+detail:""}`),make("td",null,String(row.requested)),balance);
     const stored=farm.production.reserve[row.crop]||0;
     if(stored){
-     const release=make("button","secondary",`Stock from reserve (${stored})`);
+     const note=make("small",null,`Reserve: ${stored} · Staff restock automatically`);
+     name.append(note);
+     const release=make("button","secondary",`Manual restock (${stored})`);
      release.type="button";
      release.disabled=!market.stockRoom(farm,row.crop);
      release.addEventListener("click",()=>{
@@ -195,7 +197,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
       if(result.ok)onChange(result);
       showMessage(result.message);render();
      });
-     name.append(release);
+     const manual=make("details");
+     manual.append(make("summary",null,"Manual override"),release);
+     name.append(manual);
     }
     return entry;
    }));
