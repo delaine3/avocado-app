@@ -457,11 +457,15 @@ function create(rules){
  }
  function topics(farm,key){
   const site=department(key),civic=key.startsWith("civic:")?rules.neighborhood.SERVICES[key.slice(6)]:null;
-  if(civic)return [civic.skill,"customers"];
-  if(key.startsWith("reserve:"))return ["customers","animals","equipment","crops","logistics","health","education","retail","safety","supervision"];
-  return [...(site==="bakery"?(key==="bakery:baker"?["safety","allergens","customers"]:["customers","safety"]):site==="market"?["customers","logistics"]:site==="logistics"?["logistics","equipment"]:
-   ["dairy","coop"].includes(site)?["animals","equipment","health"]:site||key==="bakery:processor"?["equipment"]:
-   key==="hauler"?["logistics","equipment"]:["crops","logistics"]),"supervision"];
+  const current=civic?[civic.skill,"customers"]:
+   key.startsWith("reserve:")?["customers","animals","equipment","crops","logistics","health","education","retail","safety","supervision"]:
+   [...(site==="bakery"?(key==="bakery:baker"?["safety","allergens","customers"]:["customers","safety"]):site==="market"?["customers","logistics"]:site==="logistics"?["logistics","equipment"]:
+    ["dairy","coop"].includes(site)?["animals","equipment","health"]:site||key==="bakery:processor"?["equipment"]:
+    key==="hauler"?["logistics","equipment"]:["crops","logistics"]),"supervision"];
+  // Players may deliberately build qualifications beyond an employee's present post.
+  // These are the transferable farm skills used by other departments and coverage roles.
+  const cross=["customers","safety","allergens","equipment","animals","crops","logistics","supervision"];
+  return [...new Set([...current,...cross])];
  }
  function levels(raw){
   return Object.fromEntries(Object.entries(raw||{}).filter(([key,value])=>
@@ -575,10 +579,9 @@ function create(rules){
    "Unlocks training for licensed bakery recipes":topic==="equipment"&&/^(reserve:|bakery:(dairy|coop))/.test(key)?
    "Unlocks product training at installed workshops":"");
   const supervision=shift===undefined&&topic==="supervision"&&Boolean(department(key))&&!supervisorLevel(farm,key);
-  return {level,limit,current,next,qualification,cross,foundation,supervision,price:Math.round((650+row.spec.dailyWage*3)*(1+level*.7)),duration,study,
-   blockers:[level>=limit?"Fully trained":"",
-    level<limit&&!qualification&&!supervision&&!foundation&&!cross.length&&["speed","risk","foodRisk"].every(metric=>current[metric]===next[metric])?"No further measured benefit for this employee":"",
-    ...trainingBlockers(farm,key,duration,shift)].filter(Boolean)};
+  const measuredBenefit=!["speed","risk","foodRisk"].every(metric=>current[metric]===next[metric]);
+  return {level,limit,current,next,qualification,cross,foundation,supervision,measuredBenefit,price:Math.round((650+row.spec.dailyWage*3)*(1+level*.7)),duration,study,
+   blockers:[level>=limit?"Fully trained":"",...trainingBlockers(farm,key,duration,shift)].filter(Boolean)};
  }
  function trainTopic(farm,key,topic,shift){
   const quote=topicQuote(farm,key,topic,shift);
@@ -2253,9 +2256,8 @@ function create(rules){
   const bakery=root.SunpatchBakery,formula=bakery.PROCESSING[id],recipe=bakery.RECIPES[id];
   if(qualifiedProducts(farm,row.key).includes(id))return null;
   const skills=person(farm,row.key).levels||{};
-  const eligible=recipe?farm.bakery.licenses[id]&&skills.safety&&/^(reserve:|bakery:counter$)/.test(row.key):
-   formula&&farm.bakery.factories[formula.facility].tier&&skills.equipment&&
-   /^(reserve:|bakery:(dairy|coop|processor|.*Operator))/.test(row.key);
+  const eligible=recipe?farm.bakery.licenses[id]&&skills.safety&&!row.key.startsWith("civic:"):
+   formula&&farm.bakery.factories[formula.facility].tier&&skills.equipment&&!row.key.startsWith("civic:");
   if(!eligible)return null;
   const {price,duration:base}=bakery.productTrainingTerms(id);
   const duration=recipe?bakeryTrainingTime(farm,row.key,base):base;
