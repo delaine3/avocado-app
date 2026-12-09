@@ -23,7 +23,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},holding:{},feed:{},standards:{},staged:{},delegated:{},alerts:{},
+ return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},reserveLevel:0,holding:{},feed:{},standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -215,7 +215,26 @@ function create(rules){
   farm.production.routing[pen]=route;
   return ok("Routing saved.");
  }
- const reserveCapacity=240;
+ const RESERVE_TIERS=[
+  {name:"Farm reserve",capacity:240,price:0,beds:0},
+  {name:"Expanded reserve",capacity:600,price:12000,beds:18},
+  {name:"Produce warehouse",capacity:1200,price:30000,beds:30},
+  {name:"Estate reserve",capacity:2400,price:65000,beds:42},
+  {name:"Estate cold reserve",capacity:4800,price:125000,beds:48}
+ ];
+ function reserveCapacity(farm){return (RESERVE_TIERS[farm.production.reserveLevel]||RESERVE_TIERS[0]).capacity;}
+ function reserveQuote(farm){
+  const next=RESERVE_TIERS[(farm.production.reserveLevel||0)+1];
+  return next?{...next,...rules.affordability(farm,next.price,farm.unlocked<next.beds?["Open "+next.beds+" beds first"]:[])}:null;
+ }
+ function upgradeReserve(farm){
+  const q=reserveQuote(farm);
+  if(!q)return fail("Reserve is fully expanded.");
+  if(!q.ok)return fail(q.blockers.join(" · ")||q.shortfall+" gold short");
+  rules.recordCoins(farm,-q.price,"expenses",{category:"otherExpense",label:q.name});
+  farm.production.reserveLevel=(farm.production.reserveLevel||0)+1;
+  return ok(q.name+" opened · "+q.capacity+" units per product.");
+ }
  function splitPlan(count,storageRoom,marketRoom,storageFirst=false,destination="split"){
   count=Math.min(count,storageRoom+marketRoom);
   const half=Math.floor(count/2)+Number(storageFirst&&count%2===1);
@@ -226,7 +245,7 @@ function create(rules){
   return {storage,market,next:destination==="split"&&count%2===1&&storageRoom>=half&&marketRoom>=count-half?!storageFirst:storageFirst};
  }
  function outputRooms(farm,id,storage="pantry",reserveJobs=true){
-  let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity:(specs()?.pantryCapacity(farm)||0))-
+  let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity(farm):(specs()?.pantryCapacity(farm)||0))-
    (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0));
   let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
    (specs()?.heldIngredient(farm,"market",id)||0));
@@ -263,7 +282,7 @@ function create(rules){
   const pen=location.startsWith("pen:")?location.slice(4):"";
   if(pen&&({milk:"dairy",eggs:"coop"})[id]!==pen)return null;
   const capacity=pen?specs().livestockInfo(farm,pen).tier?.capacity||0:
-   location==="reserve"?reserveCapacity:location==="pantry"?specs()?.pantryCapacity(farm)||0:root.SunpatchMarket?.stockCapacity(farm,id)||0;
+   location==="reserve"?reserveCapacity(farm):location==="pantry"?specs()?.pantryCapacity(farm)||0:root.SunpatchMarket?.stockCapacity(farm,id)||0;
   const room=pen?0:location==="market"?outputRooms(farm,id).market:outputRooms(farm,id,location).storage;
   return {count:stock(farm,location)?.[id]||0,capacity,room};
  }
@@ -474,8 +493,9 @@ function create(rules){
  function normalize(raw,farm){
   if(!raw||typeof raw!=="object")return;
   const state=farm.production;
-  for(const id of [...Object.keys(PRODUCTS),...Object.keys(rules.CROPS)]){
-   const count=integer(raw.reserve?.[id],240);
+  state.reserveLevel=integer(raw.reserveLevel,RESERVE_TIERS.length-1);
+  for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)]){
+   const count=integer(raw.reserve?.[id],Math.max(reserveCapacity(farm),integer(raw.reserve?.[id],4800)));
    if(count)state.reserve[id]=count;
    const holding=integer(raw.holding?.[id],1000000);
    if(holding)state.holding[id]=holding;
@@ -526,7 +546,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;
