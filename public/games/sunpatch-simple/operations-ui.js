@@ -1225,19 +1225,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    </article>`;
   }).join("");
  }
- function renderRental(farm){
-  const rental=ops.tractorRental(farm);
-  const expires=until=>`Day ${rules.dayNumber(until)} at ${ops.clock(farm,until).text}`;
-  const remaining=rental?.remaining?Math.ceil(rental.remaining*1440/rules.WORKER_DAY_MS):0;
-  const status=remaining?`Rental ends ${expires(rental.until)} · ${Math.floor(remaining/60)}h ${remaining%60}m left`:
-   rental?.returning?"Rental expired. Deliver or unload the current cargo before returning the tractor.":"Rent a tractor to drive yourself.";
-  return card("Tractor rental",`<small>${status}</small><small>Available funds: ${coin(farm.coins)}. Driver contracts are separate.</small>`)+
-   ops.RENTAL_HOURS.map(hours=>{
-    const quote=ops.rentalQuote(farm,hours),period=hours>24?hours/24+" days":hours+" hours";
-    return card(period,`<small>Total ${coin(quote.price)} · Due ${expires(quote.until)}</small>`,
-     priced(farm,"rent-tractor",hours,(remaining?"Extend by ":"Rent for ")+period,quote.price,quote.blockers));
-   }).join("");
- }
+ function renderRental(farm){return renderTransport(farm);}
  function renderTransport(farm){
   const tractor=ops.tractor(farm),body=ops.cargoBody(farm),cargo=ops.CARGO_BODIES[farm.operations.cargoBody+1],active=ops.driverActive(farm),driver=farm.operations.driver;
   const motion=ops.tractorMotion(farm);
@@ -1249,14 +1237,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const travelImprovement=Math.round(100*(1-motion.travelSpeed/nextMotion.travelSpeed));
   const hired=active?ops.DRIVERS[driver.tier]||ops.DRIVERS.commercial:null;
   const usage=ops.driverUsage(farm);
-  const options=(active?(usage.needsExtension?[driver.tier]:[]):Object.keys(ops.DRIVERS)).map(id=>{
+  const options=(active?[driver.tier]:Object.keys(ops.DRIVERS)).map(id=>{
    const tier=ops.driverQuote(farm,id);
    return card(tier.name,`<small>${tier.capacity} per trip · up to ${tier.fields} field${tier.fields===1?"":"s"} per run</small>`,
     ops.SERVICE_HOURS.map(hours=>{
      const quote=ops.driverQuote(farm,id,hours);
-     return priced(farm,"driver",id+"|"+hours,`${active?"Add ":""}${hours}h ${coin(quote.price)}`,quote.price,
+     return priced(farm,"driver",id+"|"+hours,`${active?"Add ":"Book "}${hours}h ${coin(quote.price)}`,quote.price,
       farm.unlocked<tier.beds?[`Beds ${farm.unlocked} / ${tier.beds}`]:[]);
-    }).join("")+`<small>About ${coin(tier.hourly)} per productive game-hour</small>`,id);
+    }).join("")+`<small>Productive collection hours only · longer bookings include a discount</small>`,id);
   }).join("");
   const waiting=ops.driverQuote(farm,"local");
   const cargoRisk=business.accidentExposure(farm,"vehicle");
@@ -1265,8 +1253,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const carriers=rules.CARRIERS.map((carrier,id)=>rules.ownsCarrier(farm,id)?
    button("carrier",id,carrier.name+(farm.carrier===id?" · In use":!rules.carrierUsable(farm,id)?" · Unavailable":""),farm.carrier===id||!rules.carrierUsable(farm,id)):"").join("");
   const rental=ops.tractorRental(farm),minutes=rental?Math.ceil(rental.remaining*1440/rules.WORKER_DAY_MS):0;
-  return (!rules.ownsCarrier(farm,4)?card("Tractor rental",`<small>${minutes?`${Math.floor(minutes/60)}h ${minutes%60}m remaining`:rental?.returning?"Expired · deliver or unload remaining cargo":"Drive a rented tractor. No driver included."}</small>`,
-   button("alert","rental",minutes?"Extend rental":"Rental durations")+(minutes&&farm.carrier!==4?button("carrier",4,"Use rented tractor",!rules.carrierUsable(farm,4)):"")):"")+shiftHoursCard(farm,"hauler")+card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
+  return (rental?card("Existing tractor rental",`<small>${minutes?`${Math.floor(minutes/60)}h ${minutes%60}m remaining`:rental.returning?"Expired · deliver or unload remaining cargo":"Rental ended"}</small>`,
+   minutes&&farm.carrier!==4?button("carrier",4,"Use rented tractor",!rules.carrierUsable(farm,4)):""):"")+shiftHoursCard(farm,"hauler")+card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
    ${uninsured?`<small>Uninsured loaded cargo · ${coin(cargoRisk.cargo)} · ${button("alert","finance|estate-vehicle","View cover")}</small>`:""}
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
@@ -1757,7 +1745,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
-  if(op==="rent-tractor")result=ops.rentTractor(farm,Number(value));
+  if(op==="rent-tractor")result={ok:false,message:"Self-drive rentals are no longer offered. Book a collection contractor in Transport."};
   if(op==="driver"){const [id,hours]=value.split("|");result=ops.hireDriver(farm,id,Number(hours));}
   if(op==="end-driver")result=ops.endDriver(farm);
   if(op==="carrier")result=rules.selectCarrier(farm,Number(value));
