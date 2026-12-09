@@ -6,29 +6,61 @@ const stockStage={
  strawberryJam:"jar",blueberryJam:"jar",marshmallow:"twist",fruitGummies:"fruit-assortment",truffles:"decorated-truffle"
 };
 const stockIcon=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+".webp";
-let loading;
-function load(){
- return loading??=fetch(path+"manifest.json").then(async response=>{
-  if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
-  const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
-  async function decode(record){
-   const image=new Image();
-   image.src=path+record.file;
-   await image.decode();
-   if(image.naturalWidth!==record.width||image.naturalHeight!==record.height)throw Error("Unexpected artwork size: "+record.file);
-   return {...record,image};
-  }
-  const sprites={},scene={};
-  await Promise.all([
-   ...IDS.map(async id=>{
+let preparing,revision=0;
+function prepare(){
+ return preparing??=(async()=>{
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+  try{
+   const response=await fetch(path+"manifest.json",{signal:controller.signal});
+   if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
+   const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
+   const record=item=>({...item,image:null,status:"idle",promise:null});
+   const sprites={},scene={};
+   for(const id of IDS){
     const stages=manifest.families[id];
     if(stages?.length!==RADII.length||stages.some((item,index)=>item.stage!==index))throw Error("Missing artwork stages: "+id);
-    sprites[id]=await Promise.all(stages.map(decode));
-   }),
-   ...Object.entries(manifest.scene).map(async ([id,record])=>{scene[id]=await decode(record);})
-  ]);
-  return {sprites,scene};
- }).catch(error=>{loading=null;throw error;});
+    sprites[id]=stages.map(record);
+   }
+   for(const [id,item] of Object.entries(manifest.scene))scene[id]=record(item);
+   if(!scene.table||!scene.background)throw Error("Missing confectionery scene");
+   return {sprites,scene};
+  }finally{clearTimeout(timer);}
+ })().catch(error=>{preparing=null;throw error;});
+}
+// Browser load events are sufficient for drawing. Do not gate gameplay on image.decode(),
+// which may remain pending on some devices. Each image is independently recoverable.
+function request(record){
+ if(record.promise)return record.promise;
+ const image=record.image=new Image();
+ record.status="loading";
+ record.promise=new Promise(resolve=>{
+  let settled=false;
+  const finish=ok=>{
+   if(settled)return;
+   settled=true;clearTimeout(timer);image.onload=null;image.onerror=null;
+   record.status=ok?"ready":"error";revision++;resolve(ok);
+  };
+  const timer=setTimeout(()=>finish(false),15000);
+  image.onload=()=>finish(image.naturalWidth===record.width&&image.naturalHeight===record.height);
+  image.onerror=()=>finish(false);
+  image.src=path+record.file;
+ });
+ return record.promise;
+}
+function records(assets){return [...Object.values(assets.scene),...Object.values(assets.sprites).flat()];}
+function retry(assets){
+ for(const record of records(assets))if(record.status==="error"){
+  record.status="idle";record.image=null;record.promise=null;
+ }
+ revision++;
+}
+function failed(assets){return records(assets).some(record=>record.status==="error");}
+// Full loading remains available for asset verification; the interactive room uses prepare().
+async function load(){
+ const assets=await prepare();
+ const results=await Promise.all(records(assets).map(request));
+ if(results.some(ok=>!ok))throw Error("One or more confectionery images could not load");
+ return assets;
 }
 // Inner rail extents in the supplied table. The rounded corners are traced by the artwork.
 // The mapping preserves straight shot lines through the tapered tray at any viewport size.
@@ -45,7 +77,7 @@ function unproject(x,y){
  const half=tray.lower/(1+strength*(1-v));
  return {x:.5+(x-.5)/(2*half),y:v};
 }
-const api={path,stockIcon,load,project,unproject,tray};
+const api={path,stockIcon,load,prepare,request,retry,failed,revision:()=>revision,project,unproject,tray};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectioneryArt=api;
 })(typeof window==="undefined"?globalThis:window);

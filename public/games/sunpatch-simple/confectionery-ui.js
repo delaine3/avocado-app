@@ -8,7 +8,9 @@ const make=(tag,className="",text="")=>Object.assign(document.createElement(tag)
 const money=new Intl.NumberFormat();
 function icon(assets,id,level=0){
  const el=make("img","confection-icon");
- el.alt="";el.draggable=false;el.src=assets.sprites[id][level].image.src;
+ const data=assets.sprites[id][level];
+ art.request(data);
+ el.alt="";el.draggable=false;el.src=art.path+data.file;
  return el;
 }
 
@@ -44,7 +46,7 @@ function mount({host,getFarm,onChange}){
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
- let assets=null,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
+ let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
  const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
  function showTotals(){
@@ -52,17 +54,27 @@ function mount({host,getFarm,onChange}){
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
+ function syncArtwork(){
+  if(!assets)return;
+  const table=assets.scene.table,element=find(".confection-board-art");
+  art.request(table);
+  if(table.status==="ready"&&!element.getAttribute("src"))element.src=table.image.src;
+  retry.hidden=!art.failed(assets);
+ }
+ const boardImage=find(".confection-board-art");
+ boardImage.addEventListener("load",()=>{redraw=true;});
+ boardImage.addEventListener("error",()=>{redraw=true;});
  async function preload(){
-  retry.hidden=true;say("Preparing the confectionery…");
+  retry.hidden=true;
+  if(!assets)say("Opening the confectionery…");
   try{
-   assets=await art.load();
-   find(".confection-board-art").src=assets.scene.table.image.src;
-   host.parentElement.parentElement.style.setProperty("--confection-shop",`url("${assets.scene.background.image.src}")`);
+   if(assets)art.retry(assets);else assets=await art.prepare();
+   syncArtwork();
    host.dataset.artwork="ready";lastUI="";redraw=true;
    if(visible)refresh();
   }catch(error){
    console.warn("Confectionery artwork could not be loaded",error);
-   if(visible){say("Confectionery artwork unavailable.");retry.hidden=false;}
+   if(visible){say("Could not open artwork. Tap Retry artwork.");retry.hidden=false;}
   }
  }
  retry.addEventListener("click",preload);
@@ -73,6 +85,16 @@ function mount({host,getFarm,onChange}){
  function sprite(family,level,x,y,r,pop=0){
   const data=assets.sprites[family][level],p=screen(x,y+r*.38);
   const diameter=(screen(x+r,y).x-screen(x-r,y).x)*(1.12+pop);
+  art.request(data);
+  if(data.status!=="ready"){
+   // Temporary playable token, replaced automatically by the original HD sprite.
+   const radius=Math.max(3,diameter*.43);
+   ctx.save();ctx.fillStyle=FAMILIES[family].color;ctx.strokeStyle="#fff3da";ctx.lineWidth=2;
+   ctx.beginPath();ctx.arc(p.x,p.y-radius,radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.fillStyle="#392418";ctx.font="bold "+Math.max(10,radius*.8)+"px system-ui";
+   ctx.textAlign="center";ctx.fillText(String(level+1),p.x,p.y-radius*.7);ctx.restore();
+   return;
+  }
   const scale=diameter/Math.max(data.contentWidth,data.contentHeight),w=data.width*scale,h=data.height*scale;
   ctx.drawImage(data.image,p.x-w*data.contactAnchor[0],p.y-h*data.contactAnchor[1],w,h);
  }
@@ -151,6 +173,12 @@ function mount({host,getFarm,onChange}){
   if(!assets||!width||!height)return;
   redraw=false;
   ctx.setTransform(canvas.width/width,0,0,canvas.height/height,0,0);ctx.clearRect(0,0,width,height);
+  if(!boardImage.complete||!boardImage.naturalWidth){
+   // A usable table while the illustrated tray is still downloading.
+   const corners=[[0,0],[W,0],[W,H],[0,H]].map(([x,y])=>screen(x,y));
+   ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();
+   ctx.fillStyle="#d9a16b";ctx.fill();ctx.strokeStyle="#87502c";ctx.lineWidth=8;ctx.stroke();
+  }
   const farm=getFarm(),b=game.board(farm),id=game.family(farm);
   drawnPieces=b.pieces.length;
   function line(points){
@@ -208,6 +236,7 @@ function mount({host,getFarm,onChange}){
   frame=0;if(!visible)return;
   const elapsed=last?Math.min(.08,(now-last)/1000):0;last=now;
   if(!assets){frame=requestAnimationFrame(tick);return;}
+  if(artRevision!==art.revision()){artRevision=art.revision();syncArtwork();redraw=true;}
   acc+=elapsed;
   const farm=getFarm(),pieces=game.board(farm).pieces,moving=pieces.some(p=>p.vx||p.vy);
   const animated=sparks.length>0;
