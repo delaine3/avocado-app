@@ -1402,6 +1402,26 @@ function create(rules){
    state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),cursor:bound(driver.cursor,rules.FIELDS.length-1),
     started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
   }
+  if(state.driver.phase==="hauling"&&Array.isArray(driver?.loads)){
+   let remaining=10000;
+   state.driver.loads=[];
+   for(const load of driver.loads.slice(0,rules.FIELDS.length)){
+    if(!Number.isInteger(load?.field)||!rules.fieldOpened(farm,load.field))continue;
+    const lots={};
+    for(const [id,lot] of Object.entries(load.lots||{})){
+     if(!Object.hasOwn(rules.CROPS,id))continue;
+     const valid={};
+     for(const grade of rules.production.GRADES){
+      const count=Math.min(remaining,bound(lot?.[grade],10000));
+      if(count){valid[grade]=count;remaining-=count;}
+     }
+     if(Object.keys(valid).length)lots[id]=valid;
+    }
+    if(Object.keys(lots).length)state.driver.loads.push({field:load.field,lots});
+   }
+   state.driver.loadCapacity=bound(driver.loadCapacity,10000)||Math.max(1,10000-remaining);
+   state.driver.unloading=driver.unloading===true;
+  }
   for(const {key,worker} of roster(farm)){
    const saved=raw?.staff?.[key];
    if(saved&&worker.hired){
@@ -1645,7 +1665,7 @@ function create(rules){
   const current=driver.phase?Math.max(0,Math.min(farm.dayClock,driver.arrival)-driver.started):0;
   const used=Math.min(total,(driver.used||0)+current),remaining=Math.max(0,total-used);
   const tier=DRIVERS[driver.tier],needsExtension=Boolean(!driver.phase&&remaining>0&&remaining<(tier?.travel+tier?.rest));
-  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
+  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
    (clock(farm).index&&!rules.FIELDS.some((_,index)=>opening(farm,"field:"+index).open)?"Paused until field shift at 09:00":"Waiting for a deliverable load");
   return {purchased:driver.hours||0,used:used/gameHour,remaining:remaining/gameHour,status,needsExtension};
  }
@@ -1666,6 +1686,58 @@ function create(rules){
   const driver=farm.operations.driver;
   driver.hours=0;driver.used=0;
   return success("Contract closed. The small remaining allowance was forfeited.");
+ }
+ function driverCargo(farm){
+  const cargo={};
+  for(const load of farm.operations.driver.loads||[])for(const [id,lot] of Object.entries(load.lots)){
+   cargo[id]=(cargo[id]||0)+rules.production.sum(lot);
+  }
+  return cargo;
+ }
+ function pickDriverCargo(farm,fields,capacity){
+  const production=rules.production,loads=[];
+  let remaining=capacity;
+  for(const field of fields){
+   if(remaining<=0)break;
+   const stock=farm.crates[field].cargo,lots={};
+   for(const [id,count] of Object.entries(stock)){
+    const qty=Math.min(count,remaining);
+    if(!qty)continue;
+    lots[id]=production.take(farm,"crate:"+field,id,qty);
+    stock[id]-=qty;if(!stock[id])delete stock[id];
+    remaining-=qty;
+   }
+   if(Object.keys(lots).length)loads.push({field,lots});
+  }
+  return loads;
+ }
+ function unloadDriverCargo(farm,driver){
+  const production=rules.production,market=root.SunpatchMarket,open=market.openForTrade(farm);
+  const receiving=open?"Market / farm reserve":"After-hours delivery bay";
+  let moved=0;
+  for(const load of driver.loads){
+   const cargo={};
+   for(const [id,lot] of Object.entries(load.lots)){
+    const available=production.sum(lot);
+    const take=qty=>{
+     const portion=production.allocate(lot,qty);
+     for(const [grade,n] of Object.entries(portion)){lot[grade]-=n;if(!lot[grade])delete lot[grade];}
+     return portion;
+    };
+    let count=0;
+    if(open)count=production.distribute(farm,id,available,take,"reserve").count;
+    else{
+     const stock=farm.production.holding;
+     count=Math.min(available,Math.max(0,market.stockCapacity(farm)-(stock[id]||0)));
+     if(count){production.add(farm,"holding",id,take(count));stock[id]=(stock[id]||0)+count;}
+    }
+    if(count){cargo[id]=count;moved+=count;}
+    if(!production.sum(lot))delete load.lots[id];
+   }
+   if(Object.keys(cargo).length)rules.logistics.recordCollection(farm,{field:load.field,cargo,capacity:driver.loadCapacity,receiving,tier:driver.tier,delegated:!!driver.delegated});
+  }
+  driver.loads=driver.loads.filter(load=>Object.keys(load.lots).length);
+  return moved;
  }
  function tickDriver(farm,deliver,canDeliver=(farm,field)=>root.SunpatchMarket.canDeliverCrate(farm,field)){
   const driver=farm.operations.driver;
@@ -1688,9 +1760,26 @@ function create(rules){
      leg("returning",tier.rest,arrived);
      return true;
     }
+    driver.loads=pickDriverCargo(farm,[driver.field,...candidates().filter(index=>index!==driver.field).slice(0,tier.fields-1)],capacity);
+    driver.loadCapacity=capacity;
+    driver.unloading=false;
+    if(!driver.loads.length){delete driver.loads;delete driver.loadCapacity;leg("returning",tier.rest,arrived);return true;}
     leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
     if(driver.arrival<=now)return tickDriver(farm,deliver,canDeliver);
    }else if(driver.phase==="hauling"){
+    // Old saves may have started a haul before cargo was represented explicitly.
+    if(Array.isArray(driver.loads)){
+     const wasWaiting=driver.unloading;
+     driver.unloading=true;driver.started=arrived;
+     const amount=unloadDriverCargo(farm,driver);
+     if(amount&&driver.delegated)farm.logistics.delegation.delivered+=amount;
+     if(driver.loads.length)return Boolean(amount)||!wasWaiting;
+     delete driver.loads;delete driver.loadCapacity;delete driver.unloading;
+     driver.trips++;
+     const delayed=amount>0&&rules.business.recordTask(farm,"driver",{value:amount*20});
+     leg("returning",tier.rest,Math.max(arrived,now)+(delayed?4000:0));
+     return true;
+    }
     const collect=(field,limit)=>{
      const before={...farm.crates[field].cargo};
      const receiving=root.SunpatchMarket?.openForTrade(farm)?"Market / farm reserve":"After-hours delivery bay";
@@ -2653,7 +2742,7 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,SCHEDULES,RESERVE,RELIEF_OFFICES,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,decideRequest,promotionInfo,wellbeing,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverCapacity,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverCapacity,driverCargo,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial,CARGO_BODIES};
