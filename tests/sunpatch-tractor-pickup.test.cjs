@@ -1,0 +1,54 @@
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const rules=require("../public/games/sunpatch-simple/core");
+const market=require("../public/games/sunpatch-simple/market-core");
+const bakery=require("../public/games/sunpatch-simple/bakery-core");
+const ops=rules.operations,prod=rules.production;
+function farm(){
+ const s=rules.initial();
+ Object.assign(s,{unlocked:48,coins:1000000,market:market.initial(),bakery:bakery.initial(),farmhouse:6});
+ s.market.tier=2;s.logistics.tier=1;s.logistics.autoTractor=4;
+ s.crates[0]={level:6,cargo:{carrot:192}};
+ prod.add(s,"crate:0","carrot",{organic:192});
+ assert.ok(ops.hireDriver(s,"local",24).ok);
+ assert.ok(ops.tickDriver(s,market.deliverCrate));
+ s.dayClock=s.operations.driver.arrival;
+ assert.ok(ops.tickDriver(s,market.deliverCrate));
+ return s;
+}
+test("pickup frees the field crate before delivery and saved cargo retains grade",()=>{
+ const s=farm();
+ assert.equal(rules.crateCount(s,0),12);
+ assert.equal(ops.driverCargo(s).carrot,180);
+ assert.equal(s.market.stock.carrot||0,0);
+ assert.equal(s.production.reserve.carrot||0,0);
+ const t=rules.normalize(JSON.parse(JSON.stringify(s)));
+ assert.equal(rules.crateCount(t,0),12);
+ assert.equal(ops.driverCargo(t).carrot,180);
+ t.dayClock=t.operations.driver.arrival;
+ assert.ok(ops.tickDriver(t,market.deliverCrate));
+ assert.equal(t.market.stock.carrot+t.production.reserve.carrot,180);
+ assert.equal(prod.grades(t,"market","carrot").organic+prod.grades(t,"reserve","carrot").organic,180);
+ assert.equal(t.logistics.collections[0].cargo.carrot,180);
+ assert.deepEqual(ops.driverCargo(t),{});
+});
+test("full receiving storage retains cargo until space opens",()=>{
+ let s=farm();
+ s.market.stock.carrot=market.stockCapacity(s);
+ s.production.reserve.carrot=prod.reserveCapacity(s);
+ s.dayClock=s.operations.driver.arrival;
+ assert.ok(ops.tickDriver(s,market.deliverCrate));
+ assert.equal(ops.driverCargo(s).carrot,180);
+ assert.equal(s.operations.driver.unloading,true);
+ const used=s.operations.driver.used;
+ s=rules.normalize(JSON.parse(JSON.stringify(s)));
+ assert.equal(ops.driverCargo(s).carrot,180);
+ s.dayClock+=1000;
+ assert.equal(ops.tickDriver(s,market.deliverCrate),false);
+ assert.equal(s.operations.driver.used,used);
+ s.market.stock.carrot-=180;
+ assert.ok(ops.tickDriver(s,market.deliverCrate));
+ assert.deepEqual(ops.driverCargo(s),{});
+ assert.equal(s.market.stock.carrot,market.stockCapacity(s));
+ assert.equal(s.logistics.collections[0].cargo.carrot,180);
+});
