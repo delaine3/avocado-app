@@ -599,7 +599,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const targets=Object.entries(state.policy).map(([id,value])=>
    `<div data-item="dispatch:${id}"><label>${resource(id)} ${safe(production.product(id).name)} <input type="number" min="0" max="250" value="${value}" aria-label="${safe(production.product(id).name)} pantry target"></label>
     ${button("logistics-target",id,"Save target")}</div>`).join("");
-  return office+roles+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
+  const autoBody=logistics.autoTractor(farm),autoNext=logistics.autoTractorQuote(farm);
+  const autoCard=card("Automatic tractor cargo",`<small>${safe(autoBody.name)} · ${autoBody.capacity} items per trip</small>`+(autoNext?change("Capacity per trip",autoBody.capacity,autoNext.capacity):"<small>Fully upgraded</small>"),autoNext?priced(farm,"auto-tractor-upgrade","",safe(autoNext.name)+" "+coin(autoNext.price),autoNext.price,autoNext.blockers):"");
+  return office+roles+autoCard+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
    `<details><summary>Pantry targets</summary>${targets}</details>`,
    button("logistics-policy","auto",state.auto?"Pause transfers":"Resume transfers")+
    button("logistics-policy","rare",state.rare?"Protect graded stock":"Allow graded stock for routine work")+
@@ -1742,6 +1744,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="cultivate")result=rules.improveCultivation(farm,Number(value));
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
+  if(op==="auto-tractor-upgrade")result=rules.logistics.upgradeAutoTractor(farm);
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
   if(op==="rent-tractor")result={ok:false,message:"Self-drive rentals are no longer offered. Book a collection contractor in Transport."};
   if(op==="driver"){const [id,hours]=value.split("|");result=ops.hireDriver(farm,id,Number(hours));}
