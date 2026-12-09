@@ -107,11 +107,13 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="confectionery-table" hidden></section><section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <section class="confectionery-table" hidden></section><section class="production-worktop"></section><div data-confection-stock hidden><label>Confection <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work";
+ const stockChoice=dialog.querySelector("[data-confection-product]");
+ for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
  const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
  dialog.addEventListener("close",()=>merge.hide());
  function renderAnimals(farm){
@@ -156,8 +158,8 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   const parts={mill:["Wheat store","Hopper","Millstones","Sifter","Flour sacks"],
    sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
    creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
-   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"],chocolateFactory:["Cacao & sugar store","Roaster hopper","Roast & grind","Tempering vessel","Chocolate bars"]}[mode];
-  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?"Roasting & tempering":"Grinding":"Idle";
+   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"],chocolateFactory:["Ingredient store","Batch preparation","Confectionery equipment","Finishing vessel","Finished goods"]}[mode];
+  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?(id==="chocolate"?"Roasting & tempering":"Making "+bakery.INGREDIENTS[id].name):"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
    site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
    bakery.processingBlock(farm,id,destination)?.reason].filter(Boolean);
@@ -197,6 +199,8 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":"Work station";
   dialog.querySelector("[data-production=takeover]").hidden=playing||manual||view==="stock";
   dialog.querySelector(".confectionery-table").hidden=!playing;
+  dialog.querySelector("[data-confection-stock]").hidden=!confection||view!=="stock";
+  if(confection&&view==="stock")stockChoice.value=product;
   if(playing)merge.show();else merge.hide();
   for(const pane of ["work","stock","batch"])dialog.querySelector("[data-production="+pane+"-view]").setAttribute("aria-pressed",String(view===pane));
   work.hidden=playing||view==="stock";
@@ -233,6 +237,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
+  if(event.target===stockChoice){product=stockChoice.value;render();return;}
   if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
  dialog.addEventListener("click",event=>{
