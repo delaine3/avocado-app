@@ -2,6 +2,7 @@
 (function(root){
 "use strict";
 const logisticsModule=root.SunpatchLogistics||require("./logistics-core.js");
+const confectioneryModule=root.SunpatchConfectionery||require("./confectionery-core.js");
 const juiceModule=root.SunpatchJuicery||require("./juicery-core.js");
 const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
@@ -183,7 +184,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -508,6 +509,7 @@ function normalize(raw,now=Date.now(),onStage){
   s.bakery=root.SunpatchBakery?.normalize(raw.bakery)??null;
   if(previousVersion>=20)s.juicery=juicery.restore(raw.juicery);
   if(previousVersion>=21)s.logistics=logistics.restore(raw.logistics);
+  s.confectionery=confectioneryModule.normalize(raw.confectionery);
   for(let field=0;field<FIELDS.length&&fieldOpened(s,field);field++){
    s.irrigation[field]=finite(raw.irrigation?.[field],0,IRRIGATION.length-1,0);
    s.cultivation[field]=finite(raw.cultivation?.[field],0,CULTIVATION.length-1,0);
@@ -1301,6 +1303,7 @@ const production=api.production=productionModule.create(api);
 const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
 const logistics=api.logistics=logisticsModule.create(api);
+api.confectionery=confectioneryModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);

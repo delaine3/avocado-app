@@ -6,7 +6,7 @@ const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
 const livestock=["coop","dairy"],workshops={chocolateFactory:"chocolate",mill:"flour",sugarworks:"sugar",creamery:"cream",gristmill:"cornmeal"};
-const names={chocolateFactory:"Chocolate factory",coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
+const names={chocolateFactory:"Confectionery Works",coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
 const seconds=window.SunpatchPolish.seconds;
 function action(id,label,disabled=false){
  return `<button type="button" data-production="${id}" ${disabled?"disabled":""}>${label}</button>`;
@@ -100,17 +100,22 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
   <h2 id="productionTitle"></h2></div><nav class="station-actions" aria-label="Workstation views">
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
+  <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
   <button type="button" data-production="staff">Staffing</button>
   <button type="button" data-production="service">Service</button>
   <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="production-worktop"></section><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <section class="confectionery-table" hidden></section><section class="production-worktop"></section><div data-confection-stock hidden><label>Confection <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work";
+ const stockChoice=dialog.querySelector("[data-confection-product]");
+ for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
+ const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
+ dialog.addEventListener("close",()=>merge.hide());
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
@@ -153,8 +158,8 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   const parts={mill:["Wheat store","Hopper","Millstones","Sifter","Flour sacks"],
    sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
    creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
-   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"],chocolateFactory:["Cacao & sugar store","Roaster hopper","Roast & grind","Tempering vessel","Chocolate bars"]}[mode];
-  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?"Roasting & tempering":"Grinding":"Idle";
+   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"],chocolateFactory:["Ingredient store","Batch preparation","Confectionery equipment","Finishing vessel","Finished goods"]}[mode];
+  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?(id==="chocolate"?"Roasting & tempering":"Making "+bakery.INGREDIENTS[id].name):"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
    site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
    bakery.processingBlock(farm,id,destination)?.reason].filter(Boolean);
@@ -178,6 +183,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
    ${station(parts[4],icon(job?.product||id,62)+guarded(farm,"collect","Collect",collection),"production-receptacle")}
    </div>
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
+   ${mode==="chocolateFactory"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
 </p>
    ${mode==="creamery"?`<p>${bakery.staffName(farm,"creamOperator")} · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
@@ -188,15 +194,23 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  function render(){
   if(!dialog.open)return;
   const farm=getFarm();
-  dialog.querySelector("[data-production=takeover]").hidden=manual||view!=="work";
-  for(const pane of ["work","stock"])dialog.querySelector("[data-production="+pane+"-view]").setAttribute("aria-pressed",String(view===pane));
-  work.hidden=view!=="work";
+  const confection=mode==="chocolateFactory",playing=confection&&view==="work";
+  dialog.querySelector("[data-production=batch-view]").hidden=!confection;
+  dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":"Work station";
+  dialog.querySelector("[data-production=takeover]").hidden=playing||manual||view==="stock";
+  dialog.querySelector(".confectionery-table").hidden=!playing;
+  dialog.querySelector("[data-confection-stock]").hidden=!confection||view!=="stock";
+  if(confection&&view==="stock")stockChoice.value=product;
+  if(playing)merge.show();else merge.hide();
+  for(const pane of ["work","stock","batch"])dialog.querySelector("[data-production="+pane+"-view]").setAttribute("aria-pressed",String(view===pane));
+  work.hidden=playing||view==="stock";
   work.inert=!manual;
   const pen=livestock.includes(mode),job=pen?null:farm.bakery.factories[mode]?.jobs[0];
   const productId=pen?bakery.LIVESTOCK[mode].product:product;
-  inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
+  if(view==="stock")inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
    job?.product===productId?job.count:bakery.factoryQuote(farm,productId).count,job?.product===productId?job:null);
   dialog.querySelector(".stock-inventory").hidden=view!=="stock";
+  if(playing)return;
   const html=livestock.includes(mode)?renderAnimals(farm):renderFactory(farm);
   if(html===previous){
    const meter=work.querySelector("progress");
@@ -223,13 +237,14 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
+  if(event.target===stockChoice){product=stockChoice.value;render();return;}
   if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-production]");
   if(!button||button.disabled)return;
   const verb=button.dataset.production,farm=getFarm();
-  if(verb==="work-view"||verb==="stock-view"){
+  if(["work-view","stock-view","batch-view"].includes(verb)){
    view=verb.slice(0,-5);
    dialog.querySelector(".inventory-scroll").scrollTop=0;
    render();
@@ -280,7 +295,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   if(dialog.open||document.querySelector("dialog[open]")||!Object.hasOwn(names,id))return false;
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
-  view=pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
+  view=id==="chocolateFactory"&&directed&&pane==="work"?"batch":pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
   mode=id;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
@@ -294,7 +309,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   resetInput();dialog.showModal();render();
   return true;
  }
- return {open,render,isOpen:()=>dialog.open,active:()=>dialog.open&&manual?mode:"",close:()=>{if(dialog.open)dialog.close();}};
+ return {open,render,isOpen:()=>dialog.open,active:()=>dialog.open&&manual&&!(mode==="chocolateFactory"&&view==="work")?mode:"",close:()=>{merge.hide();if(dialog.open)dialog.close();}};
 }
 window.SunpatchProductionUI={mount,mountInventory};
 })();

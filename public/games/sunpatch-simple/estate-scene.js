@@ -6,7 +6,7 @@
  const FONT="Trebuchet MS,system-ui,sans-serif";
  const MOTION=window.matchMedia("(prefers-reduced-motion: reduce)");
  const factories={
-  chocolateFactory:{field:7,x:4940,y:778,title:"Chocolate works",tone:0x75482f},
+  chocolateFactory:{field:7,x:4940,y:778,title:"Confectionery",tone:0x75482f},
   mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
   sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
   gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
@@ -24,12 +24,18 @@
   "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
  ]);
 
+ const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
+ function candyPath(id){const row=window.SunpatchConfectionery.IDS.indexOf(id);return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="96 ${row*48} 48 48"><image href="${window.SunpatchConfectioneryAtlas}" width="240" height="384"/></svg>`);}
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
- function resourcePath(id){return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");}
+ function resourcePath(id){
+  const dessert=["cornCustard","pineappleTart"].indexOf(id);
+  if(dessert>=0&&window.SunpatchDessertAtlas)return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="${dessert*72} 0 72 72"><image href="${window.SunpatchDessertAtlas}" width="144" height="72"/></svg>`);
+  return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");
+ }
  function icon(id,size=24){
-  if(!iconNames.has(id))return null;
+  if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
-  image.src=id==="gold"?path+"gold_coin.webp":resourcePath(id);
+  image.src=candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   image.width=size;image.height=size;image.alt="";
   image.setAttribute("aria-hidden","true");
   image.className="estate-icon";image.dataset.resource=id;image.draggable=false;
@@ -43,6 +49,7 @@
  function produceFrame(crop){return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?undefined:crop==="carrot"?7:crop+"-produce";}
  function preload(scene){
   scene.load.image("chocolate-factory-building",path+"chocolate-factory.svg");
+  for(const id of window.SunpatchConfectionery.IDS)scene.load.image("estate-resource-"+id,candyPath(id));
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
   iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,resourcePath(id));});
  }
