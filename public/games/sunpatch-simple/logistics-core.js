@@ -69,7 +69,6 @@ function create(rules){
   if(!offer||!offer.ok)return {ok:false,message:offer?.blockers.join(" · ")||(offer?.shortfall?offer.shortfall+" gold short":"Automatic tractor capacity is fully upgraded.")};
   rules.recordCoins(farm,-offer.price,"expenses",{category:"otherExpense",label:offer.name});
   farm.logistics.autoTractor++;
-  if(farm.operations.driver.delegated&&ops.driverActive(farm))farm.operations.driver.autoCapacity=offer.capacity;
   return {ok:true,message:offer.name+" fitted · automatic collection now holds "+offer.capacity+" per trip."};
  }
  function recordCollection(farm,{field,cargo,capacity,receiving,tier,delegated}){
@@ -251,11 +250,10 @@ function create(rules){
   if(!deliverable)return {issue:"No receiving capacity for "+waiting.map(field=>field.name).join(", ")+". Free Market or holding space."};
   const current=farm.operations.driver;
   const upgrade=ops.driverActive(farm)?[current.tier]:Object.keys(ops.DRIVERS);
-  const automatic=autoTractor(farm);
   const options=upgrade.flatMap(id=>ops.SERVICE_HOURS.map(hours=>{
    const base=ops.driverQuote(farm,id,hours);
    if(!base||base.beds>farm.unlocked)return null;
-   const q={...base,capacity:automatic.capacity,throughput:base.trips*automatic.capacity};
+   const q=base;
    let left=q.throughput,value=0;
    for(const line of fills){
     const qty=Math.min(left,line.qty);
@@ -298,7 +296,6 @@ function create(rules){
    const booking=freightOption(farm);
    if(booking.id&&ops.hireDriver(farm,booking.id,booking.hours).ok){
     farm.operations.driver.delegated=true;
-    farm.operations.driver.autoCapacity=booking.q.capacity;
     farm.logistics.freight=booking.field;
     state.spentFreight+=booking.q.price;changed=true;
     const action="Booked "+booking.q.name+" · "+booking.hours+"h · "+booking.q.price+" gold";
