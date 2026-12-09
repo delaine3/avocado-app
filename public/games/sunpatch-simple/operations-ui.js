@@ -691,7 +691,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      <div class="relief-actions">${button("relief-find",key,"Find shifts")}
       ${button("alert","training|"+key,"Training",false,"secondary")}
       ${button("alert","workforce|"+key,"Employee",false,"secondary")}
-      ${lazyDetails("relief-schedule:"+key,"Schedule",()()=>scheduleControls(farm,key),target===key)}</div></li>`;
+      ${lazyDetails("relief-schedule:"+key,"Schedule",()=>scheduleControls(farm,key),target===key)}</div></li>`;
    }).join("")}</ul>${matches.length?"":"<p>"+(search?"No names match this search.":"No relief employees hired yet.")+"</p>"}`;
  }
  function renderCoverage(farm){
@@ -1628,7 +1628,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
   if(op==="relief-reset"){preferredRelief="";render(true);return;}
   if(op==="relief-find"){
-   preferredRelief=value;coveragePlace="";coverageShift=String(ops.reliefShift(farm,value));coverageMissing=true;
+   preferredRelief=value;coveragePlace="";coverageShift="";coverageMissing=true;
    selectedShift="";select("coverage");return;
   }
   if(op==="shift-open"||op==="shift-jump"){
