@@ -599,7 +599,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const targets=Object.entries(state.policy).map(([id,value])=>
    `<div data-item="dispatch:${id}"><label>${resource(id)} ${safe(production.product(id).name)} <input type="number" min="0" max="250" value="${value}" aria-label="${safe(production.product(id).name)} pantry target"></label>
     ${button("logistics-target",id,"Save target")}</div>`).join("");
-  return office+roles+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
+  const autoBody=logistics.autoTractor(farm),autoNext=logistics.autoTractorQuote(farm);
+  const autoCard=card("Automatic tractor cargo",`<small>${safe(autoBody.name)} · ${autoBody.capacity} items per trip</small>`+(autoNext?change("Capacity per trip",autoBody.capacity,autoNext.capacity):"<small>Fully upgraded</small>"),autoNext?priced(farm,"auto-tractor-upgrade","",safe(autoNext.name)+" "+coin(autoNext.price),autoNext.price,autoNext.blockers):"");
+  return office+roles+autoCard+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
    `<details><summary>Pantry targets</summary>${targets}</details>`,
    button("logistics-policy","auto",state.auto?"Pause transfers":"Resume transfers")+
    button("logistics-policy","rare",state.rare?"Protect graded stock":"Allow graded stock for routine work")+
@@ -1198,7 +1200,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <p class="field-status">${statusLabel}</p>
     <details class="field-crew-hours"><summary>Staff shifts · ${ops.opening(farm,"field:"+index).label}</summary>${shiftHoursCard(farm,"field:"+index)}</details>
     <small>Crop previews apply at the next watering. Growing and ready crops keep their yield and timing.</small>
-    <section><h4>Cultivation</h4>${next?list(rows(current,upgraded))+previewNotice+workTimes+
+    <section><h4>Cultivation</h4>${next?`<small>Preview keeps the current ${blend?activeDose?.name||"fertilizer":"no-fertilizer"} setup while comparing ${tier.name} → ${next.name}.</small>`+list(rows(current,upgraded))+previewNotice+workTimes+
      change("Harvest limit per worker action",tier.harvest||32,next.harvest||32)+
      change("Bed waterings per fertilizer application",selected.uses,ops.fertilizer(farm,index,selected.blend,farm.cultivation[index]+1).uses)+
      priced(farm,"cultivate",index,"Upgrade to "+next.name+" "+coin(next.price),next.price,rules.cultivationBlockers(farm,index)):
@@ -1213,7 +1215,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       priced(farm,"crate-upgrade",index,"Build "+(nextCrate.name||"larger crate")+" "+coin(nextCrate.price),nextCrate.price,
       farm.unlocked<(nextCrate.beds||0)?["Open "+nextCrate.beds+" beds"]:[]):"<small>Cold collection depot · "+rules.crateCapacity(farm,index)+" produce</small>";
     })()}</section>
-    <section><h4>Fertilizer</h4>${choices}${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
+    <section><h4>Fertilizer</h4>${choices}<small>Preview compares no fertilizer → ${safe(selected.name)} at the current ${safe(tier.name)} tier.</small>${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
      <small>${selected.uses} bed waterings · ${coin(Math.round(selected.price/selected.uses*100)/100)} per watering if all doses are used · Expires at dawn on Day ${selected.expiresOn}</small>
      ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+selected.name+" "+coin(selected.price),selected.price,selected.blockers)}
      ${selected.blend==="organic"&&!production.certification(farm,"organic").active?secondary("standards|organic","Organic requirements"):""}
@@ -1742,6 +1744,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="cultivate")result=rules.improveCultivation(farm,Number(value));
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
+  if(op==="auto-tractor-upgrade")result=rules.logistics.upgradeAutoTractor(farm);
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
   if(op==="rent-tractor")result={ok:false,message:"Self-drive rentals are no longer offered. Book a collection contractor in Transport."};
   if(op==="driver"){const [id,hours]=value.split("|");result=ops.hireDriver(farm,id,Number(hours));}

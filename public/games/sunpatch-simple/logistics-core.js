@@ -8,8 +8,15 @@ const TIERS=[null,
  {name:"Handling warehouse",price:73000,capacity:650,work:44,interval:6600,staff:2},
  {name:"Estate cold warehouse",price:162000,capacity:1400,work:82,interval:4700,staff:3}];
 const STAPLES={flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
+const AUTO_TRACTOR_BODIES=[
+ {name:"Standard automatic tractor bed",capacity:18,price:0,beds:0},
+ {name:"Extended automatic tractor bed",capacity:36,price:6500,beds:18},
+ {name:"High-sided automatic tractor bed",capacity:72,price:14500,beds:30},
+ {name:"Estate automatic tractor body",capacity:120,price:29000,beds:42},
+ {name:"High-capacity automatic tractor body",capacity:180,price:52000,beds:48}
+];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
+const initial=()=>({tier:0,autoTractor:0,warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){
@@ -18,7 +25,7 @@ function create(rules){
  const tier=farm=>TIERS[farm.logistics.tier];
  function restore(raw){
   if(!raw||typeof raw!=="object")return initial();
-  const state=initial();state.tier=valid(raw.tier,TIERS.length-1);
+  const state=initial();state.tier=valid(raw.tier,TIERS.length-1);state.autoTractor=valid(raw.autoTractor,AUTO_TRACTOR_BODIES.length-1);
   for(const [id,count] of Object.entries(raw.warehouse||{}))if(production.product(id)&&valid(count,1000000))state.warehouse[id]=valid(count,1000000);
   for(const [id,amount] of Object.entries(raw.policy||{}))if(Object.hasOwn(STAPLES,id))state.policy[id]=valid(amount,250);
   for(const key of Object.keys(DELEGATES))state.delegation[key]=raw.delegation?.[key]!==false;
@@ -40,6 +47,21 @@ function create(rules){
   if(!offer||!offer.ok)return {ok:false,message:offer?.blockers.join(" · ")||(offer?.shortfall?offer.shortfall+" gold short":"Storage is fully expanded.")};
   rules.recordCoins(farm,-offer.next.price,"expenses",{label:offer.next.name});farm.logistics.tier++;
   return {ok:true,message:offer.next.name+" opened."};
+ }
+ function autoTractor(farm){return AUTO_TRACTOR_BODIES[farm.logistics.autoTractor||0];}
+ function autoTractorQuote(farm){
+  const next=AUTO_TRACTOR_BODIES[(farm.logistics.autoTractor||0)+1];
+  if(!next)return null;
+  const blockers=[!farm.logistics.tier?"Build the dispatch office first":"",farm.unlocked<next.beds?"Open "+next.beds+" beds first":""].filter(Boolean);
+  return {...next,...rules.affordability(farm,next.price,blockers)};
+ }
+ function upgradeAutoTractor(farm){
+  const offer=autoTractorQuote(farm);
+  if(!offer||!offer.ok)return {ok:false,message:offer?.blockers.join(" · ")||(offer?.shortfall?offer.shortfall+" gold short":"Automatic tractor capacity is fully upgraded.")};
+  rules.recordCoins(farm,-offer.price,"expenses",{category:"otherExpense",label:offer.name});
+  farm.logistics.autoTractor++;
+  if(farm.operations.driver.delegated&&ops.driverActive(farm))farm.operations.driver.autoCapacity=offer.capacity;
+  return {ok:true,message:offer.name+" fitted · automatic collection now holds "+offer.capacity+" per trip."};
  }
  function room(farm){return Math.max(0,(tier(farm)?.capacity||0)-total(farm.logistics.warehouse));}
  function configure(farm,settings){
@@ -209,9 +231,11 @@ function create(rules){
   if(!deliverable)return {issue:"No receiving capacity for "+waiting.map(field=>field.name).join(", ")+". Free Market or holding space."};
   const current=farm.operations.driver;
   const upgrade=ops.driverActive(farm)?[current.tier]:Object.keys(ops.DRIVERS);
+  const automatic=autoTractor(farm);
   const options=upgrade.flatMap(id=>ops.SERVICE_HOURS.map(hours=>{
-   const q=ops.driverQuote(farm,id,hours);
-   if(!q||q.beds>farm.unlocked)return null;
+   const base=ops.driverQuote(farm,id,hours);
+   if(!base||base.beds>farm.unlocked)return null;
+   const q={...base,capacity:automatic.capacity,throughput:base.trips*automatic.capacity};
    let left=q.throughput,value=0;
    for(const line of fills){
     const qty=Math.min(left,line.qty);
@@ -254,6 +278,7 @@ function create(rules){
    const booking=freightOption(farm);
    if(booking.id&&ops.hireDriver(farm,booking.id,booking.hours).ok){
     farm.operations.driver.delegated=true;
+    farm.operations.driver.autoCapacity=booking.q.capacity;
     farm.logistics.freight=booking.field;
     state.spentFreight+=booking.q.price;changed=true;
     const action="Booked "+booking.q.name+" · "+booking.hours+"h · "+booking.q.price+" gold";
@@ -342,9 +367,9 @@ function create(rules){
   }
   return entries;
  }
- return {tier,restore,quote,upgrade,room,configure,claim,frame,tick,reports,onDuty,fieldFeed,freightOption,oversee};
+ return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,room,configure,claim,frame,tick,reports,onDuty,fieldFeed,freightOption,oversee};
 }
-const api={STAFF,DELEGATES,KEY,TIERS,STAPLES,initial,create};
+const api={STAFF,DELEGATES,KEY,TIERS,STAPLES,AUTO_TRACTOR_BODIES,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchLogistics=api;
 })(typeof window==="undefined"?globalThis:window);

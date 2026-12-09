@@ -1400,7 +1400,7 @@ function create(rules){
    const phase=field<0?"":legacy?"loading":["loading","hauling","returning"].includes(driver.phase)?driver.phase:"";
    const arrival=phase?bound(driver.arrival,1e12):0;
    state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),
-    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true}:{})};
+    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
   }
   for(const {key,worker} of roster(farm)){
    const saved=raw?.staff?.[key];
@@ -1665,7 +1665,7 @@ function create(rules){
  function tickDriver(farm,deliver,canDeliver=(farm,field)=>root.SunpatchMarket.canDeliverCrate(farm,field)){
   const driver=farm.operations.driver;
   if(!driverActive(farm)||farm.dayClock<driver.arrival)return false;
-  const tier=DRIVERS[driver.tier],now=Math.floor(farm.dayClock);
+  const tier=DRIVERS[driver.tier],capacity=driver.delegated&&driver.autoCapacity?driver.autoCapacity:tier.capacity,now=Math.floor(farm.dayClock);
   const candidates=()=>rules.FIELDS.map((_,index)=>index).filter(index=>
    opening(farm,"field:"+index).open&&rules.crateCount(farm,index)>0&&canDeliver(farm,index)).sort((a,b)=>{
     const priority=farm.logistics?.auto&&farm.logistics.freight;
@@ -1685,9 +1685,9 @@ function create(rules){
     leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
     if(driver.arrival<=now)return tickDriver(farm,deliver,canDeliver);
    }else if(driver.phase==="hauling"){
-    let amount=deliver(farm,driver.field,tier.capacity);
+    let amount=deliver(farm,driver.field,capacity);
     for(const field of candidates().filter(index=>index!==driver.field).slice(0,tier.fields-1)){
-     if(amount<tier.capacity)amount+=deliver(farm,field,tier.capacity-amount);
+     if(amount<capacity)amount+=deliver(farm,field,capacity-amount);
     }
     const delayed=amount>0&&rules.business.recordTask(farm,"driver",{value:amount*20});
     if(amount){
