@@ -949,10 +949,12 @@ class LittleFarm extends Phaser.Scene{
   this.parkedVehicle=this.add.image(0,0,"carry","wheelbarrow-park")
    .setScale(FARMER_SCALE).setVisible(false);
   this.contractVehicle=this.add.image(0,0,"carry","tractor-park").setOrigin(.5,1).setScale(.39).setTint(0xf4cd9a).setVisible(false);
-  this.contractSign=this.add.text(0,0,"🚜",{fontSize:"25px",stroke:"#654c2f",strokeThickness:4}).setOrigin(.5).setVisible(false);
+  this.contractSign=this.add.text(0,0,"",{fontSize:"12px",fontStyle:"bold",color:"#ffffff",backgroundColor:"#315a42",padding:{x:5,y:3}}).setOrigin(.5).setVisible(false);
+  this.contractShadow=this.add.ellipse(0,0,90,14,0x405d2f,.22).setVisible(false);
   this.parkedShadow=this.add.ellipse(0,0,110,18,0x405d2f,.18).setVisible(false);
   const cargoSprites=()=>Array.from({length:3},()=>this.add.image(0,0,"carrotArt",7)
    .setOrigin(.5,.9).setVisible(false));
+  this.contractCargo=cargoSprites();
   this.vehicleCargo=cargoSprites();
   this.handCargo=cargoSprites();
   this.handBasket=this.add.image(0,0,"carrotArt","small-basket-front").setOrigin(.5,0).setVisible(false);
@@ -2323,15 +2325,38 @@ class LittleFarm extends Phaser.Scene{
  drawContract(){
   const driver=state.operations.driver,field=driver.field;
   const show=ops.driverActive(state)&&field>=0;
-  this.contractVehicle.setVisible(show);this.contractSign.setVisible(show);
+  this.contractVehicle.setVisible(show);this.contractSign.setVisible(show);this.contractShadow.setVisible(show);
+  this.contractCargo.forEach(item=>item.setVisible(false));
   if(!show)return;
-  const gate=FIELD_TRANSIT[field].lane;
-  const phaseProgress=Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
-  const progress=driver.phase==="returning"?1-phaseProgress:driver.phase==="hauling"?.35+phaseProgress*.65:phaseProgress*.35;
-  const x=Phaser.Math.Linear(gate.x,MARKET_VEHICLE_BAY.x,Math.max(0,(progress-.18)/.82));
-  const y=progress<.18?Phaser.Math.Linear(gate.y,533,progress/.18):533;
-  this.contractVehicle.setPosition(x,y).setDepth(y+2).setFlipX(true);
-  this.contractSign.setPosition(x,y-55).setDepth(y+3);
+  const bay=FIELD_TRANSIT[field].bay,gate=FIELD_TRANSIT[field].lane;
+  const p=Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
+  const loading=driver.phase==="loading",returning=driver.phase==="returning";
+  const points=returning?[MARKET_VEHICLE_BAY,{x:MARKET_VEHICLE_BAY.x,y:gate.y},gate,bay]:
+   loading?[gate,bay]:[bay,gate,{x:MARKET_VEHICLE_BAY.x,y:gate.y},MARKET_VEHICLE_BAY];
+  const fraction=loading?Math.min(1,p/.65):p;
+  const distances=points.slice(1).map((point,i)=>Math.hypot(point.x-points[i].x,point.y-points[i].y));
+  let left=fraction*distances.reduce((a,b)=>a+b,0),i=0;
+  while(i<distances.length-1&&left>distances[i]){left-=distances[i];i++;}
+  const a=points[i],b=points[i+1],t=distances[i]?left/distances[i]:1;
+  const x=Phaser.Math.Linear(a.x,b.x,t),y=Phaser.Math.Linear(a.y,b.y,t),dx=b.x-a.x,dy=b.y-a.y;
+  const stationary=loading&&p>=.65,view=stationary?"park":rules.facing(dx,dy,"side");
+  const capacity=driver.delegated&&driver.autoCapacity?driver.autoCapacity:(ops.DRIVERS[driver.tier]?.capacity||18);
+  const cargo={};let quantity=0;
+  if(!returning&&(!loading||stationary)){
+   const allowance=loading?Math.floor(capacity*(p-.65)/.35):capacity;
+   for(const [crop,n] of Object.entries(state.crates[field].cargo)){
+    const take=Math.min(n,allowance-quantity);if(take>0){cargo[crop]=take;quantity+=take;}
+   }
+  }
+  const scale=.53+Math.min(4,state.logistics.autoTractor||0)*(driver.delegated?.035:0);
+  const frame=stationary?"tractor-park":"tractor-empty-"+view;
+  const bounce=stationary||MOTION.matches?0:Math.sin(this.time.now/68)*1.5;
+  this.contractVehicle.setFrame(frame).setOrigin(.5,1-CARRY_FRAME_PADDING/this.contractVehicle.frame.height)
+   .setScale(scale,scale*(1-bounce*.009)).setTint(driver.delegated?0xd1e9b8:0xf4cd9a).setFlipX(dx<0).setPosition(x,y+bounce).setDepth(y+2);
+  this.contractShadow.setPosition(x,y-3).setDepth(y-1).setScale(scale*1.6,1);
+  if(quantity)this.drawCargo(this.contractCargo,this.cargoSpot("tractor",this.contractVehicle,view),cargo,quantity,capacity,y+3);
+  this.contractSign.setText((stationary?"Loading":returning?"Returning":loading?"To field":"Delivering")+" · "+(returning?"empty":quantity+"/"+capacity))
+   .setPosition(x,y-this.contractVehicle.displayHeight*.85-9).setDepth(y+5);
  }
  update(t,delta){
   if(gameFailed)return;
