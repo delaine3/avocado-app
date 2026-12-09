@@ -1,0 +1,26 @@
+{
+  "project": "Sunpatch Farm Juicery Visual Redesign",
+  "files": [
+    {
+      "source": "sunpatch_farm_juicery_puzzle.png",
+      "archive_path": "reference/sunpatch_farm_juicery_puzzle.png",
+      "purpose": "visual reference for full implemented gameplay look"
+    },
+    {
+      "source": "sunlit_orchard_juicery_workshop.png",
+      "archive_path": "background/sunlit_orchard_juicery_workshop.png",
+      "purpose": "background environment art"
+    },
+    {
+      "source": "sunlit_blue_juicery_worktable.png",
+      "archive_path": "table/sunlit_blue_juicery_worktable.png",
+      "purpose": "transparent worktable / countertop asset"
+    }
+  ],
+  "notes": [
+    "Keep existing juicery mechanics and puzzle logic.",
+    "Silent gameplay only: no sound effects, music, or sound toggle.",
+    "Use the full gameplay concept as visual reference, but do not flatten it into the final UI.",
+    "Use the separate background and table assets in the implementation."
+  ]
+}

@@ -70,24 +70,6 @@
 .artisan-fruit small,.artisan-receipt small {display:block;}
 .artisan-policy-row {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:5px 0;border-bottom:1px solid #dce1c8;}
 .artisan-policy-row b {min-width:80px;}
-.juice-dialog.artisan-playing {max-width:780px;background:#f5f6da;}
-.artisan-playing .juice-header {background:#f5f6da;}
-.artisan-playing .juice-header nav,.artisan-playing .sunpatch-dialog-bar h2,.artisan-playing .sunpatch-dialog-bar :is(.sunpatch-shift-strip),.artisan-playing .juice-response {display:none!important;}
-.artisan-playing .juice-content {padding:0;overflow:auto;}
-.artisan-workshop {
- position:relative;isolation:isolate;overflow:hidden;min-height:410px;
- border-radius:0 0 16px 16px;
- background:linear-gradient(180deg,#f6f8e466 0%,#fff3d424 50%,#fff8dd79 100%),
- url("/games/sunpatch-simple/sprites/artisan-press.webp") center 63% / cover;
- padding:10px 12px 9px;
-}
-.artisan-game-head {display:flex;justify-content:space-between;gap:5px;align-items:center;margin:0 auto 9px;max-width:620px;}
-.artisan-game-head>span {display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;background:#fbffebef;color:#24432a;border-radius:22px;padding:5px 9px;box-shadow:0 3px 9px #516a3f36;}
-.artisan-game-head small {font-size:.68rem;color:#466347;}
-.artisan-glasses {
- position:relative;display:grid;grid-template-columns:repeat(var(--columns),minmax(44px,1fr));gap:10px 5px;
- max-width:620px;margin:0 auto;padding:4px 1px 7px;
-}
 .artisan-glasses canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;}
 .farm-dialog.juice-dialog .artisan-glasses .artisan-vessel,
 .farm-dialog.juice-dialog .artisan-glasses .artisan-vessel:is(:hover,:disabled,[aria-pressed="true"]) {
@@ -95,24 +77,11 @@
  border-radius:15px;position:relative;z-index:3;touch-action:manipulation;
 }
 .artisan-glasses .artisan-vessel:focus-visible {outline:3px solid #265b51;outline-offset:-3px;}
-.artisan-toast {min-height:1.15em;margin:2px auto 4px;max-width:625px;text-align:center;font-size:.79rem;font-weight:750;color:#294630;}
-.artisan-game-actions {max-width:625px;margin:auto;display:flex;gap:5px;flex-wrap:wrap;justify-content:center;align-items:center;}
-.artisan-game-actions details {background:#f7fbe6e8;border-radius:14px;padding:6px 9px;}
-.artisan-game-actions summary {font-size:.8rem;font-weight:750;cursor:pointer;}
 .artisan-receipt {text-align:center;background:radial-gradient(ellipse,#fffbdc,#d7e8aa);}
 .artisan-stars {letter-spacing:.35em;color:#567e34;font-size:1.8rem;}
 .artisan-bottles {display:flex;justify-content:center;gap:4px;}
 .artisan-receipt p {margin:8px;}
 .artisan-receipt h3 {font-size:1.35rem;margin:0;}
-@media(max-width:500px) {
- .artisan-workshop {padding-inline:7px;min-height:370px;}
- .artisan-game-head {margin-bottom:2px;}
- .artisan-game-head>span {padding:4px 6px;font-size:.78rem;}
- .artisan-game-head img {width:26px;height:26px;}
- .artisan-glasses {gap:4px 2px;}
- .artisan-game-actions button:not(.artisan-vessel) {padding-inline:7px;font-size:.75rem;}
-}
-
 .juice-dialog[open] {
  height:min(750px,calc(100dvh - max(22px,env(safe-area-inset-top)) - max(18px,env(safe-area-inset-bottom))));
 }
@@ -124,7 +93,109 @@
 .artisan-receipt .artisan-options {justify-content:center;}
 .farm-dialog.juice-dialog .artisan-vessel {outline:none;appearance:none;-webkit-tap-highlight-color:transparent;}
 .farm-dialog.juice-dialog .artisan-vessel:focus-visible:not([aria-pressed="true"]) {outline:2px dotted #52714a;outline-offset:-6px;}
-.artisan-playing .juice-view {min-height:100%;display:flex;}
-.artisan-playing .artisan-workshop {flex:1;display:flex;flex-direction:column;justify-content:center;}
-.artisan-game-head,.artisan-glasses,.artisan-toast,.artisan-game-actions {width:100%;}
-.artisan-game-actions {margin:8px auto 0;}
+/* The artwork is behind the existing bottle canvas and real touch controls. */
+.farm-dialog.juice-dialog.artisan-playing[open] {
+ inset:var(--sunpatch-view-top,0px) var(--sunpatch-view-right,0px) var(--sunpatch-view-bottom,0px) var(--sunpatch-view-left,0px);
+ margin:0;max-inline-size:none;max-block-size:none;
+ inline-size:var(--sunpatch-view-width,100vw);block-size:var(--sunpatch-view-height,100dvh);
+ border:0;border-radius:0;
+ background:#865137 var(--artisan-workshop-image) center 49% / cover no-repeat;
+}
+.artisan-playing .juice-header {
+ border:0;background:none;
+ padding:calc(env(safe-area-inset-top,0px) + 5px) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));
+}
+.juice-dialog.artisan-playing .juice-header nav,.artisan-playing .sunpatch-shift-strip button,.artisan-playing .juice-response {display:none;}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar {
+ background:none;min-height:54px;
+ grid-template-columns:44px minmax(0,1fr) auto auto;
+ grid-template-rows:auto;
+}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar h2 {
+ justify-self:start;padding:7px clamp(10px,2.6vw,23px);border:2px solid #f5bd70;border-radius:14px 14px 20px 20px;
+ background:linear-gradient(#98471f,#653019);box-shadow:0 2px 5px #52290c84;
+ color:#fff2c8;text-shadow:0 1px 1px #602c0e;font:700 clamp(1.25rem,3.6vw,2rem)/1.1 Georgia,serif;
+}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar > #farmWallet,
+.juice-dialog.artisan-playing .sunpatch-dialog-bar > .sunpatch-shift-strip {
+ background:#62361f;border:1px solid #ffd385;color:#fff4cc;border-radius:24px;padding-inline:8px;
+ box-shadow:0 2px 3px #542a1a8a;white-space:nowrap;
+}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar > .sunpatch-shift-strip {grid-column:3;grid-row:1;min-height:0;padding-block:3px;}
+.juice-dialog.artisan-playing .sunpatch-dialog-bar > #walletDelta {position:absolute;right:2px;top:100%;grid-column:4;}
+.juice-dialog.artisan-playing [data-press=close] {
+ padding:0;line-height:1;font-size:1.55rem;border-radius:14px;
+}
+.juice-dialog.artisan-playing .juice-content {overflow:clip;padding:0;scrollbar-gutter:auto;}
+.artisan-playing .juice-view,.juice-dialog.artisan-playing .artisan-workshop {
+ position:relative;block-size:100%;min-height:0;padding:0;
+}
+.artisan-workshop {isolation:isolate;}
+.artisan-worktable {
+ position:absolute;inset:29% 0 auto;
+ width:min(100%,1050px);height:63%;object-fit:fill;margin:auto;
+ max-width:none;pointer-events:none;user-select:none;
+ filter:drop-shadow(0 8px 7px #522b2269);
+}
+.artisan-game-head {
+ position:absolute;top:4%;inset-inline:5%;z-index:3;
+ display:flex;justify-content:space-between;align-items:center;gap:6px;
+ width:min(90%,710px);margin-inline:auto;
+}
+.artisan-game-head > span,.artisan-playing .artisan-game-actions details,
+.juice-dialog.artisan-playing :is([data-press=close],.artisan-game-actions button) {
+ background:#fff0d3;color:#542e1e;
+ border:1px solid #b87645;box-shadow:0 0 0 2px #f9d597,0 3px 7px #6035195c;
+}
+.artisan-game-head > span {
+ display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 6px;
+ min-width:0;padding:5px 9px;border-radius:24px;
+ font-size:clamp(.75rem,2.2vw,1rem);line-height:1.13;
+}
+.artisan-game-head small {font-size:.75em;color:#644225;}
+.artisan-game-head .estate-icon {width:clamp(20px,4.8vw,37px);height:auto;}
+.artisan-glasses {
+ position:absolute;inset:22.4% 0 auto;
+ width:min(79%,790px);height:42.6%;margin-inline:auto;
+ display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));
+ grid-template-rows:repeat(2,minmax(0,1fr));
+}
+.farm-dialog.juice-dialog.artisan-playing .artisan-glasses .artisan-vessel {min-height:0;min-width:0;}
+.artisan-workshop-footer {
+ position:absolute;z-index:4;inset:auto max(8px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom,0px) + 5%) max(8px,env(safe-area-inset-left));
+ display:grid;justify-items:center;gap:9px;
+}
+.artisan-game-actions {display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap;}
+.juice-dialog.artisan-playing .artisan-game-actions button {padding:4px 10px;border-radius:14px;}
+.juice-dialog.artisan-playing .artisan-game-actions button:hover {background:#ffe1a5;color:#542e1e;}
+.juice-dialog.artisan-playing .artisan-game-actions button:disabled {background:#ece0ce;color:#705e50;box-shadow:0 0 0 2px #d9bd99;}
+.artisan-playing .artisan-game-actions details {position:relative;border-radius:14px;}
+.artisan-playing .artisan-game-actions summary {
+ min-height:43px;box-sizing:border-box;padding:11px 10px 7px;font-weight:750;cursor:pointer;
+}
+.artisan-batch-actions {
+ position:absolute;inset:auto 0 calc(100% + 9px) auto;display:grid;gap:8px;
+ width:max-content;max-width:min(260px,84vw);padding:9px;border-radius:12px;background:#fff0d3;
+ box-shadow:0 2px 8px #55251177;
+}
+.artisan-toast {
+ justify-self:center;max-width:100%;margin:0;min-height:1.5em;padding:3px 10px;
+ text-align:center;font-size:.79rem;font-weight:750;line-height:1.2;color:#fff3d6;
+ background:#603c24;border-radius:14px;
+}
+.artisan-toast:empty {visibility:hidden;}
+@media (orientation:landscape) {
+ .farm-dialog.juice-dialog.artisan-playing[open] {background-position:center 35%;}
+ .artisan-worktable {inset-block-start:21%;height:76%;width:min(87%,950px);}
+ .artisan-glasses {inset-block-start:17%;height:49%;width:min(66%,710px);}
+ .artisan-game-head {top:1.5%;}
+ .artisan-workshop-footer {inset-block-end:calc(env(safe-area-inset-bottom,0px) + 2%);}
+}
+@media (max-width:510px), (max-height:540px) {
+ .artisan-game-head > span {padding:4px 6px;}
+ .artisan-workshop-footer {gap:5px;}
+ .artisan-game-actions {gap:5px;}
+ .juice-dialog.artisan-playing .artisan-game-actions button,.artisan-playing .artisan-game-actions summary {
+  padding-inline:6px;font-size:.76rem;
+ }
+}
