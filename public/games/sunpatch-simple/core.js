@@ -361,9 +361,51 @@ function migrateDayClock(save){
  move(ops,"nextBreakdownAt",day);move(ops?.driver,"arrival",timer);
  return converted;
 }
+// The two replacement recipes retain their legacy IDs for licenses, finished stock and training.
+function migrateDessertIngredients(raw){
+ const bakery=raw.bakery;
+ if(!bakery||bakery.recipeRevision>=2)return raw;
+ const old={
+  cornCustard:[["market","corn",7],["pantry","flour",2],["pantry","sugar",2],["pantry","milk",3],["pantry","eggs",3]],
+  pineappleTart:[["market","pineapple",5],["pantry","flour",4],["pantry","sugar",3],["pantry","butter",2],["pantry","eggs",1]]
+ };
+ const prep=bakery.prep,holds=bakery.trade?.advance?.ingredients;
+ if(!old[prep?.recipe]&&!Object.keys(old).some(id=>holds?.[id]))return raw;
+ const copy=JSON.parse(JSON.stringify(raw)),state=copy.bakery;
+ const restore=(from,id,lot)=>{
+  if(!["market","pantry"].includes(from)||!Object.hasOwn(CROPS,id)&&!["flour","sugar","milk","eggs","butter","cream","cornmeal","chocolate"].includes(id))return;
+  const stock=from==="market"?(copy.market??={}).stock??={}:state.pantry??={};
+  for(const grade of ["standard","premium","certified","organic"]){
+   const n=lot?.[grade];if(!Number.isSafeInteger(n)||n<=0)continue;
+   stock[id]=(stock[id]||0)+n;
+   if(grade!=="standard"){
+    const pools=(((copy.production??={}).lots??={})[from]??={})[id]??={};
+    pools[grade]=(pools[grade]||0)+n;
+   }
+  }
+ };
+ if(old[prep?.recipe]){
+  for(const index of new Set(Array.isArray(prep.added)?prep.added:[])){
+   const input=old[prep.recipe][index];if(!input)continue;
+   const [from,id,qty]=input,lot=prep.lots?.[index];
+   const valid=lot&&["standard","premium","certified","organic"].reduce((n,g)=>n+(Number.isSafeInteger(lot[g])&&lot[g]>0?lot[g]:0),0)===qty;
+   restore(from,id,valid?lot:{standard:qty});
+  }
+  state.prep=null;
+ }
+ for(const id of Object.keys(old)){
+  const held=state.trade?.advance?.ingredients?.[id];
+  if(!held)continue;
+  for(const [from,items] of Object.entries(held))for(const [product,lot] of Object.entries(items||{}))restore(from,product,lot);
+  delete state.trade.advance.ingredients[id];
+ }
+ state.recipeRevision=2;
+ return copy;
+}
 function normalize(raw,now=Date.now(),onStage){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
+ raw=migrateDessertIngredients(raw);
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
  if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12){
   if(previousVersion<19)raw=migrateDayClock(raw);
