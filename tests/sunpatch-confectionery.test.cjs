@@ -132,3 +132,51 @@ test("older crowded tables restore pieces without creating free merges or invent
  assert.deepEqual(game.step(restored,1/60),[]);
  assert.equal(game.board(restored).earned,0);
 });
+
+test("first and terminal merges report and immediately credit real deposits",()=>{
+ const s=farm(),b=game.board(s),id="turkishDelight";
+ for(const level of [0,4]){
+  const before=[s.bakery.pantry[id]||0,s.market.stock[id]||0];
+  const piece=(id,x)=>({id,family:"turkishDelight",level,x,y:150,vx:0,vy:0});
+  b.pieces=[piece(900,190),piece(901,206)];
+  const [event]=game.step(s,1/60);
+  assert.deepEqual(event.deposit,{
+   pantry:(s.bakery.pantry[id]||0)-before[0],
+   market:(s.market.stock[id]||0)-before[1],
+   grade:level===0?"standard":"premium"
+  });
+  assert.equal(event.deposit.pantry+event.deposit.market,1);
+  assert.equal(b.pieces.length,level===0?1:0);
+ }
+});
+
+test("table projection tap coordinates follow the visible rails at both ends and through the interior",()=>{
+ const art=require("../public/games/sunpatch-simple/confectionery-art");
+ assert.ok(art.project(0,0).x>art.project(0,1).x);
+ assert.ok(art.project(1,0).x<art.project(1,1).x);
+ for(const x of [0,.13,.5,.83,1])for(const y of [0,.09,.41,.95,1]){
+  const p=art.project(x,y),q=art.unproject(p.x,p.y);
+  assert.ok(Math.abs(q.x-x)<1e-9&&Math.abs(q.y-y)<1e-9);
+ }
+});
+
+test("HD manifest covers every saved order product and all five stages",()=>{
+ const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+ const art=require("../public/games/sunpatch-simple/confectionery-art");
+ const base=path.join(__dirname,"../public",art.path),manifest=require(path.join(base,"manifest.json")),seen=new Set();
+ assert.equal(manifest.stageIndexBase,0);
+ assert.deepEqual(Object.keys(manifest.families).sort(),[...spec.IDS].sort());
+ for(const id of spec.IDS){
+  assert.equal(art.stockIcon(id),art.path+manifest.families[id][2].file);
+  assert.deepEqual(manifest.families[id].map(entry=>entry.stage),[0,1,2,3,4]);
+  for(const asset of manifest.families[id]){
+   assert.ok(asset.width>150&&asset.height>150);
+   const file=fs.readFileSync(path.join(base,asset.file));
+   assert.equal(file.toString("ascii",8,12),"WEBP");
+   const encoding=file.toString("ascii",12,16);
+   assert.ok(encoding==="VP8X"?file[20]&16:encoding==="VP8L"&&(file.readUInt32LE(21)&(1<<28)),"WebP includes transparency");
+   seen.add(crypto.createHash("sha256").update(file).digest("hex"));
+  }
+ }
+ assert.equal(seen.size,40);
+});

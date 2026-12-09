@@ -1,0 +1,556 @@
+{
+  "version": 3,
+  "stageIndexBase": 0,
+  "scene": {
+    "background": {
+      "file": "scene/shop-background.webp",
+      "width": 1448,
+      "height": 1086
+    },
+    "table": {
+      "file": "scene/playing-table.webp",
+      "width": 1426,
+      "height": 1086,
+      "note": "Trapezoidal perspective; derive play polygon from actual inner rim and use matching forward/inverse coordinate transforms."
+    }
+  },
+  "families": {
+    "turkishDelight": [
+      {
+        "stage": 0,
+        "label": "ruby rose cube",
+        "file": "sprites/turkishDelight/stage-00-ruby-rose-cube.webp",
+        "width": 292,
+        "height": 295,
+        "contentWidth": 276,
+        "contentHeight": 279,
+        "contactAnchor": [
+          0.5,
+          0.97288
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "powdered cube",
+        "file": "sprites/turkishDelight/stage-01-powdered-cube.webp",
+        "width": 297,
+        "height": 299,
+        "contentWidth": 281,
+        "contentHeight": 283,
+        "contactAnchor": [
+          0.5,
+          0.97324
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "pistachio stack",
+        "file": "sprites/turkishDelight/stage-02-pistachio-stack.webp",
+        "width": 453,
+        "height": 354,
+        "contentWidth": 437,
+        "contentHeight": 338,
+        "contactAnchor": [
+          0.5,
+          0.9774
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "assortment plate",
+        "file": "sprites/turkishDelight/stage-03-assortment-plate.webp",
+        "width": 503,
+        "height": 414,
+        "contentWidth": 487,
+        "contentHeight": 398,
+        "contactAnchor": [
+          0.5,
+          0.98068
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift box",
+        "file": "sprites/turkishDelight/stage-04-gift-box.webp",
+        "width": 506,
+        "height": 423,
+        "contentWidth": 490,
+        "contentHeight": 407,
+        "contactAnchor": [
+          0.5,
+          0.98109
+        ]
+      }
+    ],
+    "whiteChocolate": [
+      {
+        "stage": 0,
+        "label": "drop",
+        "file": "sprites/whiteChocolate/stage-00-drop.webp",
+        "width": 261,
+        "height": 276,
+        "contentWidth": 245,
+        "contentHeight": 260,
+        "contactAnchor": [
+          0.5,
+          0.97101
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "square",
+        "file": "sprites/whiteChocolate/stage-01-square.webp",
+        "width": 334,
+        "height": 281,
+        "contentWidth": 318,
+        "contentHeight": 265,
+        "contactAnchor": [
+          0.5,
+          0.97153
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "bar",
+        "file": "sprites/whiteChocolate/stage-02-bar.webp",
+        "width": 454,
+        "height": 403,
+        "contentWidth": 438,
+        "contentHeight": 387,
+        "contactAnchor": [
+          0.5,
+          0.98015
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "decorated bar",
+        "file": "sprites/whiteChocolate/stage-03-decorated-bar.webp",
+        "width": 519,
+        "height": 411,
+        "contentWidth": 503,
+        "contentHeight": 395,
+        "contactAnchor": [
+          0.5,
+          0.98054
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift box",
+        "file": "sprites/whiteChocolate/stage-04-gift-box.webp",
+        "width": 546,
+        "height": 469,
+        "contentWidth": 530,
+        "contentHeight": 453,
+        "contactAnchor": [
+          0.5,
+          0.98294
+        ]
+      }
+    ],
+    "caramel": [
+      {
+        "stage": 0,
+        "label": "drop",
+        "file": "sprites/caramel/stage-00-drop.webp",
+        "width": 273,
+        "height": 313,
+        "contentWidth": 257,
+        "contentHeight": 297,
+        "contactAnchor": [
+          0.5,
+          0.97444
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "wrapped chew",
+        "file": "sprites/caramel/stage-01-wrapped-chew.webp",
+        "width": 450,
+        "height": 271,
+        "contentWidth": 434,
+        "contentHeight": 255,
+        "contactAnchor": [
+          0.5,
+          0.97048
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "salted caramel pair",
+        "file": "sprites/caramel/stage-02-salted-caramel-pair.webp",
+        "width": 390,
+        "height": 355,
+        "contentWidth": 374,
+        "contentHeight": 339,
+        "contactAnchor": [
+          0.5,
+          0.97746
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "assortment box",
+        "file": "sprites/caramel/stage-03-assortment-box.webp",
+        "width": 438,
+        "height": 384,
+        "contentWidth": 422,
+        "contentHeight": 368,
+        "contactAnchor": [
+          0.5,
+          0.97917
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift tin",
+        "file": "sprites/caramel/stage-04-gift-tin.webp",
+        "width": 489,
+        "height": 477,
+        "contentWidth": 473,
+        "contentHeight": 461,
+        "contactAnchor": [
+          0.5,
+          0.98323
+        ]
+      }
+    ],
+    "strawberryJam": [
+      {
+        "stage": 0,
+        "label": "berry",
+        "file": "sprites/strawberryJam/stage-00-berry.webp",
+        "width": 306,
+        "height": 317,
+        "contentWidth": 290,
+        "contentHeight": 301,
+        "contactAnchor": [
+          0.5,
+          0.97476
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "preserve bowl",
+        "file": "sprites/strawberryJam/stage-01-preserve-bowl.webp",
+        "width": 389,
+        "height": 305,
+        "contentWidth": 373,
+        "contentHeight": 289,
+        "contactAnchor": [
+          0.5,
+          0.97377
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "jar",
+        "file": "sprites/strawberryJam/stage-02-jar.webp",
+        "width": 334,
+        "height": 397,
+        "contentWidth": 318,
+        "contentHeight": 381,
+        "contactAnchor": [
+          0.5,
+          0.97985
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "ribbon jar",
+        "file": "sprites/strawberryJam/stage-03-ribbon-jar.webp",
+        "width": 418,
+        "height": 439,
+        "contentWidth": 402,
+        "contentHeight": 423,
+        "contactAnchor": [
+          0.5,
+          0.98178
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift basket",
+        "file": "sprites/strawberryJam/stage-04-gift-basket.webp",
+        "width": 614,
+        "height": 631,
+        "contentWidth": 598,
+        "contentHeight": 615,
+        "contactAnchor": [
+          0.5,
+          0.98732
+        ]
+      }
+    ],
+    "blueberryJam": [
+      {
+        "stage": 0,
+        "label": "berry",
+        "file": "sprites/blueberryJam/stage-00-berry.webp",
+        "width": 227,
+        "height": 226,
+        "contentWidth": 211,
+        "contentHeight": 210,
+        "contactAnchor": [
+          0.5,
+          0.9646
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "preserve bowl",
+        "file": "sprites/blueberryJam/stage-01-preserve-bowl.webp",
+        "width": 389,
+        "height": 313,
+        "contentWidth": 373,
+        "contentHeight": 297,
+        "contactAnchor": [
+          0.5,
+          0.97444
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "jar",
+        "file": "sprites/blueberryJam/stage-02-jar.webp",
+        "width": 339,
+        "height": 417,
+        "contentWidth": 323,
+        "contentHeight": 401,
+        "contactAnchor": [
+          0.5,
+          0.98082
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "ribbon jar",
+        "file": "sprites/blueberryJam/stage-03-ribbon-jar.webp",
+        "width": 435,
+        "height": 468,
+        "contentWidth": 419,
+        "contentHeight": 452,
+        "contactAnchor": [
+          0.5,
+          0.98291
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift basket",
+        "file": "sprites/blueberryJam/stage-04-gift-basket.webp",
+        "width": 566,
+        "height": 621,
+        "contentWidth": 550,
+        "contentHeight": 605,
+        "contactAnchor": [
+          0.5,
+          0.98712
+        ]
+      }
+    ],
+    "marshmallow": [
+      {
+        "stage": 0,
+        "label": "mini marshmallow",
+        "file": "sprites/marshmallow/stage-00-mini-marshmallow.webp",
+        "width": 263,
+        "height": 245,
+        "contentWidth": 247,
+        "contentHeight": 229,
+        "contactAnchor": [
+          0.5,
+          0.96735
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "fluffy cube",
+        "file": "sprites/marshmallow/stage-01-fluffy-cube.webp",
+        "width": 325,
+        "height": 324,
+        "contentWidth": 309,
+        "contentHeight": 308,
+        "contactAnchor": [
+          0.5,
+          0.97531
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "twist",
+        "file": "sprites/marshmallow/stage-02-twist.webp",
+        "width": 426,
+        "height": 258,
+        "contentWidth": 410,
+        "contentHeight": 242,
+        "contactAnchor": [
+          0.5,
+          0.96899
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "skewer",
+        "file": "sprites/marshmallow/stage-03-skewer.webp",
+        "width": 507,
+        "height": 371,
+        "contentWidth": 491,
+        "contentHeight": 355,
+        "contactAnchor": [
+          0.5,
+          0.97844
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift bag",
+        "file": "sprites/marshmallow/stage-04-gift-bag.webp",
+        "width": 460,
+        "height": 526,
+        "contentWidth": 444,
+        "contentHeight": 510,
+        "contactAnchor": [
+          0.5,
+          0.98479
+        ]
+      }
+    ],
+    "fruitGummies": [
+      {
+        "stage": 0,
+        "label": "jelly drop",
+        "file": "sprites/fruitGummies/stage-00-jelly-drop.webp",
+        "width": 277,
+        "height": 261,
+        "contentWidth": 261,
+        "contentHeight": 245,
+        "contactAnchor": [
+          0.5,
+          0.96935
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "gummy bear",
+        "file": "sprites/fruitGummies/stage-01-gummy-bear.webp",
+        "width": 288,
+        "height": 376,
+        "contentWidth": 272,
+        "contentHeight": 360,
+        "contactAnchor": [
+          0.5,
+          0.97872
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "fruit assortment",
+        "file": "sprites/fruitGummies/stage-02-fruit-assortment.webp",
+        "width": 458,
+        "height": 395,
+        "contentWidth": 442,
+        "contentHeight": 379,
+        "contactAnchor": [
+          0.5,
+          0.97975
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "rainbow bowl",
+        "file": "sprites/fruitGummies/stage-03-rainbow-bowl.webp",
+        "width": 453,
+        "height": 440,
+        "contentWidth": 437,
+        "contentHeight": 424,
+        "contactAnchor": [
+          0.5,
+          0.98182
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "candy jar",
+        "file": "sprites/fruitGummies/stage-04-candy-jar.webp",
+        "width": 486,
+        "height": 614,
+        "contentWidth": 470,
+        "contentHeight": 598,
+        "contactAnchor": [
+          0.5,
+          0.98697
+        ]
+      }
+    ],
+    "truffles": [
+      {
+        "stage": 0,
+        "label": "plain truffle",
+        "file": "sprites/truffles/stage-00-plain-truffle.webp",
+        "width": 300,
+        "height": 300,
+        "contentWidth": 284,
+        "contentHeight": 284,
+        "contactAnchor": [
+          0.5,
+          0.97333
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "cocoa dusted truffle",
+        "file": "sprites/truffles/stage-01-cocoa-dusted-truffle.webp",
+        "width": 315,
+        "height": 323,
+        "contentWidth": 299,
+        "contentHeight": 307,
+        "contactAnchor": [
+          0.5,
+          0.97523
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "decorated truffle",
+        "file": "sprites/truffles/stage-02-decorated-truffle.webp",
+        "width": 356,
+        "height": 345,
+        "contentWidth": 340,
+        "contentHeight": 329,
+        "contactAnchor": [
+          0.5,
+          0.97681
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "assortment box",
+        "file": "sprites/truffles/stage-03-assortment-box.webp",
+        "width": 512,
+        "height": 403,
+        "contentWidth": 496,
+        "contentHeight": 387,
+        "contactAnchor": [
+          0.5,
+          0.98015
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift box",
+        "file": "sprites/truffles/stage-04-gift-box.webp",
+        "width": 543,
+        "height": 497,
+        "contentWidth": 527,
+        "contentHeight": 481,
+        "contactAnchor": [
+          0.5,
+          0.9839
+        ]
+      }
+    ]
+  },
+  "notes": "Native-size alpha crops, not enlarged. Fit each sprite inside a radius-dependent draw box, preserving aspect ratio. Use bottom-center contact anchor."
+}
