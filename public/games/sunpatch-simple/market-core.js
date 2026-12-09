@@ -399,6 +399,15 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
   const delay=serviceDelay(farm,market.tier,rules.operations.trainedRate(farm,key));
   if(market[slot]>market.clock+delay+2500)market[slot]=market.clock+delay;
   if(market.clock<market[slot])continue;
+  const onShift=key==="market"?status(farm,now)==="working":root.SunpatchBakery.staffStatus(farm,"marketAssistant",now)==="working";
+  if(open&&onShift&&!playerAtCounter){
+   const moved=rules.logistics.restockMarket(farm,Math.max(12,MARKET_TIERS[market.tier].bulk));
+   if(moved){
+    market[slot]=market.clock+delay;
+    rules.operations.noteAction(farm,key,"Restocked "+moved+" units from storage");
+    events.push({type:"restocked",count:moved});
+   }
+  }
   const work=workerDuty(farm,now,playerAtCounter,key);
   if(!work.order)continue;
   const name=rules.operations.employeeName(farm,key,fallback,true),result=serve(farm,work.order.id,name);
