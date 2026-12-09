@@ -111,6 +111,17 @@ async function routeAssets(context) {
       },
       field(index){scene.travelToField(index,true);},
       plan:index=>rules.fieldPlan(state,index),
+      confectionery(){
+       const game=rules.confectionery,b=game.board(state);
+       return {pieces:b.pieces,earned:b.earned,shots:b.shots,remaining:game.remaining(state,"turkishDelight"),
+        sugar:state.bakery.pantry.sugar};
+      },
+      confectioneryReview(){
+       const game=rules.confectionery,b=game.board(state);
+       const sweet=(family,level,x,y)=>({id:b.serial++,family,level,x,y,vx:0,vy:0});
+       b.pieces.push(sweet("marshmallow",0,90,294),sweet("whiteChocolate",1,305,150),
+        sweet("turkishDelight",3,112,157),sweet("caramel",2,302,299),sweet("marshmallow",4,200,385));
+      },
       fieldFixture(){
        rules.assignPlanter(state,3,["carrot","wheat"]);
        state.planters[7].hired=false;
@@ -563,6 +574,53 @@ async function consolidatedOffice(page){
   console.log("Eight scoped fields, crop save/return, office disclosure, compact employee cards and rental notifications");
 }
 
+async function confectioneryJourneys(page,name,width,height){
+  const open=()=>page.evaluate(()=>window.layoutAudit.open("station","chocolateFactory"));
+  await open();
+  const room=page.locator(".confectionery-playing[open]"),canvas=room.locator("canvas");
+  await canvas.waitFor();
+  const read=()=>page.evaluate(()=>window.layoutAudit.confectionery());
+  const before=await read();
+  const options=room.getByRole("button",{name:"Factory options",exact:true});
+  assert.equal(await room.getByRole("button",{name:"Batch production"}).isVisible(),false);
+  await inspect(page,"Confectionery board");
+  const geometry=await room.evaluate(dialog=>{
+   const area=dialog.querySelector(".inventory-scroll"),table=dialog.querySelector("canvas").getBoundingClientRect();
+   const within=[...area.querySelectorAll("button:not([hidden])")].filter(button=>button.getClientRects().length).every(button=>{
+    const rect=button.getBoundingClientRect(),bounds=area.getBoundingClientRect();
+    return rect.top>=bounds.top-1&&rect.bottom<=bounds.bottom+1&&rect.left>=bounds.left-1&&rect.right<=bounds.right+1;
+   });
+   return {within,horizontal:area.scrollWidth-area.clientWidth,vertical:area.scrollHeight-area.clientHeight,w:table.width,h:table.height};
+  });
+  assert.ok(geometry.within&&geometry.horizontal<=2&&geometry.vertical<=2&&geometry.w>205&&geometry.h>250,JSON.stringify(geometry));
+  await room.getByRole("button",{name:"Prepare 8 pieces"}).tap();
+  assert.equal((await read()).remaining,8);
+  assert.equal((await read()).sugar,before.sugar-2);
+  const aim=async()=>{const box=await canvas.boundingBox();await canvas.tap({position:{x:box.width/2,y:box.height*.1}});};
+  await aim();
+  await page.waitForFunction(()=>window.layoutAudit.confectionery().pieces.length===1&&
+   window.layoutAudit.confectionery().pieces.every(p=>!p.vx&&!p.vy),null,{timeout:9000});
+  await aim();
+  await page.waitForFunction(()=>window.layoutAudit.confectionery().earned>0,null,{timeout:6000});
+  assert.equal((await read()).sugar,before.sugar-2);
+  assert.equal((await read()).remaining,6);
+  await room.getByRole("button",{name:"Close work station"}).click();
+  await open();
+  assert.equal((await read()).remaining,6);
+  assert.ok((await read()).pieces.some(p=>p.level===1));
+  await page.evaluate(()=>window.layoutAudit.confectioneryReview());
+  await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await screenshot(page,`${name}-confectionery-${width}x${height}`);
+  await options.click();
+  await room.getByRole("button",{name:"Batch production"}).click();
+  const station=page.locator(".production-room[open]");
+  await station.getByRole("button",{name:"Take over"}).waitFor();
+  assert.ok(await station.getByRole("button",{name:"Dark chocolate",exact:true}).isVisible());
+  await station.getByRole("button",{name:"Merge table"}).click();
+  assert.equal((await read()).remaining,6);
+  console.log(name,width+"x"+height,"no-scroll tabletop, touch merges, batch accounting, saved pieces and dark chocolate");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -589,6 +647,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
       if(process.env.SUNPATCH_BAKERY_ART){

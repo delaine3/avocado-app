@@ -1,0 +1,102 @@
+.production-room.confectionery-playing[open] {
+ width:min(840px,var(--dialog-width));
+ block-size:min(1060px,var(--dialog-height));
+ background:#fff5e7;
+}
+.production-room.confectionery-playing .inventory-scroll {
+ overflow:clip;
+ padding:6px;
+ display:flex;
+ flex-direction:column;
+}
+.confectionery-playing .bakery-notice {display:none;}
+.production-room [data-production=options] {display:none;}
+.confectionery-playing [data-production=options] {display:block;margin-top:3px;min-height:40px;}
+.confectionery-playing .station-actions {
+ position:absolute;right:5px;top:100%;z-index:3;
+ width:min(370px,calc(100% - 10px));padding:7px;
+ border-radius:10px;background:#fff5df;border:1px solid #c19a6e;
+ box-shadow:0 5px 20px #62412a42;
+}
+.confectionery-playing:not(.confectionery-options-open) .station-actions {display:none;}
+.confectionery-playing > header {position:relative;z-index:2;}
+.confectionery-table {flex:1;min-height:0;min-width:0;color:#513527;}
+.confection-workbench {
+ display:grid;block-size:100%;min-height:0;gap:5px;
+ grid-template:"tray" auto "play" minmax(0,1fr) "launcher" auto "orders" auto / minmax(0,1fr);
+}
+.confection-tray {
+ grid-area:tray;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;
+}
+.confection-table-choice select {
+ font:inherit;font-size:.83rem;font-weight:700;
+ min-height:44px;max-width:100%;border:1px solid #b69271;border-radius:8px;background:#fff8ed;color:inherit;
+}
+.confection-recipes {display:flex;gap:4px;}
+.confectionery-table .confection-recipe {
+ position:relative;width:49px;height:44px;padding:0;min-height:44px;
+ border:1px solid #d6ad8a;border-radius:10px;background:#fff3e1;color:#493325;
+}
+.confectionery-table .confection-recipe[aria-pressed=true] {
+ background:#f5dce0;border-color:#a55b72;box-shadow:inset 0 0 0 1px #a55b72;
+}
+.confection-count {
+ position:absolute;right:2px;bottom:1px;min-width:14px;border-radius:5px;
+ font:700 10px/14px system-ui;background:#fffaec;color:#4d3328;
+}
+.confection-play {
+ grid-area:play;min-height:0;min-width:0;container-type:size;display:grid;place-items:center;
+}
+.confection-play canvas {
+ display:block;inline-size:min(100cqw,82.3529cqh);block-size:auto;
+ border-radius:16px;box-shadow:0 3px 9px #60402d40;touch-action:none;
+}
+.confection-play canvas:focus-visible {outline:3px solid #6d493b;outline-offset:2px;}
+.confection-icon {
+ display:inline-block;width:39px;height:39px;flex:none;
+ background-size:500% 800%;
+ background-position:calc(var(--column) * 25%) calc(var(--row) * 100% / 7);
+ background-repeat:no-repeat;vertical-align:middle;
+}
+.confection-launcher {
+ grid-area:launcher;display:flex;flex-wrap:wrap;gap:4px 7px;justify-content:center;align-items:center;
+}
+.confectionery-table :is([data-sound],[data-prepare],[data-slide],[data-pack]) {min-height:44px;padding:3px 8px;}
+.confectionery-table :is([data-sound],[data-pack]) {background:#f7e8d4;color:#513527;border-color:#cfb18e;font-size:.8rem;}
+.confectionery-table :is([data-sound],[data-pack])[aria-pressed=true] {background:#efced5;border-color:#a55b72;}
+.confection-next {display:grid;grid-template-columns:34px auto;align-items:center;column-gap:4px;font-size:.76rem;line-height:1.05;}
+.confection-next .confection-icon {grid-row:1/3;width:34px;height:34px;}
+.confection-ingredients {display:flex;flex-wrap:wrap;gap:4px;font-size:.73rem;}
+.confection-ingredient {display:flex;align-items:center;gap:2px;background:#fff0dc;border-radius:8px;padding:1px 4px;}
+.confection-ingredient img {width:22px;height:22px;object-fit:contain;}
+.confection-short {background:#f7dbd1;color:#7e342c;}
+.confection-feedback {margin:0;flex:0 0 100%;text-align:center;min-height:1.2em;font-size:.76rem;}
+.confection-orders {grid-area:orders;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;}
+.confection-order {
+ display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:2px;min-width:0;
+ border-radius:9px;border:1px solid #dfbbaa;background:#fff0e4;padding:3px 4px;
+ font-size:.76rem;line-height:1.14;
+}
+.confection-order .confection-icon {grid-row:1/4;width:34px;height:34px;}
+.confection-order strong,.confection-order small {min-width:0;overflow-wrap:anywhere;}
+.confection-order small {font-size:.7rem;}
+.confection-order progress {grid-column:1/-1;width:100%;height:7px;accent-color:#a95773;}
+.confection-order-complete {background:#f4dbb0;border-color:#c38c3f;}
+.confection-milestone {color:#76445a;}
+.confection-sr {
+ position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+@media (orientation:landscape) {
+ .production-room.confectionery-playing[open] {width:min(1020px,var(--dialog-width));}
+ .confection-workbench {
+  grid-template:"play tray" auto "play orders" minmax(0,1fr) "play launcher" auto / minmax(0,1fr) minmax(230px,.64fr);
+ }
+ .confection-orders {grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;}
+}
+@media (max-width:510px) and (orientation:portrait) {
+ .confection-order {display:flex;flex-direction:column;text-align:center;}
+ .confection-order .confection-icon {width:29px;height:29px;}
+ .confection-table-choice select {max-width:118px;}
+ .confectionery-table .confection-recipe {width:44px;}
+}
+.confectionery-table [hidden] {display:none!important;}
