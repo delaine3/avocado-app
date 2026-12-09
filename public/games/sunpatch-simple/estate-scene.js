@@ -25,7 +25,7 @@
  ]);
 
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
- function candyPath(id){const row=window.SunpatchConfectionery.IDS.indexOf(id);return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="96 ${row*48} 48 48"><image href="${window.SunpatchConfectioneryAtlas}" width="240" height="384"/></svg>`);}
+ const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
  function resourcePath(id){
   const dessert=["cornCustard","pineappleTart"].indexOf(id);

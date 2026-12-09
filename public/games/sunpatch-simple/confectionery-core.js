@@ -178,7 +178,8 @@ function create(rules){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
   const grade=stage>=ORDER_STAGE?"premium":"standard";
-  return prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split").count===1;
+  const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split");
+  return deposit.count===1?{pantry:deposit.storage,market:deposit.market,grade}:null;
  }
  function reward(farm,b,id,stage){
   const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);
@@ -200,14 +201,15 @@ function create(rules){
      const a=pieces[i],c=pieces[j],hit=contact(a,c);
      if(!hit)continue;
      const stage=a.level+1;
-     if(a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage)){
+     const deposit=a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage);
+     if(deposit){
       const x=(a.x+c.x)/2,y=(a.y+c.y)/2,bonus=reward(farm,b,a.family,stage);
       pieces.splice(j,1);pieces.splice(i,1);
       if(stage<RADII.length){
        const result={id:b.serial++,family:a.family,level:stage,x,y,vx:(a.vx+c.vx)*.44,vy:(a.vy+c.vy)*.44};
        keepOnTable(result);pieces.push(result);
       }
-      events.push({family:a.family,x,y,level:stage,bonus});
+      events.push({family:a.family,x,y,level:stage,bonus,deposit});
       break outer;
      }
      const {nx,ny}=hit,relative=(c.vx-a.vx)*nx+(c.vy-a.vy)*ny;

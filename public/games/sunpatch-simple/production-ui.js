@@ -98,7 +98,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  dialog.setAttribute("aria-labelledby","productionTitle");
  dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
   <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
-  <h2 id="productionTitle"></h2></div><button type="button" data-production="options" aria-expanded="false">Factory options</button><nav class="station-actions" aria-label="Workstation views">
+  <h2 id="productionTitle"></h2><button type="button" data-production="options" aria-label="Factory options" aria-expanded="false">Factory options</button></div><nav class="station-actions" aria-label="Workstation views">
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
   <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>

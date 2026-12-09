@@ -114,11 +114,22 @@ async function routeAssets(context) {
       confectionery(){
        const game=rules.confectionery,b=game.board(state);
        return {pieces:b.pieces,earned:b.earned,shots:b.shots,remaining:game.remaining(state,"turkishDelight"),
-        sugar:state.bakery.pantry.sugar};
+        sugar:state.bakery.pantry.sugar,pantry:state.bakery.pantry.turkishDelight||0,market:state.market.stock.turkishDelight||0,
+        beds:state.unlocked};
       },
-      confectioneryReview(){
+      confectioneryInstall(){
+       if(!state.bakery.factories.chocolateFactory.tier&& !bakeryRules.upgradeFactory(state,"chocolateFactory").ok){
+        state.bakery.factories.chocolateFactory.tier=1;
+       }
+       state.bakery.pantry.sugar=Math.max(2,state.bakery.pantry.sugar||0);
+      },
+      confectioneryMarket(){
+       state.market.orders=[{id:1,customer:0,items:{turkishDelight:1,blueberryJam:1},createdAt:state.market.clock,dueAt:state.market.clock+60000,reward:100}];
+      },
+      confectioneryReview(clear=false){
        const game=rules.confectionery,b=game.board(state);
-       const sweet=(family,level,x,y)=>({id:b.serial++,family,level,x,y,vx:0,vy:0});
+       if(clear){b.pieces=b.pieces.filter(p=>!p.review);return;}
+       const sweet=(family,level,x,y)=>({id:b.serial++,family,level,x,y,vx:0,vy:0,review:true});
        b.pieces.push(sweet("marshmallow",0,90,294),sweet("whiteChocolate",1,305,150),
         sweet("turkishDelight",3,112,157),sweet("caramel",2,302,299),sweet("marshmallow",4,200,385));
       },
@@ -576,11 +587,20 @@ async function consolidatedOffice(page){
 
 async function confectioneryJourneys(page,name,width,height){
   const open=()=>page.evaluate(()=>window.layoutAudit.open("station","chocolateFactory"));
+  await page.evaluate(()=>window.layoutAudit.confectioneryInstall());
   await open();
   const room=page.locator(".confectionery-playing[open]"),canvas=room.locator("canvas");
   await canvas.waitFor();
+  await room.locator('[data-artwork="ready"]').waitFor({timeout:20000});
+  const decoded=await page.evaluate(async()=>{
+    const {sprites,scene}=await window.SunpatchConfectioneryArt.load();
+    return {products:Object.values(sprites).flat().filter(entry=>entry.image.complete&&entry.image.naturalWidth===entry.width).length,
+     scene:Object.values(scene).every(entry=>entry.image.complete&&entry.image.naturalWidth===entry.width)};
+  });
+  assert.deepEqual(decoded,{products:40,scene:true});
   const read=()=>page.evaluate(()=>window.layoutAudit.confectionery());
   const before=await read();
+  assert.equal(before.beds,48);
   const options=room.getByRole("button",{name:"Factory options",exact:true});
   assert.equal(await room.getByRole("button",{name:"Batch production"}).isVisible(),false);
   await inspect(page,"Confectionery board");
@@ -593,32 +613,61 @@ async function confectioneryJourneys(page,name,width,height){
    return {within,horizontal:area.scrollWidth-area.clientWidth,vertical:area.scrollHeight-area.clientHeight,w:table.width,h:table.height};
   });
   assert.ok(geometry.within&&geometry.horizontal<=2&&geometry.vertical<=2&&geometry.w>205&&geometry.h>250,JSON.stringify(geometry));
+  if(height>width&&width>=768)assert.ok(geometry.w*.94/width>=.85&&geometry.w*.94/width<=.95);
   await room.getByRole("button",{name:"Prepare 8 pieces"}).tap();
   assert.equal((await read()).remaining,8);
   assert.equal((await read()).sugar,before.sugar-2);
-  const aim=async()=>{const box=await canvas.boundingBox();await canvas.tap({position:{x:box.width/2,y:box.height*.1}});};
+  const aim=async()=>{
+    const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.5,.13));
+    const box=await canvas.boundingBox();
+    await canvas.tap({position:{x:box.width*p.x,y:box.height*p.y}});
+  };
   await aim();
   await page.waitForFunction(()=>window.layoutAudit.confectionery().pieces.length===1&&
    window.layoutAudit.confectionery().pieces.every(p=>!p.vx&&!p.vy),null,{timeout:9000});
   await aim();
   await page.waitForFunction(()=>window.layoutAudit.confectionery().earned>0,null,{timeout:6000});
-  assert.equal((await read()).sugar,before.sugar-2);
-  assert.equal((await read()).remaining,6);
-  await room.getByRole("button",{name:"Close work station"}).click();
-  await open();
-  assert.equal((await read()).remaining,6);
-  assert.ok((await read()).pieces.some(p=>p.level===1));
+  const after=await read();
+  assert.equal(after.sugar,before.sugar-2);
+  assert.equal(after.remaining,6);
+  const pantry=after.pantry-before.pantry,market=after.market-before.market;
+  assert.equal(pantry+market,1);
+  assert.equal(await room.locator(".confection-totals").textContent(),`Session 1 · Pantry ${pantry} · Market ${market}`);
   await page.evaluate(()=>window.layoutAudit.confectioneryReview());
   await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await screenshot(page,`${name}-confectionery-${width}x${height}`);
+  await page.evaluate(()=>window.layoutAudit.confectioneryReview(true));
+  await room.getByRole("button",{name:"Close work station"}).click();
+  await page.reload();
+  await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+  await page.evaluate(()=>window.layoutAudit.pause());
+  await open();
+  assert.equal((await read()).remaining,6);
+  assert.ok((await read()).pieces.some(p=>p.level===1));
+  assert.equal((await read()).pantry,after.pantry);
+  assert.equal((await read()).market,after.market);
+  await room.locator('[data-artwork="ready"]').waitFor();
+  const launchPoint=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.28,.956));
+  const box=await canvas.boundingBox();
+  await canvas.tap({position:{x:box.width*launchPoint.x,y:box.height*launchPoint.y}});
+  const shot=(await read()).pieces.at(-1);
+  assert.ok(shot.level===0&&Math.abs(shot.x/420-.28)<.02&&shot.vy<0,JSON.stringify(shot));
   await options.click();
   await room.getByRole("button",{name:"Batch production"}).click();
   const station=page.locator(".production-room[open]");
   await station.getByRole("button",{name:"Take over"}).waitFor();
   assert.ok(await station.getByRole("button",{name:"Dark chocolate",exact:true}).isVisible());
   await station.getByRole("button",{name:"Merge table"}).click();
-  assert.equal((await read()).remaining,6);
-  console.log(name,width+"x"+height,"no-scroll tabletop, touch merges, batch accounting, saved pieces and dark chocolate");
+  assert.equal((await read()).remaining,5);
+  await room.getByRole("button",{name:"Close work station"}).click();
+  await page.evaluate(()=>{
+   window.layoutAudit.confectioneryMarket();
+   window.layoutAudit.open("market","orders");
+   window.layoutAudit.resume();
+  });
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator("#fatal").isVisible(),false);
+  console.log(name,width+"x"+height,"40 decoded sweets, no-scroll touch merge, stock deposits, save/reload, dark chocolate and market");
 }
 
 async function run(browser, name) {
