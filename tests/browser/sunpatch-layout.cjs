@@ -111,6 +111,21 @@ async function routeAssets(context) {
       },
       field(index){scene.travelToField(index,true);},
       plan:index=>rules.fieldPlan(state,index),
+      juiceryFixture(){
+       const j=state.juicery;
+       j.tier=Math.max(2,j.tier);
+       j.intake.carrot=Math.max(42,j.intake.carrot||0);
+      },
+      juiceryState(){
+       const j=state.juicery,press=rules.juicery,run=j.run;
+       return {beds:state.unlocked,coins:state.coins,run,quote:press.quoteArtisan(state,"carrotJuice","premium"),
+        available:press.manualAvailability(state,"carrot").reduce((sum,slot)=>sum+slot.count,0),
+        finished:(j.finished.carrotJuice||0)+(state.market.stock.carrotJuice||0)};
+      },
+      juiceryMove(){
+       const run=state.juicery.run;
+       return run.solution?.[0]||window.SunpatchArtisanPuzzle.solve(run).path[0];
+      },
       confectionery(){
        const game=rules.confectionery,b=game.board(state);
        return {pieces:b.pieces,earned:b.earned,shots:b.shots,remaining:game.remaining(state,"turkishDelight"),
@@ -585,6 +600,95 @@ async function consolidatedOffice(page){
   console.log("Eight scoped fields, crop save/return, office disclosure, compact employee cards and rental notifications");
 }
 
+async function juiceryArtworkJourney(page,name,width,height){
+  const open=()=>page.evaluate(()=>window.layoutAudit.open("juicery","press"));
+  const state=()=>page.evaluate(()=>window.layoutAudit.juiceryState());
+  await page.evaluate(()=>window.layoutAudit.juiceryFixture());
+  await open();
+  const dialog=page.locator(".juice-dialog[open]");
+  await dialog.getByRole("button",{name:"Carrot juice",exact:true}).tap();
+  await dialog.getByRole("button",{name:"Premium",exact:true}).tap();
+  const before=await state();
+  assert.equal(before.beds,48);
+  assert.equal(before.quote.reason,"");
+  const start=Date.now();
+  await dialog.getByRole("button",{name:"Play batch",exact:true}).tap();
+  const active=page.locator(".juice-dialog.artisan-playing[open]");
+  assert.equal(await active.getByRole("navigation",{name:"Juicery sections"}).isVisible(),false);
+  const table=active.locator(".artisan-worktable"),canvas=active.locator(".artisan-glasses canvas");
+  await table.evaluate(async img=>{
+   await img.decode();
+   const scene=new Image(),dialog=img.closest("dialog");
+   scene.src=getComputedStyle(dialog).getPropertyValue("--artisan-workshop-image").trim().slice(5,-2);
+   await scene.decode();
+   if(img.naturalWidth!==1448||scene.naturalHeight!==1448)throw Error("Unexpected workshop dimensions");
+  });
+  await canvas.waitFor();
+  const ready=Date.now()-start;
+  const check=async()=>{
+   await inspect(page,"Immersive Juicery");
+   assert.ok(await active.evaluate(node=>{
+    const area=node.querySelector(".juice-content"),bounds=node.getBoundingClientRect();
+    const controls=[...node.querySelectorAll(".artisan-vessel,.artisan-game-actions > button,.artisan-game-actions summary")];
+    return Math.abs(bounds.height-visualViewport.height)<=1&&Math.abs(bounds.width-visualViewport.width)<=1&&
+     area.scrollHeight-area.clientHeight<=2&&controls.every(el=>{
+      const box=el.getBoundingClientRect();
+      return box.width>=36&&box.height>=36&&box.left>=bounds.left&&box.right<=bounds.right&&box.top>=bounds.top&&box.bottom<=bounds.bottom;
+     });
+   }));
+  };
+  await check();
+  const began=await state();
+  assert.equal(before.available-began.available,began.run.committed);
+  assert.equal(before.coins-began.coins,before.quote.fee);
+  await active.getByRole("button",{name:"Show symbols",exact:true}).tap();
+  await active.getByRole("button",{name:"Hide symbols",exact:true}).tap();
+  const details=active.locator(".artisan-game-actions details");
+  await details.locator("summary").tap();
+  assert.ok(await details.getByRole("button",{name:/Salvage/}).isVisible());
+  await details.locator("summary").tap();
+  await active.getByRole("button",{name:/Hint/}).tap();
+  assert.equal((await state()).run.hint,began.run.hint-1);
+  async function pour(){
+   const [from,to]=await page.evaluate(()=>window.layoutAudit.juiceryMove());
+   await active.locator(`[data-tank="${from}"]`).tap();
+   assert.equal(await active.locator(`[data-tank="${from}"]`).getAttribute("aria-pressed"),"true");
+   await active.locator(`[data-tank="${to}"]`).tap();
+   await page.waitForFunction(()=>!document.querySelector('.artisan-workshop[data-frozen="true"]'));
+  }
+  await pour();
+  let partial=await state();
+  assert.equal(partial.run.turns,1);
+  assert.equal(partial.finished,before.finished);
+  while(partial.run?.solution.length>1&&!partial.run.tanks.some(t=>t.length===partial.run.capacity&&t.every(n=>n===t[0]))){
+   await pour();partial=await state();
+  }
+  assert.ok(partial.run?.turns);
+  await screenshot(page,`${name}-juicery-art-${width}x${height}`);
+  await active.getByRole("button",{name:"Close Juicery"}).tap();
+  await page.reload();
+  await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+  await page.evaluate(()=>window.layoutAudit.pause());
+  await open();
+  await active.waitFor();
+  const restored=await state();
+  assert.deepEqual(restored.run.tanks,partial.run.tanks);
+  assert.equal(restored.run.turns,partial.run.turns);
+  assert.equal(restored.available,partial.available);
+  let next=restored;
+  for(let move=0;next.run&&move<30;move++){
+   await pour();next=await state();
+  }
+  await dialog.getByRole("button",{name:"Replay",exact:true}).waitFor();
+  assert.equal(next.run,null);
+  assert.equal(next.finished,before.finished+began.run.committed);
+  assert.equal(next.available,began.available);
+  await page.reload();
+  await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+  assert.equal((await state()).finished,next.finished);
+  console.log(name,width+"x"+height,"artwork and bottle canvas ready in",ready+"ms;","touch pours, symbols, hint, batch options, reload and inventory passed");
+}
+
 async function confectioneryJourneys(page,name,width,height){
   const open=()=>page.evaluate(()=>window.layoutAudit.open("station","chocolateFactory"));
   await page.evaluate(()=>window.layoutAudit.confectioneryInstall());
@@ -696,6 +800,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_JUICERY_ART){await juiceryArtworkJourney(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}

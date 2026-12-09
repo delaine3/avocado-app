@@ -9,21 +9,15 @@ function mount(host){
  const canvas=document.createElement("canvas");canvas.setAttribute("aria-hidden","true");host.prepend(canvas);
  const output=canvas.getContext("2d"),staticBoard=document.createElement("canvas"),cached=staticBoard.getContext("2d");
  let ctx=output,run,selected=-1,hint=[],symbols=false,key="",frame=0,generation=0,resolveFrame;
- let geometry=[],benches=[],width=0,height=0,dpr=1,staticKey="";
+ let geometry=[],width=0,height=0,dpr=1,staticKey="";
  function layout(){
   const bounds=host.getBoundingClientRect();
   width=bounds.width;height=bounds.height;dpr=Math.min(2,devicePixelRatio||1);
   geometry=Array.from(host.querySelectorAll("[data-tank]"),element=>{
-   const r=element.getBoundingClientRect(),h=Math.min(125,r.height*.83);
+   const r=element.getBoundingClientRect(),h=Math.min(186,r.height*.82);
    const short=run?.caps?.[Number(element.dataset.tank)]<run?.capacity;
    return {x:r.left-bounds.left+r.width/2,y:r.top-bounds.top+r.height*.56+(short?h*.0816:0),
-    ground:r.top-bounds.top+r.height*.56+h*.48,
-    w:Math.min(54,r.width*.80),h:short?h*.83:h};
-  });
-  benches=[...new Set(geometry.map(pos=>Math.round(pos.ground)))].map(ground=>{
-   const lip=output.createLinearGradient(0,ground-1,0,ground+9);
-   lip.addColorStop(0,"#f9dba775");lip.addColorStop(.25,"#dca46ac0");lip.addColorStop(.64,"#ad7246a6");lip.addColorStop(1,"#82563600");
-   return {ground,lip};
+    w:Math.min(h*.43,r.width*.68),h:short?h*.83:h};
   });
   staticKey="";
  }
@@ -40,7 +34,7 @@ function mount(host){
    ctx.closePath();
   };
   outline();
-  if(marked){ctx.shadowColor="#dcff88";ctx.shadowBlur=15;}
+  if(marked){ctx.shadowColor="#fff0ad";ctx.shadowBlur=15;}
   const glass=ctx.createLinearGradient(-side,0,side,0);
   glass.addColorStop(0,"rgba(56,105,91,.55)");glass.addColorStop(.12,"rgba(240,255,247,.8)");glass.addColorStop(.34,"rgba(235,255,252,.19)");glass.addColorStop(.80,"rgba(202,235,222,.32)");glass.addColorStop(1,"rgba(65,114,105,.66)");
   ctx.fillStyle=glass;ctx.fill();ctx.shadowBlur=0;
@@ -84,7 +78,7 @@ function mount(host){
   ctx.fillStyle="#193c3650";ctx.beginPath();ctx.ellipse(0,base-2,side*.88,3.2,0,0,Math.PI*2);ctx.fill();
   ctx.fillStyle="#f5ffff9c";ctx.beginPath();ctx.ellipse(0,base-4,side*.69,1.2,0,0,Math.PI*2);ctx.fill();
   ctx.restore();outline();
-  ctx.strokeStyle=marked?"#e4f9a2":"#335f59";ctx.lineWidth=marked?2.4:1.45;ctx.stroke();
+  ctx.strokeStyle=marked?"#fff1a7":"#345555";ctx.lineWidth=marked?2.4:1.45;ctx.stroke();
   ctx.beginPath();ctx.ellipse(0,head,w*.22,3.1,0,0,Math.PI*2);ctx.fillStyle="#e7fff1aa";ctx.fill();ctx.strokeStyle="#56776f99";ctx.stroke();
   ctx.strokeStyle="#fffffccc";ctx.lineWidth=1.8;
   ctx.beginPath();ctx.moveTo(-side+5,bodyTop+10);ctx.lineTo(-side+5,base-11);ctx.quadraticCurveTo(-side+6,base-6,-side+12,base-6);ctx.stroke();
@@ -106,9 +100,6 @@ function mount(host){
    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
   }
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
-  for(const {ground,lip} of benches){
-   ctx.fillStyle=lip;ctx.beginPath();ctx.roundRect(0,ground-1,width,10,5);ctx.fill();
-  }
   const total=root.SunpatchArtisanPuzzle.finished(run);
   const bottles=run.tanks.map((tank,i)=>({i,tank,pos:geometry[i],sealed:run.artisan&&root.SunpatchArtisanPuzzle.sealed(tank,run)}));
   const moving=anim&&(anim.pour?[anim.from,anim.to]:[anim.select?selected:anim.shake??anim.seal]);
@@ -154,9 +145,9 @@ function mount(host){
    if(anim?.shake===i)x+=Math.sin(anim.t*5*Math.PI)*7*(1-anim.t);
    if(anim?.seal===i)y-=Math.sin(Math.PI*anim.t)*9;
    const bottom=pos.y+h*.473,lift=clamp((pos.y-y)/18);
-   const shadow=ctx.createRadialGradient(pos.x,bottom,1,pos.x,bottom,Math.max(10,w*.54));
-   shadow.addColorStop(0,`rgba(48,39,25,${.36-lift*.18})`);shadow.addColorStop(1,"#30271900");
-   ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(pos.x,bottom,w*.56,4.5+lift*2,0,0,Math.PI*2);ctx.fill();
+   const shadow=ctx.createRadialGradient(pos.x,bottom,1,pos.x,bottom,Math.max(10,w*.77));
+   shadow.addColorStop(0,`rgba(79,38,20,${.55-lift*.24})`);shadow.addColorStop(1,"#30271900");
+   ctx.fillStyle=shadow;ctx.beginPath();ctx.ellipse(pos.x,bottom,w*.64,Math.min(9,h*.056)+lift*2,0,0,Math.PI*2);ctx.fill();
    glass(x,y,w,h,angle,parts,run.caps?.[i]||run.capacity,mark,showSealed,run.unlockAt?.[i]>total,
     anim?.pour&&i===anim.to?clamp((anim.t-.33)/.53):0);
    if(anim?.seal===i){

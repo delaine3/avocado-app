@@ -6,6 +6,9 @@ const {TIERS,PRODUCTS,CROP_MARKS}=catalog,puzzle=root.SunpatchArtisanPuzzle;
 const html=value=>String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const coins=value=>value.toLocaleString()+" gold";
 const total=stock=>Object.values(stock).reduce((a,b)=>a+b,0);
+const artwork="/games/sunpatch-simple/sprites/juicery-workshop/";
+const workshopBackground=artwork+"background/sunlit_orchard_juicery_workshop.webp";
+const worktable=artwork+"table/sunlit_blue_juicery_worktable.webp";
 const names={"juice-intake":"Intake","juice-finished":"Bottling rack",market:"Market",reserve:"Reserve"};
 const button=(action,label,disabled=false)=>`<button type="button" data-press="${action}" ${disabled?"disabled":""}>${label}</button>`;
 function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}){
@@ -18,7 +21,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  document.body.append(dialog);
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
- let workspace,canvas,feedback,visual,backdrop,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
+ let workspace,canvas,feedback,visual,preload,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
  let tab="press",chosen="",selected=-1,markup="",nextRefresh=0,source="market",target="juice-intake",stockId="",amount=1,pouring=false;
  function report(result){
   response.textContent=result.message;
@@ -140,9 +143,13 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  function ensurePlay(){
   if(workspace)return;
   dialog.classList.add("artisan-playing");
+  dialog.style.setProperty("--artisan-workshop-image",`url("${workshopBackground}")`);
   panel.innerHTML=`<section class="artisan-workshop">
-   <div class="artisan-game-head"></div><div class="artisan-glasses"></div>
-   <p class="artisan-toast" role="status" aria-live="polite"></p><div class="artisan-game-actions"></div></section>`;
+   <div class="artisan-game-head"></div>
+   <img class="artisan-worktable" src="${worktable}" alt="" draggable="false">
+   <div class="artisan-glasses"></div>
+   <footer class="artisan-workshop-footer"><div class="artisan-game-actions"></div>
+   <p class="artisan-toast" role="status" aria-live="polite"></p></footer></section>`;
   workspace=panel.querySelector(".artisan-workshop");
   visual=workspace.querySelector(".artisan-glasses");
   feedback=workspace.querySelector(".artisan-toast");
@@ -182,9 +189,9 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const controls=`${button("undo","↶ "+run.undo,!run.undo||!run.history.length||pouring)}
    ${run.artisan?button("hint","✧ Hint",!run.hint||state!=="sorting"||pouring):""}
    ${button("symbols",symbols?"Hide symbols":"Show symbols",pouring)}
-   <details><summary>Batch options</summary>${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
+   <details><summary>Batch options</summary><div class="artisan-batch-actions">${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
    ${button("salvage","Salvage "+recovery+" · lose "+(totalFruit-recovery),stock<recovery||pouring)}
-   ${stock<result?button("stock","Clear rack space",pouring):""}</details>`;
+   ${stock<result?button("stock","Clear rack space",pouring):""}</div></details>`;
   if(row.dataset.markup!==controls){
    const expanded=row.querySelector("details")?.open;
    row.innerHTML=controls;row.dataset.markup=controls;
@@ -246,7 +253,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   belt.animate([{transform:"translateX(-40%)",opacity:0},{opacity:1,offset:.2},{transform:"translateX(50%)",opacity:0}],{duration:940}).finished.catch(()=>{}).finally(()=>belt.remove());
  }
  function open(view="press",product=""){
-  if(!backdrop){backdrop=new Image();backdrop.src="/games/sunpatch-simple/sprites/artisan-press.webp";}
+  if(!preload&&view==="press"&&getFarm().juicery.tier)preload=[workshopBackground,worktable].map(src=>Object.assign(new Image(),{src}));
   resetInput();
   tab=getFarm().juicery.tier?view:"plans";chosen=product||chosen;selected=-1;help=[];receipt=null;response.textContent="";markup="";
   if(!dialog.open)dialog.showModal();
