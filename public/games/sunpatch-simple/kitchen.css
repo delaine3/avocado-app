@@ -343,3 +343,15 @@
  .kitchen-prep-head {padding-right:44px;}
  .kitchen-order:not([data-items="1"]) .kitchen-quantity {flex:1;}
 }
+
+/* Keep the entire customer portrait above the counter lip; reserve separate rows for meters. */
+#kitchenRoom .kitchen-customers { inset: 3% 2.4% 12%; z-index: 2; }
+#kitchenRoom .kitchen-customer { grid-template-rows: minmax(0, 36fr) minmax(0, 64fr) auto; min-height: 0; min-width: 0; align-items: center; overflow: hidden; }
+#kitchenRoom .kitchen-person { display: block; width: 100%; max-width: 105px; height: 100%; max-height: 100%; min-height: 0; object-fit: contain; object-position: center bottom; align-self: stretch; }
+#kitchenRoom .kitchen-order { max-height: 100%; overflow: hidden; }
+#kitchenRoom .kitchen-customer .kitchen-patience { height: clamp(6px, 1.3cqh, 12px); width: 87%; margin: 2px 0 0; }
+#kitchenRoom .kitchen-ovens { align-content: start; grid-auto-rows: auto; }
+#kitchenRoom .kitchen-oven { aspect-ratio: 1.78; width: 100%; min-height: 0; max-height: 100%; }
+#kitchenRoom .kitchen-oven-label { font-size: clamp(.55rem, 10cqh, .9rem); bottom: 5%; line-height: 1.1; }
+#kitchenRoom .kitchen-oven-progress { bottom: 29%; height: clamp(4px, 7cqh, 9px); }
+#kitchenRoom .kitchen-oven-window { bottom: 35%; }
