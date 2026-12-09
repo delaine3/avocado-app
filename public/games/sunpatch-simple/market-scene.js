@@ -9,7 +9,7 @@
  const waitingSpots=[{x:1222,y:579},{x:1290,y:632},{x:1207,y:684},{x:1302,y:714},{x:1141,y:639}];
 
  class CustomerLine{
-  constructor(scene,{entry=arrival,stops=waitingSpots,catalog={...rules.CROPS,...rules.production.PRODUCTS}}={}){
+  constructor(scene,{entry=arrival,stops=waitingSpots,catalog={...rules.CROPS,...rules.production.PRODUCTS,...rules.production.MARKET_INGREDIENTS}}={}){
    this.scene=scene;
    this.actors=new Map();
    this.entry=entry;this.stops=stops;this.catalog=catalog;
@@ -41,7 +41,7 @@
     if(!entry&&!walking&&active){this.remove(id);continue;}
     if(entry){
      const {order}=entry;
-     const items=Object.entries(order.items).slice(0,2).map(([id,qty])=>`${this.catalog[id].icon}${qty}`);
+     const items=Object.entries(order.items).slice(0,2).map(([id,qty])=>`${(Object.hasOwn(this.catalog,id)?this.catalog[id]?.icon:null)||rules.production.product(id)?.icon||"📦"}${qty}`);
      const hurried=order.dueAt-market.clock<=10000;
      setLabel(actor,`${hurried?"⌛ ":""}${items.join(" ")}`,hurried?"#f9d3a0":"#fff3d7");
     }

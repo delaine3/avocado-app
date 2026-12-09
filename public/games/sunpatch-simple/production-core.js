@@ -9,7 +9,7 @@ const PRODUCTS={...juice.PRODUCTS,milk:{name:"Milk",singular:"milk",plural:"milk
 const confectionery=root.SunpatchConfectionery||require("./confectionery-core.js");
 const INGREDIENT_VALUE={turkishDelight:65,whiteChocolate:95,caramel:55,strawberryJam:60,blueberryJam:75,marshmallow:48,fruitGummies:65,truffles:115,chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
 const MARKET_INGREDIENTS=Object.fromEntries(Object.keys(INGREDIENT_VALUE).map(id=>
- [id,{name:confectionery.FAMILIES[id]?.name||id[0].toUpperCase()+id.slice(1),singular:confectionery.FAMILIES[id]?.name||id,plural:confectionery.FAMILIES[id]?.name||id,unitValue:INGREDIENT_VALUE[id]}]));
+ [id,{name:confectionery.FAMILIES[id]?.name||id[0].toUpperCase()+id.slice(1),singular:confectionery.FAMILIES[id]?.name||id,plural:confectionery.FAMILIES[id]?.name||id,icon:({turkishDelight:"🍬",whiteChocolate:"🍫",caramel:"🍬",strawberryJam:"🍓",blueberryJam:"🫐",marshmallow:"🍬",fruitGummies:"🍬",truffles:"🍫",chocolate:"🍫",flour:"🌾",sugar:"🧂",butter:"🧈",cream:"🥛",cornmeal:"🌽"})[id]||"📦",unitValue:INGREDIENT_VALUE[id]}]));
 const STANDARDS={
  organic:{name:"Organic",fee:2950,term:12,grade:"organic",buyer:"Organic grocer",products:"Field crops, milk, eggs, flour, sugar or bakery goods"},
  range:{name:"Free-range eggs",fee:1700,term:12,grade:"certified",buyer:"Country hotel",products:"Eggs"},
