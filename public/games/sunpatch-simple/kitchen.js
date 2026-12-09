@@ -56,7 +56,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     <section class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div></section>
     <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
     <section class="kitchen-prep" aria-label="Preparation counter">
-     <div class="kitchen-recipe-bar"></div>
+     <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
+     <div class="kitchen-recipe-decision" hidden></div>
      <div class="kitchen-prep-head"></div>
      <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><div class="kitchen-mixing"></div></div>
      <div class="kitchen-prep-action"></div>
@@ -74,7 +75,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   status=find(".kitchen-status"),mixAction=find(".kitchen-prep-action"),recipeBar=find(".kitchen-recipe-bar");
  const burntSlots=new Map();
  const artworkForCustomer=order=>faces[order.customer]??faces[order.avatar]??0;
- let selected="",useBest=false;
+ let selected="",pendingRecipe="",useBest=false;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>bakery.recipeStock(farm,selected,item);
  function update(node,key,build){
@@ -90,11 +91,16 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }
  }
  function note(message){if(status.textContent!==message)status.textContent=message;}
- function choose(id){
-  if(id===selected)return;
-  const farm=getFarm();
-  selected=id;note("");
-  if(farm.bakery.prep&&farm.bakery.prep.recipe!==id&&bakery.cancelPrep(farm))onChange({ok:true,action:"cancelPrep"});
+ function choose(id,confirmed=false){
+  const farm=getFarm(),batch=farm.bakery.prep;
+  if(!farm.bakery.licenses[id])return;
+  if(batch&&batch.recipe!==id){
+   if(!confirmed){
+    pendingRecipe=id;selected=batch.recipe;return;
+   }
+   if(bakery.cancelPrep(farm))onChange({ok:true,action:"cancelPrep"});
+  }
+  pendingRecipe="";selected=id;note("");
  }
  function fly(id,from,to,ingredient=false){
   if(!from?.getClientRects().length||!to?.getClientRects().length||motion.matches)return;
@@ -138,15 +144,21 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const added=batch?.added||[],stirs=batch?.stirs||0,phase=batch?.mixed?"pan":"ingredients";
   update(recipes,owned.join(",")||"no-recipes",()=>{
    if(!owned.length)return [Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})];
-   const select=make("select","kitchen-recipe-select");
-   select.setAttribute("aria-label","Recipe");
-   for(const id of owned)select.append(Object.assign(make("option","",bakery.RECIPES[id].name),{value:id}));
-   return [make("span","kitchen-recipe-icon"),select];
+   return owned.map(id=>{
+    const label=bakery.RECIPES[id].name,choice=touch("recipe",id,label,"kitchen-recipe-choice");
+    choice.append(picture(id,40),make("span","",label));
+    return choice;
+   });
   });
-  const picker=recipes.querySelector("select");
-  if(picker&&picker.value!==selected)picker.value=selected;
-  const recipeIcon=recipeBar.querySelector(".kitchen-recipe-icon");
-  if(recipeIcon)update(recipeIcon,selected,()=>[picture(selected,44)]);
+  for(const choice of recipeBar.querySelectorAll("[data-kitchen=recipe]"))
+   choice.setAttribute("aria-pressed",String(choice.dataset.value===selected));
+  const decision=find(".kitchen-recipe-decision");
+  decision.hidden=!pendingRecipe;
+  update(decision,pendingRecipe,()=>pendingRecipe?[
+   make("p","","Switch to "+bakery.RECIPES[pendingRecipe].name+"? Ingredients go back to their original stock. Mixing progress is lost."),
+   Object.assign(touch("recipe-confirm",pendingRecipe,"Return ingredients and switch"),{textContent:"Return ingredients & switch"}),
+   Object.assign(touch("recipe-keep",undefined,"Keep this batch"),{textContent:"Keep batch"})
+  ]:[]);
   customers.style.setProperty("--customers",Math.max(1,state.orders.length));
   ovens.dataset.count=tier.slots;
 
@@ -160,7 +172,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.dataset.partial=String(ready&&!quote.complete);
    const person=sprite("customer-"+artworkForCustomer(order)+"-waiting",84);
    person.className="kitchen-person";
-   const bubble=make("span","kitchen-order");bubble.append(...Object.entries(order.items).map(([id,n])=>{
+   const bubble=make("span","kitchen-order");bubble.dataset.items=Object.keys(order.items).length;bubble.append(...Object.entries(order.items).map(([id,n])=>{
     const item=make("span","kitchen-quantity");item.append(picture(id,26),make("b","","×"+n));return item;
    }));
    const patience=make("progress","kitchen-patience");
@@ -188,7 +200,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    details.setAttribute("aria-label",`${recipe.yield} per batch, ${bakeSeconds}`);
    const fee=polish.gold(recipe.bakeFee);
    fee.querySelector("img").src=sheet+"coin.webp";
-   return [name,details,fee];
+   const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
+   return [name,details,fee,value];
   });
   const counts=inputs.map(item=>stock(farm,item));
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
@@ -256,7 +269,9 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    else if(burnt)window.append(sprite("burnt-cake",55));
    const meter=make("progress","kitchen-oven-progress");meter.max=1;meter.hidden=!job;
    meter.setAttribute("aria-label","Bake progress");
-   button.append(window,make("span","kitchen-oven-label",label+(job?.grade&&ready?" · "+job.grade:"")),meter);
+   const face=make("span","kitchen-oven-face");
+   face.append(window,make("span","kitchen-oven-label",label+(job?.grade&&ready?" · "+job.grade:"")),meter);
+   button.append(face);
    return button;
   }));
   stages.forEach((stage,index)=>{
@@ -273,7 +288,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    }else{
     const caption=stage.label==="Held warm"?"Auto shutoff":Math.ceil(stage.remaining/1000)+"s left";
     const text=stage.label==="Overbaked"?"Salvage · "+caption:stage.label==="Held warm"?caption:"Lift · "+caption;
-    if(button.lastElementChild.previousElementSibling.textContent!==text)button.lastElementChild.previousElementSibling.textContent=text;
+    const label=button.querySelector(".kitchen-oven-label");
+    if(label.textContent!==text)label.textContent=text;
     button.setAttribute("aria-label","Oven "+(index+1)+": "+stage.label+" · "+caption);
     meter.setAttribute("aria-label",stage.label==="Overbaked"?"Time before burning":"Collection window");
    }
@@ -299,16 +315,17 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    return item;
   }));
  }
- dialog.addEventListener("change",event=>{
-  if(event.target.matches(".kitchen-recipe-select")){choose(event.target.value);render();}
- });
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-kitchen]");
   if(!button||button.disabled)return;
   const {kitchen:action,value}=button.dataset;
   const farm=getFarm(),state=farm.bakery;
   const phase=state.prep?.mixed?"pan":"ingredients";
-  if(action==="exit"){dialog.close();return;}
+  if(action==="recipe"||action==="recipe-confirm"){
+   choose(value,action==="recipe-confirm");render();return;
+  }
+  if(action==="recipe-keep"){pendingRecipe="";render();return;}
+  if(action==="exit"){pendingRecipe="";dialog.close();return;}
   if(action==="manage"){dialog.close();onManage(value);return;}
   let result;
   if(action==="quality"){useBest=!useBest;render();return;}
@@ -399,7 +416,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  document.body.append(dialog);
  return {open,render,isOpen:()=>dialog.open,isManaging:()=>dialog.open&&find(".kitchen-management").open,close:()=>{if(dialog.open)dialog.close();},
   burnt(slot,id){burntSlots.set(slot,getFarm().bakery.clock+4500);note(`Oven ${slot+1} · ${bakery.RECIPES[id].name} burnt.`);},
-  reset(){selected="";useBest=false;burntSlots.clear();note("");}};
+  reset(){selected="";pendingRecipe="";useBest=false;burntSlots.clear();note("");}};
 }
 window.SunpatchKitchen={mount};
 })();

@@ -168,7 +168,8 @@ function openForTrade(farm,now=farm.dayClock){
  return info.open&&(info.shift.index===0||status(farm,now)==="working");
 }
 function canAcceptDelivery(farm,carriedOnly=false){
- const carried=rules.normalizeInventory(farm.carriedByCrop,farm.carried);
+ const returning=!carriedOnly&&rules.operations.tractorRental(farm)?.returning;
+ const carried=returning?{}:rules.normalizeInventory(farm.carriedByCrop,farm.carried);
  const loaded=carriedOnly?{}:rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
  const open=openForTrade(farm);
  return Object.keys({...carried,...loaded}).some(id=>{
@@ -178,12 +179,13 @@ function canAcceptDelivery(farm,carriedOnly=false){
  });
 }
 function deposit(farm,carriedOnly=false){
- const count=carriedOnly?farm.carried:rules.totalProduce(farm);
+ const returning=!carriedOnly&&rules.operations.tractorRental(farm)?.returning;
+ const count=returning?farm.loaded:carriedOnly?farm.carried:rules.totalProduce(farm);
  if(!count)return {ok:false,message:"Harvest produce to stock the market."};
  farm.carriedByCrop=rules.normalizeInventory(farm.carriedByCrop,farm.carried);
  if(!carriedOnly)farm.loadedByCrop=rules.normalizeInventory(farm.loadedByCrop,farm.loaded);
  const closed=!openForTrade(farm);
- const basket=unload(farm,"carried",farm.carried,closed);
+ const basket=returning?{count:0,cargo:{}}:unload(farm,"carried",farm.carried,closed);
  farm.carried-=basket.count;
  const loaded=carriedOnly?{count:0,cargo:{}}:unload(farm,"loaded",farm.loaded,closed);
  farm.loaded-=loaded.count;
