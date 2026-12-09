@@ -25,10 +25,13 @@
  ]);
 
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
- const candyFrame=id=>window.SunpatchConfectionery.IDS.indexOf(id)*5+2;
  function candyPath(id){const row=window.SunpatchConfectionery.IDS.indexOf(id);return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="96 ${row*48} 48 48"><image href="${window.SunpatchConfectioneryAtlas}" width="240" height="384"/></svg>`);}
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
- function resourcePath(id){return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");}
+ function resourcePath(id){
+  const dessert=["cornCustard","pineappleTart"].indexOf(id);
+  if(dessert>=0&&window.SunpatchDessertAtlas)return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="${dessert*72} 0 72 72"><image href="${window.SunpatchDessertAtlas}" width="144" height="72"/></svg>`);
+  return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");
+ }
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
