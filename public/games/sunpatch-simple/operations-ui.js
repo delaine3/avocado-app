@@ -600,7 +600,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     `<small>Storage ${current?.capacity||0} → ${offer.next.capacity} · Units per employee ${current?.work||0} → ${offer.next.work} · Paid dispatch positions ${current?.staff||0} → ${offer.next.staff}</small>`+
      (offer.next.staff===3?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
    (current?button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
-  if(!current)return office+collectionHistory(farm);
+  const reserveNext=production.reserveQuote(farm),reserveCap=production.reserveCapacity(farm);
+  const reserveCard=card("Managed reserve",`<small>${reserveCap} units per product · ${Object.values(farm.production.reserve).reduce((a,b)=>a+b,0)} total stored</small>
+   <small>On-duty market staff replenish shelves. Dispatch staff supply production and fulfill stock requests.</small>
+   <details><summary>Reserve inventory</summary>${Object.entries(farm.production.reserve).map(([id,n])=>`<small>${resource(id)} ${safe(production.product(id)?.name||id)} · ${n} / ${reserveCap}</small>`).join("")||"<small>Empty</small>"}</details>`,
+   reserveNext?change("Capacity per product",reserveCap,reserveNext.capacity)+priced(farm,"reserve-upgrade","","Build "+reserveNext.name+" · "+coin(reserveNext.price),reserveNext.price,reserveNext.blockers):"<small>Maximum capacity</small>");
+  if(!current)return office+reserveCard+collectionHistory(farm);
   const delegated=state.delegation;
   const roles=card("Field logistics",
    `<small>Fertilizer · ${delegated.fields} field applications · ${coin(delegated.spentFertilizer)} spent</small>
@@ -614,11 +619,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${button("logistics-target",id,"Save target")}</div>`).join("");
   const autoBody=logistics.autoTractor(farm),autoNext=logistics.autoTractorQuote(farm);
   const autoCard=card("Automatic tractor cargo",`<small>${safe(autoBody.name)} · ${autoBody.capacity} items per trip</small>`+(autoNext?change("Capacity per trip",autoBody.capacity,autoNext.capacity):"<small>Fully upgraded</small>"),autoNext?priced(farm,"auto-tractor-upgrade","",safe(autoNext.name)+" "+coin(autoNext.price),autoNext.price,autoNext.blockers):"");
-  return office+roles+autoCard+collectionHistory(farm)+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch normally uses Standard lots and keeps Reserve stock untouched.</small>'+
+  return office+reserveCard+roles+autoCard+collectionHistory(farm)+card("Routing policies",'<small>Accepted contract stock is protected. Dispatch supplies workshops from Reserve automatically by default. Retail staff replenish shelves while protecting accepted contracts.</small>'+
    `<details><summary>Pantry targets</summary>${targets}</details>`,
    button("logistics-policy","auto",state.auto?"Pause transfers":"Resume transfers")+
    button("logistics-policy","rare",state.rare?"Protect graded stock":"Allow graded stock for routine work")+
-   button("logistics-policy","reserves",state.reserves?"Protect Reserve inputs":"Allow surplus Reserve inputs"))+
+   button("logistics-policy","reserves",state.reserves?"Pause reserve supply to production":"Resume reserve supply to production"))+
    card("Warehouse · "+(current.capacity-logistics.room(farm))+" / "+current.capacity,
     pending+(transfers||"<small>Warehouse empty.</small>")+(incoming?`<details><summary>Store stock in warehouse</summary>${incoming}</details>`:""),"")+
    card("Recent dispatch activity",state.history.slice(0,8).map(entry=>`<small>Day ${rules.dayNumber(entry.at)} · ${safe(entry.message)}</small>`).join("")||"<small>No stock movements yet.</small>","");
@@ -1758,6 +1763,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="cultivate")result=rules.improveCultivation(farm,Number(value));
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
+  if(op==="reserve-upgrade")result=production.upgradeReserve(farm);
   if(op==="auto-tractor-upgrade")result=rules.logistics.upgradeAutoTractor(farm);
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
   if(op==="rent-tractor")result={ok:false,message:"Self-drive rentals are no longer offered. Book a collection contractor in Transport."};
