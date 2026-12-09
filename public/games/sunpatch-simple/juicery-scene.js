@@ -12,7 +12,7 @@ function preload(scene){
  scene.load.image("juicery-building","/games/sunpatch-simple/sprites/juicery-building.webp");
 }
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const fruitColors={grape:0x8b547f,kiwi:0xa18440,peach:0xf08b63,cherry:0xb13959,apple:0xcb4b43,orange:0xe58a34};
+const fruitColors={cacao:0x9c5131,grape:0x8b547f,kiwi:0xa18440,peach:0xf08b63,cherry:0xb13959,apple:0xcb4b43,orange:0xe58a34};
 function renderBlock(g,x,y,id,stage,level){
  const vine=id==="grape"||id==="kiwi",ripe=stage==="ready";
  const density=level>=7?5:level>=5?4:3;
@@ -33,8 +33,10 @@ function renderBlock(g,x,y,id,stage,level){
    if(!vine)g.lineStyle(4,0x82503c).lineBetween(center,ground+12,center,ground-height);
    g.fillStyle(0x3b613a).fillEllipse(center,ground-height+4,vine?36:29,vine?17:26);
    g.fillStyle(0x6b8846).fillEllipse(center-4,ground-height,vine?28:24,vine?12:20);
-   if(ripe)for(const [dx,dy] of [[-9,1],[4,5],[8,-7]])
-    g.fillStyle(fruitColors[id]).fillCircle(center+dx,ground-height+dy,4);
+   if(ripe)for(const [dx,dy] of [[-9,1],[4,5],[8,-7]]){
+    g.fillStyle(fruitColors[id]);
+    if(id==="cacao")g.fillEllipse(center+dx,ground-height+dy,6,11);else g.fillCircle(center+dx,ground-height+dy,4);
+   }
   }
  }
 }
