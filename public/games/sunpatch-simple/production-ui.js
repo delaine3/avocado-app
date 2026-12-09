@@ -100,7 +100,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
   <h2 id="productionTitle"></h2></div><nav class="station-actions" aria-label="Workstation views">
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
-  <button type="button" data-production="batch-view" hidden>Batch production</button>
+  <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
   <button type="button" data-production="staff">Staffing</button>
   <button type="button" data-production="service">Service</button>
@@ -203,7 +203,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   work.inert=!manual;
   const pen=livestock.includes(mode),job=pen?null:farm.bakery.factories[mode]?.jobs[0];
   const productId=pen?bakery.LIVESTOCK[mode].product:product;
-  inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
+  if(view==="stock")inventory(productId,pen?mode:"",pen?(bakery.livestockInfo(farm,mode).pen.stored||bakery.livestockCycle(farm,mode).storedYield):
    job?.product===productId?job.count:bakery.factoryQuote(farm,productId).count,job?.product===productId?job:null);
   dialog.querySelector(".stock-inventory").hidden=view!=="stock";
   if(playing)return;
