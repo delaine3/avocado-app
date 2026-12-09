@@ -36,13 +36,16 @@ const LIVESTOCK={
   starter:2,limits:[0,4,8,10,12,16],legacy:[0,2,4,6,8,10],animalPrice:280,equipmentName:"Improved feeder",feed:["wheat","corn","carrot"]}
 };
 const emptyPen=()=>({animals:0,stored:0,equipment:false});
+const confectionery=root.SunpatchConfectionery||require("./confectionery-core.js");
 const INGREDIENTS={
+ ...Object.fromEntries(Object.entries(confectionery.FAMILIES).map(([id,spec])=>[id,{name:spec.name,icon:"🍬"}])),
  wheat:{name:"Wheat",icon:"🌾"},flour:{name:"Flour",icon:"🫙"},sugar:{name:"Sugar",icon:"🧂"},
  milk:{name:"Milk",icon:"🥛"},eggs:{name:"Eggs",icon:"🥚"},butter:{name:"Butter",icon:"🧈"},
  cornmeal:{name:"Cornmeal",icon:"🥣"},chocolate:{name:"Dark chocolate",icon:"🍫"},cream:{name:"Cream",icon:"🍶"}
 };
 const SUPPLIES={wheat:{quantity:8,price:72}};
 const PROCESSING={
+ ...Object.fromEntries(Object.entries(confectionery.FAMILIES).map(([id,spec])=>[id,{facility:"chocolateFactory",quantity:2,price:35,durationMs:24000,crops:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2])),ingredients:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>!Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2]))}])),
  chocolate:{facility:"chocolateFactory",quantity:4,price:48,durationMs:22000,crops:{cacao:4},ingredients:{sugar:2}},
  flour:{facility:"mill",quantity:4,price:18,durationMs:11500,crops:{},ingredients:{wheat:4}},
  sugar:{facility:"sugarworks",quantity:4,price:20,durationMs:14000,crops:{sugarcane:3},ingredients:{}},
@@ -52,10 +55,10 @@ const PROCESSING={
 };
 const HAND_PROCESSING=["flour","sugar","butter"];
 const FACILITIES={
- chocolateFactory:{name:"Chocolate factory",icon:"🍫",products:["chocolate"],tiers:[null,
-  {name:"Chocolate workshop",price:12500,beds:36,queue:1,rate:1,bonus:1},
-  {name:"Chocolate factory",price:24000,beds:42,queue:2,rate:.73,bonus:2},
-  {name:"Estate chocolate works",price:48000,beds:48,queue:4,rate:.48,bonus:3}]},
+ chocolateFactory:{name:"Confectionery Works",icon:"🍬",products:["chocolate",...confectionery.IDS],tiers:[null,
+  {name:"Confectionery workshop",price:12500,beds:36,queue:1,rate:1,bonus:1},
+  {name:"Confectionery Works",price:24000,beds:42,queue:2,rate:.73,bonus:2},
+  {name:"Estate confectionery works",price:48000,beds:48,queue:4,rate:.48,bonus:3}]},
  mill:{name:"Flour mill",icon:"⚙",products:["flour"],tiers:[null,
   {name:"Flour mill",price:2600,beds:12,queue:1,rate:1,bonus:1},
   {name:"Belt mill",price:5300,beds:22,queue:2,rate:.73,bonus:2},
@@ -79,7 +82,7 @@ const PANTRY_TIERS=[
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
 const STAFF={
- chocolateOperator:{name:"Amara",role:"Chocolatier",workplace:"Chocolate factory",facility:"chocolateFactory",icon:"🍫",purpose:"Roasts, grinds and tempers cacao into dark chocolate for the bakery and market.",hirePrice:4400,dailyWage:285},
+ chocolateOperator:{name:"Amara",role:"Confectioner",workplace:"Confectionery Works",facility:"chocolateFactory",icon:"🍬",purpose:"Makes dark chocolate and trained confectionery products for the bakery and market.",hirePrice:4400,dailyWage:285},
  marketAssistant:{name:"Muna",role:"Second market attendant",workplace:"Market",facility:"market",expansion:true,icon:"🧺",
   purpose:"Serves a separate customer queue position while the first counter is busy.",hirePrice:6400,dailyWage:340},
  millAssistant:{name:"Neha",role:"Second flour line operator",workplace:"Flour mill",facility:"mill",expansion:true,icon:"⚙",hirePrice:6800,dailyWage:365},
@@ -421,6 +424,7 @@ function process(farm,id){
 function processInputs(farm,id){
  const formula=PROCESSING[id];
  const crops={...formula.crops},ingredients={...formula.ingredients},reserve={};
+ if(Object.hasOwn(confectionery.FAMILIES,id)&&!Object.keys(crops).length)return {...formula,crops,ingredients,reserve};
  const input=Object.keys(crops)[0]||(id==="flour"?"wheat":"milk");
  const needed=crops[input]||ingredients[input],available=farm.market?.stock[input]||0;
  if(input==="milk"){
