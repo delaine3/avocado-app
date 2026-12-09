@@ -107,7 +107,7 @@ function nextOrder(farm,market){
  const crops=cropIds.filter(crop=>rules.hasCrop(farm,crop));
  const livestock=[...(farm.bakery?.dairyLevel?["milk"]:[]),...(farm.bakery?.coopLevel?["eggs"]:[])];
  const tier=MARKET_TIERS[market.tier],every=tier.livestockEvery;
- const bottled=market.tier&&farm.juicery.tier&&id%5===0?Object.keys(farm.juicery.finished).concat(Object.keys(market.stock)).filter(product=>production.PRODUCTS[product]?.color&&(market.stock[product]||0)>=3):[];
+ const bottled=market.tier&&id%5===0?Object.keys(market.stock).filter(product=>(production.PRODUCTS[product]?.color||root.SunpatchConfectionery?.FAMILIES[product])&&(market.stock[product]||0)>=3):[];
  const crop=bottled.length?bottled[id%bottled.length]:livestock.length&&id%every===0?livestock[Math.floor(id/every)%livestock.length]:crops[(id-1)%crops.length];
  const thrivingBonus=farm.production.pressure==="thriving"?Math.min(5,Math.floor(farm.unlocked/12),Math.floor((market.stock[crop]||0)/6)):0;
  const requested=kind==="premium"?Math.min(24,8+Math.floor(farm.unlocked/4)+id%4):kind==="bulk"?Math.min(tier.bulk+thrivingBonus,3+Math.floor(farm.unlocked/4)+id%3+thrivingBonus+market.tier*4):
