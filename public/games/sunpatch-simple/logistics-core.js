@@ -16,7 +16,7 @@ const AUTO_TRACTOR_BODIES=[
  {name:"High-capacity automatic tractor body",capacity:180,price:52000,beds:48}
 ];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,autoTractor:0,warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
+const initial=()=>({tier:0,autoTractor:0,collections:[],collectionDays:{},warehouse:{},policy:{...STAPLES},reserves:false,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){
@@ -30,6 +30,15 @@ function create(rules){
   for(const [id,amount] of Object.entries(raw.policy||{}))if(Object.hasOwn(STAPLES,id))state.policy[id]=valid(amount,250);
   for(const key of Object.keys(DELEGATES))state.delegation[key]=raw.delegation?.[key]!==false;
   for(const key of ["fields","spentFertilizer","spentFreight","delivered"])state.delegation[key]=valid(raw.delegation?.[key],1e12);
+  const cargoOf=raw=>Object.fromEntries(Object.entries(raw||{}).filter(([id,n])=>Object.hasOwn(rules.CROPS,id)&&Number.isSafeInteger(n)&&n>0).map(([id,n])=>[id,Math.min(n,1e9)]));
+  state.collections=Array.isArray(raw.collections)?raw.collections.slice(0,400).flatMap(entry=>{
+   if(!entry||!Number.isSafeInteger(entry.at)||entry.at<0||!rules.FIELDS[entry.field])return [];
+   const cargo=cargoOf(entry.cargo);
+   return total(cargo)?[{at:entry.at,field:entry.field,cargo,capacity:valid(entry.capacity,10000),receiving:entry.receiving==="After-hours delivery bay"?"After-hours delivery bay":"Market / farm reserve",tier:Object.hasOwn(ops.DRIVERS,entry.tier)?entry.tier:"local",delegated:entry.delegated===true}]:[];
+  }):[];
+  for(const [day,fields] of Object.entries(raw.collectionDays||{}).filter(([day])=>/^\d+$/.test(day)).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,30)){
+   state.collectionDays[day]=Object.fromEntries(Object.entries(fields||{}).filter(([field])=>rules.FIELDS[Number(field)]).map(([field,cargo])=>[field,cargoOf(cargo)]));
+  }
   state.auto=raw.auto!==false;state.rare=raw.rare===true;state.reserves=raw.reserves===true;
   state.freight=Number.isInteger(raw.freight)&&rules.FIELDS[raw.freight]?raw.freight:-1;
   state.next=valid(raw.next,1e12);
@@ -62,6 +71,17 @@ function create(rules){
   farm.logistics.autoTractor++;
   if(farm.operations.driver.delegated&&ops.driverActive(farm))farm.operations.driver.autoCapacity=offer.capacity;
   return {ok:true,message:offer.name+" fitted · automatic collection now holds "+offer.capacity+" per trip."};
+ }
+ function recordCollection(farm,{field,cargo,capacity,receiving,tier,delegated}){
+  const state=farm.logistics,day=rules.dayNumber(farm.dayClock);
+  if(!rules.FIELDS[field]||!total(cargo))return false;
+  state.collections??=[];state.collectionDays??={};
+  state.collections.unshift({at:Math.floor(farm.dayClock),field,cargo:{...cargo},capacity,receiving,tier,delegated});
+  state.collections=state.collections.filter(entry=>rules.dayNumber(entry.at)>=day-29).slice(0,400);
+  const daily=(state.collectionDays[day]??={})[field]??={};
+  for(const [crop,count] of Object.entries(cargo))daily[crop]=(daily[crop]||0)+count;
+  for(const date of Object.keys(state.collectionDays))if(Number(date)<day-29)delete state.collectionDays[date];
+  return true;
  }
  function room(farm){return Math.max(0,(tier(farm)?.capacity||0)-total(farm.logistics.warehouse));}
  function configure(farm,settings){
@@ -367,7 +387,7 @@ function create(rules){
   }
   return entries;
  }
- return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,room,configure,claim,frame,tick,reports,onDuty,fieldFeed,freightOption,oversee};
+ return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,recordCollection,room,configure,claim,frame,tick,reports,onDuty,fieldFeed,freightOption,oversee};
 }
 const api={STAFF,DELEGATES,KEY,TIERS,STAPLES,AUTO_TRACTOR_BODIES,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
