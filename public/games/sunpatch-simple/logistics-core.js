@@ -7,7 +7,7 @@ const TIERS=[null,
  {name:"Dispatch office",price:21000,capacity:240,work:22,interval:9000,staff:1},
  {name:"Handling warehouse",price:73000,capacity:650,work:44,interval:6600,staff:2},
  {name:"Estate cold warehouse",price:162000,capacity:1400,work:82,interval:4700,staff:3}];
-const STAPLES={chocolate:24,chocolate:24,flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
+const STAPLES={chocolate:24,flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
 const AUTO_TRACTOR_BODIES=[
  {name:"Standard automatic tractor bed",capacity:18,price:0,beds:0},
  {name:"Extended automatic tractor bed",capacity:36,price:6500,beds:18},
