@@ -148,7 +148,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
+ return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -209,7 +209,7 @@ function normalize(raw){
  state.licenses=Object.fromEntries(licensed.map(id=>[id,true]));
  state.products=inventory(raw.products,licensed,PRODUCT_LIMIT);
  state.trade=trade.restore(raw.trade,state);
- if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)){
+ if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)&&(raw.recipeRevision>=2||!["cornCustard","pineappleTart"].includes(raw.prep.recipe))){
   const recipe=raw.prep.recipe,inputs=recipeInputs(recipe);
   const added=[...new Set(raw.prep.added.filter(index=>Number.isInteger(index)&&inputs[index]))];
   if(added.length){
