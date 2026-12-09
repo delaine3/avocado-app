@@ -1614,12 +1614,17 @@ function create(rules){
   const driver=farm.operations.driver;
   return Boolean(driver.phase)||Boolean(driver.hours&&driver.used<driver.hours*gameHour);
  }
+ function driverCapacity(farm,id=farm.operations.driver.tier){
+  const base=DRIVERS[id]?.capacity||0;
+  return Math.max(base,rules.logistics?.autoTractor(farm)?.capacity||0);
+ }
  function driverQuote(farm,id,hours=8){
   if(!Object.hasOwn(DRIVERS,id)||!SERVICE_HOURS.includes(hours))return null;
   const spec=DRIVERS[id],discount=({24:.98,72:.94,168:.90})[hours]||1,price=Math.ceil(spec.price*hours/8*discount);
   const fieldStock=rules.FIELDS.map((field,index)=>({name:field.shortName,count:rules.crateCount(farm,index)})).filter(field=>field.count);
   const trips=Math.floor(hours*gameHour/(spec.travel+spec.rest));
-  return {...spec,hours,price,hourly:Math.ceil(price/hours),trips,throughput:trips*spec.capacity,
+  const capacity=driverCapacity(farm,id);
+  return {...spec,capacity,hours,price,hourly:Math.ceil(price/hours),trips,throughput:trips*capacity,
    fieldStock,waiting:fieldStock.reduce((sum,field)=>sum+field.count,0)};
  }
  function hireDriver(farm,id="commercial",hours=8){
@@ -1665,7 +1670,7 @@ function create(rules){
  function tickDriver(farm,deliver,canDeliver=(farm,field)=>root.SunpatchMarket.canDeliverCrate(farm,field)){
   const driver=farm.operations.driver;
   if(!driverActive(farm)||farm.dayClock<driver.arrival)return false;
-  const tier=DRIVERS[driver.tier],capacity=driver.delegated&&driver.autoCapacity?driver.autoCapacity:tier.capacity,now=Math.floor(farm.dayClock);
+  const tier=DRIVERS[driver.tier],capacity=driverCapacity(farm,driver.tier),now=Math.floor(farm.dayClock);
   const candidates=()=>rules.FIELDS.map((_,index)=>index).filter(index=>
    opening(farm,"field:"+index).open&&rules.crateCount(farm,index)>0&&canDeliver(farm,index)).sort((a,b)=>{
     const size=rules.FIELDS.length,cursor=driver.cursor||0;
@@ -2648,7 +2653,7 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,SCHEDULES,RESERVE,RELIEF_OFFICES,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,decideRequest,promotionInfo,wellbeing,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverCapacity,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial,CARGO_BODIES};
