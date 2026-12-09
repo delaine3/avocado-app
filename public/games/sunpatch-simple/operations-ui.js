@@ -194,7 +194,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
    ${bookings?button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Permanent relief &amp; internal staff</h4>
-    <small>${available} available for this shift · ${options.length} reviewed</small>
+    <small>${available} assignable · ${options.filter(o=>o.qualified&&o.blockers.length).length} qualified but unavailable · ${options.filter(o=>!o.qualified).length} need training</small>
     ${options.length?`<ul class="shift-candidates">${ordered.map(option=>shiftCandidate(farm,option,slot,value)).join("")}</ul>`:
      "<p>Recruit permanent relief or book an agency worker for this shift.</p>"}`:""}
    ${slot.state==="uncovered"?`<details ${available?"":"open"} data-detail-key="alternatives:${safe(value)}"><summary>${available?"Recruitment and agency alternatives":"Recruitment and agency cover"}</summary>
@@ -205,7 +205,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function shiftCandidate(farm,{row,blockers,qualified,assigned},slot,value){
   const key=row.key,record=ops.person(farm,key);
   return `<li data-item="${safe(key)}">${personHeading(row.spec.name,record.identity,"","")}
-  <small>${assigned?"Booked for this shift":blockers.length?safe(blockers.join(" · ")):"Available · Qualified"}</small>
+  <small>${assigned?"Booked for this shift":blockers.length?(qualified?"Qualified · unavailable: ":"Needs training · ")+safe(blockers.join(" · ")):"Available · Qualified"}</small>
   ${blockers.length||assigned?"":button("book-gap",value+"|"+key,slot.relief?"Reassign to "+safe(row.spec.name):"Assign "+safe(row.spec.name))}
   ${lazyDetails("shift-employee:"+value+":"+key,"Qualifications, training &amp; schedule",()=>{
    const skills=reliefQualifications(farm,key);
@@ -647,13 +647,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${priced(farm,"role-train",key+"|"+topic+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
   }).join("");
   return (productRows?`<details ${expanded?"open":""}><summary>Product qualifications</summary>${productRows}</details>`:"")+
-   (topicRows?`<details ${expanded?"open":""}><summary>Role skills</summary>${topicRows}</details>`:"");
+   (topicRows?`<details ${expanded?"open":""}><summary>Role skills &amp; cross-department training</summary>${topicRows}</details>`:"");
  }
  function scheduleControls(farm,key){
   const current=ops.schedule(farm,key);
   const options=Object.entries(ops.SCHEDULES).filter(([id])=>id!=="pool"||key.startsWith("reserve:"));
   return `<details><summary>Schedule · ${ops.SCHEDULES[current].name}</summary>
-   <small>Regular rest days are paid. Relief can cover qualified day-shift gaps.</small>
+   <small>Regular rest days are paid. Relief can cover qualified gaps on any shift.</small>
    <div class="operations-actions">${options.map(([id,preset])=>button("schedule",key+"|"+id,preset.name,id===current)).join("")}</div>
    ${["three","four","five"].includes(current)?button("schedule-stagger",key,"Shift rest days by one day"):""}</details>`;
  }
@@ -684,16 +684,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     const workplace=assigned&&ops.roster(farm).find(other=>other.key===assigned)?.workplace;
     const status=workplace?"Covering "+workplace:({working:"On shift · Unassigned",offshift:"Off shift",leave:"Approved leave",rest:"Scheduled day off",
      unpaid:"Salary unpaid",training:"In training",commute:"Delayed commute",covering:"Covering approved leave"})[row.status]||"Unassigned";
-    const shift=ops.SHIFTS[ops.reliefShift(farm,key)];
-    return `<li data-item="${safe(key)}"><div>${personHeading(row.spec.name,record.identity,shift.name+" relief","")}
+    
+    return `<li data-item="${safe(key)}"><div>${personHeading(row.spec.name,record.identity,"Flexible relief","")}
      <small>${safe(status)} · ${ops.SCHEDULES[ops.schedule(farm,key)].name}</small>
      <small>${safe(reliefQualifications(farm,key))}</small>${reliefBookingLinks(farm,key)}</div>
      <div class="relief-actions">${button("relief-find",key,"Find shifts")}
       ${button("alert","training|"+key,"Training",false,"secondary")}
       ${button("alert","workforce|"+key,"Employee",false,"secondary")}
-      ${lazyDetails("relief-schedule:"+key,"Schedule",()=>`<div class="relief-shifts">${ops.SHIFTS.map((item,index)=>
-       button("relief-shift",key+"|"+index,item.name,ops.reliefShift(farm,key)===index,"secondary")).join("")}</div>
-       ${scheduleControls(farm,key)}`,target===key)}</div></li>`;
+      ${lazyDetails("relief-schedule:"+key,"Schedule",()=>scheduleControls(farm,key),target===key)}</div></li>`;
    }).join("")}</ul>${matches.length?"":"<p>"+(search?"No names match this search.":"No relief employees hired yet.")+"</p>"}`;
  }
  function renderCoverage(farm){
@@ -1630,7 +1628,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
   if(op==="relief-reset"){preferredRelief="";render(true);return;}
   if(op==="relief-find"){
-   preferredRelief=value;coveragePlace="";coverageShift=String(ops.reliefShift(farm,value));coverageMissing=true;
+   preferredRelief=value;coveragePlace="";coverageShift="";coverageMissing=true;
    selectedShift="";select("coverage");return;
   }
   if(op==="shift-open"||op==="shift-jump"){

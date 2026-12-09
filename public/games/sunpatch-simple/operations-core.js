@@ -457,11 +457,15 @@ function create(rules){
  }
  function topics(farm,key){
   const site=department(key),civic=key.startsWith("civic:")?rules.neighborhood.SERVICES[key.slice(6)]:null;
-  if(civic)return [civic.skill,"customers"];
-  if(key.startsWith("reserve:"))return ["customers","animals","equipment","crops","logistics","health","education","retail","safety","supervision"];
-  return [...(site==="bakery"?(key==="bakery:baker"?["safety","allergens","customers"]:["customers","safety"]):site==="market"?["customers","logistics"]:site==="logistics"?["logistics","equipment"]:
-   ["dairy","coop"].includes(site)?["animals","equipment","health"]:site||key==="bakery:processor"?["equipment"]:
-   key==="hauler"?["logistics","equipment"]:["crops","logistics"]),"supervision"];
+  const current=civic?[civic.skill,"customers"]:
+   key.startsWith("reserve:")?["customers","animals","equipment","crops","logistics","health","education","retail","safety","supervision"]:
+   [...(site==="bakery"?(key==="bakery:baker"?["safety","allergens","customers"]:["customers","safety"]):site==="market"?["customers","logistics"]:site==="logistics"?["logistics","equipment"]:
+    ["dairy","coop"].includes(site)?["animals","equipment","health"]:site||key==="bakery:processor"?["equipment"]:
+    key==="hauler"?["logistics","equipment"]:["crops","logistics"]),"supervision"];
+  // Players may deliberately build qualifications beyond an employee's present post.
+  // These are the transferable farm skills used by other departments and coverage roles.
+  const cross=["customers","safety","allergens","equipment","animals","crops","logistics","supervision"];
+  return [...new Set([...current,...cross])];
  }
  function levels(raw){
   return Object.fromEntries(Object.entries(raw||{}).filter(([key,value])=>
@@ -535,7 +539,7 @@ function create(rules){
  }
  function proficiency(farm,key,topic){return currentTraining(farm,key).levels?.[topic]||0;}
  const isBakeryTraining=key=>key==="bakery:baker"||key==="bakery:counter";
- function bakeryTrainingTime(farm,key,study,index=key.startsWith("reserve:")?reliefShift(farm,key):0){
+ function bakeryTrainingTime(farm,key,study,index=0){
   const start=farm.dayClock;
   let remaining=study;
   for(let date=rules.dayNumber(start);date<rules.dayNumber(start)+30;date++){
@@ -575,10 +579,9 @@ function create(rules){
    "Unlocks training for licensed bakery recipes":topic==="equipment"&&/^(reserve:|bakery:(dairy|coop))/.test(key)?
    "Unlocks product training at installed workshops":"");
   const supervision=shift===undefined&&topic==="supervision"&&Boolean(department(key))&&!supervisorLevel(farm,key);
-  return {level,limit,current,next,qualification,cross,foundation,supervision,price:Math.round((650+row.spec.dailyWage*3)*(1+level*.7)),duration,study,
-   blockers:[level>=limit?"Fully trained":"",
-    level<limit&&!qualification&&!supervision&&!foundation&&!cross.length&&["speed","risk","foodRisk"].every(metric=>current[metric]===next[metric])?"No further measured benefit for this employee":"",
-    ...trainingBlockers(farm,key,duration,shift)].filter(Boolean)};
+  const measuredBenefit=!["speed","risk","foodRisk"].every(metric=>current[metric]===next[metric]);
+  return {level,limit,current,next,qualification,cross,foundation,supervision,measuredBenefit,price:Math.round((650+row.spec.dailyWage*3)*(1+level*.7)),duration,study,
+   blockers:[level>=limit?"Fully trained":"",...trainingBlockers(farm,key,duration,shift)].filter(Boolean)};
  }
  function trainTopic(farm,key,topic,shift){
   const quote=topicQuote(farm,key,topic,shift);
@@ -756,7 +759,7 @@ function create(rules){
      farm.bakery.factories[facility].tier&&!farm.business.suspended[facility]&&
      !rows.some(day=>day.key!==key&&free(day)&&department(day.key)===facility&&(from>farm.dayClock||day.worker.paidUntil>farm.dayClock)&&
       (farm.production.delegated[facility]?[farm.production.delegated[facility].product]:other.assignment.filter(skill=>spec.products.includes(skill))).every(skill=>day.assignment.includes(skill))));
-   const relief=other.key.startsWith("reserve:")&&reliefShift(farm,other.key)===0&&qualifies(farm,other.key,key)&&
+   const relief=other.key.startsWith("reserve:")&&qualifies(farm,other.key,key)&&
     !bookedBetween(farm,other.key,from,until)&&
     Array.from({length:Math.ceil((until-from)/rules.WORKER_DAY_MS)},(_,i)=>rules.dayNumber(from)+i)
      .every(day=>!scheduledRest(farm,other.key,day));
@@ -841,7 +844,6 @@ function create(rules){
    const key=row.key,person=raw.people?.[key],civicSkill=key.startsWith("civic:")?rules.neighborhood.SERVICES[key.slice(6)].skill:"";
    if(person&&row.worker.hired)state.workforce.people[key]={levels:levels(person.levels),...(workerAt(farm,person.substitute)?.hired?{substitute:person.substitute}:{}),promotion:bound(person.promotion,2),
     ...(Object.hasOwn(SCHEDULES,person.schedule)?{schedule:person.schedule,scheduleOffset:bound(person.scheduleOffset,6)}:{}),
-    ...(key.startsWith("reserve:")&&[1,2].includes(person.reliefShift)?{reliefShift:person.reliefShift}:{}),
     ...(Array.isArray(person.products)&&person.products.length?{products:levelsForProducts(person.products)}:{}),
     ...(person.crossProduct&&(Object.hasOwn(bakery?.PROCESSING||{},person.crossProduct)||Object.hasOwn(bakery?.RECIPES||{},person.crossProduct))?{crossProduct:person.crossProduct}:{}),morale:mood(person.morale),fatigue:bound(person.fatigue,6),
     lastReviewShift:bound(person.lastReviewShift,100000),leaveDenials:bound(person.leaveDenials,1000),
@@ -1844,18 +1846,11 @@ function create(rules){
   record.schedule=preset;record.scheduleOffset=offset;
   return success(SCHEDULES[preset].name+" · salary remains unchanged.");
  }
- function reliefShift(farm,key){return person(farm,key).reliefShift||0;}
- function setReliefShift(farm,key,index){
-  if(!/^reserve:\d+$/.test(key)||!workerAt(farm,key)?.hired||!SHIFTS[index])return failure("Choose an employed relief worker and shift.");
-  if(index===reliefShift(farm,key))return failure("This employee is already on that shift.");
-  const today=rules.dayNumber(farm.dayClock),current=clock(farm).index;
-  if(reliefBookings(farm,key,today-1,today+6).some(item=>item.index!==index&&
-    (item.date>today||item.date===today&&item.index>=current||item.date===today-1&&item.index===2&&index===0)))
-   return failure("This change conflicts with a booking or rest after overnight cover. Review the employee’s schedule.");
-  if(index!==0&&Object.values(farm.operations.workforce.people).some(record=>record.substitute===key&&record.leaveUntil>farm.dayClock))
-   return failure("This employee has day-shift leave coverage booked.");
-  person(farm,key).reliefShift=index;
-  return success(SHIFTS[index].name+" relief shift selected.");
+ function reliefShift(){return -1;}
+ function setReliefShift(farm,key){
+  if(!/^reserve:\d+$/.test(key)||!workerAt(farm,key)?.hired)return failure("Choose an employed relief worker.");
+  delete person(farm,key).reliefShift;
+  return success("Permanent relief can cover day, evening, or overnight shifts. No shift pool is required.");
  }
  function levelsForProducts(values){
   const bakery=root.SunpatchBakery;
@@ -1953,7 +1948,6 @@ function create(rules){
   const ownWork=!reserve&&(!key.startsWith("bakery:")||!farm.business.suspended[department(key)]);
   return [
    ownWork?"Required at their regular workplace":"",
-   reserve&&reliefShift(farm,key)!==index?"Scheduled for "+SHIFTS[reliefShift(farm,key)].name.toLowerCase()+" relief":"",
    !reserve&&index?"Regular employees can only provide day relief":"",
    conflict?(conflict.date===date?"Already booked on Day ":"Rest required after or before booked cover on Day ")+conflict.date+" · "+SHIFTS[conflict.index].name+" · "+conflict.key:"",
    overlaps(now,until,record)?"On approved leave":"",
@@ -2253,9 +2247,8 @@ function create(rules){
   const bakery=root.SunpatchBakery,formula=bakery.PROCESSING[id],recipe=bakery.RECIPES[id];
   if(qualifiedProducts(farm,row.key).includes(id))return null;
   const skills=person(farm,row.key).levels||{};
-  const eligible=recipe?farm.bakery.licenses[id]&&skills.safety&&/^(reserve:|bakery:counter$)/.test(row.key):
-   formula&&farm.bakery.factories[formula.facility].tier&&skills.equipment&&
-   /^(reserve:|bakery:(dairy|coop|processor|.*Operator))/.test(row.key);
+  const eligible=recipe?farm.bakery.licenses[id]&&skills.safety&&!row.key.startsWith("civic:"):
+   formula&&farm.bakery.factories[formula.facility].tier&&skills.equipment&&!row.key.startsWith("civic:");
   if(!eligible)return null;
   const {price,duration:base}=bakery.productTrainingTerms(id);
   const duration=recipe?bakeryTrainingTime(farm,row.key,base):base;
@@ -2576,7 +2569,6 @@ function create(rules){
   const id=staffingSite(key),index=clock(farm,now).index;
   if(index===0&&borrowedBy(farm,key,now)||(key.startsWith("reserve:")||farm.business.suspended[department(key)])&&reliefAssignment(farm,key,now))return "covering";
   if(key.startsWith("reserve:")){
-   if(index!==reliefShift(farm,key))return "offshift";
    if(onLeave(farm,key,now))return "leave";
    if(scheduledRest(farm,key,rules.dayNumber(now)))return "rest";
    if(worker.paidUntil<=now)return "unpaid";
