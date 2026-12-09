@@ -1198,7 +1198,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <p class="field-status">${statusLabel}</p>
     <details class="field-crew-hours"><summary>Staff shifts · ${ops.opening(farm,"field:"+index).label}</summary>${shiftHoursCard(farm,"field:"+index)}</details>
     <small>Crop previews apply at the next watering. Growing and ready crops keep their yield and timing.</small>
-    <section><h4>Cultivation</h4>${next?list(rows(current,upgraded))+previewNotice+workTimes+
+    <section><h4>Cultivation</h4>${next?`<small>Preview keeps the current ${blend?activeDose?.name||"fertilizer":"no-fertilizer"} setup while comparing ${tier.name} → ${next.name}.</small>`+list(rows(current,upgraded))+previewNotice+workTimes+
      change("Harvest limit per worker action",tier.harvest||32,next.harvest||32)+
      change("Bed waterings per fertilizer application",selected.uses,ops.fertilizer(farm,index,selected.blend,farm.cultivation[index]+1).uses)+
      priced(farm,"cultivate",index,"Upgrade to "+next.name+" "+coin(next.price),next.price,rules.cultivationBlockers(farm,index)):
@@ -1213,7 +1213,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       priced(farm,"crate-upgrade",index,"Build "+(nextCrate.name||"larger crate")+" "+coin(nextCrate.price),nextCrate.price,
       farm.unlocked<(nextCrate.beds||0)?["Open "+nextCrate.beds+" beds"]:[]):"<small>Cold collection depot · "+rules.crateCapacity(farm,index)+" produce</small>";
     })()}</section>
-    <section><h4>Fertilizer</h4>${choices}${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
+    <section><h4>Fertilizer</h4>${choices}<small>Preview compares no fertilizer → ${safe(selected.name)} at the current ${safe(tier.name)} tier.</small>${list(rows({blend:null},{blend:selected.blend}))}${previewNotice}
      <small>${selected.uses} bed waterings · ${coin(Math.round(selected.price/selected.uses*100)/100)} per watering if all doses are used · Expires at dawn on Day ${selected.expiresOn}</small>
      ${priced(farm,"blend",index+"|"+selected.blend,"Apply "+selected.name+" "+coin(selected.price),selected.price,selected.blockers)}
      ${selected.blend==="organic"&&!production.certification(farm,"organic").active?secondary("standards|organic","Organic requirements"):""}
