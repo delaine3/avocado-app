@@ -1686,9 +1686,17 @@ function create(rules){
     leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
     if(driver.arrival<=now)return tickDriver(farm,deliver,canDeliver);
    }else if(driver.phase==="hauling"){
-    let amount=deliver(farm,driver.field,capacity);
+    const collect=(field,limit)=>{
+     const before={...farm.crates[field].cargo};
+     const receiving=root.SunpatchMarket?.openForTrade(farm)?"Market / farm reserve":"After-hours delivery bay";
+     const amount=deliver(farm,field,limit);
+     const cargo=Object.fromEntries(Object.entries(before).map(([id,count])=>[id,count-(farm.crates[field].cargo[id]||0)]).filter(([,count])=>count>0));
+     if(amount>0&&Object.keys(cargo).length)rules.logistics.recordCollection(farm,{field,cargo,capacity,receiving,tier:driver.tier,delegated:!!driver.delegated});
+     return amount;
+    };
+    let amount=collect(driver.field,capacity);
     for(const field of candidates().filter(index=>index!==driver.field).slice(0,tier.fields-1)){
-     if(amount<capacity)amount+=deliver(farm,field,capacity-amount);
+     if(amount<capacity)amount+=collect(field,capacity-amount);
     }
     const delayed=amount>0&&rules.business.recordTask(farm,"driver",{value:amount*20});
     if(amount){
@@ -2151,14 +2159,16 @@ function create(rules){
   const record=person(farm,key),base=record.baseWage||source.spec.dailyWage;
   const newBase=Math.max(base,target.spec.dailyWage);
   const supplement=Object.values(farm.operations.workforce.managers).some(manager=>manager.worker===key);
-  const warning=stationOpen(farm,source)?"This opens the "+source.role+" position at "+source.workplace+".":supplement?
-   "The current supervisor post will need reassignment.":"The existing relief pool remains staffed by its other employees.";
-  const blockers=[transferTimingBlock(farm,key),trainingUntil(farm,key)>farm.dayClock?"Wait for training to finish":"",
+  const opensPosition=stationOpen(farm,source)||key.startsWith("relief:");
+  const warning=opensPosition?"This opens the "+source.role+" position at "+source.workplace+".":supplement?
+   "The current supervisor post will need reassignment.":key.startsWith("reserve:")?"This removes one employee from the permanent relief pool.":"The employee will leave their current assignment.";
+  const trainingEnd=trainingUntil(farm,key);
+  const blockers=[transferTimingBlock(farm,key),trainingEnd>farm.dayClock?"Training ends Day "+rules.dayNumber(trainingEnd)+" at "+clock(farm,trainingEnd).text:"",
    record.leaveUntil>farm.dayClock||reservedCover(farm,key,farm.dayClock,1e12)||
     bookedBetween(farm,key,farm.dayClock,rules.dayEnd(farm.dayClock)+6*rules.WORKER_DAY_MS)?"Approved coverage is already scheduled":""
   ].filter(Boolean);
   const qualification=roleRequirement(farm,to);
-  return {source,target,warning,critical:stationOpen(farm,source)||supplement,blockers,newBase,
+  return {source,target,warning,critical:opensPosition||supplement,blockers,newBase,
    oldWage:workforceWage(farm,key,payInfo(farm,key,source.spec.dailyWage).wage),
    newWage:workforceWage(farm,key,Math.round(newBase*(1+RAISES.filter(days=>(farm.operations.staff[key]?.shifts||0)>=days).length*.08))),
    qualification:[qualification?.topic&&SKILLS[qualification.topic],...(qualification?.products||[]).filter(id=>qualifiedProducts(farm,key).includes(id)).map(root.SunpatchBakery.qualificationName)].filter(Boolean).join(" · ")};
@@ -2321,10 +2331,12 @@ function create(rules){
    }
   }
   for(const [key,request] of Object.entries(store.pending))if(request.expires<day||!workerAt(farm,key)?.hired)delete store.pending[key];
-  if(day<store.next||Object.keys(store.pending).length>=3)return true;
-  const candidates=rows.filter(row=>row.worker.hired&&!store.pending[row.key]&&(farm.operations.staff[row.key]?.shifts||0)>=5&&
-   (farm.operations.workforce.inbox[row.key+"|develop"]||0)<=day&&identityHash(row.key+":"+day)%3===0);
+  if(Object.keys(store.pending).length>=9)return true;
+  const candidates=rows.filter(row=>row.worker.hired&&!store.pending[row.key]&&(farm.operations.staff[row.key]?.shifts||0)>=3&&
+   (farm.operations.workforce.inbox[row.key+"|develop"]||0)<=day).sort((a,b)=>identityHash(a.key+":"+day)-identityHash(b.key+":"+day));
+  let added=0;
   for(const row of candidates){
+   if(added>=3||Object.keys(store.pending).length>=9)break;
    const options=developmentOptions(farm,row);
    if(!options.length)continue;
    const priority=options.filter(option=>option.cross.some(role=>stationAbsence(farm,role.key,farm.dayClock,true)));
@@ -2336,7 +2348,7 @@ function create(rules){
    const seed=identityHash(person(farm,row.key).identity+day);
    const pick=matching.length&&identityHash("preference:"+day)%4===0?matching[seed%matching.length]:choices[seed%choices.length];
    store.pending[row.key]={kind:pick.kind,id:pick.id,expires:day+9};
-   store.next=day+3;break;
+   added++;store.next=day+1;
   }
   return true;
  }
@@ -2478,7 +2490,7 @@ function create(rules){
   }
   if(request.kind==="transfer"&&decision!=="defer")delete farm.operations.workforce.development.transfers[key];
   if(request.kind==="develop"&&decision!=="defer")delete farm.operations.workforce.development.pending[key];
-  farm.operations.workforce.inbox[code]=rules.dayNumber(farm.dayClock)+(["develop","transfer"].includes(request.kind)?(decision==="defer"?4:decision==="decline"?18:12):
+  farm.operations.workforce.inbox[code]=rules.dayNumber(farm.dayClock)+(request.kind==="develop"?(decision==="defer"?2:decision==="decline"?14:4):request.kind==="transfer"?(decision==="defer"?4:decision==="decline"?18:12):
    decision==="defer"?2:decision==="decline"?12:request.kind==="leave"?16:6);
   return success(decision==="approve"?feedback.trim()||"Request approved.":decision==="decline"?"Request declined."+feedback:"Request deferred for two days.");
  }
