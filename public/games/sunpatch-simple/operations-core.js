@@ -1956,7 +1956,7 @@ function create(rules){
   const ownWork=!reserve&&(!key.startsWith("bakery:")||!farm.business.suspended[department(key)]);
   return [
    ownWork?"Required at their regular workplace":"",
-   reserve&&reliefShift(farm,key)!==index?"Scheduled for "+SHIFTS[reliefShift(farm,key)].name.toLowerCase()+" relief":"",
+   reserve&&reliefShift(farm,key)!==index?"Assigned to "+SHIFTS[reliefShift(farm,key)].name+" relief pool; this gap is "+SHIFTS[index].name:"",
    !reserve&&index?"Regular employees can only provide day relief":"",
    conflict?(conflict.date===date?"Already booked on Day ":"Rest required after or before booked cover on Day ")+conflict.date+" · "+SHIFTS[conflict.index].name+" · "+conflict.key:"",
    overlaps(now,until,record)?"On approved leave":"",
