@@ -6,7 +6,7 @@ const PREMIUM={standard:1,premium:1.20,certified:1.35,organic:1.45};
 const juice=root.SunpatchJuicery||require("./juicery-core.js");
 const PRODUCTS={...juice.PRODUCTS,milk:{name:"Milk",singular:"milk",plural:"milk bottles",icon:"🥛",unitValue:24},
  eggs:{name:"Eggs",singular:"egg",plural:"eggs",icon:"🥚",unitValue:15}};
-const INGREDIENT_VALUE={flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
+const INGREDIENT_VALUE={chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
 const MARKET_INGREDIENTS=Object.fromEntries(Object.keys(INGREDIENT_VALUE).map(id=>
  [id,{name:id[0].toUpperCase()+id.slice(1),singular:id,plural:id,unitValue:INGREDIENT_VALUE[id]}]));
 const STANDARDS={
@@ -517,7 +517,7 @@ function create(rules){
    const stage=integer(raw.alerts?.[id],2);
    if(stage)state.alerts[id]=stage;
   }
-  for(const id of ["mill","sugarworks","creamery","gristmill","dairy"]){
+  for(const id of ["mill","sugarworks","creamery","gristmill","chocolateFactory","dairy"]){
    const staged=raw.staged?.[id];
    if(staged===true||specs()?.FACILITIES[id]?.products.includes(staged))state.staged[id]=staged;
   }

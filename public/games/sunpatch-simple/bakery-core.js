@@ -5,7 +5,7 @@ const rules=typeof module==="object"&&module.exports?require("./core.js"):root.S
 
 const production=rules.production;
 const tradeModule=typeof module==="object"&&module.exports?require("./bakery-trade.js"):root.SunpatchBakeryTrade;
-const trade=tradeModule.create(rules,()=>({RECIPES,recipeInputs,openForTrade}));
+const trade=tradeModule.create(rules,()=>({RECIPES,recipeInputs,openForTrade,recipeSupplyReady}));
 const OVEN_WINDOWS=[null,{collect:18000,burn:17000},{collect:24000,burn:21000},
  {collect:30000,burn:26000},{collect:36000,burn:30000},{collect:40000,burn:30000,shutoff:true}];
 const BAKERY_TIERS=[null,
@@ -39,10 +39,11 @@ const emptyPen=()=>({animals:0,stored:0,equipment:false});
 const INGREDIENTS={
  wheat:{name:"Wheat",icon:"🌾"},flour:{name:"Flour",icon:"🫙"},sugar:{name:"Sugar",icon:"🧂"},
  milk:{name:"Milk",icon:"🥛"},eggs:{name:"Eggs",icon:"🥚"},butter:{name:"Butter",icon:"🧈"},
- cornmeal:{name:"Cornmeal",icon:"🥣"},cream:{name:"Cream",icon:"🍶"}
+ cornmeal:{name:"Cornmeal",icon:"🥣"},chocolate:{name:"Dark chocolate",icon:"🍫"},cream:{name:"Cream",icon:"🍶"}
 };
 const SUPPLIES={wheat:{quantity:8,price:72}};
 const PROCESSING={
+ chocolate:{facility:"chocolateFactory",quantity:4,price:48,durationMs:22000,crops:{cacao:4},ingredients:{sugar:2}},
  flour:{facility:"mill",quantity:4,price:18,durationMs:11500,crops:{},ingredients:{wheat:4}},
  sugar:{facility:"sugarworks",quantity:4,price:20,durationMs:14000,crops:{sugarcane:3},ingredients:{}},
  butter:{facility:"creamery",quantity:1,price:22,durationMs:11500,crops:{},ingredients:{milk:2}},
@@ -51,6 +52,10 @@ const PROCESSING={
 };
 const HAND_PROCESSING=["flour","sugar","butter"];
 const FACILITIES={
+ chocolateFactory:{name:"Chocolate factory",icon:"🍫",products:["chocolate"],tiers:[null,
+  {name:"Chocolate workshop",price:12500,beds:36,queue:1,rate:1,bonus:1},
+  {name:"Chocolate factory",price:24000,beds:42,queue:2,rate:.73,bonus:2},
+  {name:"Estate chocolate works",price:48000,beds:48,queue:4,rate:.48,bonus:3}]},
  mill:{name:"Flour mill",icon:"⚙",products:["flour"],tiers:[null,
   {name:"Flour mill",price:2600,beds:12,queue:1,rate:1,bonus:1},
   {name:"Belt mill",price:5300,beds:22,queue:2,rate:.73,bonus:2},
@@ -74,6 +79,7 @@ const PANTRY_TIERS=[
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
 const STAFF={
+ chocolateOperator:{name:"Amara",role:"Chocolatier",workplace:"Chocolate factory",facility:"chocolateFactory",icon:"🍫",purpose:"Roasts, grinds and tempers cacao into dark chocolate for the bakery and market.",hirePrice:4400,dailyWage:285},
  marketAssistant:{name:"Muna",role:"Second market attendant",workplace:"Market",facility:"market",expansion:true,icon:"🧺",
   purpose:"Serves a separate customer queue position while the first counter is busy.",hirePrice:6400,dailyWage:340},
  millAssistant:{name:"Neha",role:"Second flour line operator",workplace:"Flour mill",facility:"mill",expansion:true,icon:"⚙",hirePrice:6800,dailyWage:365},
@@ -112,14 +118,14 @@ const RECIPES={
   ingredients:{flour:2,sugar:2,milk:2,eggs:2},bakeFee:65,bakeMs:20000,yield:2,unitValue:230},
  blueberryPie:{name:"Blueberry pie",icon:"🥧",level:1,licensePrice:2200,crops:{blueberry:6},
   ingredients:{flour:3,sugar:2,butter:1},bakeFee:78,bakeMs:23000,yield:2,unitValue:265},
- cornCustard:{name:"Sweet corn custard tart",icon:"🧁",level:2,licensePrice:3400,crops:{corn:7},
-  ingredients:{flour:2,sugar:2,milk:3,eggs:3},bakeFee:115,bakeMs:27000,yield:3,unitValue:270},
+ cornCustard:{name:"Kiwi cheesecake",icon:"🥝",level:2,licensePrice:3400,crops:{kiwi:5},
+  ingredients:{flour:2,sugar:2,cream:3,eggs:3},bakeFee:115,bakeMs:27000,yield:3,unitValue:270},
  celebrationCake:{name:"Berry celebration cake",icon:"🎂",level:3,licensePrice:6200,crops:{blueberry:8,strawberry:7},
   ingredients:{flour:4,sugar:4,butter:2,eggs:3,milk:2},bakeFee:160,bakeMs:34000,yield:3,unitValue:465},
  cornbread:{name:"Buttermilk cornbread",icon:"🍞",level:3,licensePrice:4800,crops:{},
   ingredients:{cornmeal:3,flour:1,milk:2,butter:1},bakeFee:105,bakeMs:23000,yield:3,unitValue:295},
- pineappleTart:{name:"Pineapple tart",icon:"🥮",level:4,licensePrice:11600,crops:{pineapple:5},
-  ingredients:{flour:4,sugar:3,butter:2,eggs:1},bakeFee:220,bakeMs:32000,yield:4,unitValue:480},
+ pineappleTart:{name:"Dark chocolate brownies",icon:"🍫",level:4,licensePrice:11600,crops:{},
+  ingredients:{chocolate:4,flour:3,sugar:3,butter:2,eggs:2},bakeFee:220,bakeMs:32000,yield:4,unitValue:480},
  pineappleCreamCake:{name:"Pineapple cream cake",icon:"🍥",level:5,licensePrice:18900,crops:{pineapple:10},
   ingredients:{flour:4,cream:4,butter:2,eggs:3,sugar:4},bakeFee:310,bakeMs:44000,yield:3,unitValue:950}
 };
@@ -142,7 +148,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
+ return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -203,7 +209,7 @@ function normalize(raw){
  state.licenses=Object.fromEntries(licensed.map(id=>[id,true]));
  state.products=inventory(raw.products,licensed,PRODUCT_LIMIT);
  state.trade=trade.restore(raw.trade,state);
- if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)){
+ if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)&&(raw.recipeRevision>=2||!["cornCustard","pineappleTart"].includes(raw.prep.recipe))){
   const recipe=raw.prep.recipe,inputs=recipeInputs(recipe);
   const added=[...new Set(raw.prep.added.filter(index=>Number.isInteger(index)&&inputs[index]))];
   if(added.length){
@@ -928,6 +934,13 @@ function wholesale(farm,aged=false){
   message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} gold`};
 }
 
+// Preserve old licenses but do not generate demand for new products before their supply chain is reachable.
+function recipeSupplyReady(farm,id){
+ if((farm.bakery.products[id]||0)>0||farm.bakery.jobs.some(job=>job.recipe===id))return true;
+ if(id==="cornCustard")return rules.hasCrop(farm,"kiwi")||["market","reserve","logistics-warehouse"].some(from=>(production.stock(farm,from)?.kiwi||0)>=5);
+ if(id==="pineappleTart")return (farm.bakery.factories.chocolateFactory.tier>0&&rules.hasCrop(farm,"cacao"))||(farm.bakery.pantry.chocolate||0)>=4;
+ return true;
+}
 function nextOrder(farm,licensed){
  const state=farm.bakery;
  const id=state.nextOrderId++;
@@ -1336,7 +1349,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   return false;
  });
  if(trade.accepting(farm)&&state.clock>=state.nextOrderAt&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const licensed=RECIPE_IDS.filter(id=>state.licenses[id]);
+  const licensed=RECIPE_IDS.filter(id=>state.licenses[id]&&recipeSupplyReady(farm,id));
   const order=licensed.length&&nextOrder(farm,licensed);
   if(order){
    state.orders.push(order);

@@ -6,6 +6,7 @@
  const FONT="Trebuchet MS,system-ui,sans-serif";
  const MOTION=window.matchMedia("(prefers-reduced-motion: reduce)");
  const factories={
+  chocolateFactory:{field:7,x:4940,y:778,title:"Chocolate works",tone:0x75482f},
   mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
   sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
   gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
@@ -19,14 +20,16 @@
  const iconNames=new Set([
   ...Object.keys(window.SunpatchJuicery.FRUIT),...Object.keys(window.SunpatchJuicery.PRODUCTS),
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
-  "flour","sugar","cornmeal","milk","butter","eggs","cream","gold",
+  "flour","sugar","cornmeal","chocolate","milk","butter","eggs","cream","gold",
   "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
  ]);
 
+ const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
+ function resourcePath(id){return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");}
  function icon(id,size=24){
   if(!iconNames.has(id))return null;
   const image=document.createElement("img");
-  image.src=path+(id==="gold"?"gold_coin.webp":"estate-icons/"+id+".webp");
+  image.src=id==="gold"?path+"gold_coin.webp":resourcePath(id);
   image.width=size;image.height=size;image.alt="";
   image.setAttribute("aria-hidden","true");
   image.className="estate-icon";image.dataset.resource=id;image.draggable=false;
@@ -39,8 +42,9 @@
  }
  function produceFrame(crop){return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?undefined:crop==="carrot"?7:crop+"-produce";}
  function preload(scene){
+  scene.load.image("chocolate-factory-building",path+"chocolate-factory.svg");
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
-  iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,path+"estate-icons/"+id+".webp");});
+  iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,resourcePath(id));});
  }
 
  class EstateDistrict{
@@ -48,7 +52,7 @@
    this.scene=scene;
    this.visible=false;
    this.layouts=Object.fromEntries(Object.entries(factories).map(([id,point])=>[id,this.build(id,point)]));
-   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
+   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['chocolateOperator','amina'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
     const picture=scene.add.image(0,0,"workerArt",art+"-front-idle").setOrigin(.5,.91).setScale(.38).setVisible(false);
     const shadow=scene.add.ellipse(0,0,38,11,0x536546,.22).setVisible(false);
     const carry=scene.add.image(0,0,"estate-resource-wheat").setDisplaySize(23,23).setVisible(false);
@@ -66,7 +70,7 @@
     yard.fillStyle(column%2?0xd9c094:0xe3cda2,.78).fillRoundedRect(x-70+column*36,y+12+row*21,31,14,5);
    }
    const shadow=scene.add.ellipse(x,y-4,133,24,0x4f6141,.24).setDepth(y-2);
-   const building=scene.add.image(x,y,texture,id).setOrigin(.5,298/320).setDepth(y);
+   const building=scene.add.image(x,y,id==="chocolateFactory"?"chocolate-factory-building":texture,id==="chocolateFactory"?undefined:id).setOrigin(.5,298/320).setDepth(y);
    const sign=scene.add.rectangle(x,y-143,133,32,tone,.94).setStrokeStyle(2,0xf5dfa9).setDepth(y+120);
    const name=scene.add.text(x,y-144,title,{fontFamily:FONT,fontStyle:"bold",fontSize:"22px",color:"#fff9e0"})
     .setOrigin(.5).setDepth(y+122);

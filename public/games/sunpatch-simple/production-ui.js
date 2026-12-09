@@ -5,8 +5,8 @@ const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
-const livestock=["coop","dairy"],workshops={mill:"flour",sugarworks:"sugar",creamery:"cream",gristmill:"cornmeal"};
-const names={coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
+const livestock=["coop","dairy"],workshops={chocolateFactory:"chocolate",mill:"flour",sugarworks:"sugar",creamery:"cream",gristmill:"cornmeal"};
+const names={chocolateFactory:"Chocolate factory",coop:"Chicken coop",dairy:"Dairy",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
 const seconds=window.SunpatchPolish.seconds;
 function action(id,label,disabled=false){
  return `<button type="button" data-production="${id}" ${disabled?"disabled":""}>${label}</button>`;
@@ -153,8 +153,8 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   const parts={mill:["Wheat store","Hopper","Millstones","Sifter","Flour sacks"],
    sugarworks:["Cane rack","Cane feeder","Crusher rollers","Juice heater","Crystal bins"],
    creamery:["Milk store","Chilled tank","Separator","Cream vessel","Cold storage"],
-   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"]}[mode];
-  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):"Grinding":"Idle";
+   gristmill:["Corn store","Hopper","Grinding wheel","Sifter","Cornmeal sacks"],chocolateFactory:["Cacao & sugar store","Roaster hopper","Roast & grind","Tempering vessel","Chocolate bars"]}[mode];
+  const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?"Roasting & tempering":"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
    site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
    bakery.processingBlock(farm,id,destination)?.reason].filter(Boolean);
@@ -273,7 +273,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   notice.textContent=result.message||"";
   if(result.ok){
    onChange(result);render();
-   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:"wheat",sugarworks:"sugarcane",creamery:"milk",gristmill:"corn"}[mode]:id,event.clientX,event.clientY);
+   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:"wheat",sugarworks:"sugarcane",creamery:"milk",gristmill:"corn",chocolateFactory:"cacao"}[mode]:id,event.clientX,event.clientY);
   }
  });
  function open(id,requested,directed,pane="work"){

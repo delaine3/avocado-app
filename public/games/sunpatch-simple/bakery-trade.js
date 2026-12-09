@@ -152,7 +152,7 @@ function create(rules,api){
   const book=state(farm),date=dayOf(farm);
   if(book.advance)return book.advance;
   if(farm.bakery.level<2||book.lastOrdersDay===date||book.refundDue)return null;
-  const recipes=Object.keys(farm.bakery.licenses);
+  const recipes=Object.keys(farm.bakery.licenses).filter(id=>api().recipeSupplyReady(farm,id));
   if(!recipes.length)return null;
   const premium=farm.bakery.level>=4&&book.reputation>=68&&date%3!==0;
   const product=recipes[(date+book.completed)%recipes.length],amount=api().RECIPES[product].yield*(farm.bakery.level>=4?3:2);

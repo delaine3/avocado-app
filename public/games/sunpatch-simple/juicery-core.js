@@ -3,6 +3,7 @@
 "use strict";
 const puzzle=root.SunpatchArtisanPuzzle||require("./artisan-puzzle.js");
 const FRUIT={
+ cacao:{name:"Cacao",singular:"cacao pod",plural:"cacao pods",icon:"🍫",seedCost:38,growthMs:25000,unitValue:45,yield:6,regrows:2,unlockAt:150,unlockPrice:18000},
  grape:{name:"Grapes",singular:"bunch of grapes",plural:"bunches of grapes",icon:"🍇",seedCost:52,growthMs:23000,unitValue:45,yield:7,regrows:1,unlockAt:220,unlockPrice:42000},
  kiwi:{name:"Kiwi",singular:"kiwi",plural:"kiwis",icon:"🥝",seedCost:60,growthMs:26000,unitValue:53,yield:6,regrows:1,unlockAt:260,unlockPrice:65000},
  peach:{name:"Peaches",singular:"peach",plural:"peaches",icon:"🍑",seedCost:68,growthMs:28000,unitValue:58,yield:7,regrows:1,unlockAt:310,unlockPrice:92000},
