@@ -52,8 +52,8 @@
 }
 
 :root {
- --management-avocado:#c5d66a;
- --management-avocado-edge:#9fb34c;
+ --management-avocado:color-mix(in srgb,var(--rim) 78%,var(--leaf));
+ --management-avocado-edge:color-mix(in srgb,var(--rim) 55%,var(--leaf));
  --management-avocado-ink:#2f3520;
  --management-cream:#fff1d3;
 }
@@ -326,62 +326,45 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 .people-workplace-filter {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block:8px;}
 
 
-/* Keep the People and Approvals surfaces independent of the base farm button skin. */
-.operations-dialog[data-management-section="workforce"],
-.farm-dialog [data-local-workforce] {
- --people-panel: #fff7e0;
- --people-border: #846b39;
- --people-disabled: #eee2c7;
- --people-muted-ink: #53472e;
- color: var(--management-avocado-ink);
+/* Workplace staffing and the office share the original farm surfaces. */
+.operations-dialog,.farm-dialog [data-local-workforce] {
+ --office-active:var(--management-avocado);
+ --office-active-edge:var(--management-avocado-edge);
+ --office-surface:var(--management-cream);
+ color:var(--ink);
 }
-.operations-dialog[data-management-section="workforce"] .operations-content,
-.operations-dialog[data-management-section="workforce"] > header,
-.farm-dialog [data-local-workforce] .operations-card {
- background: var(--people-panel);
- color: var(--management-avocado-ink);
+.operations-dialog [aria-pressed=true],
+.operations-dialog .operations-badge,.farm-dialog [data-local-workforce] .operations-badge,
+.operations-dialog .training-progress,.farm-dialog [data-local-workforce] .training-progress {
+ background:var(--office-active);color:var(--ink);border-color:var(--office-active-edge);
+ box-shadow:none;
 }
-.operations-dialog[data-management-section="workforce"] :is(.operations-card, .workforce-slot),
-.farm-dialog [data-local-workforce] .workforce-slot {
- background: var(--management-cream);
- border-color: var(--people-border);
- color: var(--management-avocado-ink);
+.operations-dialog button:not(.danger):not([aria-pressed]):not(:disabled),
+.farm-dialog [data-local-workforce] button:not(.danger):not([aria-pressed]):not(:disabled) {
+ background:var(--leaf);color:#fff8e1;border-color:var(--leaf);
 }
-.operations-dialog[data-management-section="workforce"] button:not(.danger):not([aria-pressed="false"]),
-.farm-dialog [data-local-workforce] button:not(.danger) {
- background: var(--management-avocado);
- border-color: var(--people-border);
- color: var(--management-avocado-ink);
+.operations-dialog button:disabled:not(.danger),.farm-dialog [data-local-workforce] button:disabled:not(.danger) {
+ background:#eee2c7;color:#53472e;opacity:1;
 }
-.operations-dialog[data-management-section="workforce"] button[aria-pressed="false"] {
- background: var(--people-panel);
- border-color: var(--people-border);
- color: var(--management-avocado-ink);
+.operations-dialog .office-navigation {display:flex;align-items:flex-start;gap:6px;padding-block:2px;}
+.office-menu {flex:1;min-width:0;}
+.operations-dialog .office-menu summary,.operations-dialog .person-card summary,
+.farm-dialog [data-local-workforce] .person-card summary {
+ background:#f4ead0;color:var(--ink);border:1px solid var(--rim);
+ border-radius:7px;padding:5px 9px;
 }
-.operations-dialog[data-management-section="workforce"] button:disabled:not(.danger),
-.farm-dialog [data-local-workforce] button:disabled:not(.danger) {
- background: var(--people-disabled);
- color: var(--people-muted-ink);
- opacity: 1;
-}
-.operations-dialog[data-management-section="workforce"] :is(summary, .person-role, .person-duty, .operations-badge),
-.farm-dialog [data-local-workforce] :is(summary, .person-role, .person-duty) {
- color: var(--management-avocado-ink);
-}
-.operations-dialog[data-management-section="workforce"] details > summary,
-.farm-dialog [data-local-workforce] details > summary {
- background: var(--people-panel);
- padding: 7px 9px;
- border: 1px solid var(--people-border);
- border-radius: 7px;
-}
-.operations-dialog[data-management-section="workforce"] details[open] > summary,
-.farm-dialog [data-local-workforce] details[open] > summary {background: var(--management-avocado);}
-.operations-dialog[data-management-section="workforce"] :is(button, summary, select):focus-visible,
-.farm-dialog [data-local-workforce] :is(button, summary, select):focus-visible {
- outline: 2px solid var(--management-avocado-ink);
- outline-offset: 2px;
-}
+.operations-dialog .office-menu summary {display:list-item;min-height:36px;line-height:24px;}
+.operations-dialog .office-menu nav {margin:4px 0;min-height:0;flex-wrap:wrap;overflow:visible;}
+.operations-dialog .office-back:empty {display:none;}
+.operations-dialog .office-back button {min-height:36px;}
+.operations-dialog .person-card,.farm-dialog [data-local-workforce] .person-card {grid-template-columns:minmax(0,1fr);}
+.person-card > div > details {margin-block:4px 0;}
+.field-management-summary p {margin:3px 0;}
+.field-plan-controls {padding:6px;background:#f4ead0;border-radius:8px;margin:6px 0;}
+.field-plan-controls h3 {margin:0 0 3px;}
+.field-crop-list,.field-crop-chip {display:flex;flex-wrap:wrap;align-items:center;gap:4px;}
+.field-crop-list {margin-bottom:4px;}
+.field-crop-chip {white-space:nowrap;}
 .coverage-week {padding-inline-start: 1.25em; margin-block: .4em;}
 
 .operations-dialog[open] {height:min(785px,calc(100vh - 24px)); height:min(785px,calc(100dvh - max(24px,env(safe-area-inset-top) + env(safe-area-inset-bottom))));}
@@ -439,8 +422,8 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
  display:block; width:100%; min-height:44px; padding:0; border:1px solid #b5a077;
  border-radius:7px; font-size:.92rem; color:#322d23; background:#f4e8cc; box-shadow:none;
 }
-.operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-state=regular] {background:#e5ebac;}
-.operations-dialog[data-management-section="workforce"] .staffing-calendar button:is([data-state=relief],[data-state=staffed]) {background:#c5d66a;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-state=regular] {background:#f4ead0;}
+.operations-dialog[data-management-section="workforce"] .staffing-calendar button:is([data-state=relief],[data-state=staffed]) {background:var(--office-active);}
 .operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-state=uncovered] {background:#fae1bb;color:#762d1c;}
 .operations-dialog[data-management-section="workforce"] .staffing-calendar button[data-leave] {border:2px dashed #8c6631;}
 .operations-dialog[data-management-section="workforce"] .staffing-calendar button[aria-pressed=true] {box-shadow:inset 0 0 0 2px #34391d;}
@@ -468,3 +451,6 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
  .relief-actions {justify-content:start;}
  .staffing-calendar th:first-child {font-size:.68rem;}
 }
+
+.operations-dialog .sunpatch-shift-strip button,.tractor-rental-alert .sunpatch-shift-strip button {display:none;}
+.tractor-rental-alert {width:min(420px,var(--dialog-width));}

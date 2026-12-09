@@ -387,7 +387,10 @@ function normalize(raw,now=Date.now(),onStage){
   const oldCarrier=finite(raw.carrier,0,(legacy?LEGACY_CAPACITIES:CARRIERS).length-1,0);
   s.carrier=Math.min(oldCarrier,CARRIERS.length-1);
   s.ownedCarriers=Array.from({length:s.carrier+1},(_,id)=>id);
-  if(Array.isArray(raw.ownedCarriers)&&raw.ownedCarriers.includes(s.carrier))s.ownedCarriers=[...new Set([0,...raw.ownedCarriers.filter(id=>Number.isInteger(id)&&id>=0&&id<CARRIERS.length)])].sort((a,b)=>a-b);
+  if(previousVersion>=15&&Number.isSafeInteger(raw.operations?.rental?.until)&&raw.operations.rental.until>0&&
+     Array.isArray(raw.ownedCarriers)&&!raw.ownedCarriers.includes(TRACTOR))
+   s.operations.rental={until:raw.operations.rental.until};
+  if(Array.isArray(raw.ownedCarriers)&&(raw.ownedCarriers.includes(s.carrier)||s.operations.rental))s.ownedCarriers=[...new Set([0,...raw.ownedCarriers.filter(id=>Number.isInteger(id)&&id>=0&&id<CARRIERS.length)])].sort((a,b)=>a-b);
   if(previousVersion>=BAKERY_SAVE_VERSION&&ownsCarrier(s,TRACTOR))s.trailers=finite(raw.trailers,0,TRAILERS.length,0);
   if(eggplantPatch||previousVersion<CROP_SAVE_VERSION){
    const carrots=finite(raw.carried,0,legacy?LEGACY_CAPACITIES[oldCarrier]:capacity(s),0);
@@ -401,7 +404,7 @@ function normalize(raw,now=Date.now(),onStage){
     s.carriedByCrop=cargo;
    }
   }else{
-   s.loaded=ownsCarrier(s,3)?finite(raw.loaded,0,MAX_VEHICLE_CAPACITY,0):0;
+   s.loaded=(ownsCarrier(s,3)||s.operations.rental&&s.carrier===TRACTOR)?finite(raw.loaded,0,MAX_VEHICLE_CAPACITY,0):0;
    s.carried=finite(raw.carried,0,BASKET_LIMIT,0);
    s.carriedByCrop=normalizeInventory(raw.carriedByCrop,s.carried);
    s.loadedByCrop=normalizeInventory(raw.loadedByCrop,s.loaded);
@@ -673,7 +676,7 @@ function nextIrrigation(s,field){
 }
 function canUpgradeIrrigation(s,field){
  const next=nextIrrigation(s,field);
- return !!next&&s.coins>=next.price+seedReserve(s);
+ return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
 }
 function upgradeIrrigation(s,field){
  if(!fieldOpened(s,field))return {ok:false,message:"Open this field before upgrading irrigation."};
@@ -937,13 +940,13 @@ function collectCrate(s,index){
   message:"Collected "+produceCount(cargo,count)+" from "+FIELDS[index].shortName};
 }
 function crateLoadAmount(s,index){
- if(!hasVehicle(s)||!fieldOpened(s,index)||s.carrier===TRACTOR&&operations.tractor(s).unavailable)return 0;
+ if(!hasVehicle(s)||!fieldOpened(s,index)||tractorLoadingBlocked(s))return 0;
  return Math.min(crateCount(s,index),Math.max(0,capacity(s)-totalProduce(s)));
 }
 function loadCrateIntoVehicle(s,index){
  if(!fieldOpened(s,index))return {ok:false,message:"Open this field to load its crate."};
  if(!hasVehicle(s))return {ok:false,message:"Buy a wheelbarrow or tractor to load a crate directly."};
- if(s.carrier===TRACTOR&&operations.tractor(s).unavailable)return {ok:false,message:"Repair the tractor before loading."};
+ if(tractorLoadingBlocked(s))return {ok:false,message:"The tractor cannot take new cargo. Check its condition or rental status."};
  const ready=crateCount(s,index);
  if(!ready)return {ok:false,message:"This field's crate is empty."};
  const room=crateLoadAmount(s,index);
@@ -968,9 +971,15 @@ function transferCrate(stock,recipient,room,roomFor=()=>Infinity){
  }
  return {count,cargo};
 }
-function ownsCarrier(s,id){return s.ownedCarriers.includes(id)||s.carrier>=id&&!s.ownedCarriers.includes(s.carrier);}
+function ownsCarrier(s,id){return s.ownedCarriers.includes(id)||!s.operations?.rental&&s.carrier>=id&&!s.ownedCarriers.includes(s.carrier);}
+function tractorLoadingBlocked(s){
+ return s.carrier===TRACTOR&&(operations.tractor(s).unavailable||operations.tractorRental(s)?.expired);
+}
 function carrierUsable(s,id){
- if(!ownsCarrier(s,id))return false;
+ if(!ownsCarrier(s,id)){
+  const rental=id===TRACTOR&&operations.tractorRental(s);
+  return Boolean(rental&&((rental.remaining&&!operations.tractor(s).unavailable)||s.carrier===id&&s.loaded));
+ }
  if(id===TRACTOR)return !operations.tractor(s).unavailable;
  if(id===3)return !operations.condition(s,"wheelbarrow").broken;
  return true;
@@ -982,6 +991,7 @@ function syncCarrier(s){
  return true;
 }
 function selectCarrier(s,id){
+ if(s.carrier===TRACTOR&&s.loaded&&operations.tractorRental(s)&&id!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
  if(!Number.isInteger(id)||!CARRIERS[id]||!carrierUsable(s,id))return {ok:false,message:"That transport is unavailable."};
  s.ownedCarriers=CARRIERS.map((_,tier)=>tier).filter(tier=>ownsCarrier(s,tier));
  s.carrier=id;
@@ -991,7 +1001,7 @@ function nextCarrier(s){return CARRIERS.find((_,id)=>!ownsCarrier(s,id));}
 function capacity(s){
  return s.carrier===TRACTOR?operations.cargoBody(s).capacity+(TRAILER_TOTALS[s.trailers]||0):CARRIERS[s.carrier].capacity;
 }
-function nextTrailer(s){return s.carrier===TRACTOR?TRAILERS[s.trailers]||null:null;}
+function nextTrailer(s){return s.carrier===TRACTOR&&ownsCarrier(s,TRACTOR)?TRAILERS[s.trailers]||null:null;}
 function canBuyTrailer(s){
  const next=nextTrailer(s);
  return !!next&&s.unlocked>=(next.beds||0)&&s.coins>=next.price+seedReserve(s);
@@ -1009,10 +1019,10 @@ function hasVehicle(s){return CARRIERS[s.carrier].vehicle===true;}
 function carryCapacity(s){return hasVehicle(s)?BASKET_LIMIT:capacity(s);}
 function totalProduce(s){return s.carried+s.loaded;}
 function harvestSpace(s){return Math.max(0,Math.min(carryCapacity(s)-s.carried,capacity(s)-totalProduce(s)));}
-function canLoad(s){return hasVehicle(s)&&s.carried>0&&totalProduce(s)<=capacity(s)&&!(s.carrier===TRACTOR&&operations.tractor(s).unavailable);}
+function canLoad(s){return hasVehicle(s)&&s.carried>0&&totalProduce(s)<=capacity(s)&&!tractorLoadingBlocked(s);}
 function unloadTractor(s){
  const room=carryCapacity(s)-s.carried;
- if(s.carrier!==TRACTOR||!operations.tractor(s).unavailable||!s.loaded||room<=0)return {ok:false,message:"Make room in your basket first."};
+ if(s.carrier!==TRACTOR||!tractorLoadingBlocked(s)||!s.loaded||room<=0)return {ok:false,message:"Make room in your basket first."};
  const {count,cargo}=transferCrate(s.loadedByCrop,s.carriedByCrop,room);
  production.move(s,"loaded","carried",cargo);
  s.loaded-=count;s.carried+=count;
@@ -1058,11 +1068,12 @@ function seedReserve(s){
 }
 function canUpgrade(s){
  const next=nextCarrier(s);
- return !!next&&s.coins>=next.price+seedReserve(s);
+ return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
 }
 function upgrade(s){
  const next=nextCarrier(s);
  if(!next)return {ok:false,message:"All carry upgrades purchased."};
+ if(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
  if(!canUpgrade(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" gold to upgrade."};
  recordCoins(s,-next.price,"expenses",{label:next.name});s.carrier=CARRIERS.indexOf(next);s.ownedCarriers=[...new Set([...s.ownedCarriers,...CARRIERS.slice(0,s.carrier+1).map((_,id)=>id)])];
  return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,
@@ -1239,7 +1250,7 @@ const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,c
  canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
  performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
  haulerStatus,canHireHauler,hireHauler,dismissHauler,payHauler,crateLoadAmount,loadCrateIntoVehicle,
- CARRIERS,ownsCarrier,carrierUsable,selectCarrier,syncCarrier,nextCarrier,capacity,hasVehicle,carryCapacity,totalProduce,harvestSpace,canLoad,loadVehicle,unloadTractor,saleValue,sellableCount,
+ CARRIERS,ownsCarrier,carrierUsable,selectCarrier,syncCarrier,nextCarrier,capacity,hasVehicle,carryCapacity,totalProduce,harvestSpace,tractorLoadingBlocked,canLoad,loadVehicle,unloadTractor,saleValue,sellableCount,
  sellableValue,transferCrate,canUpgrade,canUnlock,canExpand,expand,sell,upgrade,initial,normalize,rescue,update,growthDuration,
  plotAction,nextCost,unlock,guide,facing,searchPath,canonicalCrop,normalizeInventory,seedReserve,recordCoins,advanceDay,dayNumber,dayEnd,ledgerDay,ledgerOrder,HOUSE_TIERS,housingCapacity,housingUsed,RELIEF,upgradeHouse,hireRelief,dismissRelief,payRelief,reliefStatus};
 const operations=api.operations=operationsModule.create(api);

@@ -11,7 +11,7 @@
  border:2px solid var(--bakery-border);
  border-radius:clamp(12px,2vw,24px);
  box-shadow:0 18px 64px #35241587,inset 0 0 0 2px #fff8df;
- container-type:size;
+ container:bakery / size;
 }
 #kitchenRoom::backdrop {background:#38311b94;}
 #kitchenRoom img {object-fit:contain;user-select:none;pointer-events:none;}
@@ -80,25 +80,28 @@
  background:#c59b62 url("sprites/bakery/counter.webp") center bottom / cover no-repeat;
 }
 .kitchen-customers {
- position:absolute;inset:5% 2.4% 9%;display:grid;
- grid-template-columns:repeat(var(--customers,1),minmax(0,1fr));
- gap:clamp(2px,2cqw,22px);
- align-items:stretch;
+ position:absolute;inset:5% 2.4% 11%;display:grid;
+ grid-template-columns:repeat(var(--customers,1),minmax(0,clamp(51px,16cqw,160px)));
+ gap:clamp(2px,1.2cqw,14px);
+ align-items:stretch;justify-content:center;
 }
 .kitchen-customer {
- min-width:0;min-height:44px;display:grid;grid-template-rows:minmax(0,44fr) minmax(0,56fr) auto;
+ min-width:0;min-height:44px;display:grid;grid-template-rows:minmax(0,43fr) minmax(0,57fr) auto;
  justify-items:center;padding:0;border:0;background:none;color:inherit;cursor:pointer;
 }
-#kitchenRoom .kitchen-person {width:100%;height:100%;min-height:0;object-fit:contain;object-position:bottom;}
+#kitchenRoom .kitchen-person {width:min(100%,105px);height:100%;min-height:0;object-fit:contain;object-position:center bottom;}
 .kitchen-order {
  display:flex;align-items:center;justify-content:center;gap:2px;min-width:0;
- min-height:0;width:min(100%,152px);padding:0 6% 8%;
+ min-height:0;width:min(100%,142px);padding:0 6% 8%;
  background:url("sprites/bakery/bubble.webp") center / 100% 100% no-repeat;
 }
 .kitchen-customer[data-hurry=true] .kitchen-order {background-image:url("sprites/bakery/bubble-urgent.webp");}
 .kitchen-order .kitchen-quantity {display:flex;align-items:center;justify-content:center;min-width:0;gap:1px;white-space:nowrap;}
 .kitchen-order img {width:clamp(15px,4.8cqw,64px);height:clamp(15px,4.8cqw,64px);max-width:68%;}
-.kitchen-order b {font-size:clamp(.69rem,2cqw,1.34rem);}
+.kitchen-order b {font-size:clamp(.66rem,1.6cqw,1.2rem);}
+.kitchen-order:not([data-items="1"]) .kitchen-quantity {flex:1;gap:0;}
+.kitchen-order:not([data-items="1"]) img {width:60%;height:auto;}
+.kitchen-customer .kitchen-patience {width:min(87%,122px);max-inline-size:122px;}
 .kitchen-customer[data-partial=true] .kitchen-order {text-decoration:underline dotted;}
 .kitchen-patience,.kitchen-oven-progress {
  appearance:none;-webkit-appearance:none;width:87%;height:clamp(8px,2.5cqh,22px);margin:0;
@@ -153,19 +156,28 @@
  grid-template-rows:auto auto minmax(0,1fr) auto;
  gap:clamp(2px,.65cqh,7px);padding:clamp(4px,1.5cqw,16px);
 }
-.kitchen-recipe-bar {position:relative;min-width:0;}
-.kitchen-recipe-icon {
- position:absolute;inset:2px auto 2px 7px;width:clamp(23px,5cqw,48px);
- display:grid;place-items:center;pointer-events:none;
-}
-.kitchen-recipe-icon img {width:100%;max-height:100%;}
-.kitchen-recipe-select,.kitchen-unlock {
- width:100%;min-height:44px;height:clamp(44px,6.2cqw,62px);font:inherit;
- font-size:clamp(.8rem,2.45cqw,1.5rem);font-weight:800;
- border:1.5px solid var(--bakery-border);border-radius:clamp(8px,1.6cqw,18px);
- background:#fff3d6;color:inherit;padding:0 5px 0 clamp(35px,7cqw,75px);
-}
-.kitchen-unlock {height:auto;padding:3px;}
+ .kitchen-recipe-bar {
+  display:flex;align-items:stretch;gap:4px;min-width:0;overflow-x:auto;overflow-y:hidden;
+  scrollbar-width:thin;padding:2px;
+ }
+ .kitchen-recipe-choice,.kitchen-unlock {
+  flex:0 0 auto;min-width:44px;min-height:44px;padding:2px;
+  background:#fff3d6;color:inherit;border:1px solid var(--bakery-border);border-radius:8px;font:inherit;
+ }
+ .kitchen-recipe-choice {
+  width:clamp(44px,7cqw,74px);height:clamp(44px,6.2cqw,62px);display:grid;justify-items:center;
+  grid-template-rows:minmax(0,1fr) auto;font-size:clamp(.55rem,1cqw,.72rem);
+ }
+ .kitchen-recipe-choice[aria-pressed=true] {background:#e4e5bd;border-color:#6d804b;box-shadow:inset 0 0 0 1px #6d804b;}
+ .kitchen-recipe-choice img {width:100%;height:100%;min-height:0;}
+ .kitchen-recipe-choice span {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ .kitchen-recipe-decision {
+  position:absolute;inset:clamp(51px,7cqw,74px) 7px auto;z-index:3;
+  padding:6px;background:var(--bakery-cream);border:1px solid var(--bakery-border);border-radius:8px;
+  box-shadow:0 3px 8px #5b382b44;
+ }
+ .kitchen-recipe-decision p {font-size:.78rem;margin:0 0 4px;}
+ .kitchen-recipe-decision button {min-height:44px;margin:1px;padding:3px 5px;background:#e4e5bd;color:inherit;border:1px solid #6d804b;border-radius:6px;}
 .kitchen-prep-head {
  display:flex;align-items:center;flex-wrap:wrap;gap:0 clamp(3px,1cqw,14px);min-width:0;
  font-size:clamp(.7rem,2cqw,1.3rem);
@@ -184,19 +196,19 @@
 .kitchen-ingredient {
  color:inherit;min-width:44px;min-height:44px;display:grid;place-items:center;
  border:1px solid #cc9c68;border-radius:clamp(8px,1.8cqw,18px);
- background:#fff2d6 url("sprites/bakery/plaque.webp") center / 100% 100% no-repeat;
+ background:#fff2d6;
  box-shadow:0 2px 1px #97552b33;padding:2px;cursor:pointer;
 }
 .kitchen-ingredient .kitchen-quantity {display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;width:100%;height:100%;min-height:0;min-width:0;}
 .kitchen-ingredient img {height:100%;width:77%;min-height:0;}
-.kitchen-ingredient[data-sheet=true] img {clip-path:inset(12% round 10px);width:100%;}
+.kitchen-ingredient[data-sheet=true] img {width:82%;}
 .kitchen-ingredients:has([data-ingredient=sugar]:nth-child(3) + [data-ingredient=butter]:last-child) [data-ingredient=butter] {grid-column:1;grid-row:2;}
 .kitchen-ingredient[data-ingredient=sugar]:nth-child(3):has(+ [data-ingredient=butter]:last-child) {grid-column:3;grid-row:2;}
 .kitchen-ingredient b {font-size:clamp(.67rem,2cqw,1.25rem);line-height:1.05;white-space:nowrap;}
 .kitchen-ingredient[data-added=true] {background:#dce6ae;box-shadow:none;cursor:default;}
 .kitchen-ingredient[data-missing=true] {background:#f6c5b7;border-color:#b65e4e;}
 .kitchen-mixing {
- position:absolute;inset:5% 24% 0;display:grid;place-items:center;pointer-events:none;
+ position:absolute;inset:5% 28% 0;display:grid;place-items:center;pointer-events:none;
  background:url("sprites/bakery/cloth.webp") center bottom / 94% 44% no-repeat;
 }
 .kitchen-mixing img {width:100%;height:100%;min-height:0;object-position:center 72%;}
@@ -219,10 +231,15 @@
 .kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:repeat(2,minmax(0,1fr));}
 .kitchen-oven {
  position:relative;display:block;min-width:0;min-height:44px;border:0;padding:0;
- color:#512e1a;background:transparent url("sprites/bakery/oven-empty.webp") center / 100% 100% no-repeat;
+ color:#512e1a;background:none;container-type:size;
  cursor:pointer;
 }
-.kitchen-oven:not([data-stage=empty]):not([data-stage=broken]),.kitchen-oven[data-accept=true] {background-image:url("sprites/bakery/oven-hot.webp");}
+ .kitchen-oven-face {
+  position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);pointer-events:none;
+  width:min(100cqw,178cqh);height:min(100cqh,56.18cqw);
+  background:url("sprites/bakery/oven-empty.webp") center / contain no-repeat;
+ }
+ .kitchen-oven:not([data-stage=empty]):not([data-stage=broken]) .kitchen-oven-face,.kitchen-oven[data-accept=true] .kitchen-oven-face {background-image:url("sprites/bakery/oven-hot.webp");}
 .kitchen-oven[data-stage=broken] {filter:saturate(.5);}
 .kitchen-oven[data-stage=burnt] {filter:saturate(.6);}
 .kitchen-oven-window {
@@ -236,7 +253,7 @@
 .kitchen-oven-label {
  position:absolute;inset:auto 18% 8% 18%;min-width:0;padding:1px 0;
  border-radius:6px;background:#f7dcaf;white-space:nowrap;
- font-size:clamp(.62rem,1.7cqw,1.22rem);font-weight:800;line-height:1.12;
+ font-size:clamp(.57rem,15cqh,1.22rem);font-weight:800;line-height:1.12;
 }
 .kitchen-oven[data-stage=ready] .kitchen-oven-label,.kitchen-oven[data-accept=true] .kitchen-oven-label {background:#dbe897;}
 .kitchen-oven:is([data-stage=overbaked],[data-stage=burnt]) .kitchen-oven-label {background:#f9b586;}
@@ -262,15 +279,15 @@
 @media (orientation:landscape) {
  #kitchenRoom.sunpatch-frame[open] {width:min(1120px,var(--dialog-width));height:min(870px,var(--dialog-height));}
 }
-@container (max-height:625px) {
+@container bakery (max-height:625px) {
  .kitchen-workstations {
   grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);
   grid-template-rows:minmax(0,39fr) minmax(0,61fr);
   grid-template-areas:"counter rack" "prep ovens";
  }
- .kitchen-oven-label {font-size:clamp(.65rem,1.5cqw,1.12rem);}
+ .kitchen-oven-label {font-size:clamp(.57rem,14cqh,1rem);}
 }
-@container (max-height:400px) {
+@container bakery (max-height:400px) {
  .kitchen-head {padding:2px 5px;}
  #kitchenRoom .sunpatch-dialog-bar :is([data-kitchen=exit],summary) {height:44px;}
  .kitchen-workstations {padding-inline:4px;padding-bottom:4px;gap:4px;grid-template-rows:minmax(49px,37fr) minmax(138px,63fr);}
@@ -281,13 +298,15 @@
  .kitchen-prep {grid-template-columns:minmax(0,1fr) minmax(44px,.74fr);grid-template-rows:44px minmax(44px,1fr) 44px;gap:2px;padding:2px;}
  .kitchen-worktop,.kitchen-prep-action {grid-column:1/-1;}
  .kitchen-prep-head {justify-content:center;align-content:center;gap:0 5px;}
- .kitchen-prep-head strong {display:none;}
+ .kitchen-prep-head strong {font-size:.73rem;line-height:1;}
  .kitchen-ingredients {display:flex;gap:2px;}
  .kitchen-ingredient {flex:1;}
  .kitchen-ingredient img {width:100%;max-width:37px;}
  .kitchen-prep-head {padding-right:43px;}
  .kitchen-mixing {inset:-44px 2px auto auto;width:42px;height:42px;}
- .kitchen-recipe-select {font-size:.82rem;height:44px;}
+ .kitchen-recipe-bar {padding-block:0;}
+ .kitchen-recipe-choice {height:44px;width:44px;}
+ .kitchen-recipe-choice span {display:none;}
  .kitchen-mixer {height:44px;}
  .kitchen-oven-bank {padding:2px;}
  .kitchen-ovens {grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;}
@@ -295,7 +314,7 @@
  .kitchen-ovens[data-count="1"] {grid-template-columns:minmax(0,1fr);}
  .kitchen-ovens[data-count="2"] {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
-@container (max-width:525px) {
+@container bakery (max-width:525px) {
  #kitchenRoom .sunpatch-dialog-bar {grid-template-columns:auto minmax(0,1fr) auto auto auto;}
  #kitchenRoom .sunpatch-dialog-bar #walletDelta {position:absolute;right:50px;top:100%;pointer-events:none;z-index:5;}
  #kitchenRoom .sunpatch-dialog-bar #farmWallet {grid-column:3;}
@@ -308,6 +327,19 @@
   display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(44px,1fr));
  }
 }
-@container (max-width:525px) and (min-height:626px) {
+@container bakery (max-width:525px) and (min-height:626px) {
  .kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:minmax(0,1fr);}
+}
+
+/* A counter lip stays in front of the people, with the patience bars above it. */
+.kitchen-customer-area::after {
+ content:"";position:absolute;inset:auto 0 0;height:10%;pointer-events:none;
+ border-radius:0 0 12px 12px;
+ background:url("sprites/bakery/counter-front.webp") center / cover no-repeat;
+}
+.kitchen-patience {z-index:1;position:relative;}
+@container bakery (max-height:400px) {
+ .kitchen-mixing img {object-position:center bottom;}
+ .kitchen-prep-head {padding-right:44px;}
+ .kitchen-order:not([data-items="1"]) .kitchen-quantity {flex:1;}
 }

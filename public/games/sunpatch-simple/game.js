@@ -115,7 +115,35 @@ for(let i=fieldButtons.length;i<rules.FIELDS.length;i++){
 const cropOrder=Object.keys(rules.CROPS).sort((a,b)=>rules.CROPS[a].unlockAt-rules.CROPS[b].unlockAt);
 const seedSelect=$("seedSelect");
 const {cropTexture,produceFrame}=estateArt;
-const dialogs=[guideDialog,settingsDialog,resetDialog,workerDialog,crateDialog,haulerDialog,seedDialog];
+const rentalAlert=document.createElement("dialog");
+rentalAlert.className="farm-dialog tractor-rental-alert";
+rentalAlert.setAttribute("aria-labelledby","rentalAlertTitle");
+rentalAlert.innerHTML=`<header class="sunpatch-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
+ <button type="button" data-rental-dismiss aria-label="Close rental notice">×</button><h2 id="rentalAlertTitle"></h2></div></header>
+ <div class="dialog-scroll"><p></p><div class="dialog-actions">
+ <button type="button" data-rental-action></button><button type="button" data-rental-dismiss autofocus></button></div></div>`;
+document.body.append(rentalAlert);
+rentalAlert.addEventListener("click",event=>{
+ const control=event.target.closest("[data-rental-action],[data-rental-dismiss]");
+ if(!control)return;
+ rentalAlert.close();
+ if(control.hasAttribute("data-rental-action"))operationsUI.open("rental");
+});
+const dialogs=[guideDialog,settingsDialog,resetDialog,workerDialog,crateDialog,haulerDialog,seedDialog,rentalAlert];
+function notifyTractorRental(){
+ if(modalOpen()||scene?.vehicleActive||scene?.destination||scene?.pointerDrag)return;
+ const notice=ops.rentalNotice(state);
+ if(!notice)return;
+ const rental=ops.tractorRental(state),ending=notice==="warning";
+ rentalAlert.querySelector("h2").textContent=ending?"Tractor rental ending soon":"Tractor rental expired";
+ rentalAlert.querySelector("p").textContent=ending?
+  `Your rented tractor is due to be returned on Day ${rules.dayNumber(rental.until)} at ${ops.clock(state,rental.until).text}.`:
+  "Your rental period has ended."+(rental.returning?" Deliver or unload the remaining cargo to return the tractor.":"");
+ rentalAlert.querySelector("[data-rental-action]").textContent=ending?"Extend rental":"Rent again";
+ rentalAlert.querySelector(".dialog-actions [data-rental-dismiss]").textContent=ending?"Not now":"Dismiss";
+ rentalAlert.showModal();
+ ops.markRentalNotice(state,notice);save();
+}
 const marketUI=window.SunpatchMarketUI.mount({
  getFarm:()=>state,
  onChange(result){
@@ -208,6 +236,9 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  getManual:()=>marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department(),
  getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
  onVisitLane:()=>scene?.visitNeighborhood(),
+ onPlanter(field){
+  expansionUI.openPlanter(field,()=>navigateWorkplace("field:"+field,"manage"));
+ },
  onLocalOpen(site,view,id){
   const back={market:()=>marketUI.openStaff(),bakery:()=>openBakery("staff"),
    dairy:()=>homestead.open("dairy",true),coop:()=>homestead.open("coop",true)}[site];
@@ -556,7 +587,7 @@ function renderCrateDialog(){
  setText("upgradeCrateBtn",next?`${next.name||"Upgrade crate"} · ${capacity} → ${next.capacity} items · ${next.price} gold`:"Fully upgraded");
  $("upgradeCrateBtn").disabled=!next||!rules.canUpgradeCrate(state,field);
  polish.explain($("upgradeCrateBtn"),state,next?.price||0,next?(state.unlocked<(next.beds||0)?[`Beds ${state.unlocked} / ${next.beds}`]:[]):["Collection bay at maximum capacity"]);
- polish.explain($("loadCrateBtn"),state,0,state.carrier===4&&ops.tractor(state).unavailable?["Tractor unavailable"]:[]);
+ polish.explain($("loadCrateBtn"),state,0,rules.tractorLoadingBlocked(state)?["Tractor cannot accept new cargo"]:[]);
 }
 function renderHaulerDialog(now=state.dayClock){
  const {hirePrice,dailyWage}=rules.HAULER,status=rules.haulerStatus(state,now);
@@ -582,6 +613,7 @@ function updateHUD(){
  const hasVehicle=rules.hasVehicle(state);
  const total=rules.totalProduce(state);
  const broken=state.carrier===4&&ops.tractor(state).unavailable;
+ const unloadOnly=broken||state.carrier===4&&ops.tractorRental(state)?.expired;
  setText("beds",`Beds ${state.unlocked} / ${rules.TOTAL}`);
  setText("carry",`${state.carrier?"Basket":"Produce"} ${state.carried} / ${rules.carryCapacity(state)}`);
  const equipment=rules.CARRIERS[state.carrier];
@@ -619,10 +651,10 @@ function updateHUD(){
  const movingCargo=scene?.vehicleActive||route==="board-vehicle"||route==="load-vehicle"||route==="unload-vehicle";
  const next=rules.nextCarrier(state);
  $("loadBtn").hidden=!hasVehicle;
- $("loadBtn").disabled=!scene||movingCargo||(broken?!state.loaded||state.carried>=rules.carryCapacity(state):!rules.canLoad(state));
+ $("loadBtn").disabled=!scene||movingCargo||(unloadOnly?!state.loaded||state.carried>=rules.carryCapacity(state):!rules.canLoad(state));
 
- setText("loadBtn",broken?"Unload":"Load");
- $("loadBtn").setAttribute("aria-label",broken?"Unload stalled tractor into basket":`Load ${equipment.name.toLowerCase()}`);
+ setText("loadBtn",unloadOnly?"Unload":"Load");
+ $("loadBtn").setAttribute("aria-label",unloadOnly?"Unload tractor into basket":`Load ${equipment.name.toLowerCase()}`);
  $("vehicleLoad").title=state.carrier===4?(state.business.suspended.tractor?"Paused":ops.condition(state,"tractor").label):"";
  $("sellBtn").disabled=!scene||movingCargo||!total;
  $("marketViewBtn").disabled=!scene||movingCargo;
@@ -1766,7 +1798,7 @@ class LittleFarm extends Phaser.Scene{
   this.goToStation("market",MARKET);
  }
  goToLoad(resumeBed){
-  if(state.carrier===4&&ops.tractor(state).unavailable){
+  if(rules.tractorLoadingBlocked(state)){
    if(state.loaded)this.goToVehicle("unload-vehicle");
    else operationsUI.open("service","tractor");
    return;
@@ -1792,6 +1824,7 @@ class LittleFarm extends Phaser.Scene{
   this.renderHUD();
  }
  startMarketDrive(){
+  if(!rules.hasVehicle(state)){this.goToMarket();return;}
   if(state.carrier===4&&ops.tractor(state).unavailable){this.goToMarket();return;}
   this.tripDistance=0;
   this.heroX=this.vehicleParkedAt.x;this.heroY=this.vehicleParkedAt.y;
@@ -2319,6 +2352,7 @@ class LittleFarm extends Phaser.Scene{
   const focused=document.hasFocus();
   if(focused&&t>=(this.nextBusinessNotice||0)){
    this.nextBusinessNotice=t+900;
+   notifyTractorRental();
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
   const dawn=rules.advanceDay(state,dt,focused);

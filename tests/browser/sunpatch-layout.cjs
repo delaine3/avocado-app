@@ -110,6 +110,28 @@ async function routeAssets(context) {
        }
       },
       field(index){scene.travelToField(index,true);},
+      plan:index=>rules.fieldPlan(state,index),
+      fieldFixture(){
+       rules.assignPlanter(state,3,["carrot","wheat"]);
+       state.planters[7].hired=false;
+      },
+      cakeAvailable(available){state.bakery.licenses.pineappleCreamCake=available;kitchen.render();},
+      prepareLocalRental(){
+       state.ownedCarriers=[0,1,2,3];state.carrier=3;state.coins=50000;
+       state.loaded=0;state.loadedByCrop={};delete state.operations.rental;renderHUD();
+      },
+      warnRental(){
+       state.dayClock=state.operations.rental.until-rules.WORKER_DAY_MS/24;notifyTractorRental();
+      },
+      expiryRental(){
+       state.dayClock=state.operations.rental.until;rules.update(state);notifyTractorRental();
+      },
+      cropStock:id=>state.market.stock[id]||0,
+      bakeryOrders(count){
+       state.bakery.orders=state.bakery.orders.slice(0,count);
+       if(count===2)state.bakery.orders[0].items={carrotCake:1,blueberryPie:2};
+       kitchen.render();
+      },
       houseTier(tier,unlocked){state.farmhouse=tier;state.unlocked=unlocked;},
       hours:id=>state.operations.workforce.hours[id]||0,
       pause:()=>scene.game.loop.sleep(),
@@ -138,6 +160,11 @@ async function routeAssets(context) {
        state.market.stock.blueberry=5;
        state.bakery.trade.shelf={};
        kitchen.close();kitchen.open("blueberryPie");renderHUD();
+      },
+      tendingFixture(){
+       const shop=state.bakery,job=shop.jobs[0];
+       job.startedAt=shop.clock-7000;job.dueAt=shop.clock+7000;job.tended=false;
+       kitchen.render();
       },
       heatBakery(elapsed){
        const result=bakeryRules.tick(state,elapsed,state.dayClock,true);
@@ -183,7 +210,7 @@ async function inspect(page,label,strict=false) {
     return {fits:within(area,bounds),flags,debug,rootOverflow,scrollAtEnd,chromeAtEnd,scrollHeight:scroll?.clientHeight,
       kitchen:body?{dialog:dialog.scrollHeight-dialog.clientHeight,body:body.scrollHeight-body.clientHeight,
         layout:body.scrollHeight-body.clientHeight>2?[...dialog.querySelectorAll(".kitchen-interior,.kitchen-workstations,.kitchen-prep,.kitchen-oven-bank,.kitchen-counter,.kitchen-status,.kitchen-flight")].map(el=>[el.className,el.getBoundingClientRect().toJSON(),getComputedStyle(el).gridTemplateAreas]):undefined,
-        clipped:[...dialog.querySelectorAll("button")].filter(el=>el.getClientRects().length&&!within(bounds,el.getBoundingClientRect())).map(el=>el.textContent)
+        clipped:[...dialog.querySelectorAll("button")].filter(el=>!el.closest(".kitchen-recipe-bar")&&el.getClientRects().length&&!within(bounds,el.getBoundingClientRect())).map(el=>el.textContent)
       }:null};
   });
   assert.equal(found.error,undefined,label);
@@ -330,8 +357,9 @@ async function workplaceJourneys(page,external){
   await page.evaluate(()=>{document.querySelector("#kitchenRoom").close();window.layoutAudit.field(3);});
   await page.locator("#fieldStaffBtn").click();
   assert.equal(await title(),"Willowbank management");
+  await office.getByRole("button",{name:"Change planter crops"}).waitFor();
+  await office.getByText("Field operations",{exact:true}).click();
   await hours("field:3").waitFor();
-  await office.getByRole("button",{name:"Set planter crops"}).waitFor();
   await open("bakery","factories");
   const creamery=page.locator('[data-bakery-factory="creamery"]');
   await creamery.getByText(/09:00–22:00 ·/).waitFor();
@@ -378,21 +406,59 @@ async function illustratedBakery(page,name,width,height) {
     await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
     await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,`${name}-bakery-${width}x${height}.png`)});
   }
+  await page.evaluate(()=>window.layoutAudit.tendingFixture());
+  const before=await page.evaluate(()=>window.layoutAudit.jobs()[0].dueAt);
+  await kitchen.locator('[data-tend="true"]').first().tap();
+  assert.ok(await page.evaluate(()=>window.layoutAudit.jobs()[0].dueAt)<before);
   await ready.tap();
   await kitchen.locator("[data-kitchen=order][data-ready=true]").first().tap();
   await page.evaluate(()=>window.layoutAudit.fillBakeryPantry());
   const inputs=await kitchen.locator("[data-kitchen=pour]").count();
+  const stockBefore=await page.evaluate(()=>window.layoutAudit.cropStock("blueberry"));
+  await kitchen.locator("[data-kitchen=pour]").first().tap();
+  const held=await page.evaluate(()=>window.layoutAudit.prep());
+  await kitchen.getByRole("button",{name:"Carrot cake",exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>window.layoutAudit.prep()),held);
+  await kitchen.getByRole("button",{name:"Keep this batch"}).click();
+  assert.deepEqual(await page.evaluate(()=>window.layoutAudit.prep()),held);
+  await kitchen.getByRole("button",{name:"Carrot cake",exact:true}).click();
+  await kitchen.getByRole("button",{name:"Return ingredients and switch"}).click();
+  assert.equal(await page.evaluate(()=>window.layoutAudit.cropStock("blueberry")),stockBefore);
+  assert.equal(await page.evaluate(()=>window.layoutAudit.prep()),null);
+  await kitchen.getByRole("button",{name:"Blueberry pie",exact:true}).click();
   for(let ingredient=0;ingredient<inputs;ingredient++)await kitchen.locator("[data-kitchen=pour]").nth(ingredient).tap();
   for(let tap=0;tap<bakery.MIX_TAPS;tap++)await kitchen.locator("[data-kitchen=mix]").tap();
   await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().tap();
   assert.equal(await page.evaluate(()=>window.layoutAudit.jobs().length),2);
   await inspect(page,"Served a customer, collected and loaded an oven on the same worktop",true);
   await page.evaluate(()=>window.layoutAudit.bakeryScene(true));
-  await kitchen.getByLabel("Recipe",{exact:true}).selectOption("celebrationCake");
+  await kitchen.getByRole("button",{name:"Berry celebration cake",exact:true}).click();
   assert.equal(await kitchen.locator(".kitchen-customer").count(),6);
   assert.equal(await kitchen.locator(".kitchen-oven").count(),6);
   assert.equal(await kitchen.locator("[data-kitchen=pour]").count(),7);
   await inspect(page,"Six customers, six ovens, seven ingredients",true);
+  await page.evaluate(()=>window.layoutAudit.cakeAvailable(false));
+  assert.equal(await kitchen.locator('[data-kitchen=recipe][data-value=pineappleCreamCake]').count(),0);
+  await page.evaluate(()=>window.layoutAudit.cakeAvailable(true));
+  assert.equal(await kitchen.locator('[data-kitchen=recipe][data-value=pineappleCreamCake]').count(),1);
+  for(const id of Object.keys(bakery.RECIPES)){
+   await kitchen.locator('[data-kitchen=recipe][data-value="'+id+'"]').click();
+   assert.equal(await kitchen.locator("[data-kitchen=pour]").count(),bakery.recipeInputs(id).length);
+  }
+  for(const count of [2,1,0]){
+   await page.evaluate(count=>window.layoutAudit.bakeryOrders(count),count);
+   assert.equal(await kitchen.locator(".kitchen-customer").count(),count);
+   if(count){
+    const geometry=await kitchen.locator(".kitchen-customer").first().evaluate(button=>{
+     const portrait=button.querySelector(".kitchen-person").getBoundingClientRect();
+     const bar=button.querySelector("progress").getBoundingClientRect();
+     return {width:bar.width,below:bar.top>=portrait.bottom-1};
+    });
+    assert.ok(geometry.below&&geometry.width<=123,JSON.stringify(geometry));
+   }
+   if(count===1)await screenshot(page,"bakery-one-"+width+"x"+height);
+   await inspect(page,"Bakery with "+count+" customers",true);
+  }
   await page.evaluate(()=>window.layoutAudit.bakeryScene(false));
   await page.evaluate(()=>window.layoutAudit.heatBakery(31000));
   assert.ok(await kitchen.locator('[data-stage="overbaked"]').first().isVisible());
@@ -407,6 +473,94 @@ async function assertVisibleSprite(locator) {
     await img.decode();
     return img.naturalWidth>0&&img.src.includes("/sprites/bakery/");
   }));
+}
+
+async function screenshot(page,label){
+  if(!process.env.SUNPATCH_SCREENSHOTS)return;
+  await fs.promises.mkdir(process.env.SUNPATCH_SCREENSHOTS,{recursive:true});
+  await page.evaluate(()=>Promise.all([...document.querySelectorAll("dialog[open] img")].map(img=>img.decode().catch(()=>{}))));
+  await page.screenshot({path:path.join(process.env.SUNPATCH_SCREENSHOTS,label+".png")});
+}
+async function consolidatedOffice(page){
+  const open=(kind,id)=>page.evaluate(([kind,id])=>window.layoutAudit.open(kind,id),[kind,id]);
+  const office=page.locator(".operations-dialog[open]");
+  const menu=office.locator(".office-menu");
+  await page.evaluate(()=>window.layoutAudit.fieldFixture());
+  for(let field=0;field<8;field++){
+   await open("operations","workplace");await office.getByRole("button",{name:"Close farm office"}).click();
+   await page.evaluate(field=>window.layoutAudit.field(field),field);
+   await page.locator("#fieldStaffBtn").click();
+   assert.match(await office.locator("#operationsTitle").innerText(),new RegExp(rules.FIELDS[field].shortName));
+   assert.equal(await menu.getAttribute("open"),null);
+   const crops=office.locator("[data-op=field-planter]");
+   assert.ok(await crops.isVisible());
+   assert.equal(await crops.getAttribute("data-value"),String(field));
+   if(field===7){
+    assert.equal(await crops.innerText(),"Hire planter");
+    await crops.click();
+    await page.locator("#hirePlanterBtn").waitFor();
+    await page.locator("#closePlanter").click();
+    await office.getByRole("heading",{name:rules.FIELDS[field].shortName+" management"}).waitFor();
+   }
+   const bounds=await crops.boundingBox(),window=await office.boundingBox();
+   const header=await office.locator("header").boundingBox();
+   assert.ok(bounds.y>=header.y+header.height-1&&bounds.y+bounds.height<=window.y+window.height);
+   if(field===0)await screenshot(page,"02-field-collapsed");
+   for(const key of await office.locator(".person-card[data-item]").evaluateAll(nodes=>nodes.map(node=>node.dataset.item)))
+    assert.ok(key.endsWith(":"+field),key);
+   if(field===3){
+    await screenshot(page,"01-field");
+    await crops.click();
+    const first=page.locator("#planterCrops [data-planter-crop][aria-pressed=false]").first();
+    const chosen=await first.getAttribute("data-planter-crop");
+    await first.click();
+    await page.locator("#assignPlanterBtn").click();
+    assert.ok(await page.evaluate(([field,chosen])=>window.layoutAudit.plan(field).includes(chosen),[field,chosen]));
+    await page.locator("#closePlanter").click();
+    await office.getByRole("heading",{name:"Willowbank management"}).waitFor();
+    await menu.locator("summary").click();
+    await screenshot(page,"03-field-expanded");
+    await menu.locator("summary").click();
+    assert.match(await office.locator("#operationsTitle").innerText(),/Willowbank/);
+   }
+  }
+  await open("operations","overview");await screenshot(page,"04-today");
+  await menu.locator("summary").click();
+  for(const key of ["overview","workforce","fields","neighborhood","finance","contracts"]){
+   const destination=menu.locator('.management-sections [data-value="'+key+'"]');
+   await destination.click();
+   assert.equal(await destination.getAttribute("aria-pressed"),"true");
+  }
+  await office.getByRole("button",{name:"People",exact:true}).click();
+  const details=office.getByText("Employee details",{exact:true}).first();
+  assert.equal(await details.locator("..").getAttribute("open"),null);
+  await menu.locator("summary").click();
+  await screenshot(page,"05-people");
+  await details.click();
+  assert.ok(await details.locator("..").getAttribute("open")!==null);
+  await page.evaluate(()=>window.layoutAudit.prepareLocalRental());
+  await open("operations","rental");
+  assert.equal(await office.locator("[data-op=rent-tractor]").count(),5);
+  await screenshot(page,"06-rental");
+  await office.getByRole("button",{name:"Rent for 8 hours",exact:true}).click();
+  await office.getByRole("button",{name:"Close farm office"}).click();
+  const rental=page.locator(".tractor-rental-alert[open]");
+  await open("kitchen");
+  await page.evaluate(()=>window.layoutAudit.warnRental());
+  assert.equal(await rental.count(),0);
+  await page.locator("#kitchenRoom [data-kitchen=exit]").click();
+  await page.evaluate(()=>window.layoutAudit.warnRental());
+  await rental.getByRole("heading",{name:"Tractor rental ending soon"}).waitFor();
+  await screenshot(page,"07-warning");
+  await rental.getByRole("button",{name:"Extend rental"}).click();
+  await office.getByRole("button",{name:"Extend by 12 hours"}).click();
+  await office.getByRole("button",{name:"Close farm office"}).click();
+  await page.evaluate(()=>window.layoutAudit.expiryRental());
+  await rental.getByRole("heading",{name:"Tractor rental expired"}).waitFor();
+  await rental.getByRole("button",{name:"Dismiss"}).click();
+  await page.evaluate(()=>window.layoutAudit.expiryRental());
+  assert.equal(await rental.count(),0);
+  console.log("Eight scoped fields, crop save/return, office disclosure, compact employee cards and rental notifications");
 }
 
 async function run(browser, name) {
@@ -435,6 +589,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
       if(process.env.SUNPATCH_BAKERY_ART){
         await illustratedBakery(page,name,width,height);

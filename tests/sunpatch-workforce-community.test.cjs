@@ -26,11 +26,11 @@ function solo(farm,key,home){
 }
 test("management controls use the warm, readable palette even in nested and disabled states",()=>{
  const css=fs.readFileSync(new URL("../public/games/sunpatch-simple/polish.css",`file://${__filename}`),"utf8").toLowerCase();
- const scoped=css.slice(css.indexOf("/* keep the people"));
- assert.doesNotMatch(css,/#d3e099|#d5e397|#dce7a8/);
- assert.match(scoped,/button:disabled[\s\S]*?opacity: 1/);
- assert.match(scoped,/details\[open\] > summary[\s\S]*?var\(--management-avocado\)/);
- assert.match(scoped,/button:not\(\.danger\)[\s\S]*?color: var\(--management-avocado-ink\)/);
+ const scoped=css.slice(css.indexOf("/* workplace staffing"),css.indexOf(".coverage-week"));
+ assert.doesNotMatch(scoped,/#c5d66a|#9fb34c|#d3e099|#d5e397|#dce7a8/);
+ assert.match(scoped,/button:disabled[\s\S]*?opacity:1/);
+ assert.match(scoped,/\.operations-dialog \[aria-pressed=true\][\s\S]*?background:var\(--office-active\)/);
+ assert.match(scoped,/button:not\(\.danger\)[\s\S]*?background:var\(--leaf\)/);
 });
 test("training recommendations are useful, include cross-role outcomes, and track completed and booked training",()=>{
  let farm=estate();

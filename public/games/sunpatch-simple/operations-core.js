@@ -1341,7 +1341,7 @@ function create(rules){
   const add=(id,name,price)=>{result[id]={id,name,price};};
   if(farm.farmhouse)add("house","Farmhouse & bunks",600);
   if(farm.market?.tier)add("market","Market fixtures",routinePrice("market",farm.market.tier));
-  if(rules.ownsCarrier(farm,4))add("tractor","Tractor",1000);
+  if(rules.ownsCarrier(farm,4)||tractorRental(farm))add("tractor","Tractor",1000);
   if(rules.ownsCarrier(farm,3))add("wheelbarrow","Wheelbarrow",75);
   if(farm.trailers)add("trailers","Trailer set",routinePrice("trailers",farm.trailers));
   for(const [field,name] of rules.FIELDS.entries())if(farm.irrigation[field])add("irrigation:"+field,name.shortName+" irrigation",routinePrice("irrigation",farm.irrigation[field]));
@@ -1359,6 +1359,9 @@ function create(rules){
  }
  function normalize(raw,farm){
   const state=initial();
+  const until=bound(raw?.rental?.until,1e12);
+  if(until&&!rules.ownsCarrier(farm,4))state.rental={until,warned:raw.rental.warned===true,notified:raw.rental.notified===true};
+  if(state.rental)farm.operations.rental=state.rental;
   for(let i=0;i<RELIEF_OFFICES.at(-1).slots;i++){
    const employee=raw?.workforce?.reserve?.[i];
    if(employee?.hired)state.workforce.reserve[i]={hired:true,paidUntil:bound(employee.paidUntil,1e12),skills:levelsForProducts(employee.skills),nextAt:bound(employee.nextAt,1e12),rotation:bound(employee.rotation,1000)};
@@ -1538,6 +1541,47 @@ function create(rules){
  function efficiency(farm,id){
   const item=condition(farm,id);
   return (item.condition<=35?1.25:1)*(1-.08*item.grade);
+ }
+ const RENTAL_HOURS=[8,12,24,72,168];
+ function tractorRental(farm){
+  const rental=farm.operations.rental;
+  if(!rental||rules.ownsCarrier(farm,4))return null;
+  const remaining=Math.max(0,rental.until-farm.dayClock);
+  return {...rental,remaining,expired:remaining===0,returning:!remaining&&farm.carrier===4&&farm.loaded>0};
+ }
+ function rentalQuote(farm,hours){
+  if(!RENTAL_HOURS.includes(hours))return null;
+  const rental=tractorRental(farm),discount={8:1,12:1,24:.98,72:.94,168:.90}[hours];
+  const price=Math.ceil(DRIVERS.local.price*hours/8*discount);
+  const until=Math.ceil(Math.max(farm.dayClock,rental?.until||0)+hours*gameHour);
+  const blockers=[rules.ownsCarrier(farm,4)?"You already own a tractor.":"",
+   farm.unlocked<DRIVERS.local.beds?"Requires "+DRIVERS.local.beds+" farm beds opened.":"",
+   condition(farm,"tractor").broken?"Service the tractor before renting again.":"",
+   farm.business.suspended.tractor?"Resume the tractor before renting.":""].filter(Boolean);
+  return {hours,price,until,blockers,...rules.affordability(farm,price,blockers)};
+ }
+ function rentTractor(farm,hours){
+  const quote=rentalQuote(farm,hours);
+  if(!quote)return failure("Select an available rental duration.");
+  const blocked=costFailure(farm,quote.price,quote.blockers);
+  if(blocked)return blocked;
+  const extend=tractorRental(farm)?.remaining>0;
+  farm.ownedCarriers=rules.CARRIERS.map((_,id)=>id).filter(id=>rules.ownsCarrier(farm,id));
+  spend(farm,quote.price,{category:"otherExpense",label:extend?"Tractor rental extension":"Tractor rental"});
+  farm.operations.rental={until:quote.until,warned:false,notified:false};
+  farm.carrier=4;
+  return success(extend?"Tractor rental extended.":"Tractor rented.");
+ }
+ function rentalNotice(farm){
+  const rental=tractorRental(farm);
+  if(!rental)return "";
+  const flag=rental.expired?!rental.notified&&"expired":rental.remaining<=2*gameHour&&!rental.warned&&"warning";
+  return flag||"";
+ }
+ function markRentalNotice(farm,notice){
+  if(rentalNotice(farm)!==notice)return false;
+  farm.operations.rental[notice==="expired"?"notified":"warned"]=true;
+  return true;
  }
  function tractor(farm){
   const level=farm.operations.tractor;
@@ -2586,7 +2630,7 @@ function create(rules){
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
  return {initial,SCHEDULES,RESERVE,RELIEF_OFFICES,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,decideRequest,promotionInfo,wellbeing,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
-  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
+  routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverActive,driverUsage,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }
 const api={create,initial,CARGO_BODIES};

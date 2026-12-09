@@ -122,7 +122,10 @@
    renderUpgrades(getFarm());upgrades.showModal();
    if(Number.isInteger(index))$("irrigationTitle").scrollIntoView({block:"nearest"});
   }
-  function showPlanter(index){
+  function showPlanter(index,back){
+   if(typeof back==="function")planter.addEventListener("close",()=>{
+    if(!document.querySelector("dialog[open]"))back();
+   },{once:true});
    chooseField(index);resetInput();confirmDismiss=false;message("planterMessage","");
    draft=[...rules.fieldPlan(getFarm(),field)];
    renderPlanter(getFarm());

@@ -13,22 +13,24 @@ const sections={
  finance:["Finance",{finance:"Accounts & transactions",incidents:"Settlements"}],
  contracts:["Commerce",{contracts:"Contracts",customers:"Customers",standards:"Certifications"}]
 };
-const sectionFor=view=>["gap","workplace"].includes(view)?"workforce":Object.keys(sections).find(key=>Object.hasOwn(sections[key][1],view))||(view==="terms"?"finance":"overview");
+const sectionFor=view=>["gap","workplace"].includes(view)?"workforce":Object.keys(sections).find(key=>Object.hasOwn(sections[key][1],view))||(view==="terms"?"finance":view==="rental"?"fields":"overview");
 const coin=amount=>polish.gold(amount).outerHTML;
 const resource=id=>art.icon(id,23)?.outerHTML||"";
 const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 function button(action,value,label,disabled=false,style=""){
  return `<button type="button" class="${style}" data-op="${action}" data-value="${safe(value)}" ${disabled?"disabled":""}>${label}</button>`;
 }
-function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onStation,onLocalOpen,onVisitLane,onClose,onRequirement,resetInput}){
+function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
  dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome>
   <div class="sunpatch-dialog-bar"><button autofocus type="button" data-op="close" aria-label="Close farm office">×</button>
   <h2 id="operationsTitle">Farm office</h2></div>
+  <div class="office-navigation"><span class="office-back"></span><details class="office-menu"><summary>Farm office</summary>
+  <nav class="office-shortcuts" aria-label="Farm status">${button("tab","personal","Cover")}${button("tab","gaps","Gaps")}${button("tab","overview","Today")}</nav>
   <nav class="management-sections" aria-label="Farm office">${Object.entries(sections).map(([id,[label]])=>button("tab",id,label)).join("")}</nav>
-  <nav class="management-subsections" aria-label="Section views"></nav></header>
+  <nav class="management-subsections" aria-label="Section views"></nav></details></div></header>
   <section class="operations-content" aria-label="Farm operations" tabindex="0"></section>`;
  document.body.append(dialog);
  const content=dialog.querySelector(".operations-content");
@@ -782,9 +784,37 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ops.employeeDuty(farm,row.key,getManual(),row,getTransport()).label==="Working").length;
   return info.label+" · "+(info.open?info.shift.name+" shift · "+active+" on duty":"Closed · next opens "+info.next);
  }
+ function fieldManagement(farm,site){
+  const index=Number(site.id.slice(6)),start=rules.FIELDS[index].start;
+  const plots=farm.plots.slice(start,Math.min(farm.unlocked,start+rules.STARTER_TOTAL));
+  const count=phase=>plots.filter(plot=>plot.phase===phase).length;
+  const empty=count("empty"),ready=count("ready"),growing=count("growing"),planted=count("planted");
+  const planter=farm.planters[index],crops=rules.fieldPlan(farm,index),dose=ops.fertilizer(farm,index,farm.operations.fertilizerPreference);
+  const gaps=ops.uncovered(farm).filter(slot=>ops.staffingSite(slot.key)===site.id);
+  const irrigation=rules.irrigationTier(farm,index),irrigationAsset=ops.serviceInfo(farm,"irrigation:"+index);
+  const crate=rules.crateCount(farm,index),capacity=rules.crateCapacity(farm,index);
+  const issues=[gaps.length?`${gaps.length} uncovered ${gaps.length===1?"shift":"shifts"}`:"",
+   crate>=capacity?"Collection crate is full":"",irrigationAsset?.broken?"Irrigation needs repair":""].filter(Boolean);
+  const chips=crops.length?crops.map(id=>`<span class="field-crop-chip">${resource(id)} ${safe(rules.CROPS[id].name)}</span>`).join(""):"No crops assigned";
+  return `<section class="field-management-summary" aria-label="${safe(site.name)} status">
+   <p><b>${plots.length-empty} / ${plots.length} farm beds occupied</b> · ${empty} available</p>
+   <p>${growing} growing · ${ready} ready · ${empty} empty${planted?" · "+planted+" awaiting water":""}</p>
+   <p>${safe(irrigation.name)} · ${dose.remaining?`${dose.remaining} fertilizer doses left · until Day ${dose.activeExpiresOn}`:"No fertilizer remaining"}</p>
+   ${issues.length?`<p class="action-blockers">${issues.join(" · ")}</p>`:""}</section>
+   <section class="field-plan-controls"><h3>Planter crops</h3><div class="field-crop-list">${chips}</div>
+   ${button("field-planter",index,planter.hired?"Change planter crops":"Hire planter")}</section>
+   ${renderWorkforce(farm,site.id,"field")}
+   ${gaps.length?button("alert","gaps|"+site.id,"Review field vacancies ("+gaps.length+")"):""}
+   ${lazyDetails(detailKey(site.id,"operations"),"Field operations",()=>shiftHoursCard(farm,site.id)+
+    button("go-stock",site.id,`Field crate · ${crate} / ${capacity}`)+
+    button("workplace-link",site.id+"|upgrade","Irrigation, fertilizer & cultivation")+
+    button("alert","coverage|"+site.id,"Field coverage")+button("go-station",site.id,"Go to "+safe(site.name)))}
+   `;
+ }
  function renderWorkplace(farm){
   const site=nav.workplace(target);
   if(!site)return "<p>This workplace is unavailable.</p>";
+  if(site.id.startsWith("field:"))return fieldManagement(farm,site);
   const factory=bakery.FACILITIES[site.id]?bakery.factoryInfo(farm,site.id):null;
   const next=factory?.spec.tiers[factory.level+1];
   const condition=site.service&&ops.serviceInfo(farm,site.service[2]);
@@ -807,7 +837,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function renderWorkforce(farm,local="",view="local"){
   const clock=ops.clock(farm),matches=key=>!local||key===local||ops.department(key)===local||
    local.startsWith("field:")&&["field","planter","relief"].some(role=>key===role+":"+local.split(":")[1]);
-  const showPeople=view==="workforce"||view==="local",showVacancies=view==="recruitment"||view==="local";
+  const showPeople=["workforce","local","field"].includes(view),showVacancies=["recruitment","local","field"].includes(view);
   const showHours=view==="shifts"||view==="local",showRequests=view==="requests"||view==="local";
   const all=ops.roster(farm).filter(row=>matches(row.key));
   const directory=all.filter(row=>row.worker.hired);
@@ -822,9 +852,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    return card(name,`<small>${safe(hoursSummary(farm,id))}</small>`,
     (quote?priced(farm,"hours",id,`Open ${quote.label} ${coin(quote.price)}`,quote.price,quote.blockers):"")+managerCard(farm,id),id);
   }).join("");
+  const requestsByKey=new Map(ops.requests(farm).map(request=>[request.key,request]));
   const people=!showPeople?"":rows.map(row=>{
    const {key,spec,role,workplace,assignment}=row,record=ops.person(farm,key);
-   const business=ops.department(key),hours=business?ops.opening(farm,business):null;
+   const business=ops.staffingSite(key),hours=business?ops.opening(farm,business):null;
    const stationDuty=ops.employeeDuty(farm,key,getManual(),row,getTransport());
    const duty=!key.startsWith("reserve:")&&clock.index!==0&&!(clock.index===1&&ops.overtimeBooked(farm,key))?{...stationDuty,label:"Off shift",reason:"",pending:0}:
     ops.onLeave(farm,key)?{...stationDuty,label:"On leave",reason:"",pending:0}:stationDuty;
@@ -853,10 +884,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ${hired?button("cover-dismiss",key+"|"+index,"Release cover"):
       priced(farm,"cover",key+"|"+index,"Hire cover "+coin(quote.fee),quote.fee,quote.blockers)}</div>`];
    }).join(""):"";
-   const wellbeing=ops.wellbeing(farm,key);
+   const wellbeing=ops.wellbeing(farm,key),request=requestsByKey.get(key);
    return card(personHeading(spec.name,record.identity||key,role,workplace||"Farm"),`
     <small class="person-duty">${safe(duty.label)}${duty.reason?" · "+safe(duty.reason):""}</small>
+    ${request?`<small>${safe(request.label)} · ${button("alert","requests|"+request.code,"Review request")}</small>`:""}
+    ${record.retentionSince?`<small class="action-blockers">Retention review due from Day ${record.retentionSince+10}</small>`:""}
     ${trainingProgress(farm,key)}
+    ${lazyDetails(detailKey(key,"employee"),"Employee details",()=>`
     ${scheduleControls(farm,key)}
     ${lazyDetails(detailKey(key,"relief"),"Qualified relief roles",()=>`<small>${safe(ops.qualifiedRoles(farm,key).map(row=>row.role+" · "+row.workplace).join(", ")||"No additional roles yet")}</small>`)}
     ${wellbeing.reasons.length?`<small>${wellbeing.label} · ${wellbeing.reasons.map(safe).join(" · ")}</small>`:""}
@@ -878,7 +912,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${household?`<small>${household.type} · ${household.home==="commute"?commuteLabel:household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,household.home)?.name||"Housing"}
     ${button("alert","neighborhood|"+record.identity,"View household")}</small>`:""}
     ${lazyDetails(detailKey(key,"training"),"Training & overtime",()=>eveningOptions(farm,key)+trainingControls(farm,key))}
-    ${lazyDetails(detailKey(key,"employment"),"Manage employment",()=>button("alert","training|"+key,"Work practice")+transfers()+button("workforce-dismiss",key,"Dismiss…"))}`,"",key,"person-card");
+    ${lazyDetails(detailKey(key,"employment"),"Manage employment",()=>button("alert","training|"+key,"Work practice")+transfers()+button("workforce-dismiss",key,"Dismiss…"))}`)}`,"",key,"person-card");
   }).join("");
   const laterStaff=!showPeople&&!showHours?"":recurring.filter(({row})=>view!=="workforce"||local||!peopleFilter||(row.workplace||"Farm")===peopleFilter)
    .map(({row,index,worker})=>{
@@ -887,8 +921,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     const duty=ops.employeeDuty(farm,row.key,getManual(),row,getTransport());
     return card(personHeading(worker.name,worker.identity||worker.name,row.role,row.workplace),
      `<small>${shift.name} · ${shift.label} · ${clock.index===Number(index)?safe(duty.label):"Off shift"}</small>
-      ${worker.identity?button("alert","neighborhood|"+worker.identity,"View household"):""}
-      ${lazyDetails(detailKey(row.key+"|"+index,"employment"),"Employment & training",()=>`<small>${coin(quote.wage)} / shift</small>
+      ${trainingProgress(farm,row.key,Number(index))}
+      ${lazyDetails(detailKey(row.key+"|"+index,"employment"),"Employee details",()=>`${worker.identity?button("alert","neighborhood|"+worker.identity,"View household"):""}<small>${coin(quote.wage)} / shift</small>
       <small>${worker.skills?.map(bakery.qualificationName).join(" · ")||"Core duties"}</small>${trainingProgress(farm,row.key,Number(index))}${trainingControls(farm,row.key,Number(index))}
       ${button("cover-dismiss",row.key+"|"+index,"Release cover")}`)}`,"","shift:"+row.key+":"+index,"person-card");
    }).join("");
@@ -954,6 +988,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    "<p>Relief recruitment needs Orchard manor and an open position.</p>";
   if(view==="recruitment")return vacancies||"<p>No open positions to recruit for.</p>";
   if(view==="shifts")return heading+hours+laterStaff+bookings;
+  if(view==="field")return "<h3>Field staff</h3>"+(people+laterStaff||"<p>No employees hired.</p>")+vacancies;
   if(view==="workforce")return heading+(!local&&workplaces.length>1?`<label class="people-workplace-filter">Workplace <select data-people-filter>
    <option value="">All workplaces</option>${workplaces.map(place=>`<option value="${safe(place)}" ${peopleFilter===place?"selected":""}>${safe(place)}</option>`).join("")}</select></label>`:"")+(local.startsWith("field:")?
    button("workplace","planter:"+local.split(":")[1],"Set planter crops"):"")+(people+laterStaff||"<p>No employees hired.</p>");
@@ -1125,8 +1160,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (quote?priced(farm,"hours",site,"Open "+quote.label+" "+coin(quote.price),quote.price,quote.blockers):"")+
    button("alert","gaps|"+site,"Schedule and hire crew")+button("alert","coverage|"+site,"7-day coverage"),site+"-hours");
  }
- function renderFields(farm){
+ function renderFields(farm,scope){
   return rules.FIELDS.map(({name},index)=>{
+   if(scope!==undefined&&scope!==index)return "";
    if(!rules.fieldOpened(farm,index))return "";
    const tier=rules.cultivation(farm,index),next=rules.nextCultivation(farm,index),irrigation=rules.cultivationIrrigation(farm,index);
    const active=farm.operations.fertilizer[index];
@@ -1189,6 +1225,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    </article>`;
   }).join("");
  }
+ function renderRental(farm){
+  const rental=ops.tractorRental(farm);
+  const expires=until=>`Day ${rules.dayNumber(until)} at ${ops.clock(farm,until).text}`;
+  const remaining=rental?.remaining?Math.ceil(rental.remaining*1440/rules.WORKER_DAY_MS):0;
+  const status=remaining?`Rental ends ${expires(rental.until)} · ${Math.floor(remaining/60)}h ${remaining%60}m left`:
+   rental?.returning?"Rental expired. Deliver or unload the current cargo before returning the tractor.":"Rent a tractor to drive yourself.";
+  return card("Tractor rental",`<small>${status}</small><small>Available funds: ${coin(farm.coins)}. Driver contracts are separate.</small>`)+
+   ops.RENTAL_HOURS.map(hours=>{
+    const quote=ops.rentalQuote(farm,hours),period=hours>24?hours/24+" days":hours+" hours";
+    return card(period,`<small>Total ${coin(quote.price)} · Due ${expires(quote.until)}</small>`,
+     priced(farm,"rent-tractor",hours,(remaining?"Extend by ":"Rent for ")+period,quote.price,quote.blockers));
+   }).join("");
+ }
  function renderTransport(farm){
   const tractor=ops.tractor(farm),body=ops.cargoBody(farm),cargo=ops.CARGO_BODIES[farm.operations.cargoBody+1],active=ops.driverActive(farm),driver=farm.operations.driver;
   const motion=ops.tractorMotion(farm);
@@ -1215,7 +1264,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const queue=waiting.fieldStock.map(field=>field.name+" "+field.count).join(" · ");
   const carriers=rules.CARRIERS.map((carrier,id)=>rules.ownsCarrier(farm,id)?
    button("carrier",id,carrier.name+(farm.carrier===id?" · In use":!rules.carrierUsable(farm,id)?" · Unavailable":""),farm.carrier===id||!rules.carrierUsable(farm,id)):"").join("");
-  return shiftHoursCard(farm,"hauler")+card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
+  const rental=ops.tractorRental(farm),minutes=rental?Math.ceil(rental.remaining*1440/rules.WORKER_DAY_MS):0;
+  return (!rules.ownsCarrier(farm,4)?card("Tractor rental",`<small>${minutes?`${Math.floor(minutes/60)}h ${minutes%60}m remaining`:rental?.returning?"Expired · deliver or unload remaining cargo":"Drive a rented tractor. No driver included."}</small>`,
+   button("alert","rental",minutes?"Extend rental":"Rental durations")+(minutes&&farm.carrier!==4?button("carrier",4,"Use rented tractor",!rules.carrierUsable(farm,4)):"")):"")+shiftHoursCard(farm,"hauler")+card("Owned transport",`<small>Using ${rules.CARRIERS[farm.carrier].name} · Capacity ${rules.capacity(farm)}</small>
    ${uninsured?`<small>Uninsured loaded cargo · ${coin(cargoRisk.cargo)} · ${button("alert","finance|estate-vehicle","View cover")}</small>`:""}
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
@@ -1312,7 +1363,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function renderContent(farm){
   const local=/^field:\d+$/.test(target)||target==="hauler"||target.startsWith("civic:")||Object.hasOwn(ops.BUSINESS,target)?target:"";
   const views={workplace:renderWorkplace,overview:renderOverview,neighborhood:renderNeighborhood,residents:renderNeighborhood,laneBuildings:renderNeighborhood,
-   personal:renderPersonalCoverage,logistics:renderLogistics,gaps:renderGaps,gap:renderGap,coverage:renderCoverage,reliefPool:renderReliefPool,fields:renderFields,transport:renderTransport,finance:renderFinance,
+   personal:renderPersonalCoverage,logistics:renderLogistics,gaps:renderGaps,gap:renderGap,coverage:renderCoverage,reliefPool:renderReliefPool,fields:farm=>renderFields(farm,target!==""?Number(target):undefined),transport:renderTransport,rental:renderRental,finance:renderFinance,
    incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,
    "report-feed":renderFeedReport,"report-stock":renderReportStock,reports:farm=>{
     const reports=ops.managerReports(farm,"",true);
@@ -1385,12 +1436,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   dialog.dataset.managementSection=next==="requests"?"workforce":sectionFor(next);
   const section=sectionFor(tab),[label,views]=sections[section];
   const site=next==="workplace"?nav.workplace(id):null;
-  dialog.querySelector("#operationsTitle").textContent=site?site.name+" management":next==="service"&&id?(ops.serviceInfo(getFarm(),id)?.name||"Farm")+" maintenance":label;
-  dialog.querySelector(".management-subsections").innerHTML=
-   (history.length||externalBack?button("back","","← Back"):"")+Object.entries(views).map(([view,name])=>button("tab",view,name)).join("");
+  dialog.querySelector("#operationsTitle").textContent=site?site.name+" management":next==="service"&&id?(ops.serviceInfo(getFarm(),id)?.name||"Farm")+" maintenance":next==="rental"?"Tractor rental":views[next]||label;
+  dialog.querySelector(".office-back").innerHTML=history.length||externalBack?button("back","","← Back"):"";
+  dialog.querySelector(".management-subsections").innerHTML=Object.entries(views).map(([view,name])=>button("tab",view,name)).join("");
   confirmDismiss="";confirmSale="";previous="";
   render(true);
-  const card=[...content.querySelectorAll("[data-item]")].find(el=>el.dataset.item===target);
+  const card=next==="workplace"?null:[...content.querySelectorAll("[data-item]")].find(el=>el.dataset.item===target);
   if(card){
    for(let parent=card.parentElement;parent&&parent!==content;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
    card.scrollIntoView({block:"nearest"});
@@ -1402,7 +1453,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const dashboard=["overview","personal","gaps","finance"].includes(next);
   if(dialog.open){if(dashboard)select(next,id);return;}
   if(!dashboard&&document.querySelector("dialog[open]"))return;
-  resetInput();history.length=0;externalBack=hasOrigin;dialog.showModal();
+  resetInput();history.length=0;externalBack=hasOrigin;dialog.querySelector(".office-menu").open=false;dialog.showModal();
   select(next,id??(next==="fields"?String(getField()):""),false);
  }
  dialog.addEventListener("close",onClose);
@@ -1588,6 +1639,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const {op,value}=el.dataset,farm=getFarm();
   if(op==="close"){dialog.close();return;}
   if(op==="tab"){select(value);return;}
+  if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
   if(op==="relief-reset"){preferredRelief="";render(true);return;}
   if(op==="relief-find"){
    preferredRelief=value;coveragePlace="";coverageShift=String(ops.reliefShift(farm,value));coverageMissing=true;
@@ -1705,6 +1757,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
   if(op==="cargoBody")result=ops.upgradeCargoBody(farm);
+  if(op==="rent-tractor")result=ops.rentTractor(farm,Number(value));
   if(op==="driver"){const [id,hours]=value.split("|");result=ops.hireDriver(farm,id,Number(hours));}
   if(op==="end-driver")result=ops.endDriver(farm);
   if(op==="carrier")result=rules.selectCarrier(farm,Number(value));
