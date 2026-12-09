@@ -45,7 +45,7 @@ const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {workforce:{hours:{},extra:{},people:{},reserve:{},reliefOffice:0,backups:{},bookings:{},life:{people:{},pending:{},history:[],next:0},rota:{day:0,slots:{},tomorrow:{}},development:{pending:{},transfers:{},next:0,checked:0},identities:identities.registry.initial(),inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{},daily:{day:0,briefed:0,seen:{},open:{},resolved:[]}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0},nextBreakdownAt:0};
+ return {workforce:{hours:{},extra:{},people:{},reserve:{},reliefOffice:0,backups:{},bookings:{},life:{people:{},pending:{},history:[],next:0},rota:{day:0,slots:{},tomorrow:{}},development:{pending:{},transfers:{},next:0,checked:0},identities:identities.registry.initial(),inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{},daily:{day:0,briefed:0,seen:{},open:{},resolved:[]}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0,cursor:0},nextBreakdownAt:0};
 }
 function create(rules){
  // A Sunpatch day begins at 09:00. The overnight shift ends at the next accounting day.
@@ -1399,7 +1399,7 @@ function create(rules){
    const tier=Object.hasOwn(DRIVERS,driver.tier)?driver.tier:"commercial";
    const phase=field<0?"":legacy?"loading":["loading","hauling","returning"].includes(driver.phase)?driver.phase:"";
    const arrival=phase?bound(driver.arrival,1e12):0;
-   state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),
+   state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),cursor:bound(driver.cursor,rules.FIELDS.length-1),
     started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
   }
   for(const {key,worker} of roster(farm)){
@@ -1632,7 +1632,7 @@ function create(rules){
    driver.warned=false;driver.notified=false;
    return success("Service hours added to the existing contract.");
   }
-  farm.operations.driver={hours,used:0,field:-1,phase:"",arrival:0,started:0,tier:id,trips:0};
+  farm.operations.driver={hours,used:0,field:-1,phase:"",arrival:0,started:0,tier:id,trips:0,cursor:driver.cursor||0};
   return success("Contractor hired. Only productive time counts against the allowance.");
  }
  function driverUsage(farm){
@@ -1668,8 +1668,9 @@ function create(rules){
   const tier=DRIVERS[driver.tier],capacity=driver.delegated&&driver.autoCapacity?driver.autoCapacity:tier.capacity,now=Math.floor(farm.dayClock);
   const candidates=()=>rules.FIELDS.map((_,index)=>index).filter(index=>
    opening(farm,"field:"+index).open&&rules.crateCount(farm,index)>0&&canDeliver(farm,index)).sort((a,b)=>{
-    const priority=farm.logistics?.auto&&farm.logistics.freight;
-    return Number(b===priority)-Number(a===priority)||rules.crateCount(farm,b)-rules.crateCount(farm,a);
+    const size=rules.FIELDS.length,cursor=driver.cursor||0;
+    const distance=index=>(index-cursor+size)%size;
+    return distance(a)-distance(b)||rules.crateCount(farm,b)-rules.crateCount(farm,a);
    });
   const leg=(phase,duration,start=now)=>{
    driver.phase=phase;driver.started=start;driver.arrival=start+duration;
@@ -1703,7 +1704,7 @@ function create(rules){
   if(driverUsage(farm).needsExtension)return false;
   const field=candidates()[0];
   if(field===undefined)return false;
-  driver.field=field;leg("loading",Math.ceil(tier.travel*.35));
+  driver.field=field;driver.cursor=(field+1)%rules.FIELDS.length;leg("loading",Math.ceil(tier.travel*.35));
   return true;
  }
  function bakeryVacancy(farm,key){
