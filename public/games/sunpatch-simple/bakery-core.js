@@ -5,7 +5,7 @@ const rules=typeof module==="object"&&module.exports?require("./core.js"):root.S
 
 const production=rules.production;
 const tradeModule=typeof module==="object"&&module.exports?require("./bakery-trade.js"):root.SunpatchBakeryTrade;
-const trade=tradeModule.create(rules,()=>({RECIPES,recipeInputs,openForTrade}));
+const trade=tradeModule.create(rules,()=>({RECIPES,recipeInputs,openForTrade,recipeSupplyReady}));
 const OVEN_WINDOWS=[null,{collect:18000,burn:17000},{collect:24000,burn:21000},
  {collect:30000,burn:26000},{collect:36000,burn:30000},{collect:40000,burn:30000,shutoff:true}];
 const BAKERY_TIERS=[null,
@@ -934,6 +934,13 @@ function wholesale(farm,aged=false){
   message:`Sold ${count} surplus ${count===1?"item":"items"} · ${earned} gold`};
 }
 
+// Preserve old licenses but do not generate demand for new products before their supply chain is reachable.
+function recipeSupplyReady(farm,id){
+ if((farm.bakery.products[id]||0)>0||farm.bakery.jobs.some(job=>job.recipe===id))return true;
+ if(id==="cornCustard")return rules.hasCrop(farm,"kiwi")||["market","reserve","logistics-warehouse"].some(from=>(production.stock(farm,from)?.kiwi||0)>=5);
+ if(id==="pineappleTart")return (farm.bakery.factories.chocolateFactory.tier>0&&rules.hasCrop(farm,"cacao"))||(farm.bakery.pantry.chocolate||0)>=4;
+ return true;
+}
 function nextOrder(farm,licensed){
  const state=farm.bakery;
  const id=state.nextOrderId++;
@@ -1342,7 +1349,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   return false;
  });
  if(trade.accepting(farm)&&state.clock>=state.nextOrderAt&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const licensed=RECIPE_IDS.filter(id=>state.licenses[id]);
+  const licensed=RECIPE_IDS.filter(id=>state.licenses[id]&&recipeSupplyReady(farm,id));
   const order=licensed.length&&nextOrder(farm,licensed);
   if(order){
    state.orders.push(order);
