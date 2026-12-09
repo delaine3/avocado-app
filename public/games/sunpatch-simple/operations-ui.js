@@ -574,7 +574,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${days.length?days.map(([date,fields])=>`<details ${Number(date)===day?"open":""}><summary>Day ${date} · ${Object.values(fields).reduce((n,cargo)=>n+total(cargo),0)} items</summary>
     ${Object.entries(fields).map(([field,cargo])=>`<div class="workforce-slot"><strong>${safe(rules.FIELDS[field].name)} · ${total(cargo)}</strong><small>${breakdown(cargo)}</small></div>`).join("")}
     <details><summary>Individual pickups</summary>${trips.filter(entry=>rules.dayNumber(entry.at)===Number(date)).map(entry=>`<div class="workforce-slot"><strong>${ops.clock(farm,entry.at).text} · ${safe(rules.FIELDS[entry.field].name)} · ${total(entry.cargo)} items</strong>
-     <small>${breakdown(entry.cargo)}</small><small>${safe(entry.receiving)} · ${entry.delegated?"Automatic collection":safe(ops.DRIVERS[entry.tier]?.name||"Contractor")} · Capacity ${entry.capacity}</small></div>`).join("")||"<small>Detailed pickups no longer retained for this day.</small>"}</details></details>`).join(""):"<small>No collections recorded yet.</small>"}`,"","collection-history");
+     <small>${breakdown(entry.cargo)}</small><small>${safe(entry.receiving)} · ${entry.delegated?"Automatic collection":safe(ops.DRIVERS[entry.tier]?.name||"Contractor")} · Trip capacity ${entry.capacity} (actual pickup shown above)</small></div>`).join("")||"<small>Detailed pickups no longer retained for this day.</small>"}</details></details>`).join(""):"<small>No collections recorded yet.</small>"}`,"","collection-history");
  }
  function renderLogistics(farm){
   const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm);
@@ -1272,6 +1272,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${farm.loaded>rules.capacity(farm)?`<small>Deliver the existing ${farm.loaded}-item load to the market before loading more.</small>`:""}`,
    carriers+(rules.ownsCarrier(farm,3)?button("alert","service|wheelbarrow","Wheelbarrow service"):""))+card("Crates waiting",`<small>${waiting.waiting} items · ${queue||"No fields queued"}</small>
    ${hired?`<small>${hired.name} · ${usage.status}</small>
+    <small>Actual cargo capacity: ${ops.driverCapacity(farm,driver.tier)} items per trip · limited by available produce and receiving space</small>
     <small>${usage.purchased}h purchased · ${usage.used.toFixed(2)}h used · ${usage.remaining.toFixed(2)}h left</small>
     <small>${driver.trips||0} trips · About ${coin(ops.driverQuote(farm,driver.tier).hourly)} / productive hour</small>
     ${usage.needsExtension?button("end-driver","","End contract and forfeit "+usage.remaining.toFixed(2)+"h"):""}`:
