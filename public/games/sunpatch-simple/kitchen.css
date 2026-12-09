@@ -344,14 +344,33 @@
  .kitchen-order:not([data-items="1"]) .kitchen-quantity {flex:1;}
 }
 
-/* Keep the entire customer portrait above the counter lip; reserve separate rows for meters. */
-#kitchenRoom .kitchen-customers { inset: 3% 2.4% 12%; z-index: 2; }
-#kitchenRoom .kitchen-customer { grid-template-rows: minmax(0, 36fr) minmax(0, 64fr) auto; min-height: 0; min-width: 0; align-items: center; overflow: hidden; }
-#kitchenRoom .kitchen-person { display: block; width: 100%; max-width: 105px; height: 100%; max-height: 100%; min-height: 0; object-fit: contain; object-position: center bottom; align-self: stretch; }
-#kitchenRoom .kitchen-order { max-height: 100%; overflow: hidden; }
-#kitchenRoom .kitchen-customer .kitchen-patience { height: clamp(6px, 1.3cqh, 12px); width: 87%; margin: 2px 0 0; }
-#kitchenRoom .kitchen-ovens { align-content: start; grid-auto-rows: auto; }
-#kitchenRoom .kitchen-oven { aspect-ratio: 1.78; width: 100%; min-height: 0; max-height: 100%; }
-#kitchenRoom .kitchen-oven-label { font-size: clamp(.55rem, 10cqh, .9rem); bottom: 5%; line-height: 1.1; }
-#kitchenRoom .kitchen-oven-progress { bottom: 29%; height: clamp(4px, 7cqh, 9px); }
-#kitchenRoom .kitchen-oven-window { bottom: 35%; }
+/* Keep order, portrait and patience in separate bounded zones, independent of
+   intrinsic image sizes or Safari's button-grid sizing. */
+#kitchenRoom .kitchen-customers { inset: 3% 2.4% 0; z-index: 2; grid-auto-rows:minmax(0,1fr); }
+#kitchenRoom .kitchen-customer { position:relative; display:block; height:100%; min-height:0; min-width:0; overflow:visible; }
+#kitchenRoom .kitchen-customer .kitchen-order { position:absolute; inset:0 0 auto; margin-inline:auto; height:32%; max-height:32%; padding:0 5% 6%; }
+#kitchenRoom .kitchen-customer .kitchen-person { position:absolute; inset:32% 0 auto; margin-inline:auto; display:block; width:100%; max-width:130px; height:49%; max-height:49%; object-fit:contain; object-position:center bottom; }
+#kitchenRoom .kitchen-customer .kitchen-patience { position:absolute; top:82%; bottom:auto; left:50%; transform:translateX(-50%); margin:0; height:clamp(6px,1.3cqh,12px); width:87%; }
+#kitchenRoom .kitchen-customer-area::after { height:10%; z-index:1; }
+#kitchenRoom .kitchen-ovens { align-content:start; grid-auto-rows:minmax(0,1fr); grid-template-rows:repeat(var(--oven-rows,3),minmax(0,1fr)); gap:4px; }
+#kitchenRoom .kitchen-ovens[data-count="1"] { --oven-rows:1; }
+#kitchenRoom .kitchen-ovens[data-count="2"] { --oven-rows:2; }
+#kitchenRoom .kitchen-ovens[data-count="4"] { --oven-rows:2; }
+#kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:3; }
+#kitchenRoom .kitchen-oven { aspect-ratio:auto; min-height:0; height:100%; max-height:none; }
+#kitchenRoom .kitchen-oven-face { width:min(100cqw,178cqh);height:min(100cqh,56.18cqw); }
+#kitchenRoom .kitchen-oven-label { font-size:clamp(.55rem,8cqh,.95rem); bottom:5%; line-height:1.1; }
+#kitchenRoom .kitchen-oven-progress { bottom:29%; height:clamp(4px,5cqh,8px); }
+#kitchenRoom .kitchen-oven-window { bottom:35%; }
+#kitchenRoom .kitchen-recipe-choice { grid-template-rows:minmax(0,1fr); }
+#kitchenRoom .kitchen-recipe-choice span { display:none; }
+@container bakery (min-height:626px) {
+ #kitchenRoom .kitchen-ovens[data-count="4"] { grid-template-columns:minmax(0,1fr); --oven-rows:4; }
+}
+@container bakery (max-width:525px) and (min-height:626px) {
+ #kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:6; }
+}
+@container bakery (max-height:400px) {
+ #kitchenRoom .kitchen-ovens[data-count="2"], #kitchenRoom .kitchen-ovens[data-count="3"] { --oven-rows:1; }
+ #kitchenRoom .kitchen-ovens[data-count="4"], #kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:2; }
+}
