@@ -1,4 +1,4 @@
-/* Persistent sliding merge table. Ingredient costs are paid at launch; only successful merges produce stock. */
+/* Persistent sliding merge table. Prepared pieces are prepaid; successful merges produce stock. */
 (function(root){
 "use strict";
 const FAMILIES={
@@ -15,9 +15,45 @@ const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
  {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]}
 ];
-const W=420,H=510,MAX=48,RADII=[13,19,25,32,40],LAUNCH=H-24,clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),valid=(x,a,b,d)=>Number.isFinite(x)?clamp(x,a,b):d;
-const blank=()=>({pieces:[],next:0,goals:{},earned:0,shots:0,serial:1});
-const initial=()=>({selected:0,boards:COLLECTIONS.map(blank)});
+const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;
+const SPEED=920,DRAG=1.5,REBOUND=.73,STEP=1/120,ORDER_COUNT=5,ORDER_STAGE=3;
+const clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),valid=(x,a,b,d)=>Number.isFinite(x)?clamp(x,a,b):d;
+const blank=()=>({pieces:[],next:0,goals:{},orders:{},prepared:{},earned:0,shots:0,serial:1});
+const initial=()=>({layout:2,selected:0,boards:COLLECTIONS.map(blank)});
+function shotVector(aimX,aimY,startX){
+ const x=clamp(startX,RADII[0],W-RADII[0]);
+ const dx=clamp(aimX,0,W)-x,dy=Math.min(-38,aimY-LAUNCH),len=Math.hypot(dx,dy);
+ return {x,y:LAUNCH,vx:dx/len*SPEED,vy:dy/len*SPEED};
+}
+function keepOnTable(p){
+ const radius=RADII[p.level];
+ p.x=clamp(p.x,radius,W-radius);p.y=clamp(p.y,radius,H-radius);
+}
+function slide(p,r,dt,drag){
+ p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=drag;p.vy*=drag;
+ if((p.x<r&&p.vx<0)||(p.x>W-r&&p.vx>0))p.vx*=-REBOUND;
+ if((p.y<r&&p.vy<0)||(p.y>H-r&&p.vy>0))p.vy*=-REBOUND;
+ p.x=clamp(p.x,r,W-r);p.y=clamp(p.y,r,H-r);
+ if(Math.hypot(p.vx,p.vy)<9)p.vx=p.vy=0;
+}
+function contact(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,distance=Math.hypot(dx,dy);
+ const overlap=RADII[a.level]+RADII[b.level]-distance;
+ return overlap>0?{nx:distance?dx/distance:1,ny:distance?dy/distance:0,overlap}:null;
+}
+function separate(a,b,{nx,ny,overlap}){
+ const am=RADII[a.level]**2,bm=RADII[b.level]**2,share=bm/(am+bm),distance=overlap+.03;
+ a.x-=nx*distance*share;a.y-=ny*distance*share;
+ b.x+=nx*distance*(1-share);b.y+=ny*distance*(1-share);
+ keepOnTable(a);keepOnTable(b);
+ return share;
+}
+function order(board,id){
+ const entry=board.orders[id];
+ const count=entry?.count??(board.goals[id]||0)%ORDER_COUNT;
+ const reward=Math.round(FAMILIES[id].value*2.1);
+ return {count,best:entry?.best||0,completed:entry?.completed||0,target:ORDER_COUNT,stage:ORDER_STAGE,reward};
+}
 function normalize(raw){
  const state=initial();
  state.selected=Number.isInteger(raw?.selected)?clamp(raw.selected,0,COLLECTIONS.length-1):0;
@@ -26,11 +62,28 @@ function normalize(raw){
   board.next=Number.isInteger(saved?.next)?clamp(saved.next,0,ids.length-1):0;
   board.shots=Math.floor(valid(saved?.shots,0,1e9,0));
   board.earned=Math.floor(valid(saved?.earned,0,1e9,0));
-  for(const id of ids)board.goals[id]=Math.floor(valid(saved?.goals?.[id],0,1e9,0));
+  for(const id of ids){
+   board.goals[id]=Math.floor(valid(saved?.goals?.[id],0,1e9,0));
+   if(saved?.prepared?.[id])board.prepared[id]=Math.floor(valid(saved.prepared[id],0,BATCH_SIZE,0));
+   const job=saved?.orders?.[id];
+   if(job)board.orders[id]={
+    count:Math.floor(valid(job.count,0,ORDER_COUNT,0)),best:Math.floor(valid(job.best,0,RADII.length,0)),
+    completed:Math.floor(valid(job.completed,0,1e9,0))
+   };
+  }
   for(const p of Array.isArray(saved?.pieces)?saved.pieces.slice(0,MAX):[]){
    if(!ids.includes(p?.family)||!Number.isInteger(p.level)||p.level<0||p.level>=RADII.length)continue;
    const r=RADII[p.level];
-   board.pieces.push({id:board.serial++,family:p.family,level:p.level,x:valid(p.x,r,W-r,W/2),y:valid(p.y,r,H-r,H/2),vx:valid(p.vx,-900,900,0),vy:valid(p.vy,-900,900,0)});
+   board.pieces.push({id:board.serial++,family:p.family,level:p.level,x:valid(p.x,r,W-r,W/2),y:valid(p.y,r,H-r,H/2),vx:valid(p.vx,-SPEED,SPEED,0),vy:valid(p.vy,-SPEED,SPEED,0)});
+  }
+  // Older saves used smaller sprites. Separate overlapping pieces without scoring.
+  for(let pass=0;raw?.layout!==2&&pass<32;pass++){
+   let adjusted=false;
+   for(const [index,a] of board.pieces.entries())for(let j=index+1;j<board.pieces.length;j++){
+    const b=board.pieces[j],hit=contact(a,b);
+    if(hit){separate(a,b,hit);adjusted=true;}
+   }
+   if(!adjusted)break;
   }
  }
  return state;
@@ -40,27 +93,64 @@ function create(rules){
  const state=farm=>farm.confectionery??=(initial());
  const board=farm=>state(farm).boards[state(farm).selected];
  const family=farm=>COLLECTIONS[state(farm).selected].ids[board(farm).next];
- function sources(farm,id){
-  return ["pantry","reserve","logistics-warehouse","market"].filter(from=>prod.stock(farm,from));
+ const sources=["pantry","reserve","logistics-warehouse","market"];
+ function ingredientLots(farm,id){
+  const contract=farm.production.commercial?.order;
+  const accepted=contract?.accepted&&contract.due>rules.dayNumber(farm.dayClock);
+  const minimum=accepted?(contract.grades?.[id]||contract.grade):"standard";
+  const market=prod.availableMarket(farm,id);
+  const retail=(farm.market?.orders||[]).reduce((sum,entry)=>
+   sum+(entry.dueAt>farm.market.clock?entry.items[id]||0:0),0);
+  let owed=accepted?Math.max(0,(contract.items[id]||0)-prod.sum(prod.allocate(prod.grades(farm,"market",id),Infinity,minimum))):0;
+  return sources.map(from=>{
+   if(from==="market")return {from,lot:prod.allocate(market,Math.max(0,prod.sum(market)-retail))};
+   const lot=prod.grades(farm,from,id);
+   for(const [grade,n] of Object.entries(prod.allocate(lot,owed,minimum))){
+    lot[grade]-=n;owed-=n;
+   }
+   return {from,lot};
+  });
  }
- function stock(farm,id,from){
-  const raw=prod.stock(farm,from)?.[id]||0;
-  // Do not take units already promised to retail or accepted commercial customers.
-  if(from==="market")return Math.min(raw,prod.sum(prod.availableMarket(farm,id)),Math.max(0,raw-(root.SunpatchMarket?.demand(farm).find(row=>row.crop===id)?.requested||0)));
-  if(from==="reserve"){
-   const order=farm.production.commercial?.order;
-   return Math.max(0,raw-(order?.accepted?order.items?.[id]||0:0));
-  }
-  return raw;
+ function available(farm,id){return ingredientLots(farm,id).reduce((n,source)=>n+prod.sum(source.lot),0);}
+ function missing(farm,id){
+  return Object.entries(FAMILIES[id].inputs).flatMap(([key,need])=>{const have=available(farm,key);return have<need?[{id:key,need,have}]:[];});
  }
- function available(farm,id){return sources(farm,id).reduce((n,from)=>n+stock(farm,id,from),0);}
- function missing(farm,id){return Object.entries(FAMILIES[id].inputs).flatMap(([key,n])=>available(farm,key)>=n?[]:[{id:key,need:n,have:available(farm,key)}]);}
- function ready(farm,id){
+ function equipmentBlock(farm){
   if(!farm.bakery?.factories.chocolateFactory?.tier)return "Build Confectionery Works first.";
-  if(farm.business.suspended.chocolateFactory||rules.operations.condition(farm,"chocolateFactory").broken)return "Confectionery equipment needs attention.";
-  const shortage=missing(farm,id);
-  return shortage.length?"Need "+shortage.map(x=>(x.need-x.have)+" "+(prod.product(x.id)?.name||x.id)).join(" · "):"";
+  return farm.business.suspended.chocolateFactory||rules.operations.condition(farm,"chocolateFactory").broken?"Confectionery equipment needs attention.":"";
  }
+ const remaining=(farm,id)=>board(farm).prepared[id]||0;
+ function batchBlock(farm,id){
+  const blocker=equipmentBlock(farm);
+  if(blocker)return blocker;
+  if(!COLLECTIONS[state(farm).selected].ids.includes(id))return "Choose a recipe on this table.";
+  if(remaining(farm,id))return "Play the remaining pieces first.";
+  const short=missing(farm,id);
+  return short.length?"Need "+short.map(x=>(x.need-x.have)+" "+(prod.product(x.id)?.name||x.id)).join(" · "):"";
+ }
+ function prepare(farm,id=family(farm)){
+  const error=batchBlock(farm,id);
+  if(error)return {ok:false,message:error};
+  const plan=[];
+  for(const [key,quantity] of Object.entries(FAMILIES[id].inputs)){
+   let left=quantity;
+   for(const {from,lot} of ingredientLots(farm,key)){
+    const take=prod.allocate(lot,left),count=prod.sum(take);
+    if(count){plan.push({key,from,take,count});left-=count;}
+    if(!left)break;
+   }
+   if(left)return {ok:false,message:"The stock has changed. Check the ingredient list."};
+  }
+  for(const {key,from,take,count} of plan){
+   const source=prod.stock(farm,from);
+   prod.removeGrades(farm,from,key,take);
+   source[key]-=count;
+   if(!source[key])delete source[key];
+  }
+  board(farm).prepared[id]=BATCH_SIZE;
+  return {ok:true,count:BATCH_SIZE};
+ }
+ function ready(farm,id){return equipmentBlock(farm)||(remaining(farm,id)?"":"Prepare this recipe to load the launcher.");}
  function choose(farm,index){
   if(!Number.isInteger(index)||!COLLECTIONS[index])return false;
   state(farm).selected=index;return true;
@@ -69,72 +159,81 @@ function create(rules){
   const b=board(farm),ids=COLLECTIONS[state(farm).selected].ids;
   // Cycle predictably through available families; if only one has ingredients, use it.
   for(let i=1;i<=ids.length;i++){const n=(b.next+i)%ids.length;if(!ready(farm,ids[n])){b.next=n;return;}}
-  b.next=(b.next+1)%ids.length;
+
  }
  function selectNext(farm,id){const n=COLLECTIONS[state(farm).selected].ids.indexOf(id);if(n<0)return false;board(farm).next=n;return true;}
  function launch(farm,aimX,aimY,startX=aimX){
   const b=board(farm),id=family(farm),error=ready(farm,id);
   if(error)return {ok:false,message:error};
+  if(![aimX,aimY,startX].every(Number.isFinite))return {ok:false,message:"Choose a point on the table."};
   if(b.pieces.length>=MAX)return {ok:false,message:"Table is full. Merge or pack away a piece first."};
-  const x=clamp(startX,RADII[0],W-RADII[0]),y=LAUNCH;
-  if(b.pieces.some(p=>Math.hypot(p.x-x,p.y-y)<RADII[p.level]+RADII[0]+2))return {ok:false,message:"Move the launch point to an open spot."};
-  for(const [key,n] of Object.entries(FAMILIES[id].inputs)){
-   let left=n;
-   for(const from of sources(farm,key)){
-    const count=Math.min(left,stock(farm,key,from));if(!count)continue;
-    const source=prod.stock(farm,from);prod.take(farm,from,key,count);source[key]-=count;if(!source[key])delete source[key];left-=count;
-    if(!left)break;
-   }
-  }
-  const dx=clamp(aimX,0,W)-x,dy=Math.min(-70,aimY-y),len=Math.hypot(dx,dy);
-  b.pieces.push({id:b.serial++,family:id,level:0,x,y,vx:dx/len*720,vy:dy/len*720});
-  b.shots++;advanceNext(farm);return {ok:true};
+  const shot=shotVector(aimX,aimY,startX);
+  if(b.pieces.some(p=>Math.hypot(p.x-shot.x,p.y-shot.y)<RADII[p.level]+RADII[0]+2))return {ok:false,message:"Move the launch point to an open spot."};
+  b.pieces.push({id:b.serial++,family:id,level:0,...shot});
+  if(!--b.prepared[id]){delete b.prepared[id];advanceNext(farm);}
+  b.shots++;
+  return {ok:true};
  }
- function receive(farm,id){
+ function receive(farm,id,stage){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
-  return prod.distribute(farm,id,1,n=>({standard:n}),"pantry","split").count===1;
+  const grade=stage>=ORDER_STAGE?"premium":"standard";
+  return prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split").count===1;
  }
- function reward(farm,b,id){
+ function reward(farm,b,id,stage){
+  const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);
   b.earned++;b.goals[id]=(b.goals[id]||0)+1;
-  // Every fifth unit completes a repeatable, small order bonus; inventory stays with the farm.
-  const bonus=b.goals[id]%5===0?Math.round(FAMILIES[id].value*.8):0;
-  if(bonus)rules.recordCoins(farm,bonus,"revenue",{category:"otherRevenue",label:"Confectionery order bonus · "+FAMILIES[id].name,product:id});
+  const bonus=count===ticket.target&&best>=ticket.stage?ticket.reward:0;
+  b.orders[id]=bonus?{count:0,best:0,completed:ticket.completed+1}:{count,best,completed:ticket.completed};
+  if(bonus)rules.recordCoins(farm,bonus,"revenue",{category:"otherRevenue",label:"Confectionery tasting order · "+FAMILIES[id].name,product:id});
   return bonus;
  }
  function step(farm,seconds){
   const b=board(farm),events=[];
-  const dt=Math.min(.035,Math.max(0,seconds)),pieces=b.pieces;
-  if(!dt)return events;
-  for(const p of pieces){
-   const r=RADII[p.level],drag=Math.exp(-2.5*dt);
-   p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=drag;p.vy*=drag;
-   if(p.x<r||p.x>W-r){p.x=clamp(p.x,r,W-r);p.vx*=-.46;}
-   if(p.y<r||p.y>H-r){p.y=clamp(p.y,r,H-r);p.vy*=-.46;}
-   if(Math.abs(p.vx)<2)p.vx=0;if(Math.abs(p.vy)<2)p.vy=0;
-  }
-  outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){
-   const a=pieces[i],c=pieces[j],r=RADII[a.level],s=RADII[c.level];
-   let dx=c.x-a.x,dy=c.y-a.y,dist=Math.hypot(dx,dy);
-   if(dist>=r+s)continue;
-   if(a.family===c.family&&a.level===c.level&&receive(farm,a.family)){
-    const x=(a.x+c.x)/2,y=(a.y+c.y)/2,bonus=reward(farm,b,a.family);
-    pieces.splice(j,1);pieces.splice(i,1);
-    if(a.level<RADII.length-1){
-     const level=a.level+1,n=RADII[level];
-     pieces.push({id:b.serial++,family:a.family,level,x:clamp(x,n,W-n),y:clamp(y,n,H-n),vx:(a.vx+c.vx)*.25,vy:(a.vy+c.vy)*.25});
+  for(let left=Math.min(.05,Math.max(0,seconds));left>0;left-=STEP){
+   const dt=Math.min(left,STEP),drag=Math.exp(-DRAG*dt);
+   for(const p of b.pieces)slide(p,RADII[p.level],dt,drag);
+   // Two passes resolve tight clusters. Fresh larger pieces can cascade on the next pass.
+   for(let pass=0;pass<2;pass++){
+    const pieces=b.pieces;
+    outer:for(let i=0;i<pieces.length;i++)for(let j=i+1;j<pieces.length;j++){
+     const a=pieces[i],c=pieces[j],hit=contact(a,c);
+     if(!hit)continue;
+     const stage=a.level+1;
+     if(a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage)){
+      const x=(a.x+c.x)/2,y=(a.y+c.y)/2,bonus=reward(farm,b,a.family,stage);
+      pieces.splice(j,1);pieces.splice(i,1);
+      if(stage<RADII.length){
+       const result={id:b.serial++,family:a.family,level:stage,x,y,vx:(a.vx+c.vx)*.44,vy:(a.vy+c.vy)*.44};
+       keepOnTable(result);pieces.push(result);
+      }
+      events.push({family:a.family,x,y,level:stage,bonus});
+      break outer;
+     }
+     const {nx,ny}=hit,relative=(c.vx-a.vx)*nx+(c.vy-a.vy)*ny;
+     const share=separate(a,c,hit);
+     if(relative<0){
+      const impulse=-relative*1.66;
+      a.vx-=impulse*share*nx;a.vy-=impulse*share*ny;
+      c.vx+=impulse*(1-share)*nx;c.vy+=impulse*(1-share)*ny;
+     }
     }
-    events.push({family:a.family,x,y,level:a.level+1,bonus});
-    break outer; // next fixed step can trigger the next chain reaction.
    }
-   if(dist<.001){dx=1;dy=0;dist=1;}
-   const nx=dx/dist,ny=dy/dist,overlap=(r+s-dist)/2+.01;
-   a.x=clamp(a.x-nx*overlap,r,W-r);a.y=clamp(a.y-ny*overlap,r,H-r);
-   c.x=clamp(c.x+nx*overlap,s,W-s);c.y=clamp(c.y+ny*overlap,s,H-s);
-   const relative=(c.vx-a.vx)*nx+(c.vy-a.vy)*ny;
-   if(relative<0){const impulse=-relative*.78;a.vx-=impulse*nx;a.vy-=impulse*ny;c.vx+=impulse*nx;c.vy+=impulse*ny;}
   }
   return events;
+ }
+ function guide(farm,aimX,aimY,startX){
+  const shot=shotVector(aimX,aimY,startX),radius=RADII[0],points=[{x:shot.x,y:shot.y}];
+  const pieces=board(farm).pieces;
+  let target=null;
+  const drag=Math.exp(-DRAG*STEP);
+  for(let i=0;i<180&&(shot.vx||shot.vy);i++){
+   slide(shot,radius,STEP,drag);
+   points.push({x:shot.x,y:shot.y});
+   target=pieces.find(p=>Math.hypot(p.x-shot.x,p.y-shot.y)<RADII[p.level]+radius);
+   if(target)break;
+  }
+  return {points,target};
  }
  function pack(farm,id){
   const b=board(farm),i=b.pieces.findIndex(p=>p.id===id);
@@ -142,9 +241,9 @@ function create(rules){
   // Merges already credited their goods. Packing clears space without producing extra units.
   b.pieces.splice(i,1);return true;
  }
- return {state,board,family,available,missing,ready,choose,selectNext,launch,step,pack};
+ return {state,board,family,available,missing,ready,choose,selectNext,launch,step,pack,prepare,batchBlock,remaining,order:(farm,id)=>order(board(farm),id),guide};
 }
-const api={FAMILIES,IDS,COLLECTIONS,W,H,LAUNCH,RADII,initial,normalize,create};
+const api={FAMILIES,IDS,COLLECTIONS,W,H,LAUNCH,RADII,BATCH_SIZE,initial,normalize,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectionery=api;
 })(typeof window==="undefined"?globalThis:window);

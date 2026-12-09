@@ -98,7 +98,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  dialog.setAttribute("aria-labelledby","productionTitle");
  dialog.innerHTML=`<header class="upgrade-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
   <button type="button" data-production="close" aria-label="Close work station" autofocus>×</button>
-  <h2 id="productionTitle"></h2></div><nav class="station-actions" aria-label="Workstation views">
+  <h2 id="productionTitle"></h2></div><button type="button" data-production="options" aria-expanded="false">Factory options</button><nav class="station-actions" aria-label="Workstation views">
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
   <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
@@ -115,7 +115,11 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
  const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
- dialog.addEventListener("close",()=>merge.hide());
+ const options=dialog.querySelector("[data-production=options]");
+ function closeOptions(){
+  dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
+ }
+ dialog.addEventListener("close",()=>{closeOptions();merge.hide();});
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
@@ -201,6 +205,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   dialog.querySelector(".confectionery-table").hidden=!playing;
   dialog.querySelector("[data-confection-stock]").hidden=!confection||view!=="stock";
   if(confection&&view==="stock")stockChoice.value=product;
+  dialog.classList.toggle("confectionery-playing",playing);
   if(playing)merge.show();else merge.hide();
   for(const pane of ["work","stock","batch"])dialog.querySelector("[data-production="+pane+"-view]").setAttribute("aria-pressed",String(view===pane));
   work.hidden=playing||view==="stock";
@@ -244,7 +249,11 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
   const button=event.target.closest("[data-production]");
   if(!button||button.disabled)return;
   const verb=button.dataset.production,farm=getFarm();
+  if(verb==="options"){
+   options.setAttribute("aria-expanded",String(dialog.classList.toggle("confectionery-options-open")));return;
+  }
   if(["work-view","stock-view","batch-view"].includes(verb)){
+   closeOptions();
    view=verb.slice(0,-5);
    dialog.querySelector(".inventory-scroll").scrollTop=0;
    render();
