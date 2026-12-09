@@ -119,7 +119,7 @@ const rentalAlert=document.createElement("dialog");
 rentalAlert.className="farm-dialog tractor-rental-alert";
 rentalAlert.setAttribute("aria-labelledby","rentalAlertTitle");
 rentalAlert.innerHTML=`<header class="sunpatch-chrome" data-dialog-chrome><div class="sunpatch-dialog-bar">
- <button type="button" data-rental-dismiss aria-label="Close rental notice">×</button><h2 id="rentalAlertTitle"></h2></div></header>
+ <button type="button" data-rental-dismiss aria-label="Close contractor notice">×</button><h2 id="rentalAlertTitle"></h2></div></header>
  <div class="dialog-scroll"><p></p><div class="dialog-actions">
  <button type="button" data-rental-action></button><button type="button" data-rental-dismiss autofocus></button></div></div>`;
 document.body.append(rentalAlert);
@@ -127,22 +127,23 @@ rentalAlert.addEventListener("click",event=>{
  const control=event.target.closest("[data-rental-action],[data-rental-dismiss]");
  if(!control)return;
  rentalAlert.close();
- if(control.hasAttribute("data-rental-action"))operationsUI.open("rental");
+ if(control.hasAttribute("data-rental-action"))operationsUI.open("transport");
 });
 const dialogs=[guideDialog,settingsDialog,resetDialog,workerDialog,crateDialog,haulerDialog,seedDialog,rentalAlert];
-function notifyTractorRental(){
+function notifyCollectionContract(){
  if(modalOpen()||scene?.vehicleActive||scene?.destination||scene?.pointerDrag)return;
- const notice=ops.rentalNotice(state);
+ const notice=ops.driverNotice(state);
  if(!notice)return;
- const rental=ops.tractorRental(state),ending=notice==="warning";
- rentalAlert.querySelector("h2").textContent=ending?"Tractor rental ending soon":"Tractor rental expired";
+ const usage=ops.driverUsage(state),ending=notice==="warning";
+ const name=ops.DRIVERS[state.operations.driver.tier]?.name||"Collection contractor";
+ rentalAlert.querySelector("h2").textContent=ending?"Collection contract ending soon":"Collection contract needs renewal";
  rentalAlert.querySelector("p").textContent=ending?
-  `Your rented tractor is due to be returned on Day ${rules.dayNumber(rental.until)} at ${ops.clock(state,rental.until).text}.`:
-  "Your rental period has ended."+(rental.returning?" Deliver or unload the remaining cargo to return the tractor.":"");
- rentalAlert.querySelector("[data-rental-action]").textContent=ending?"Extend rental":"Rent again";
+  name+" has "+usage.remaining.toFixed(2)+" productive hours remaining. Extend the existing contract without losing unused time.":
+  name+(usage.remaining>0?" has "+usage.remaining.toFixed(2)+" hours left, too little for another round trip. Extend to keep the unused balance.":" has used all purchased collection hours. Book more hours to resume deliveries.");
+ rentalAlert.querySelector("[data-rental-action]").textContent=ending||usage.remaining>0?"Extend contract":"Renew contract";
  rentalAlert.querySelector(".dialog-actions [data-rental-dismiss]").textContent=ending?"Not now":"Dismiss";
  rentalAlert.showModal();
- ops.markRentalNotice(state,notice);save();
+ ops.markDriverNotice(state,notice);save();
 }
 const marketUI=window.SunpatchMarketUI.mount({
  getFarm:()=>state,
@@ -2352,7 +2353,7 @@ class LittleFarm extends Phaser.Scene{
   const focused=document.hasFocus();
   if(focused&&t>=(this.nextBusinessNotice||0)){
    this.nextBusinessNotice=t+900;
-   notifyTractorRental();
+   notifyCollectionContract();
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
   const dawn=rules.advanceDay(state,dt,focused);
