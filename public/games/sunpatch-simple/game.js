@@ -2340,7 +2340,7 @@ class LittleFarm extends Phaser.Scene{
   const a=points[i],b=points[i+1],t=distances[i]?left/distances[i]:1;
   const x=Phaser.Math.Linear(a.x,b.x,t),y=Phaser.Math.Linear(a.y,b.y,t),dx=b.x-a.x,dy=b.y-a.y;
   const stationary=loading&&p>=.65,view=stationary?"park":rules.facing(dx,dy,"side");
-  const capacity=driver.delegated&&driver.autoCapacity?driver.autoCapacity:(ops.DRIVERS[driver.tier]?.capacity||18);
+  const capacity=ops.driverCapacity(state,driver.tier);
   const cargo={};let quantity=0;
   if(!returning&&(!loading||stationary)){
    const allowance=loading?Math.floor(capacity*(p-.65)/.35):capacity;
@@ -2348,7 +2348,7 @@ class LittleFarm extends Phaser.Scene{
     const take=Math.min(n,allowance-quantity);if(take>0){cargo[crop]=take;quantity+=take;}
    }
   }
-  const scale=.53+Math.min(4,state.logistics.autoTractor||0)*(driver.delegated?.035:0);
+  const scale=.53+Math.min(4,state.logistics.autoTractor||0)*.035;
   const frame=stationary?"tractor-park":"tractor-empty-"+view;
   const bounce=stationary||MOTION.matches?0:Math.sin(this.time.now/68)*1.5;
   this.contractVehicle.setFrame(frame).setOrigin(.5,1-CARRY_FRAME_PADDING/this.contractVehicle.frame.height)
