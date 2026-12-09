@@ -1,7 +1,7 @@
 /* Workplace destinations only. Operating rules belong to the farm systems. */
 (function(root){
 "use strict";
-const processing={mill:"Flour Mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
+const processing={chocolateFactory:"Chocolate factory",mill:"Flour Mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
 const groups={
  "Processing workshops":Object.keys(processing),
  "Livestock":["dairy","coop"],
