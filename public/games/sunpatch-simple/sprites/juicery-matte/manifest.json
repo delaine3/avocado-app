@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "assetRoot": "public/games/sunpatch-simple/sprites/juicery-matte/",
+  "scene": {
+    "background": "scene/shop-background.webp",
+    "tableOptional": "scene/worktable-overlay.webp",
+    "backgroundIncludesTable": true,
+    "suggestedShelfBaseY": 0.428,
+    "suggestedFrontBaseY": 0.713
+  },
+  "bottle": {
+    "glass": "bottles/glass-overlay.webp",
+    "liquidMask": "bottles/liquid-mask.png",
+    "cork": "bottles/cork-overlay.webp",
+    "width": 115,
+    "height": 192,
+    "contactAnchor": [
+      0.5,
+      0.965
+    ],
+    "mouthAnchor": [
+      0.5,
+      0.13
+    ],
+    "liquidBodyBottomY": 178,
+    "liquidBodyTopY": 58,
+    "layerOrder": [
+      "dynamic clipped liquids",
+      "glass overlay",
+      "cork only if sealed",
+      "dynamic seal/accessibility marks"
+    ]
+  },
+  "reference": "reference/approved-matte-concept.webp",
+  "files": {
+    "bottles/cork-overlay.webp": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 2266
+    },
+    "bottles/glass-overlay.webp": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 19114
+    },
+    "bottles/liquid-mask.png": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 1778
+    },
+    "optional/filled-blue.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 18802
+    },
+    "optional/filled-green.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 18776
+    },
+    "optional/filled-orange.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 20274
+    },
+    "optional/filled-pink.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 19472
+    },
+    "optional/filled-purple.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 19932
+    },
+    "optional/filled-yellow.webp": {
+      "width": 106,
+      "height": 189,
+      "mode": "RGBA",
+      "bytes": 18950
+    },
+    "reference/approved-matte-concept.webp": {
+      "width": 1536,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 355118
+    },
+    "scene/shop-background.webp": {
+      "width": 1536,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 396318
+    },
+    "scene/worktable-overlay.webp": {
+      "width": 744,
+      "height": 134,
+      "mode": "RGBA",
+      "bytes": 101794
+    }
+  }
+}
