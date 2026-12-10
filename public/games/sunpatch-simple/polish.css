@@ -454,3 +454,15 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 
 .operations-dialog .sunpatch-shift-strip button,.tractor-rental-alert .sunpatch-shift-strip button {display:none;}
 .tractor-rental-alert {width:min(420px,var(--dialog-width));}
+
+.lane-development fieldset {min-inline-size:0;margin:10px 0;padding:8px 10px;border:1px solid #d7bd93;border-radius:8px;}
+.lane-development legend {padding:0 5px;font-weight:750;}
+.development-controls,.development-quote dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px;}
+.lane-development label {display:grid;align-content:start;gap:3px;font-size:.85rem;font-weight:700;}
+.lane-development :is(select,input) {width:100%;min-height:44px;}
+.development-presets {display:flex;gap:5px;flex-wrap:wrap;margin:7px 0;}
+.development-presets button {min-width:44px;min-height:44px;}
+.development-quote {border-radius:8px;background:#fff6dd;padding:8px;}
+.development-quote dl {margin:0 0 5px;}
+.development-quote dt {font-size:.79rem;}
+.development-quote dd {margin:0;font-weight:750;}

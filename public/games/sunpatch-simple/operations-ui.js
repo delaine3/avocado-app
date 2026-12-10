@@ -9,7 +9,7 @@ const sections={
  overview:["Management",{overview:"Today",requests:"Approvals",reports:"Manager reports"}],
  workforce:["People",{workforce:"Directory",gaps:"Vacancies",recruitment:"Recruitment",shifts:"Shifts & managers",coverage:"7-day coverage",reliefPool:"Relief pool",training:"Training",personal:"My coverage"}],
  fields:["Operations",{fields:"Fields",workshops:"Production",logistics:"Dispatch & storage",transport:"Transport",service:"Maintenance"}],
- neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services"}],
+ neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services",laneDevelopment:"Development"}],
  finance:["Finance",{finance:"Accounts & transactions",incidents:"Settlements"}],
  contracts:["Commerce",{contracts:"Contracts",customers:"Customers",standards:"Certifications"}]
 };
@@ -39,6 +39,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let peopleFilter="",staffingReport=null,residentSearch="",residentBeds="";
  let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0;
  let reliefSearch="",preferredRelief="";
+ const development={type:"",beds:"",quality:"",occupancy:"",kind:"quality",target:"3",mode:"percent",priority:"quality"};
+ const developmentAmounts={percent:"25",count:"1",budget:"10000"};
+ let developmentPreview="",developmentComplete=false;
+ const developmentRequest=()=>({...development,amount:developmentAmounts[development.mode]});
  const expandedDetails=new Map(),pressedPointers=new Set();
  const contextualRead=(farm,read)=>ops.withRoster(farm,()=>lane.withSnapshot(farm,read,ops.roster(farm)));
  const detailKey=(key,type)=>key+":"+type;
@@ -370,6 +374,64 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function laneArt(frame){
   return `<span class="lane-art" data-frame="${frame}" aria-hidden="true"></span>`;
  }
+ function renderDevelopment(farm){
+  if(!farm.neighborhood.open)return card("Willow Lane development","<small>Open Willow Lane to upgrade groups of homes.</small>",
+   button("alert","laneBuildings","Open Homes & services"));
+  const quote=lane.bulkHomeQuote(farm,developmentRequest()),{mode,kind}=development;
+  developmentPreview=quote.signature;
+  const choice=(key,label,options)=>`<label>${label}<select data-development="${key}" aria-label="${label}">${options.map(([value,name])=>
+   `<option value="${value}" ${value===development[key]?"selected":""}>${name}</option>`).join("")}</select></label>`;
+  const numbers=(n,format)=>Array.from({length:n},(_,i)=>[String(i+1),format(i+1)]);
+  const count=quote.selected.length,format=new Intl.NumberFormat("en",{maximumFractionDigits:4});
+  const rounding=quote.share?`<small>${safe(developmentAmounts.percent)}% of ${quote.matching} matching properties =
+   ${quote.share.rounded&&quote.share.exact<.0001?"less than 0.0001":format.format(quote.share.exact)}.
+   ${quote.share.rounded?"Rounded up to "+quote.requested+(quote.requested===1?" property.":" properties."):"No rounding needed."}</small>`:"";
+  const limit=mode!=="budget"&&count<quote.requested?`<small>Only ${quote.eligible} matching properties can reach this target.</small>`:"";
+  const funds=quote.shortfall?`<p class="action-blockers">${coin(quote.shortfall)} short for the ${mode==="budget"?"budget-only plan":"selected upgrades"}.
+   ${mode==="budget"?"The total below is limited to what you can afford.":""}</p>`:"";
+  const budget=mode==="budget"&&quote.requested<quote.eligible?"The spending cap takes projects in priority order. Choose Cheapest eligible upgrades first to fit more.":"";
+  const amountLabel={percent:"Percentage",count:"Property count",budget:"Spending budget (gold)"}[mode];
+  return `<section class="operations-card lane-development" aria-label="Bulk housing upgrades">
+   <h3>Bulk housing upgrades</h3><p>Filter existing properties and approve the selected upgrades together. Apartment buildings count once.</p>
+   <fieldset><legend>Match properties</legend><div class="development-controls">
+   ${choice("quality","Current quality",[["","Any quality"],...numbers(3,n=>"Quality "+n)])}
+   ${choice("type","Property type",[["","Any type"],["House","House"],["Apartment","Apartment building"]])}
+   ${choice("beds","Current bedrooms",[["","Any bedroom count"],...numbers(4,bedrooms)])}
+   ${choice("occupancy","Occupancy",[["","Any occupancy"],["occupied","Occupied"],["vacant","Vacant"]])}
+   </div><small>An apartment building is occupied if at least one unit has a household.</small></fieldset>
+   <fieldset><legend>Plan the upgrade</legend><div class="development-controls">
+   ${choice("kind","Upgrade",[["quality","Housing quality"],["bedrooms","Bedroom capacity"]])}
+   ${choice("target",kind==="quality"?"Target quality":"Target bedrooms",kind==="quality"?numbers(3,n=>"Quality "+n):numbers(4,bedrooms))}
+   ${choice("priority","Prioritization",[["quality","Lowest quality first"],["occupied","Occupied properties first"],["vacant","Vacant properties first"],["cheapest","Cheapest eligible upgrades first"]])}
+   ${choice("mode","Select properties by",[["percent","Percentage"],["count","Property count"],["budget","Spending budget"]])}
+   </div><small>${kind==="bedrooms"?"Bedroom expansions use the difference between existing plans at the same quality. Houses can reach four bedrooms and apartments two per unit.":"Each quality step uses the individual upgrade price."}
+   Household housing costs stay fixed. The farm pays any additional upkeep.</small>
+   ${mode==="percent"?`<div class="development-presets" aria-label="Percentage presets">${[10,25,50,75,100].map(n=>
+    `<button type="button" data-op="development-percent" data-value="${n}" aria-pressed="${Number(developmentAmounts.percent)===n}">${n}%</button>`).join("")}</div>`:""}
+   <label>${amountLabel}<input type="number" data-development-amount="${mode}" data-input="${mode}" min="${mode==="percent"?0:1}" ${mode==="percent"?'max="100" step="any"':'step="1"'}
+   inputmode="${mode==="percent"?"decimal":"numeric"}" value="${safe(developmentAmounts[mode])}"></label></fieldset>
+   <div class="development-quote" aria-live="polite">
+   <dl>
+    <div><dt>Matching properties</dt><dd data-development-result="matching">${quote.matching}</dd></div>
+    <div><dt>Eligible for target</dt><dd>${quote.eligible}</dd></div>
+    <div><dt>Selected for upgrade</dt><dd data-development-result="selected">${count}</dd></div>
+    <div><dt>Total cost</dt><dd data-development-result="cost">${coin(quote.cost)}</dd></div>
+    <div><dt>Wallet after purchase</dt><dd data-development-result="wallet">${coin(quote.walletAfter)}</dd></div>
+    <div><dt>Additional upkeep per day</dt><dd>${coin(quote.upkeep)}</dd></div>
+   </dl>
+   ${rounding}${limit}${funds}
+   <small>Maximum affordable among eligible properties: <b data-development-result="affordable">${quote.affordable}</b>${quote.reserve?` · ${coin(quote.reserve)} reserved for seeds`:""}.
+    ${quote.shortfall?`${quote.priorityAffordable} fit the current priority order.`:""} ${budget}</small>
+   ${quote.blocker?`<p class="action-blockers">${safe(quote.blocker)}</p>`:""}
+   </div>
+   ${count?`<details><summary>Preview selected properties</summary><ul>${quote.selected.slice(0,12).map(project=>`<li>${safe(project.name)} ·
+    ${kind==="quality"?`Quality ${project.current.quality} → ${project.quality}`:`${project.current.beds} → ${bedrooms(project.beds)}`} · ${coin(project.price)}</li>`).join("")}
+    </ul>${count>12?`<small>And ${count-12} more in the selected group.</small>`:""}</details>`:""}
+   <div class="operations-actions">${developmentComplete?button("development-plan","","Plan another batch"):
+    button("development-confirm","","Confirm "+count+" "+(count===1?"upgrade":"upgrades"),!quote.ok)}
+   ${button("alert","laneBuildings","Individual homes",false,"secondary")}</div>
+   </section>`;
+ }
  function renderNeighborhood(farm,view="neighborhood"){
   const district=farm.neighborhood,offer=lane.districtQuote(farm);
   const rows=ops.roster(farm),active=lane.active(farm,rows),resident=active.filter(entry=>entry.household.home!=="commute");
@@ -457,7 +519,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <details><summary>How housing works</summary><small>The daily affordability limit is a housing eligibility check. It does not come out of payroll.
    Housing upgrades improve quality. The farm pays upkeep, and the household housing cost stays fixed.
    Commuting households live off-estate and need no Willow Lane home or services.</small></details>`,
-   button("visit-lane","","Walk to Willow Lane")+(view==="laneBuildings"?"":button("alert","laneBuildings","Build homes"))+advice+
+   button("visit-lane","","Walk to Willow Lane")+(view==="laneBuildings"?"":button("alert","laneBuildings","Build homes"))+
+   button("alert","laneDevelopment","Bulk housing upgrades")+advice+
    (district.unfunded.housing&&!district.administrator?priced(farm,"service-fund","housing","Fund housing upkeep "+coin(lane.housingUpkeep(farm)),lane.housingUpkeep(farm)):""))+
    "";
   const plan=lane.fundingPlan(farm),admin=district.administrator;
@@ -1369,7 +1432,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  function renderContent(farm){
   const local=/^field:\d+$/.test(target)||target==="hauler"||target.startsWith("civic:")||Object.hasOwn(ops.BUSINESS,target)?target:"";
-  const views={workplace:renderWorkplace,overview:renderOverview,neighborhood:renderNeighborhood,residents:renderNeighborhood,laneBuildings:renderNeighborhood,
+  const views={workplace:renderWorkplace,overview:renderOverview,neighborhood:renderNeighborhood,residents:renderNeighborhood,laneBuildings:renderNeighborhood,laneDevelopment:renderDevelopment,
    personal:renderPersonalCoverage,logistics:renderLogistics,gaps:renderGaps,gap:renderGap,coverage:renderCoverage,reliefPool:renderReliefPool,fields:farm=>renderFields(farm,target!==""?Number(target):undefined),transport:renderTransport,rental:renderRental,finance:renderFinance,
    incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,
    "report-feed":renderFeedReport,"report-stock":renderReportStock,reports:farm=>{
@@ -1408,6 +1471,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    if(top!==content.scrollTop)content.scrollTop=top;
   }else content.replaceChildren(template.content);
   content.dataset.view=tab;
+  if(tab==="laneDevelopment")for(const input of content.querySelectorAll("[data-development]")){
+   if(input.value!==development[input.dataset.development])input.value=development[input.dataset.development];
+  }
   if(tab==="residents"&&residentSearch)content.querySelectorAll('details[data-item^="residence:"]').forEach(group=>group.open=true);
   dialog.querySelectorAll("[data-op=tab]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.value===(el.closest(".management-sections")?sectionFor(tab):tab))));
   if(focus&&!active.isConnected){
@@ -1465,6 +1531,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  dialog.addEventListener("close",onClose);
  dialog.addEventListener("input",event=>{
+  if(event.target.matches("[data-development-amount]")){
+   developmentAmounts[development.mode]=event.target.value;developmentComplete=false;render(true);return;
+  }
   if(event.target.matches("[data-relief-search]")){reliefSearch=event.target.value;render(true);return;}
   if(event.target.matches("[data-resident-search]")){
    residentSearch=event.target.value;
@@ -1473,6 +1542,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
  });
  dialog.addEventListener("change",event=>{
+  if(event.target.matches("[data-development]")){
+   const {development:key}=event.target.dataset;
+   development[key]=event.target.value;developmentComplete=false;
+   if(key==="kind")development.target=development.kind==="quality"?"3":"4";
+   render(true);return;
+  }
   if(event.target.matches("[data-coverage-place],[data-coverage-shift],[data-coverage-missing]")){
    if(event.target.matches("[data-coverage-place]")){coveragePlace=event.target.value;target="";}
    if(event.target.matches("[data-coverage-shift]"))coverageShift=event.target.value;
@@ -1729,6 +1804,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="logistics-transfer")result=production.transferLivestock(farm,...value.split("|"),1000000);
   if(op==="district-open")result=lane.buyDistrict(farm);
   if(op==="home-build")result=lane.buildHome(farm,value);
+  if(op==="development-percent"){
+   developmentAmounts.percent=value;developmentComplete=false;
+   content.querySelector("[data-development-amount]").value=value;
+   render(true);return;
+  }
+  if(op==="development-plan"){developmentComplete=false;render(true);return;}
+  if(op==="development-confirm"&&!developmentComplete){
+   result=lane.upgradeHomes(farm,developmentRequest(),developmentPreview);
+   developmentComplete=result.ok;
+  }
   if(op==="home-move")result=lane.move(farm,...value.split("|"));
   if(op==="home-allowance")result=lane.allowance(farm,value);
   if(op==="service-build")result=lane.buildService(farm,value);

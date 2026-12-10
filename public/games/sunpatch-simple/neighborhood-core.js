@@ -31,8 +31,11 @@ const HOUSEHOLDS=[
 const hash=value=>Array.from(value).reduce((sum,char)=>(Math.imul(sum,31)+char.charCodeAt(0))>>>0,0);
 const level=value=>Number.isInteger(value)&&value>0?Math.min(value,3):0;
 const housingCost=beds=>22+beds*12;
+const housingUpkeepFor=(beds,units,tier)=>(18+beds*8)*units*tier;
+const homeTierPrice=(price,tier)=>Math.round(price*[0,1,.64,.92][tier]);
+const expansionSpec=(spec,beds)=>HOMES.find(home=>home.type===spec.type&&home.units===spec.units&&home.beds===beds);
 const integer=value=>Number.isSafeInteger(value)&&value>=0?value:0;
-const initial=()=>({open:false,homes:{},services:{},households:{},membership:{},community:{pending:{},next:0,checked:0},serial:0,paidDay:0,unfunded:{},expansions:{},outages:{},administrator:null});
+const initial=()=>({open:false,homes:{},homeBedrooms:{},services:{},households:{},membership:{},community:{pending:{},next:0,checked:0},serial:0,paidDay:0,unfunded:{},expansions:{},outages:{},administrator:null});
 function create(rules){
  const fail=message=>({ok:false,message});
  const pass=message=>({ok:true,message});
@@ -153,17 +156,19 @@ function create(rules){
   if(!spec)return null;
   const tier=state(farm).homes[id]||0;
   const number=Number(id.split(":")[1]||1);
-  return {...spec,id,typeId:spec.id,number,name:spec.name+(number>1?" "+number:""),tier,quality:tier,rent:tier?housingCost(spec.beds):0,
-   upkeep:tier?Math.round((18+spec.beds*8)*spec.units*tier):0};
+  const expanded=tier&&expansionSpec(spec,state(farm).homeBedrooms?.[id]);
+  const {beds,price}=expanded||spec;
+  return {...spec,beds,price,id,typeId:spec.id,number,name:spec.name+(number>1?" "+number:""),tier,quality:tier,rent:tier?housingCost(spec.beds):0,
+   upkeep:housingUpkeepFor(beds,spec.units,tier)};
  }
  function homeQuote(farm,id){
   const current=homeInfo(farm,id);
   if(!current||current.tier===3)return null;
   if(!current.tier&&!housingTypes(farm).some(type=>type.nextId===id))return null;
   const tier=current.tier+1;
-  const next={...current,tier,quality:tier,rent:housingCost(current.beds),
-   upkeep:Math.round((18+current.beds*8)*current.units*tier)};
-  return {current,next,price:Math.round(current.price*[0,1,.64,.92][tier]),blockers:state(farm).open?[]:["Open Willow Lane first"]};
+  const next={...current,tier,quality:tier,rent:current.tier?current.rent:housingCost(current.beds),
+   upkeep:housingUpkeepFor(current.beds,current.units,tier)};
+  return {current,next,price:homeTierPrice(current.price,tier),blockers:state(farm).open?[]:["Open Willow Lane first"]};
  }
  function buildHome(farm,id){
   const quote=homeQuote(farm,id);
@@ -173,6 +178,90 @@ function create(rules){
   state(farm).homes[id]=quote.next.tier;
   reconcile(farm);
   return pass(quote.current.name+(quote.current.tier?" improved.":" built."));
+ }
+ function housingProjects(farm,request){
+  const occupied=new Set(residents(farm).map(entry=>entry.household.home));
+  const matches=builtHomes(farm).filter(home=>
+   (!request.type||home.type===request.type)&&(!request.beds||home.beds===Number(request.beds))&&
+   (!request.quality||home.quality===Number(request.quality))&&
+   (!request.occupancy||occupied.has(home.id)===(request.occupancy==="occupied")));
+  const goal=Number(request.target);
+  const projects=matches.flatMap(home=>{
+   let price=0,beds=home.beds,quality=home.quality;
+   if(request.kind==="bedrooms"){
+    const target=Number.isInteger(goal)&&goal>beds&&expansionSpec(home,goal);
+    if(!target)return [];
+    // Charge only the difference between equivalent plans at the installed quality.
+    for(let tier=1;tier<=quality;tier++)price+=homeTierPrice(target.price,tier)-homeTierPrice(home.price,tier);
+    beds=goal;
+   }else{
+    if(!Number.isInteger(goal)||goal<=quality||goal>3)return [];
+    for(let tier=quality+1;tier<=goal;tier++)price+=homeTierPrice(home.price,tier);
+    quality=goal;
+   }
+   return [{id:home.id,name:home.name,occupied:occupied.has(home.id),current:home,beds,quality,price,
+    upkeep:housingUpkeepFor(beds,home.units,quality)-home.upkeep}];
+  });
+  const compare={
+   quality:(a,b)=>a.current.quality-b.current.quality,
+   occupied:(a,b)=>Number(b.occupied)-Number(a.occupied),
+   vacant:(a,b)=>Number(a.occupied)-Number(b.occupied),
+   cheapest:(a,b)=>a.price-b.price
+  };
+  projects.sort((a,b)=>(compare[request.priority]||compare.quality)(a,b));
+  return {projects,matching:matches.length};
+ }
+ function projectLimit(projects,budget){
+  let count=0,cost=0;
+  for(const project of projects){
+   if(cost+project.price>budget)break;
+   cost+=project.price;count++;
+  }
+  return count;
+ }
+ function percentageSize(matching,amount){
+  // Round the player's decimal percentage, rather than its binary floating-point approximation.
+  const [number,exponent="0"]=String(amount).split("e");
+  const [whole,fraction=""]=number.split(".");
+  const divisor=10n**BigInt(fraction.length+2-Number(exponent));
+  const scaled=BigInt(matching)*BigInt(whole+fraction);
+  return {exact:matching*amount/100,requested:Number((scaled+divisor-1n)/divisor),rounded:scaled%divisor!==0n};
+ }
+ function bulkHomeQuote(farm,request){
+  const {projects,matching}=housingProjects(farm,request);
+  const amount=Number(request.amount),percentage=request.mode==="percent",budgeted=request.mode==="budget";
+  const valid=amount>0&&(percentage?amount<=100:Number.isSafeInteger(amount));
+  const share=percentage&&valid?percentageSize(matching,amount):null;
+  const reserve=rules.affordability(farm,1).reserve,wallet=farm.coins,available=Math.max(0,wallet-reserve);
+  const budget=budgeted&&valid?amount:Infinity;
+  const affordable=projectLimit([...projects].sort((a,b)=>a.price-b.price),Math.min(available,budget));
+  const requested=!valid?0:percentage?share.requested:budgeted?projectLimit(projects,budget):amount;
+  const planned=projects.slice(0,requested),total=planned.reduce((sum,project)=>sum+project.price,0);
+  const shortfall=total?rules.affordability(farm,total).shortfall:0;
+  const selected=budgeted?planned.slice(0,projectLimit(planned,available)):planned;
+  const cost=selected.reduce((sum,project)=>sum+project.price,0),upkeep=selected.reduce((sum,project)=>sum+project.upkeep,0);
+  const blocker=!state(farm).open?"Open Willow Lane first.":!valid?"Enter a valid "+(percentage?"percentage from above 0 to 100.":budgeted?"whole-gold budget.":"whole property count."):
+   !matching?"No built properties match these filters.":!projects.length?"No matching properties can reach this target.":
+   !selected.length?(budgeted?"No project fits the budget and available gold in this priority order.":"Choose more properties."):
+   !budgeted&&shortfall?"Insufficient gold for this selection.":"";
+  const signature=JSON.stringify(selected.map(({id,beds,quality,price})=>[id,beds,quality,price]));
+  return {matching,eligible:projects.length,requested,share,selected,cost,upkeep,walletAfter:wallet-cost,reserve,
+   shortfall,affordable,priorityAffordable:projectLimit(planned,available),signature,blocker,ok:!blocker};
+ }
+ function upgradeHomes(farm,request,expected){
+  const quote=bulkHomeQuote(farm,request);
+  if(!quote.ok)return {...fail(quote.blocker),shortfall:quote.shortfall};
+  if(expected!==quote.signature)return fail("The development selection changed. Review the updated quote before confirming.");
+  const count=quote.selected.length,label=count+" Willow Lane "+(count===1?"property":"properties");
+  const blocked=spend(farm,quote.cost,[],"Developed "+label,"housing");
+  if(blocked)return blocked;
+  const district=state(farm);
+  for(const project of quote.selected){
+   district.homes[project.id]=project.quality;
+   if(project.beds!==project.current.beds)(district.homeBedrooms??={})[project.id]=project.beds;
+  }
+  withSnapshot(farm,()=>reconcile(farm));
+  return pass("Upgraded "+label+" for "+quote.cost.toLocaleString()+" gold.");
  }
  function demand(farm,rows){
   const view=currentView(farm,rows);
@@ -726,6 +815,10 @@ function create(rules){
    if(raw?.unfunded?.administrator===true)district.unfunded.administrator=true;
    for(const {id} of HOMES)district.homes[id]=level(raw?.homes?.[id]);
    for(const [id,value] of Object.entries(raw?.homes||{}))if(id.includes(":")&&homeSpec(id)&&level(value))district.homes[id]=level(value);
+   for(const [id,value] of Object.entries(raw?.homeBedrooms||{})){
+    const spec=homeSpec(id);
+    if(spec&&district.homes[id]&&value>spec.beds&&expansionSpec(spec,value))district.homeBedrooms[id]=value;
+   }
    if(raw?.unfunded?.housing===true)district.unfunded.housing=true;
    for(const id of Object.keys(SERVICES)){
     district.services[id]=level(raw?.services?.[id]);
@@ -794,7 +887,7 @@ function create(rules){
   }
   reconcile(farm,rows);
  }
- return {DISTRICT,HOMES,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
+ return {DISTRICT,HOMES,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
   withSnapshot,demand,applicant,applicantHomes,retention,move,moveBlockers,housingBudget,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
