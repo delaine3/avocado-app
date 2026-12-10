@@ -5,13 +5,15 @@ const stockStage={
  turkishDelight:"pistachio-stack",whiteChocolate:"bar",caramel:"salted-caramel-pair",
  strawberryJam:"jar",blueberryJam:"jar",marshmallow:"twist",fruitGummies:"fruit-assortment",truffles:"decorated-truffle"
 };
-const stockIcon=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+(id==="strawberryJam"||id==="blueberryJam"?"-rustic.png":".webp");
+const approvedFiles={fruitGummies:"fruit-gummy-assortment",chocolate:"chocolate-box"};
+const stockFallback=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+(id==="strawberryJam"||id==="blueberryJam"?"-rustic.png":".webp");
+const stockIcon=id=>Object.hasOwn(approvedFiles,id)?path+"approved/"+approvedFiles[id]+".webp":stockFallback(id);
 let preparing,revision=0;
 function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json?v=rustic-jam-1",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=approved-pack-1",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
    const record=item=>({...item,image:null,status:"idle",promise:null});
@@ -77,7 +79,7 @@ function unproject(x,y){
  const half=tray.lower/(1+strength*(1-v));
  return {x:.5+(x-.5)/(2*half),y:v};
 }
-const api={path,stockIcon,load,prepare,request,retry,failed,revision:()=>revision,project,unproject,tray};
+const api={path,stockIcon,stockFallback,load,prepare,request,retry,failed,revision:()=>revision,project,unproject,tray};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectioneryArt=api;
 })(typeof window==="undefined"?globalThis:window);

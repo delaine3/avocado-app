@@ -13,7 +13,7 @@ const [landscape, portrait] = [[844,390],[390,844]];
 const viewports = [portrait, landscape, [768,1024], [1024,768], [820,1180], [1180,820], [1440,900], [960,1280]];
 const origin = "http://sunpatch.test";
 const url = origin + "/games/sunpatch-simple/index.html";
-const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".json":"application/json", ".webp":"image/webp", ".png":"image/png" };
+const mime = { ".html":"text/html", ".js":"application/javascript", ".css":"text/css", ".json":"application/json", ".webp":"image/webp", ".png":"image/png", ".svg":"image/svg+xml" };
 
 function estate() {
   const farm = rules.initial();
@@ -125,6 +125,46 @@ async function routeAssets(context) {
       juiceryMove(){
        const run=state.juicery.run;
        return run.solution?.[0]||window.SunpatchArtisanPuzzle.solve(run).path[0];
+      },
+      confectionerySite(){
+       const shop=estateArt.confectionery,camera=scene.cameras.main,view=scene.estate.layouts.chocolateFactory;
+       return {shop,texture:view.building.texture.key,
+        x:camera.width/2+(shop.x-camera.midPoint.x)*camera.zoom,
+        y:camera.height/2+(shop.y-65-camera.midPoint.y)*camera.zoom,
+        route:scene.safePath(shop.entrance)?.length||0,
+        blocked:scene.blocked(shop.x,shop.y-18),entranceBlocked:scene.blocked(shop.entrance.x,shop.entrance.y),
+        atEntrance:Math.hypot(scene.heroX-shop.entrance.x,scene.heroY-shop.entrance.y)<90};
+      },
+      juiceryManagement(){
+       const j=state.juicery;
+       return {tier:j.tier,coins:state.coins,operator:state.bakery.staff.juiceOperator?.hired,
+        upgrade:rules.juicery.quoteUpgrade(state),assignment:j.assignment,intake:j.intake,finished:j.finished,
+        training:rules.operations.activeTraining(state,"bakery:juiceOperator").length};
+      },
+      starter(){return {coins:state.coins,beds:state.unlocked};},
+      setJuiceryTestFunds(coins){state.coins=coins;juiceryUI.render(true);},
+      dismissEstateBriefing(){
+       state.operations.workforce.daily.briefed=rules.dayNumber(state.dayClock);
+       notices.close();
+      },
+      confectioneryApprovedScene(index){
+       const game=rules.confectionery;
+       if(index<0){
+        for(let i=0;i<2;i++){
+         game.choose(state,i);
+         const b=game.board(state);
+         b.pieces=b.pieces.filter(p=>!p.artReview);
+        }
+        game.choose(state,0);
+        return;
+       }
+       game.choose(state,index);
+       const b=game.board(state);
+       const examples=index===0?[["turkishDelight",4],["caramel",4],["whiteChocolate",4],["marshmallow",4]]:
+        [["truffles",4],["fruitGummies",4],["fruitGummies",2]];
+       for(const [i,[family,level]] of examples.entries()){
+        b.pieces.push({id:b.serial++,family,level,x:118+i%2*166,y:135+Math.floor(i/2)*177,vx:0,vy:0,artReview:true});
+       }
       },
       confectionery(){
        const game=rules.confectionery,b=game.board(state);
@@ -777,6 +817,130 @@ async function confectioneryJourneys(page,name,width,height){
   console.log(name,width+"x"+height,"40 decoded sweets, no-scroll touch merge, stock deposits, save/reload, dark chocolate and market");
 }
 
+async function freshFarmJourney(browser,name){
+ for(const [managed,fault] of [[false,false],[false,true],[true,true]]){
+  const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844}});
+  try{
+   await routeAssets(context);
+   let blocked=false;
+   if(fault)await context.route("**/sprites/estate-icons/chocolate.svg",route=>{
+    blocked=true;
+    return route.fulfill({status:404});
+   });
+   const page=await context.newPage(),errors=[],failed=[],warnings=[];
+   page.on("pageerror",error=>errors.push(String(error)));
+   page.on("response",response=>{if(response.status()>=400)failed.push(new URL(response.url()).pathname);});
+   page.on("console",message=>{
+    if(message.type()==="warning")warnings.push(message.text());
+    if(!fault&&message.type()==="error")errors.push(message.text());
+   });
+   if(managed){
+    await context.route(origin+"/fresh",route=>route.fulfill({contentType:"text/html",body:`<script>
+     window.events=[];
+     window.addEventListener("message",e=>{if(e.origin===location.origin&&e.source===document.querySelector("iframe")?.contentWindow)window.events.push(e.data.type)});
+     function launch(frame){frame.contentWindow.postMessage({type:"AVO_FARM_LOAD_SAVE",run:"first",text:null,canvas:true},location.origin);}
+     </script><iframe title="Farm" src="${url}?managed=1" onload="launch(this)" style="width:100%;height:750px"></iframe>`}));
+   }
+   const start=Date.now();
+   await page.goto(managed?origin+"/fresh":url);
+   const game=managed?page.frameLocator("iframe"):page;
+   await game.locator("#loading").waitFor({state:"hidden",timeout:25000});
+   assert.equal(await game.locator("#fatal").isVisible(),false,await game.locator("#renderTrace").textContent());
+   assert.ok(await game.locator("#stage canvas").first().isVisible());
+   const starting=await game.locator("#stage").evaluate(()=>window.layoutAudit.starter());
+   assert.deepEqual(starting,{coins:12,beds:1});
+   assert.equal(blocked,fault);
+   assert.equal(warnings.some(text=>text.includes("optional artwork unavailable: estate-resource-chocolate")),fault);
+   assert.deepEqual(failed,fault?["/games/sunpatch-simple/sprites/estate-icons/chocolate.svg"]:[]);
+   assert.deepEqual(errors,[]);
+   if(managed){
+    await page.waitForFunction(()=>window.events.includes("AVO_FARM_RENDER_READY"));
+    assert.equal(await page.evaluate(()=>localStorage.getItem("avolog-sunpatch-simple-guest-v1")),null);
+   }
+   console.log(name,managed?"fresh managed iframe":"fresh guest","rendered in",Date.now()-start+"ms"+(fault?" with one nonessential 404":" without failed requests"));
+  }finally{await context.close();}
+ }
+}
+
+async function estateIntegrationJourney(page,name,width,height){
+ const check=()=>page.evaluate(()=>window.layoutAudit.confectionerySite());
+ await page.evaluate(()=>{window.layoutAudit.confectioneryInstall();window.layoutAudit.dismissEstateBriefing();window.layoutAudit.resume();});
+ await page.locator("#estateFieldBtn7").tap();
+ await page.waitForFunction(()=>window.layoutAudit.confectionerySite().texture==="approved-confectionery-shop");
+ const site=await check();
+ assert.ok(site.route&&site.blocked&&!site.entranceBlocked,JSON.stringify(site));
+ assert.ok(site.x>0&&site.x<width&&site.y>0&&site.y<height,JSON.stringify(site));
+ await screenshot(page,`${name}-sunset-ridge-shop-${width}x${height}`);
+ await page.touchscreen.tap(site.x,site.y);
+ const room=page.locator(".confectionery-playing[open]");
+ await room.waitFor();
+ assert.ok((await check()).atEntrance);
+ const decoded=await page.evaluate(async()=>{
+  window.layoutAuditApprovedDraws=new Set();
+  const draw=CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage=function(image,...params){
+   if(image?.src?.includes("/confectionery-v3/approved/"))window.layoutAuditApprovedDraws.add(image.src);
+   return draw.call(this,image,...params);
+  };
+  const {sprites}=await window.SunpatchConfectioneryArt.load();
+  return Object.values(sprites).flat().filter(item=>item.file.startsWith("approved/")&&item.image.complete&&item.image.naturalWidth===item.width).length;
+ });
+ assert.equal(decoded,7);
+ for(const index of [0,1]){
+  await page.evaluate(i=>window.layoutAudit.confectioneryApprovedScene(i),index);
+  await page.waitForFunction(count=>window.layoutAuditApprovedDraws.size>=count,index===0?4:7);
+  await screenshot(page,`${name}-approved-pack-${index+1}-${width}x${height}`);
+ }
+ await page.evaluate(()=>window.layoutAudit.confectioneryApprovedScene(-1));
+ await room.getByRole("button",{name:"Close work station"}).tap();
+ // Reuse the existing browser journey to check deposits and board persistence.
+ await confectioneryJourneys(page,name,width,height);
+ const read=()=>page.evaluate(()=>window.layoutAudit.juiceryManagement());
+ await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.open("juicery","press");});
+ const juice=page.locator(".juice-dialog[open]");
+ await juice.getByRole("button",{name:"Staff & shifts",exact:true}).tap();
+ const office=page.locator(".operations-dialog[open]");
+ assert.equal(await office.locator("#operationsTitle").textContent(),"Juicery management");
+ if(!(await read()).operator){
+  await office.getByText("Interview Juicery operator candidates",{exact:true}).tap();
+  await office.locator('button[data-op="recruit"][data-value^="bakery:juiceOperator|"]:enabled').first().tap();
+  assert.ok((await read()).operator);
+ }
+ const operator=office.locator('article.person-card[data-item="bakery:juiceOperator"]');
+ await operator.getByText("Employee details",{exact:true}).tap();
+ await operator.getByText("Training & overtime",{exact:true}).tap();
+ await operator.getByText("Role skills & cross-department training",{exact:true}).tap();
+ await operator.locator('button[data-op="role-train"]:enabled').first().tap();
+ assert.equal((await read()).training,1);
+ await office.getByRole("button",{name:"← Back",exact:true}).tap();
+ await juice.getByRole("button",{name:"Production",exact:true}).tap();
+ await juice.locator('[data-input="assignment"]').selectOption("strawberryJuice");
+ assert.equal((await read()).assignment,"strawberryJuice");
+ await juice.getByRole("button",{name:"Building upgrades",exact:true}).tap();
+ const before=await read();
+ assert.ok(before.upgrade?.ok);
+ assert.match(await juice.locator(".juice-view").innerText(),/Staff bottles per single-fruit run/);
+ await page.evaluate(()=>window.layoutAudit.setJuiceryTestFunds(0));
+ assert.ok(await juice.getByRole("button",{name:/^Upgrade to /}).isDisabled());
+ assert.match(await juice.locator(".juice-view").innerText(),/gold\s+short/);
+ await page.evaluate(coins=>window.layoutAudit.setJuiceryTestFunds(coins),before.coins);
+ await screenshot(page,`${name}-juicery-upgrades-${width}x${height}`);
+ await juice.getByRole("button",{name:/^Upgrade to /}).tap();
+ const after=await read();
+ assert.equal(after.tier,before.tier+1);
+ assert.equal(before.coins-after.coins,before.upgrade.next.price);
+ assert.deepEqual(after.intake,before.intake);
+ assert.deepEqual(after.finished,before.finished);
+ assert.ok(after.operator);
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ assert.equal((await read()).tier,after.tier);
+ assert.ok((await read()).operator);
+ assert.equal((await read()).training,1);
+ assert.equal((await read()).assignment,"strawberryJuice");
+ console.log(name,width+"x"+height,"Sunset Ridge entrance, seven approved pieces, Juicery hire, training, assignment, upgrade and reload passed");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -787,6 +951,10 @@ async function run(browser, name) {
   },save);
   const page=await context.newPage(),errors=[];
   const failures=[];
+  if(process.env.SUNPATCH_ESTATE_INTEGRATION){
+   page.on("response",response=>{if(response.status()>=400)failures.push("Failed asset: "+response.url()+" "+response.status());});
+   page.on("console",message=>{if(message.type()==="error")errors.push(message.text());});
+  }
   page.on("pageerror",error=>errors.push(String(error)));
   const sizes=process.env.SUNPATCH_VIEWPORT?[process.env.SUNPATCH_VIEWPORT.split("x").map(Number)]:viewports;
   try{
@@ -803,6 +971,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_ESTATE_INTEGRATION){await estateIntegrationJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_JUICERY_ART){await juiceryArtworkJourney(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
@@ -863,7 +1032,7 @@ if(require.main===module)(async()=>{
   const engine=browserName==="webkit"?webkit:chromium;
   const options=browserName==="chromium"?{executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox","--disable-dev-shm-usage"]}:{};
   const browser=await engine.launch(options);
-  try{await run(browser,browserName);}finally{await browser.close();}
+  try{if(process.env.SUNPATCH_FRESH_BOOT)await freshFarmJourney(browser,browserName);else await run(browser,browserName);}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 module.exports={estate};

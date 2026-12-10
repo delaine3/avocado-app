@@ -15,7 +15,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  dialog.className="farm-dialog juice-dialog";dialog.setAttribute("aria-labelledby","juiceHeading");
  dialog.innerHTML=`<header data-dialog-chrome class="juice-header"><div class="sunpatch-dialog-bar">
  <button type="button" data-press="close" aria-label="Close Juicery">×</button><h2 id="juiceHeading">Juicery</h2></div>
- <nav aria-label="Juicery sections">${button("tab:press","Play")}${button("tab:production","Production")}${button("tab:stock","Inventory")}${button("tab:plans","Upgrades")}</nav></header>
+ <nav aria-label="Juicery sections">${button("tab:press","Play")}${button("tab:production","Production")}${button("tab:stock","Inventory")}${button("staff","Staff & shifts")}${button("tab:plans","Building upgrades")}</nav></header>
  <div class="juice-content"><p class="juice-response" role="status" aria-live="polite"></p><div class="juice-view"></div></div>`;
  document.body.append(dialog);
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
@@ -50,8 +50,8 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   <div><dt>Manual lots</dt><dd>${format(current?.lanes,next.lanes)}</dd></div>
   <div><dt>Undo moves</dt><dd>${format(current?.undo,next.undo)}</dd></div></dl>
   <p>${next===TIERS[1]?"Single-fruit recipes. Fruit licences open new juices.":next===TIERS[2]?"Four-layer tanks and a faster press.":next===TIERS[3]?"Berry, Tropical and Orchard blends, hidden layers and hotel orders.":"Green juice and more hidden layers. Manual Premium can qualify at 58% press condition instead of 72%."}</p>
-  <p class="juice-blocker">${html([...quote.blockers,quote.shortfall?coins(quote.shortfall)+" short":""].filter(Boolean).join(" · "))}</p>
-  ${button("upgrade",(current?"Build ":"Construct ")+next.name+" · "+coins(next.price),!quote.ok)}</div></div>`;
+  ${quote.ok?"":`<p class="juice-blocker">${html([...quote.blockers,quote.shortfall?coins(quote.shortfall)+" short":""].filter(Boolean).join(" · "))}</p>`}
+  ${button("upgrade",(current?"Upgrade to ":"Construct ")+next.name+" · "+coins(next.price),!quote.ok)}</div></div>`;
  }
  function productionView(farm){
   const j=farm.juicery,recipes=press.unlocked(farm),recipe=PRODUCTS[j.assignment],duty=press.duty(farm);
@@ -70,7 +70,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     <label>Manual batch source <select data-input="manualSupply">
     ${[["estate","Accessible estate stores"],["intake","Intake only"],["market","Intake and Market"],...(farm.logistics.tier?[["warehouse","Intake, Market and warehouse"]]:[]),["reserve","Intake, Market and Reserve"]].map(([id,label])=>`<option value="${id}" ${j.manualSupply===id?"selected":""}>${label}</option>`).join("")}</select></label>
     <label>Finished stock <select data-input="destination"><option value="rack" ${j.destination==="rack"?"selected":""}>Bottling rack</option><option value="split" ${j.destination==="split"?"selected":""}>Split with Market</option></select></label></details>
-    ${button("auto",j.auto?"Pause automatic batches":"Enable automatic batches")} ${button("staff","Staff & shifts")} ${button("service","Press service")}
+    ${button("auto",j.auto?"Pause automatic batches":"Enable automatic batches")} ${button("service","Press service")}
     </section>`;
  }
  function stockView(farm){
@@ -187,7 +187,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const controls=`${button("undo","↶ "+run.undo,!run.undo||!run.history.length||pouring)}
    ${run.artisan?button("hint","✧ Hint",!run.hint||state!=="sorting"||pouring):""}
    ${button("symbols",symbols?"Hide symbols":"Show symbols",pouring)}
-   <details><summary>Batch options</summary><div class="artisan-batch-actions">${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
+   <details><summary>Batch options</summary><div class="artisan-batch-actions">${button("staff","Staff & shifts",pouring)} ${button("tab:plans","Building upgrades",pouring)} ${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
    ${button("salvage","Salvage "+recovery+" · lose "+(totalFruit-recovery),stock<recovery||pouring)}
    ${stock<result?button("stock","Clear rack space",pouring):""}</div></details>`;
   if(row.dataset.markup!==controls){
@@ -238,7 +238,8 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    panel.dataset.tab=tab;markup=next;
    if(scroller.scrollTop!==y)scroller.scrollTop=y;
   }
-  dialog.querySelectorAll("[data-press^='tab:']").forEach(node=>{
+  dialog.querySelector('.juice-header [data-press="staff"]').disabled=!j.tier;
+  dialog.querySelectorAll(".juice-header [data-press^='tab:']").forEach(node=>{
    const active=node.dataset.press==="tab:"+tab;
    if(node.getAttribute("aria-pressed")!==String(active))node.setAttribute("aria-pressed",String(active));
    node.disabled=!j.tier&&node.dataset.press!=="tab:plans";

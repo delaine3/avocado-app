@@ -56,7 +56,8 @@ function blockTexture(scene,id,stage,level){
 }
 function create(scene){
  const yard=scene.add.graphics().setDepth(-25),status=scene.add.graphics().setDepth(SITE.y+3);
- const building=scene.add.image(SITE.x,SITE.y,"juicery-building").setOrigin(.5,1).setDepth(SITE.y).setVisible(false);
+ const mainArt=scene.textures.exists("juicery-building"),annexArt=scene.textures.exists("juicery-annex");
+ const building=scene.add.image(SITE.x,SITE.y,mainArt?"juicery-building":"estateArt",mainArt?undefined:"creamery").setOrigin(.5,1).setDepth(SITE.y).setVisible(false);
  const annex=scene.add.image(SITE.x+105,SITE.y-11,"juicery-annex").setOrigin(.5,1).setDepth(SITE.y-1).setVisible(false);
  const title=scene.add.text(SITE.x,SITE.y+4,"",{
   fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"14px",color:"#fff6d8",stroke:"#30412d",strokeThickness:4
@@ -84,7 +85,7 @@ function create(scene){
   }
   building.setVisible(Boolean(level));
   if(level)building.setScale(width/building.width);
-  annex.setVisible(level>=3);
+  annex.setVisible(annexArt&&level>=3);
   if(level>=3)annex.setScale((level===4?156:128)/annex.width);
   title.setText(level?["","Juice Shed","Sunpatch Juicery","Bottling Hall","Cold Press Works"][level]:"Juicery site");
  }
@@ -92,7 +93,7 @@ function create(scene){
   update(farm,time){
    const available=farm.unlocked>12,level=farm.juicery.tier,active=Boolean(farm.juicery.job||farm.juicery.run);
    if(!available){yard.setVisible(false);building.setVisible(false);annex.setVisible(false);title.setVisible(false);status.setVisible(false);return;}
-   yard.setVisible(true);building.setVisible(Boolean(level));annex.setVisible(level>=3);title.setVisible(true);status.setVisible(true);
+   yard.setVisible(true);building.setVisible(Boolean(level));annex.setVisible(annexArt&&level>=3);title.setVisible(true);status.setVisible(true);
    if(lastTier!==level){lastTier=level;paint(level);}
    if(active!==lastActive||active&&!motion.matches&&time>=lastFrame){
     status.clear();lastActive=active;lastFrame=time+160;

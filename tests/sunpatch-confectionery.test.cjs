@@ -193,3 +193,14 @@ test("HD manifest covers every saved order product and all five stages",()=>{
   assert.ok(manifest.families[id].every(a=>a.file.endsWith("-rustic.png")));
  }
 });
+
+
+test("the approved pack maps to existing terminal stages and retains the rainbow bowl",()=>{
+ const dir="../public/games/sunpatch-simple/sprites/confectionery-v3/";
+ const {families}=require(dir+"manifest.json");
+ const endings={caramel:"caramel-box",truffles:"chocolate-box",turkishDelight:"turkish-delight-box",
+  marshmallow:"marshmallow-bag",whiteChocolate:"white-chocolate-box",fruitGummies:"candy-jar"};
+ for(const [id,file] of Object.entries(endings))assert.equal(families[id][4].file,`approved/${file}.webp`);
+ assert.equal(families.fruitGummies[2].file,"approved/fruit-gummy-assortment.webp");
+ assert.equal(families.fruitGummies[3].file,"sprites/fruitGummies/stage-03-rainbow-bowl.webp");
+});

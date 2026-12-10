@@ -54,7 +54,7 @@ const seedDialog=$("seedLicenses");
 if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionScene||!estateArt||!window.SunpatchExpansionUI||!window.SunpatchHomesteadUI||!window.SunpatchBakeryUI||!window.SunpatchKitchen||!window.SunpatchOperationsUI||!window.SunpatchBusinessUI||!window.SunpatchProductionUI||!window.SunpatchWorkers||!window.SunpatchMarketUI||!window.SunpatchMarketScene){
  renderFailure(new Error("Game files did not load."),"asset");return;
 }
-const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,H=1440,S=rules.PLOTS,STAGE=$("stage");
+const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,FARM_HEIGHT=1440,H=1630,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
 const MARKET={
  x:1172,y:493,approach:{x:1088,y:550},alternate:{x:1118,y:556},
@@ -917,6 +917,10 @@ class LittleFarm extends Phaser.Scene{
   this.load.spritesheet("carrotRemaining","/games/sunpatch-simple/sprites/remaining_carrots.webp",{frameWidth:256,frameHeight:256});
   this.load.image("goldCoin","/games/sunpatch-simple/sprites/gold_coin.webp");
   this.load.on("loaderror",file=>{
+   if(file.key.startsWith("estate-resource-")||["chocolate-factory-building","juicery-annex","juicery-building"].includes(file.key)){
+    console.warn("Sunpatch optional artwork unavailable: "+file.key);
+    return;
+   }
    renderFailure(new Error("Artwork could not load: "+file.key),"asset");
   });
  }
@@ -1047,6 +1051,7 @@ class LittleFarm extends Phaser.Scene{
    stage("Run farm simulation");
    $("loading").style.display="none";
    reportRender("AVO_FARM_RENDER_READY");
+   estateArt.loadConfectioneryGoods(this);
   });
  }
  drawWorld(){
@@ -1253,6 +1258,10 @@ class LittleFarm extends Phaser.Scene{
     [[50,550],[235,555],[456,570],[681,559],[897,552],[1140,550],[1350,550]],
     [[456,570],[468,649],[461,782],[468,903]]
    ];
+   if(field.start===42){
+    const {x:shopX,entrance}=estateArt.confectionery;
+    lanes.push([[shopX-x,937],[shopX-x,1004],[entrance.x-x,entrance.y-y]]);
+   }
    if(south){
     // Join the two parcels just below the planted beds.
     lanes[0].unshift([468,477]);
@@ -1273,9 +1282,15 @@ class LittleFarm extends Phaser.Scene{
    if(south){
     const fence=this.add.graphics().setDepth(-5980);
     for(const [offset,color,width] of [[0,0xd9c89b,8],[9,0xfff4cc,6]]){
-     fence.lineStyle(width,color).lineBetween(x+427,1359+offset,x+1190,1359+offset);
+     fence.lineStyle(width,color);
+     if(field.start===42){
+      const {left,right}=estateArt.confectionery.gate;
+      fence.lineBetween(x+427,1359+offset,left,1359+offset).lineBetween(right,1359+offset,x+1190,1359+offset);
+     }else fence.lineBetween(x+427,1359+offset,x+1190,1359+offset);
     }
     for(let xp=429;xp<=1190;xp+=65){
+     const {left,right}=estateArt.confectionery.gate;
+     if(field.start===42&&x+xp>left&&x+xp<right)continue;
      fence.fillStyle(0xfff3ce).fillRoundedRect(x+xp-7,1346,15,36,5);
      fence.fillStyle(0xe1c998).fillRoundedRect(x+xp+4,1349,4,31,2);
     }
@@ -1506,7 +1521,7 @@ class LittleFarm extends Phaser.Scene{
   const left=(south?(narrow?383:155):northLeft)+field.offsetX;
   const right=(south?1313:1351)+field.offsetX;
   const top=south?906:this.fieldPage===expansionScene.livestockField?144:short?256:narrow?191:86;
-  const bottom=south?1390:short?967:1010;
+  const bottom=this.fieldPage===estateArt.confectionery.field?H-18:south?1390:short?967:1010;
   const safeHeight=h-topInset-bottomInset;
   const zoom=Math.min((w-16)/(right-left),safeHeight/(bottom-top),1.5);
   const centerX=(left+right)/2,centerY=(top+bottom)/2;
@@ -1537,7 +1552,9 @@ class LittleFarm extends Phaser.Scene{
   const frontier=rules.FIELDS[Math.floor((state.unlocked-1)/rules.STARTER_TOTAL)];
   const laneArt=window.SunpatchNeighborhoodScene;
   if(state.neighborhood.open&&laneArt&&x>=laneArt.START)return this.neighborhood?.blocked(state,x,y)??true;
-  if(x<35||x>frontier.offsetX+1365||y<90||y>(south?H-28:1052))return true;
+  const {field:shopField,x:shopX}=estateArt.confectionery;
+  const shopGround=rules.fieldOpened(state,shopField)&&Math.abs(x-shopX)<=320;
+  if(x<35||x>frontier.offsetX+1365||y<90||y>(shopGround?H-28:south?FARM_HEIGHT-28:1052))return true;
   if(frontier.offsetX>0&&!frontier.offsetY&&x>=frontier.offsetX+100&&y>1032)return true;
   // Only the occupied footprint of decorative art blocks passage.
 
@@ -1576,7 +1593,10 @@ class LittleFarm extends Phaser.Scene{
   }
   for(const {field,trees} of this.estateFields){
    if(state.unlocked<=field.start)continue;
-   if(field.offsetY&&x>field.offsetX+421&&x<field.offsetX+1200&&y>1350&&y<1378)return true;
+   if(field.offsetY&&x>field.offsetX+421&&x<field.offsetX+1200&&y>1350&&y<1378){
+    const {left,right}=estateArt.confectionery.gate;
+    if(field.start!==42||x<=left||x>=right)return true;
+   }
    for(const [tx,ty,size] of trees){
     if(Math.hypot(x-tx,y-ty)<26*size)return true;
    }
@@ -1651,6 +1671,11 @@ class LittleFarm extends Phaser.Scene{
    return;
   }
   const workshop=this.estate.hit(x,y);
+  if(workshop==="chocolateFactory"){
+   const {entrance}=estateArt.confectionery;
+   this.goToStation("confectionery",{approach:entrance,alternate:{x:entrance.x+65,y:entrance.y-9}});
+   return;
+  }
   if(workshop){if(!productionRoom.open(workshop))openBakery("factories",workshop);return;}
   const expansion=this.expansions.hit(x,y);
   if(expansion){if(expansion==="bakery")openBakery();else if(!productionRoom.open(expansion))homestead.open(expansion);return;}
@@ -2020,6 +2045,10 @@ class LittleFarm extends Phaser.Scene{
    return;
   }
   if(intent.kind==="lane-site"){operationsUI.open("neighborhood",intent.id);return;}
+  if(intent.kind==="confectionery"){
+   if(!productionRoom.open("chocolateFactory"))openBakery("factories","chocolateFactory");
+   return;
+  }
   if(intent.kind==="cover-market"){marketUI.open();return;}
   if(intent.kind==="market"){
    this.arriveAtMarket();
