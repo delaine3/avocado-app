@@ -5,8 +5,8 @@ const FAMILIES={
  turkishDelight:{name:"Turkish delight",value:65,inputs:{sugar:2},color:"#c32d62",stages:["Rose cube","Pair","Pistachio stack","Assortment","Gift tin"]},
  whiteChocolate:{name:"White chocolate",value:95,inputs:{cacao:1,sugar:1,milk:1},color:"#f8da83",stages:["Drop","Square","Bar","Stack","Gift box"]},
  caramel:{name:"Caramel",value:55,inputs:{sugar:1,butter:1},color:"#e7942e",stages:["Drop","Chew","Salted caramel","Stack","Caramel jar"]},
- strawberryJam:{name:"Strawberry jam",value:60,inputs:{strawberry:1,sugar:1},color:"#df354c",stages:["Berry","Preserve bowl","Jar","Ribbon jar","Basket"]},
- blueberryJam:{name:"Blueberry jam",value:75,inputs:{blueberry:1,sugar:1},color:"#783db2",stages:["Berry","Preserve bowl","Jar","Ribbon jar","Basket"]},
+ strawberryJam:{name:"Strawberry jam",value:60,inputs:{strawberry:1,sugar:1},color:"#df354c",stages:["Berry","Berry bowl","Jar","Farmhouse jar","Basket"]},
+ blueberryJam:{name:"Blueberry jam",value:75,inputs:{blueberry:1,sugar:1},color:"#783db2",stages:["Berry","Berry bowl","Jar","Farmhouse jar","Basket"]},
  marshmallow:{name:"Marshmallows",value:48,inputs:{sugar:1,eggs:1},color:"#f5b8d3",stages:["Fluffy cube","Pair","Twist","Stack","Gift bag"]},
  fruitGummies:{name:"Fruit gummies",value:65,inputs:{kiwi:1,sugar:1},color:"#91c83c",stages:["Jelly drop","Fruit pair","Gummy bear","Assortment","Candy jar"]},
  truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Cocoa truffle","Drizzled truffle","Decorated truffle","Truffle trio","Gift box"]}
