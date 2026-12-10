@@ -51,7 +51,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   <main class="kitchen-interior">
    <div class="kitchen-workstations">
     <section class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div></section>
-    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></section>
+    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"><div class="kitchen-shelf-stage"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></div></section>
     <section class="kitchen-prep" aria-label="Preparation counter">
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
@@ -299,7 +299,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    }
   });
 
-  const freshness=Object.keys(state.products).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
+  const freshness=Object.keys(state.products).filter(id=>state.products[id]>0&&known(id)).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
+  shelf.parentElement.style.setProperty("--stock-count",String(Math.max(1,freshness.length)));
   update(shelf,JSON.stringify([state.products,farm.production.lots.baked,freshness]),()=>freshness.map(([id,info])=>{
    const count=state.products[id];
    const item=touch("stock",id,`${count} ${bakery.RECIPES[id].name} on the rack`,"kitchen-stock kitchen-quantity");
