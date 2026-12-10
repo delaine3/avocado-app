@@ -106,7 +106,7 @@ async function routeAssets(context) {
          state.operations.workforce.daily.briefed=0;
          notices.tick(state,true,[{key:"fixture-issue",rank:1,title:"Uncovered creamery shift"}]);
          break;
-        case "kitchen":kitchen.open("carrotCake");break;
+        case "kitchen":kitchen.open(id||"carrotCake");break;
        }
       },
       field(index){scene.travelToField(index,true);},
@@ -215,6 +215,30 @@ async function routeAssets(context) {
       resume:()=>scene.game.loop.wake(),
       prep:()=>state.bakery.prep,
       jobs:()=>state.bakery.jobs,
+      mixingFixture(id,resetShop=false){
+       const shop=state.bakery;
+       if(resetShop){
+        shop.level=5;
+        for(const recipe of Object.keys(bakeryRules.RECIPES))shop.licenses[recipe]=true;
+        shop.orders=["carrotCake","cornCustard","pineappleTart","strawberryShortcake","blueberryPie","carrotCake"].map((recipe,customer)=>({
+         id:201+customer,customer,items:{[recipe]:1},createdAt:shop.clock,dueAt:shop.clock+250000,reward:250
+        }));
+        shop.products={carrotCake:5,pineappleTart:4,cornCustard:3,strawberryShortcake:4};
+       }
+       shop.jobs=[];
+       for(const {id:key,from} of bakeryRules.recipeInputs(id))state[from==="market"?"market":"bakery"][from==="market"?"stock":"pantry"][key]=50;
+       kitchen.render();
+      },
+      fillOvensForMixing(){
+       state.bakery.jobs=[];
+       for(const slot of bakeryRules.freeOvens(state)){
+        const result=bakeryRules.placeBake(state,"carrotCake",slot);
+        if(!result.ok)throw Error(result.message);
+       }
+       kitchen.render();
+      },
+      mixingStock:id=>bakeryRules.recipeInputs(id).map(input=>bakeryRules.recipeStock(state,id,input)),
+      mixingBeds:()=>state.unlocked,
       bakeryScene(mature=false){
        const shop=state.bakery;
        shop.level=mature?5:3;
@@ -504,7 +528,7 @@ async function illustratedBakery(page,name,width,height) {
   assert.equal(await page.evaluate(()=>window.layoutAudit.prep()),null);
   await kitchen.getByRole("button",{name:"Blueberry pie",exact:true}).click();
   for(let ingredient=0;ingredient<inputs;ingredient++)await kitchen.locator("[data-kitchen=pour]").nth(ingredient).tap();
-  for(let tap=0;tap<bakery.MIX_TAPS;tap++)await kitchen.locator("[data-kitchen=mix]").tap();
+  await kitchen.locator("[data-kitchen=mix]").tap();
   await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().tap();
   assert.equal(await page.evaluate(()=>window.layoutAudit.jobs().length),2);
   await inspect(page,"Served a customer, collected and loaded an oven on the same worktop",true);
@@ -544,11 +568,116 @@ async function illustratedBakery(page,name,width,height) {
   await inspect(page,"Burnt trays leave the oven usable",true);
   console.log(name,width+"x"+height,"approved artwork, shortages, collect, serve, mix, bake and mature capacity");
 }
+async function approvedMixingJourney(page,name,width,height){
+ const kitchen=page.locator("#kitchenRoom[open]");
+ const button=kitchen.locator('[data-kitchen="mix"]'),bowl=button.locator("img");
+ const ingredients=kitchen.locator("[data-kitchen=pour]"),accept=kitchen.locator("[data-kitchen=oven][data-accept=true]");
+ const prep=()=>page.evaluate(()=>window.layoutAudit.prep());
+ const read=()=>page.evaluate(()=>window.layoutAudit.jobs());
+ const stock=id=>page.evaluate(id=>window.layoutAudit.mixingStock(id),id);
+ const cases=[
+  ["carrotCake","carrot"],["strawberryShortcake","strawberry"],["blueberryPie","berry"],
+  ["cornCustard","kiwi"],["pineappleTart","chocolate"],["cornbread","vanilla"],
+  ["celebrationCake","berry"],["pineappleCreamCake","vanilla"]
+ ];
+ await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.mixingFixture("carrotCake",true);window.layoutAudit.open("kitchen","carrotCake");});
+ const originalBeds=await page.evaluate(()=>window.layoutAudit.mixingBeds());
+ await inspect(page,"Approved Bakery pack",true);
+ assert.equal(await button.isDisabled(),true);
+ await assertVisibleSprite(kitchen.locator(".kitchen-rack-art"));
+ await assertVisibleSprite(kitchen.locator(".kitchen-person").first());
+ const faces=await kitchen.locator(".kitchen-person").evaluateAll(images=>images.map(img=>img.getAttribute("src")));
+ assert.equal(new Set(faces).size,6);
+ assert.ok(faces.every(url=>url.includes("/bakery-approved/customers/")));
+ for(const [id,shade] of cases){
+  await page.evaluate(id=>window.layoutAudit.mixingFixture(id),id);
+  await kitchen.locator(`[data-kitchen=recipe][data-value="${id}"]`).tap();
+  const frameNames=await page.evaluate(async id=>{
+   const art=window.SunpatchBakeryArt,frames=art.frames(art.shade(id));
+   await Promise.all(frames.map(url=>art.preload(url).decode()));
+   return frames;
+  },id);
+  const initial=await stock(id),count=await ingredients.count();
+  assert.equal(await button.isDisabled(),true);
+  for(let index=0;index<count;index++)await ingredients.nth(index).tap();
+  const staged=await stock(id),input=await prep();
+  assert.deepEqual(staged,initial.map((n,index)=>n-bakery.recipeInputs(id)[index].qty));
+  assert.equal(input.mixed,false);
+  assert.equal(await button.isDisabled(),false);
+  const before=await bowl.boundingBox();
+  await bowl.evaluate(img=>{
+   window.approvedMixFrames=[];
+   const observe=new MutationObserver(()=>window.approvedMixFrames.push(img.getAttribute("src")));
+   observe.observe(img,{attributes:true,attributeFilter:["src"]});
+  });
+  await button.tap();
+  await kitchen.locator('[data-kitchen="mix"][data-phase="stirring"]').waitFor();
+  assert.equal(await accept.count(),0);
+  await button.evaluate(el=>el.click());
+  assert.equal(await accept.count(),0);
+  if(id==="cornCustard")await screenshot(page,`${name}-bakery-mixing-${width}x${height}`);
+  await kitchen.locator('[data-kitchen="mix"][data-phase="pan"]').waitFor();
+  const actual=await page.evaluate(()=>window.approvedMixFrames);
+  assert.ok(frameNames.every(frame=>actual.includes(frame)),JSON.stringify({id,actual}));
+  assert.ok((await bowl.getAttribute("src")).endsWith(`/bowls/${shade}.webp`));
+  assert.deepEqual(await bowl.boundingBox(),before);
+  assert.deepEqual(await stock(id),staged);
+  assert.deepEqual((await prep()).added,input.added);
+  if(id==="pineappleCreamCake"){
+   await kitchen.getByRole("button",{name:"Back to the farm"}).tap();
+   await page.reload();
+   await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+   await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.open("kitchen","pineappleCreamCake");});
+   assert.equal((await prep()).mixed,true);
+   assert.equal(await page.evaluate(()=>window.layoutAudit.mixingBeds()),originalBeds);
+  }
+  await accept.first().tap();
+  assert.equal((await read())[0].recipe,id);
+  assert.equal(await prep(),null);
+  assert.ok((await bowl.getAttribute("src")).endsWith("/bowls/empty.webp"));
+ }
+ const assets=await page.evaluate(async()=>{
+  const art=window.SunpatchBakeryArt,manifest=await fetch(art.path+"manifest.json").then(response=>response.json());
+  const files=[...Object.values(manifest.bowls),...Object.values(manifest.mixing).flat(),
+   ...Object.values(manifest.pastries),...manifest.customers,manifest.coolingRack].map(file=>art.path+file.replace(/\.png$/,".webp"));
+  await Promise.all(files.map(url=>art.preload(url).decode()));
+  return files.length;
+ });
+ assert.equal(assets,36);
+ await screenshot(page,`${name}-bakery-rack-${width}x${height}`);
+ console.log(name,width+"x"+height,"eight recipes, six three-frame animations, 36 sprites, charged ingredients once and restored a mixed batch");
+}
+
+async function bakeryFallbackJourney(page,name){
+ const kitchen=page.locator("#kitchenRoom[open]");
+ const oven=kitchen.locator('[data-kitchen="oven"][data-accept="true"]');
+ await page.evaluate(()=>{
+  window.layoutAudit.mixingFixture("carrotCake",true);
+  window.layoutAudit.open("kitchen","carrotCake");
+  window.layoutAudit.fillOvensForMixing();
+ });
+ const rack=kitchen.locator(".kitchen-rack-art");
+ await page.waitForFunction(()=>document.querySelector(".kitchen-rack-art")?.getAttribute("src").endsWith("/rack.webp"));
+ await rack.evaluate(img=>img.decode());
+ const ingredients=kitchen.locator('[data-kitchen="pour"]');
+ for(let index=0;index<await ingredients.count();index++)await ingredients.nth(index).tap();
+ await kitchen.locator('[data-kitchen="mix"]').tap();
+ await kitchen.locator('[data-kitchen="mix"][data-phase="pan"]').waitFor();
+ assert.equal(await oven.count(),0);
+ assert.equal(await page.evaluate(()=>window.layoutAudit.prep().mixed),true);
+ await page.evaluate(()=>window.layoutAudit.heatBakery(20000));
+ await kitchen.locator('[data-stage="ready"],[data-stage="held-warm"]').first().tap();
+ await oven.first().tap();
+ assert.equal(await page.evaluate(()=>window.layoutAudit.prep()),null);
+ assert.equal(await page.locator("#fatal").isVisible(),false);
+ console.log(name,"optional tray and animation 404s recovered, full ovens preserved batter until one was free");
+}
+
 async function assertVisibleSprite(locator) {
   await locator.waitFor();
   assert.ok(await locator.evaluate(async img=>{
     await img.decode();
-    return img.naturalWidth>0&&img.src.includes("/sprites/bakery/");
+    return img.naturalWidth>0&&img.src.includes("/sprites/bakery-approved/");
   }));
 }
 
@@ -944,14 +1073,22 @@ async function estateIntegrationJourney(page,name,width,height){
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
+  const bakeryFault=process.env.SUNPATCH_BAKERY_FALLBACK,missing=new Set();
+  if(bakeryFault)await context.route("**/sprites/bakery-approved/**",route=>{
+    const name=new URL(route.request().url()).pathname.split("/").pop();
+    if(!["cooling-rack.webp","carrot-02.webp"].includes(name))return route.fallback();
+    missing.add(name);
+    return route.fulfill({status:404});
+  });
   const external=process.env.SUNPATCH_ROUTE_SAVE;
   const save=external?fs.readFileSync(external,"utf8"):JSON.stringify(estate());
   await context.addInitScript(text=>{
     if(!localStorage.getItem("avolog-sunpatch-simple-guest-v1"))localStorage.setItem("avolog-sunpatch-simple-guest-v1",text);
   },save);
   const page=await context.newPage(),errors=[];
-  const failures=[];
-  if(process.env.SUNPATCH_ESTATE_INTEGRATION){
+  const failures=[],earlyBakery=[];
+  page.on("request",request=>{if(request.url().includes("/bakery-approved/"))earlyBakery.push(request.url());});
+  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX){
    page.on("response",response=>{if(response.status()>=400)failures.push("Failed asset: "+response.url()+" "+response.status());});
    page.on("console",message=>{if(message.type()==="error")errors.push(message.text());});
   }
@@ -971,6 +1108,17 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(bakeryFault){
+        assert.deepEqual(earlyBakery,[]);
+        await bakeryFallbackJourney(page,name);
+        assert.deepEqual([...missing].sort(),["carrot-02.webp","cooling-rack.webp"]);
+        break;
+      }
+      if(process.env.SUNPATCH_BAKERY_MIX){
+        assert.deepEqual(earlyBakery,[],"No approved bakery artwork loads before entering");
+        await approvedMixingJourney(page,name,width,height);
+        break;
+      }
       if(process.env.SUNPATCH_ESTATE_INTEGRATION){await estateIntegrationJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_JUICERY_ART){await juiceryArtworkJourney(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}
@@ -1005,7 +1153,7 @@ async function run(browser, name) {
           await kitchen.locator("[data-kitchen=pour]").nth(ingredient).click();
         }
         assert.equal(await page.evaluate(()=>window.layoutAudit.prep().added.length),inputs);
-        for(let tap=0;tap<bakery.MIX_TAPS;tap++)await kitchen.locator("[data-kitchen=mix]").click();
+        await kitchen.locator("[data-kitchen=mix]").click();
         await kitchen.locator("[data-kitchen=oven][data-accept=true]").first().click();
         assert.ok(await page.evaluate(()=>window.layoutAudit.jobs().length>=1));
         try{await inspect(page,"Baking after a complete manual batch",true);}catch(error){failures.push(error.message);}

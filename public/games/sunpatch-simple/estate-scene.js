@@ -30,6 +30,7 @@
   "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
  ]);
 
+ const bakeryArt=window.SunpatchBakeryArt;
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
  const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
@@ -41,12 +42,15 @@
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
-  image.src=id==="chocolate"?candyPath(id):candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
+  const pastry=bakeryArt.pastry(id);
+  if(pastry)bakeryArt.use(image,pastry,resourcePath(id));
+  else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
   if(id==="chocolate"||id==="fruitGummies")image.onerror=()=>{
    image.onerror=null;
    image.src=id==="chocolate"?resourcePath(id):window.SunpatchConfectioneryArt.stockFallback(id);
   };
+  if(pastry)image.style.objectFit="contain";
   image.width=size;image.height=size;image.alt="";
   image.setAttribute("aria-hidden","true");
   image.className="estate-icon";image.dataset.resource=id;image.draggable=false;
@@ -61,7 +65,7 @@
  function preload(scene){
   scene.load.image("chocolate-factory-building",path+"chocolate-factory.svg");
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
-  iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,resourcePath(id));});
+  iconNames.forEach(id=>{if(id!=="gold"&&!bakeryArt.pastry(id))scene.load.image("estate-resource-"+id,resourcePath(id));});
  }
 
  // Stock illustrations can arrive after the first farm frame.

@@ -146,7 +146,7 @@ const INGREDIENT_IDS=Object.keys(INGREDIENTS),RECIPE_IDS=Object.keys(RECIPES);
 // Existing per-product ceiling stays in place until storage tiers have a save-safe rollout.
 const PRODUCT_LIMIT=100000;
 function finishedCapacity(){return PRODUCT_LIMIT;}
-const STAFF_INTERVAL_MS=rules.operations.WORK_DELAYS.baker,MIX_TAPS=5;
+const STAFF_INTERVAL_MS=rules.operations.WORK_DELAYS.baker,LEGACY_MIX_TAPS=5;
 const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0});
 const emptyFactory=()=>({tier:0,jobs:[]});
 
@@ -217,7 +217,7 @@ function normalize(raw){
   const added=[...new Set(raw.prep.added.filter(index=>Number.isInteger(index)&&inputs[index]))];
   if(added.length){
    const mixed=raw.prep.mixed===true&&added.length===inputs.length;
-   const stirs=mixed?MIX_TAPS:added.length===inputs.length?integer(raw.prep.stirs,0,MIX_TAPS-1,0):0;
+   const stirs=mixed?LEGACY_MIX_TAPS:added.length===inputs.length?integer(raw.prep.stirs,0,LEGACY_MIX_TAPS-1,0):0;
    state.prep={recipe,added,mixed,stirs};
    for(const index of added){
     const rawLot=raw.prep.lots?.[index];
@@ -809,9 +809,10 @@ function prepareIngredient(farm,recipe,index,best=false){
 function mixPrep(farm){
  const prep=farm.bakery.prep;
  if(!prep||prep.mixed||prep.added.length!==recipeInputs(prep.recipe).length)return fail("Add all ingredients first.");
- prep.stirs=(prep.stirs||0)+1;
- prep.mixed=prep.stirs>=MIX_TAPS;
- return {ok:true,action:"mixPrep",complete:prep.mixed};
+ // Keep the old completed value readable by older clients and in existing drafts.
+ prep.stirs=LEGACY_MIX_TAPS;
+ prep.mixed=true;
+ return {ok:true,action:"mixPrep",complete:true};
 }
 function freeOvens(farm){
  const {level,jobs}=farm.bakery;
@@ -1379,7 +1380,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
- staffDelay,STAFF_INTERVAL_MS,MIX_TAPS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
+ staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,

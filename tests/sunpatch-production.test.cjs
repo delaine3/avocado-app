@@ -314,7 +314,7 @@ test("the bakery can prioritize organic lots, and a cancelled draft returns the 
  assert.ok(bakery.cancelPrep(farm));
  assert.equal(production.grades(farm,"market","blueberry").organic,inputs[0].qty);
  for(let i=0;i<inputs.length;i++)assert.ok(bakery.prepareIngredient(farm,id,i,true).ok);
- for(let i=0;i<bakery.MIX_TAPS;i++)assert.ok(bakery.mixPrep(farm).ok);
+ assert.ok(bakery.mixPrep(farm).complete);
  assert.equal(bakery.placePreparedBake(farm,0).job.grade,"organic");
 });
 

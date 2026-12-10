@@ -2,10 +2,10 @@
 (function(){
 "use strict";
 const bakery=window.SunpatchBakery,rules=window.SunpatchSimple,art=window.SunpatchEstateArt,polish=window.SunpatchPolish;
+const bakeryArt=window.SunpatchBakeryArt;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const products={blueberryPie:"pie",strawberryShortcake:"shortcake",carrotCake:"carrot-cake"};
+const MIX_FRAME_MS=160;
 const sheetIngredients=new Set(["blueberry","flour","butter","sugar"]);
-const faces=[1,0,4,2,3,7,6,5];
 const sheet="/games/sunpatch-simple/sprites/bakery/";
 const make=(tag,name="",text="")=>Object.assign(document.createElement(tag),{className:name,textContent:text});
 function touch(action,value,label,style=""){
@@ -21,12 +21,9 @@ function sprite(name,size){
  return Object.assign(make("img"),{src:sheet+name+".webp",alt:"",width:size,height:size,draggable:false});
 }
 function picture(id,size=38,aged=false){
- const name=products[id];
- return name?sprite(name+(aged?"-aging":""),size):sheetIngredients.has(id)?sprite(id,size):art.icon(id,size);
+ if(id==="blueberryPie")return sprite(aged?"pie-aging":"pie",size);
+ return sheetIngredients.has(id)?sprite(id,size):art.icon(id,size);
 }
-const ingredientMotion={
- flour:"dust",sugar:"crystals",cornmeal:"grain",milk:"pour",cream:"cream",eggs:"crack",butter:"melt"
-};
 function mount({getFarm,onChange,onManage,onRequirement}){
  const dialog=make("dialog","kitchen-room");
  dialog.id="kitchenRoom";
@@ -54,7 +51,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   <main class="kitchen-interior">
    <div class="kitchen-workstations">
     <section class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div></section>
-    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"></div></section>
+    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></section>
     <section class="kitchen-prep" aria-label="Preparation counter">
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
@@ -71,11 +68,13 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   </main>`;
  const find=selector=>dialog.querySelector(selector);
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
-  recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf"),
+  recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf-goods"),
   status=find(".kitchen-status"),mixAction=find(".kitchen-prep-action"),recipeBar=find(".kitchen-recipe-bar");
  const burntSlots=new Map();
- const artworkForCustomer=order=>faces[order.customer]??faces[order.avatar]??0;
- let selected="",pendingRecipe="",useBest=false;
+ const portraits=new Map();
+ const mixer=touch("mix",undefined,"Mix batter","kitchen-bowl-button"),bowl=make("img","kitchen-bowl");
+ bowl.alt="";bowl.draggable=false;mixer.disabled=true;mixer.append(bowl);mix.append(mixer);
+ let selected="",pendingRecipe="",useBest=false,mixing=null,mixTimer=0;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>bakery.recipeStock(farm,selected,item);
  function update(node,key,build){
@@ -102,30 +101,29 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }
   pendingRecipe="";selected=id;note("");
  }
- function fly(id,from,to,ingredient=false){
-  if(!from?.getClientRects().length||!to?.getClientRects().length||motion.matches)return;
-  const fromBox=from.getBoundingClientRect(),toBox=to.getBoundingClientRect();
-  const piece=id?picture(id,36):from.cloneNode();
-  if(!piece)return;
-  piece.classList.add("kitchen-flight");piece.setAttribute("aria-hidden","true");
-  piece.style.left=fromBox.left+(id?fromBox.width/2-18:0)+"px";
-  piece.style.top=fromBox.top+(id?fromBox.height/2-18:0)+"px";
-  dialog.append(piece);
-  const style=ingredient?ingredientMotion[id]||"drop":"drop";
-  const tilt={dust:65,crystals:85,grain:110,pour:76,cream:57,crack:30,melt:-21,drop:-12}[style];
-  const x=toBox.left+(toBox.width-fromBox.width)/2-fromBox.left;
-  const y=toBox.top+(toBox.height-fromBox.height)/2-fromBox.top;
-  if(ingredient){
-   const splash=make("span","kitchen-splash");
-   splash.dataset.food=style;
-   splash.style.left=toBox.left+toBox.width/2-12+"px";
-   splash.style.top=toBox.top+toBox.height/2-9+"px";
-   dialog.append(splash);
-   splash.animate([{transform:"translateY(-12px) scale(.5)",opacity:0},{transform:"translateY(0) scale(1)",opacity:1},
-    {transform:"translateY(5px) scale(.88)",opacity:0}],{delay:325,duration:300}).finished.then(()=>splash.remove(),()=>splash.remove());
+ function customerPortraits(orders){
+  const queued=new Set(orders.map(order=>order.id));
+  for(const id of portraits.keys())if(!queued.has(id))portraits.delete(id);
+  const used=new Set(portraits.values());
+  for(const order of orders){
+   if(portraits.has(order.id))continue;
+   const start=(order.id-1)%bakeryArt.customers.length;
+   const next=bakeryArt.customers.map((_,offset)=>(start+offset)%bakeryArt.customers.length)
+    .find(index=>!used.has(index))??start;
+   portraits.set(order.id,next);used.add(next);
   }
-  piece.animate([{transform:"translate(0,0) scale(.8)"},{transform:`translate(${x*.5}px,${y*.5-26}px) rotate(${tilt}deg) scale(1.05)`},
-   {transform:`translate(${x}px,${y}px) rotate(${tilt}deg) scale(.5)`,opacity:.28}],{duration:id?510:360,easing:"ease-out"}).finished.then(()=>piece.remove(),()=>piece.remove());
+ }
+ function finishMix(){
+  clearTimeout(mixTimer);mixTimer=0;mixing=null;
+ }
+ function animateMix(sequence){
+  mixTimer=setTimeout(()=>{
+   if(mixing!==sequence||!dialog.open||getFarm().bakery.prep!==sequence.batch){finishMix();return;}
+   if(++sequence.frame<sequence.frames.length*2){
+    render();animateMix(sequence);return;
+   }
+   finishMix();note("Batter ready · tap an empty oven.");render();
+  },MIX_FRAME_MS);
  }
  function render(){
   if(!dialog.open)return;
@@ -141,7 +139,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
-  const added=batch?.added||[],stirs=batch?.stirs||0,phase=batch?.mixed?"pan":"ingredients";
+  if(mixing&&mixing.batch!==batch)finishMix();
+  const added=batch?.added||[],phase=mixing?"stirring":batch?.mixed?"pan":"ingredients";
   update(recipes,owned.join(",")||"no-recipes",()=>{
    if(!owned.length)return [Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})];
    return owned.map(id=>{
@@ -150,8 +149,10 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     return choice;
    });
   });
-  for(const choice of recipeBar.querySelectorAll("[data-kitchen=recipe]"))
+  for(const choice of recipeBar.querySelectorAll("[data-kitchen=recipe]")){
    choice.setAttribute("aria-pressed",String(choice.dataset.value===selected));
+   choice.disabled=Boolean(mixing);
+  }
   const decision=find(".kitchen-recipe-decision");
   decision.hidden=!pendingRecipe;
   update(decision,pendingRecipe,()=>pendingRecipe?[
@@ -163,14 +164,17 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   ovens.dataset.count=tier.slots;
 
 
+  customerPortraits(state.orders);
   const quotes=state.orders.map(order=>bakery.trade.quoteOrder(farm,order));
-  update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,quotes[i].count,quotes[i].complete])),()=>state.orders.length?state.orders.map((order,index)=>{
+  update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,portraits.get(o.id),quotes[i].count,quotes[i].complete])),()=>state.orders.length?state.orders.map((order,index)=>{
    const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.RECIPES[id].name).join(", ");
    const quote=quotes[index],ready=quote.count>0;
    const button=touch("order",order.id,ready?`${quote.complete?"Serve":"Part order for"} ${order.name}, ${names}`:`${order.name} wants ${names}`,"kitchen-customer");
    button.dataset.ready=String(ready);
    button.dataset.partial=String(ready&&!quote.complete);
-   const person=sprite("customer-"+artworkForCustomer(order)+"-waiting",84);
+   const look=portraits.get(order.id),person=make("img");
+   person.alt="";person.draggable=false;
+   bakeryArt.use(person,bakeryArt.customers[look],sheet+"customer-"+look+"-waiting.webp");
    person.className="kitchen-person";
    const bubble=make("span","kitchen-order");bubble.dataset.items=Object.keys(order.items).length;bubble.append(...Object.entries(order.items).map(([id,n])=>{
     const item=make("span","kitchen-quantity");item.append(picture(id,26),make("b","","×"+n));return item;
@@ -186,9 +190,6 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     meter.max=order.dueAt-order.createdAt;meter.value=Math.max(0,order.dueAt-state.clock);
     const impatient=meter.value<=15000,customer=customers.children[i];
     customer.dataset.hurry=String(impatient);
-    const person=customer.querySelector(".kitchen-person");
-    const face="customer-"+artworkForCustomer(order)+(impatient?"-worried":"-waiting");
-    if(person.dataset.face!==face){person.src=sheet+face+".webp";person.dataset.face=face;}
    }
   }
 
@@ -229,22 +230,25 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}`;
    if(quantity.textContent!==label)quantity.textContent=label;
   });
-  const mixState=JSON.stringify([selected,phase,added,stirs]);
-  update(mix,mixState,()=>{
-   if(!recipe)return [];
-   const waiting=phase==="ingredients"&&added.length===inputs.length;
-   const bowl=sprite(phase==="pan"?"bowl-mixed":waiting||stirs?"bowl-mixing":added.length?"bowl-filled":"bowl-empty",92);
-   bowl.className=phase==="pan"?"kitchen-pan":"kitchen-bowl";
-   return [bowl];
-  });
-  update(mixAction,mixState,()=>{
-   if(!recipe)return [];
-   const label=phase==="pan"?"Tap an empty oven":stirs?`Mix · ${stirs}/${bakery.MIX_TAPS}`:`Mix batch (×${recipe.yield})`;
-   const button=touch("mix",undefined,label,"kitchen-mixer");
-   button.disabled=phase==="pan"||added.length!==inputs.length;
-   button.textContent=label;
-   return [button];
-  });
+  const shade=bakeryArt.shade(selected),filled=added.length>0;
+  const frames=bakeryArt.frames(shade);
+  if(recipe&&selected!==bowl.dataset.recipe){
+   bowl.dataset.recipe=selected;
+   [bakeryArt.bowl(shade),...(!motion.matches?frames:[])].forEach(bakeryArt.preload);
+  }
+  const rest=bakeryArt.bowl(filled?shade:"empty");
+  const frame=mixing?.frames[mixing.frame%frames.length],frameImage=frame&&bakeryArt.preload(frame);
+  const visibleFrame=frameImage?.naturalWidth?frame:rest;
+  if(bowl.dataset.source!==visibleFrame){
+   bowl.dataset.source=visibleFrame;
+   bakeryArt.use(bowl,visibleFrame,sheet+(filled?"bowl-filled":"bowl-empty")+".webp");
+  }
+  const canMix=Boolean(recipe&&phase==="ingredients"&&added.length===inputs.length);
+  mixer.disabled=!canMix;
+  mixer.dataset.phase=phase;
+  const instruction=phase==="pan"?"Tap an empty oven":phase==="stirring"?"Mixing batter…":canMix?"Tap the bowl to mix":"Add each ingredient";
+  mixer.setAttribute("aria-label",canMix?"Mix batter":instruction);
+  if(mixAction.textContent!==instruction)mixAction.textContent=instruction;
 
   const jobs=Array.from({length:tier.slots},(_,i)=>state.jobs.find(job=>job.slot===i));
   const stages=jobs.map(job=>job?bakery.bakeStage(state,job):null);
@@ -320,7 +324,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(!button||button.disabled)return;
   const {kitchen:action,value}=button.dataset;
   const farm=getFarm(),state=farm.bakery;
-  const phase=state.prep?.mixed?"pan":"ingredients";
+  const phase=mixing?"stirring":state.prep?.mixed?"pan":"ingredients";
   if(action==="recipe"||action==="recipe-confirm"){
    choose(value,action==="recipe-confirm");render();return;
   }
@@ -339,19 +343,20 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     return;
    }
    result=bakery.prepareIngredient(farm,selected,Number(value),useBest);
-   if(result.ok){fly(bakery.recipeInputs(selected)[Number(value)].id,button,mix,true);note("");}
+   if(result.ok)note("");
   }
   if(action==="mix"){
+   if(mixing)return;
    result=bakery.mixPrep(farm);
    if(result.ok){
-    if(result.complete)note("Batter ready · tap an empty oven.");
-    onChange(result);render();
     if(!motion.matches){
-     const bowl=mix.querySelector(".kitchen-bowl,.kitchen-pan");
-     bowl?.animate([{transform:"rotate(-5deg)"},{transform:"rotate(6deg) scale(1.03,.97)"},{transform:"rotate(0)"}],250);
+     mixing={batch:state.prep,frame:0,frames:bakeryArt.frames(bakeryArt.shade(selected))};
+     animateMix(mixing);
     }
-   }
-   return;
+    note(mixing?"":"Batter ready · tap an empty oven.");
+    onChange(result);
+   }else note(result.message);
+   render();return;
   }
   if(action==="oven"){
    const job=state.jobs.find(job=>job.slot===Number(value));
@@ -359,15 +364,13 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     const stage=bakery.bakeStage(state,job);
     if(stage.collecting){
      result=bakery.unloadBake(farm,job.id);
-     if(result.ok)fly(job.recipe,button,shelf);
     }else if(stage.readyToTend)result=bakery.tendBake(farm,job.id);
     else note(stage.label+" · "+Math.ceil((job.dueAt-state.clock)/1000)+"s");
    }else if(button.dataset.stage==="broken"){
     dialog.close();onManage("service","oven:"+value);return;
    }else if(phase==="pan"){
     result=bakery.placePreparedBake(farm,Number(value));
-    if(result.ok)fly(null,mix.querySelector(".kitchen-pan"),button);
-   }else note("Prepare a batch at the workbench first.");
+   }else note(mixing?"The batter is still mixing.":"Prepare a batch at the workbench first.");
   }
   if(action==="stock"){
    const order=state.orders.find(request=>request.items[value]&&bakery.canServe(farm,request.id));
@@ -379,25 +382,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    if(!order)return;
    const quote=bakery.trade.quoteOrder(farm,order);
    if(quote.count){
-    for(const id of Object.keys(quote.items))fly(id,shelf.querySelector(`[data-value="${id}"]`)||shelf,button);
     result=bakery.serve(farm,order.id);
-    if(result.ok){
-     polish.reward(button,document.getElementById("coin"),dialog);
-     if(!motion.matches){
-      const reaction=button.querySelector(".kitchen-person").cloneNode();
-      reaction.src=sheet+"customer-"+artworkForCustomer(order)+"-happy.webp";
-      const bounds=button.querySelector(".kitchen-person").getBoundingClientRect();
-      reaction.classList.add("kitchen-flight");
-      reaction.style.left=bounds.left+"px";reaction.style.top=bounds.top+"px";
-      dialog.append(reaction);
-      reaction.animate([{transform:"translateY(0)"},{transform:"translateY(-12px)"},
-       {transform:"translate(28px,0)",opacity:0}],{duration:510,easing:"ease-out"}).finished.then(()=>reaction.remove(),()=>reaction.remove());
-     }
-    }
    }else{
     const recipe=Object.keys(order.items).find(id=>(quote.available[id]||0)<order.items[id]);
-    if(known(recipe)&&phase!=="pan")choose(recipe);
-    else note("Put the prepared tray in an oven.");
+    if(known(recipe)&&phase==="ingredients")choose(recipe);
+    else note(mixing?"The batter is still mixing.":"Put the prepared tray in an oven.");
    }
   }
   if(result){
@@ -410,13 +399,16 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(dialog.open||document.querySelector("dialog[open]")||!getFarm().bakery.level)return;
   if(recipe&&getFarm().bakery.licenses[recipe])choose(recipe);
   find(".kitchen-management").open=false;
+  const rack=find(".kitchen-rack-art");
+  if(!rack.hasAttribute("src"))bakeryArt.use(rack,bakeryArt.rack,sheet+"rack.webp");
   dialog.showModal();
   render();
  }
+ dialog.addEventListener("close",finishMix);
  document.body.append(dialog);
  return {open,render,isOpen:()=>dialog.open,isManaging:()=>dialog.open&&find(".kitchen-management").open,close:()=>{if(dialog.open)dialog.close();},
   burnt(slot,id){burntSlots.set(slot,getFarm().bakery.clock+4500);note(`Oven ${slot+1} · ${bakery.RECIPES[id].name} burnt.`);},
-  reset(){selected="";pendingRecipe="";useBest=false;burntSlots.clear();note("");}};
+  reset(){finishMix();selected="";pendingRecipe="";useBest=false;portraits.clear();burntSlots.clear();note("");}};
 }
 window.SunpatchKitchen={mount};
 })();

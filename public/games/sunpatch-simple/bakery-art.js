@@ -1,0 +1,35 @@
+/* Runtime paths for the individually approved Bakery sprites. */
+(function(root){
+"use strict";
+const path="/games/sunpatch-simple/sprites/bakery-approved/";
+const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
+ cornCustard:"kiwi-cheesecake",pineappleTart:"brownies"};
+const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
+ celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla"};
+const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","young-braids","young-linen"]
+ .map(name=>path+"customers/"+name+".webp");
+const rack=path+"equipment/cooling-rack.webp";
+const pastry=id=>Object.hasOwn(pastryFiles,id)?path+"pastries/"+pastryFiles[id]+".webp":"";
+const bowl=shade=>path+"bowls/"+shade+".webp";
+const frames=shade=>["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp");
+const shade=id=>shades[id]||"vanilla";
+const images=new Map();
+function preload(source){
+ if(!images.has(source)){
+  const image=new Image();image.src=source;
+  images.set(source,image);
+ }
+ return images.get(source);
+}
+function use(image,source,fallback){
+ image.onerror=fallback?()=>{
+  image.onerror=null;
+  image.src=fallback;
+ }:null;
+ image.src=source;
+ return image;
+}
+const api={path,pastry,bowl,frames,shade,customers,rack,preload,use};
+if(typeof module==="object"&&module.exports)module.exports=api;
+root.SunpatchBakeryArt=api;
+})(typeof window==="undefined"?globalThis:window);

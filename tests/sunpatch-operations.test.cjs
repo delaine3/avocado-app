@@ -266,7 +266,7 @@ test("bakery preparation consumes individual ingredients, survives reload, and n
  farm=roundTrip(farm);
  assert.deepEqual(farm.bakery.prep.added,[0]);
  inputs.slice(1).forEach((_,index)=>assert.ok(bakery.prepareIngredient(farm,id,index+1).ok));
- for(let tap=1;tap<=bakery.MIX_TAPS;tap++)assert.ok(bakery.mixPrep(farm).ok);
+ assert.equal(bakery.mixPrep(farm).complete,true);
  ops.wear(farm,"oven:0",100);
  assert.equal(bakery.placePreparedBake(farm,0).ok,false);
  assert.ok(bakery.placePreparedBake(farm,1).ok);
