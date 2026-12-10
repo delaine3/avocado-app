@@ -141,6 +141,18 @@ async function routeAssets(context) {
         upgrade:rules.juicery.quoteUpgrade(state),assignment:j.assignment,intake:j.intake,finished:j.finished,
         training:rules.operations.activeTraining(state,"bakery:juiceOperator").length};
       },
+      developmentFixture(){
+       const lane=rules.neighborhood;
+       state.neighborhood.open=true;state.coins=1000000;
+       for(const {id} of lane.HOMES)for(let i=1;i<=14;i++)
+        state.neighborhood.homes[i===1?id:id+":"+i]=i%3+1;
+      },
+      developmentState(){
+       const {neighborhood,coins}=state;
+       return {coins,homes:neighborhood.homes,homeBedrooms:neighborhood.homeBedrooms,
+        transactions:state.production.cash.recent.filter(item=>item.label.startsWith("Developed ")).length};
+      },
+      developmentFunds(value){state.coins=value;operationsUI.render(true);},
       starter(){return {coins:state.coins,beds:state.unlocked};},
       setJuiceryTestFunds(coins){state.coins=coins;juiceryUI.render(true);},
       dismissEstateBriefing(){
@@ -1070,6 +1082,65 @@ async function estateIntegrationJourney(page,name,width,height){
  console.log(name,width+"x"+height,"Sunset Ridge entrance, seven approved pieces, Juicery hire, training, assignment, upgrade and reload passed");
 }
 
+async function developmentJourney(page,name,width,height){
+ await page.evaluate(()=>{window.layoutAudit.developmentFixture();window.layoutAudit.open("operations","laneBuildings");});
+ const office=page.locator(".operations-dialog[open]");
+ await office.getByRole("button",{name:"Bulk housing upgrades",exact:true}).tap();
+ const panel=office.locator(".lane-development");
+ const field=label=>panel.getByLabel(label,{exact:true});
+ const result=id=>panel.locator(`[data-development-result="${id}"]`);
+ const read=()=>page.evaluate(()=>window.layoutAudit.developmentState());
+ assert.equal(await result("matching").textContent(),"84");
+ await field("Property type").selectOption("House");
+ await field("Current bedrooms").selectOption("1");
+ await field("Current quality").selectOption("1");
+ await field("Occupancy").selectOption("vacant");
+ assert.equal(await result("matching").textContent(),"4");
+ await panel.getByRole("button",{name:"10%",exact:true}).tap();
+ assert.equal(await result("selected").textContent(),"1");
+ await field("Percentage").fill("33");
+ assert.equal(await result("selected").textContent(),"2");
+ assert.match(await panel.innerText(),/Rounded up to 2 properties/);
+ await field("Prioritization").selectOption("cheapest");
+ await field("Target quality").selectOption("2");
+ const before=await read(),cost=2*Math.round(6700*.64);
+ assert.equal(await result("cost").getByRole("img").getAttribute("aria-label"),cost.toLocaleString()+" gold");
+ assert.equal(await result("wallet").getByRole("img").getAttribute("aria-label"),(before.coins-cost).toLocaleString()+" gold");
+ await inspect(page,"Bulk housing preview");
+ await screenshot(page,`${name}-lane-development-${width}x${height}`);
+ await page.evaluate(()=>window.layoutAudit.developmentFunds(5000));
+ assert.equal(await result("affordable").textContent(),"1");
+ assert.match(await panel.innerText(),/short for/);
+ assert.ok(await panel.getByRole("button",{name:"Confirm 2 upgrades"}).isDisabled());
+ await field("Select properties by").selectOption("budget");
+ await field("Spending budget (gold)").fill("5000");
+ assert.equal(await result("selected").textContent(),"1");
+ await panel.getByRole("button",{name:"Confirm 1 upgrade"}).tap();
+ const funded=await read();
+ assert.equal(funded.coins,5000-cost/2);
+ assert.equal(funded.transactions,before.transactions+1);
+ assert.ok(await panel.getByRole("button",{name:"Plan another batch"}).isVisible());
+ assert.equal(funded.homes["cottage:3"],2);
+ await page.evaluate(()=>window.layoutAudit.developmentFunds(100000));
+ await field("Upgrade").selectOption("bedrooms");
+ await field("Target bedrooms").selectOption("3");
+ await field("Select properties by").selectOption("count");
+ await field("Property count").fill("2");
+ assert.equal(await result("selected").textContent(),"2");
+ await panel.getByRole("button",{name:"Confirm 2 upgrades"}).tap();
+ const upgraded=await read();
+ assert.deepEqual(upgraded.homeBedrooms,{"cottage:6":3,"cottage:9":3});
+ assert.equal(upgraded.transactions,funded.transactions+1);
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ const restored=await read();
+ assert.deepEqual(restored.homeBedrooms,upgraded.homeBedrooms);
+ assert.deepEqual(restored.homes,upgraded.homes);
+ await page.evaluate(()=>window.layoutAudit.open("operations","laneBuildings"));
+ assert.equal(await office.getByRole("button",{name:"Bulk housing upgrades"}).count(),1);
+ console.log(name,width+"x"+height,"84 properties, filtered percentages, gold shortfall, budget, bedroom expansion, one transaction and reload");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -1124,6 +1195,7 @@ async function run(browser, name) {
       if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
+      if(process.env.SUNPATCH_LANE_DEVELOPMENT){await developmentJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_BAKERY_ART){
         await illustratedBakery(page,name,width,height);
         continue;
