@@ -45,7 +45,7 @@ const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
 const bound=(value,max)=>Number.isSafeInteger(value)&&value>0?Math.min(value,max):0;
 function initial(){
- return {workforce:{hours:{},extra:{},people:{},reserve:{},reliefOffice:0,backups:{},bookings:{},life:{people:{},pending:{},history:[],next:0},rota:{day:0,slots:{},tomorrow:{}},development:{pending:{},transfers:{},next:0,checked:0},identities:identities.registry.initial(),inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{},daily:{day:0,briefed:0,seen:{},open:{},resolved:[]}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0,cursor:0},nextBreakdownAt:0};
+ return {workforce:{hours:{},extra:{},people:{},reserve:{},reliefOffice:0,backups:{},bookings:{},life:{people:{},pending:{},history:[],next:0},rota:{day:0,slots:{},tomorrow:{}},development:{pending:{},transfers:{},next:0,checked:0,attempt:-1,history:[]},identities:identities.registry.initial(),inbox:{},personal:{},managers:{},managerHistory:[],observations:{},activity:{},civic:{},daily:{day:0,briefed:0,seen:{},open:{},resolved:[]}},fertilizer:{},fertilizerPreference:"standard",irrigationCycles:{},equipment:{},staff:{},tractor:0,cargoBody:0,driver:{hours:0,used:0,field:-1,arrival:0,trips:0,cursor:0},nextBreakdownAt:0};
 }
 function create(rules){
  // A Sunpatch day begins at 09:00. The overnight shift ends at the next accounting day.
@@ -1464,7 +1464,11 @@ function create(rules){
      state.workforce.development.transfers[key]={to:proposal.to,expires:bound(proposal.expires,1e8)};
    state.workforce.development.checked=bound(development.checked,1e8);
    state.workforce.development.next=bound(development.next,1e8);
-   for(const [key,request] of Object.entries(development.pending||{}).slice(0,3))
+   state.workforce.development.attempt=Number.isSafeInteger(development.attempt)?Math.max(-1,Math.min(24e8,development.attempt)):-1;
+   state.workforce.development.history=(Array.isArray(development.history)?development.history:[]).filter(entry=>
+    entry&&typeof entry.identity==="string"&&typeof entry.subject==="string"&&Number.isSafeInteger(entry.level)&&entry.level>=0&&Number.isSafeInteger(entry.day)&&entry.day>0)
+    .slice(-1000).map(entry=>({identity:entry.identity.slice(0,80),subject:entry.subject.slice(0,100),level:bound(entry.level,1000),day:bound(entry.day,1e8)}));
+   for(const [key,request] of Object.entries(development.pending||{}))
     if(workerAt(farm,key)?.hired&&["practice","course","topic","product","crossProduct"].includes(request?.kind)&&typeof request.id==="string")
      state.workforce.development.pending[key]={kind:request.kind,id:request.id.slice(0,40),expires:bound(request.expires,1e8)};
   }
@@ -2411,7 +2415,8 @@ function create(rules){
  }
  function progressDevelopment(farm,rows=roster(farm)){
   const store=farm.operations.workforce.development,day=rules.dayNumber(farm.dayClock);
-  if(store.checked===day)return false;
+  const newDay=store.checked!==day;
+  if(newDay){
   store.checked=day;
   for(const [key,proposal] of Object.entries(store.transfers))if(proposal.expires<day||!workerAt(farm,key)?.hired||workerAt(farm,proposal.to)?.hired)delete store.transfers[key];
   if(day%4===1&&Object.keys(store.transfers).length<2){
@@ -2425,23 +2430,44 @@ function create(rules){
    }
   }
   for(const [key,request] of Object.entries(store.pending))if(request.expires<day||!workerAt(farm,key)?.hired)delete store.pending[key];
-  if(Object.keys(store.pending).length>=9)return true;
+  }
+  // Target ten NEW requests per farm day, independently of yesterday’s inbox.
+  // Retry hourly if fewer eligible employees were available at the start of the day.
+  store.history??=[];
+  const attempt=Math.floor(farm.dayClock*24/rules.WORKER_DAY_MS);
+  const today=store.history.filter(entry=>entry.day===day);
+  if(today.length>=10||store.attempt===attempt)return newDay;
+  store.attempt=attempt;
+  store.history=store.history.filter(entry=>entry.day>=day-29);
+  const recent=new Set(store.history.map(entry=>JSON.stringify([entry.identity,entry.subject,entry.level])));
+  const subjects=new Set(today.map(entry=>entry.subject));
   const candidates=rows.filter(row=>row.worker.hired&&!store.pending[row.key]&&(farm.operations.staff[row.key]?.shifts||0)>=3&&
    (farm.operations.workforce.inbox[row.key+"|develop"]||0)<=day).sort((a,b)=>identityHash(a.key+":"+day)-identityHash(b.key+":"+day));
-  let added=0;
-  for(const row of candidates){
-   if(added>=3||Object.keys(store.pending).length>=9)break;
-   const options=developmentOptions(farm,row);
-   if(!options.length)continue;
+  let added=today.length;
+  const pool=candidates.map(row=>{
+   const identity=person(farm,row.key).identity||row.key;
+   const options=developmentOptions(farm,row).filter(option=>!recent.has(JSON.stringify([identity,option.name,option.level])));
+   if(!options.length)return null;
    const priority=options.filter(option=>option.cross.some(role=>stationAbsence(farm,role.key,farm.dayClock,true)));
    const busy=farm.operations.staff[row.key]?.busyPrior||0;
-   const useful=priority.length?priority:busy>=10?options.filter(option=>option.kind==="practice"||option.kind==="topic"):options;
-   const choices=useful.length?useful:options;
    const goal=lifeProfile(farm,row.key).development;
-   const matching=choices.filter(option=>option.kind===goal||(goal==="cross"&&option.cross.length));
-   const seed=identityHash(person(farm,row.key).identity+day);
-   const pick=matching.length&&identityHash("preference:"+day)%4===0?matching[seed%matching.length]:choices[seed%choices.length];
+   const seed=identityHash(identity+day);
+   const score=option=>(priority.includes(option)?4:0)+(busy>=10&&(option.kind==="practice"||option.kind==="topic")?2:0)+
+    (option.kind===goal||(goal==="cross"&&option.cross.length)?1:0);
+   const ranked=options.map((option,index)=>({option,score:score(option),tie:identityHash(seed+":"+index)}))
+    .sort((a,b)=>b.score-a.score||a.tie-b.tie).map(entry=>entry.option);
+   return {row,identity,options:ranked};
+  }).filter(Boolean);
+  // Prefer different subjects across the entire day; only share a subject
+  // across distinct employees if no unused eligible subject remains.
+  while(added<10&&pool.length){
+   let index=pool.findIndex(entry=>entry.options.some(option=>!subjects.has(option.name)));
+   if(index<0)index=0;
+   const {row,identity,options}=pool.splice(index,1)[0];
+   const pick=options.find(option=>!subjects.has(option.name))||options[0];
    store.pending[row.key]={kind:pick.kind,id:pick.id,expires:day+9};
+   store.history.push({identity,subject:pick.name,level:pick.level,day});
+   subjects.add(pick.name);
    added++;store.next=day+1;
   }
   return true;
@@ -2584,7 +2610,7 @@ function create(rules){
   }
   if(request.kind==="transfer"&&decision!=="defer")delete farm.operations.workforce.development.transfers[key];
   if(request.kind==="develop"&&decision!=="defer")delete farm.operations.workforce.development.pending[key];
-  farm.operations.workforce.inbox[code]=rules.dayNumber(farm.dayClock)+(request.kind==="develop"?(decision==="defer"?2:decision==="decline"?14:4):request.kind==="transfer"?(decision==="defer"?4:decision==="decline"?18:12):
+  farm.operations.workforce.inbox[code]=rules.dayNumber(farm.dayClock)+(request.kind==="develop"?(decision==="defer"?2:decision==="decline"?2:1):request.kind==="transfer"?(decision==="defer"?4:decision==="decline"?18:12):
    decision==="defer"?2:decision==="decline"?12:request.kind==="leave"?16:6);
   return success(decision==="approve"?feedback.trim()||"Request approved.":decision==="decline"?"Request declined."+feedback:"Request deferred for two days.");
  }
