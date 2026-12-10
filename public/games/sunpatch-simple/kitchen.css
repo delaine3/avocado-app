@@ -124,33 +124,53 @@
 .kitchen-cooling {
  grid-area:rack;
  padding:clamp(3px,1.3cqw,14px) clamp(4px,1.8cqw,20px);
- background-image:url("sprites/bakery/lavender.webp"),url("sprites/bakery/cloth.webp"),linear-gradient(#ffe8b5 65%,#e4a457 66%,#f8cd81 81%,#a76133 94%,#c9884e);
- background-position:1.8% 75%,10% 109%,center;
- background-size:auto 61%,10% auto,100% 100%;background-repeat:no-repeat;
+ background-image:url("sprites/bakery/lavender.webp"),linear-gradient(#ffe8b5 65%,#e4a457 66%,#f8cd81 81%,#a76133 94%,#c9884e);
+ background-position:1.8% 75%,center;
+ background-size:auto 61%,100% 100%;background-repeat:no-repeat;
  display:grid;grid-template-rows:auto minmax(0,1fr);
 }
 .kitchen-cooling > strong,.kitchen-oven-hood {
  font-size:clamp(.83rem,2.5cqw,1.53rem);line-height:1.12;
 }
-.kitchen-shelf {position:relative;container-type:size;min-height:0;margin-inline-start:8%;}
-.kitchen-rack-art,.kitchen-shelf-goods {
- position:absolute;inset:0 0 auto;
- width:min(100%,336cqh);height:100%;margin-inline:auto;
+.kitchen-shelf {
+ position:relative;container-type:size;min-height:0;margin-inline-start:8%;
+ overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x;
 }
-#kitchenRoom .kitchen-rack-art {object-fit:contain;object-position:center bottom;pointer-events:none;}
-.kitchen-shelf-goods {display:flex;align-items:stretch;padding:0 6cqh 20cqh;box-sizing:border-box;}
-.kitchen-stock {
- min-width:0;flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);
- place-items:center;padding:0;border:0;background:none;color:inherit;position:relative;cursor:pointer;
+.kitchen-shelf-stage {
+ position:relative;height:100%;min-height:0;
+ width:max(100%,calc(var(--stock-count,0) * 48px + 16px));
 }
-.kitchen-rack-goods {position:relative;width:100%;height:100%;min-height:0;display:flex;justify-content:center;align-items:end;}
-.kitchen-rack-goods img {width:auto;max-width:100%;height:95%;object-position:center bottom;}
+#kitchenRoom .kitchen-rack-art {
+ position:absolute;inset:24% 0 auto;width:100%;height:76%;
+ object-fit:fill;pointer-events:none;display:block;
+}
+.kitchen-shelf-goods {
+ position:absolute;inset:0 3% 0;display:grid;
+ grid-template-columns:repeat(var(--stock-count,1),minmax(0,1fr));
+ gap:2px;align-items:stretch;box-sizing:border-box;
+}
+#kitchenRoom .kitchen-stock {
+ min-width:0;min-height:0;width:100%;height:100%;margin:0;
+ display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:end;
+ justify-items:center;gap:2px;padding:0 0 2px;border:0;background:none;
+ color:inherit;position:relative;cursor:pointer;overflow:visible;
+}
+.kitchen-rack-goods {
+ position:relative;width:100%;height:100%;min-height:0;display:flex;
+ justify-content:center;align-items:end;overflow:hidden;
+}
+#kitchenRoom .kitchen-rack-goods img {
+ width:auto;min-width:0;max-width:100%;height:100%;max-height:100%;
+ object-fit:contain;object-position:center bottom;
+}
 .kitchen-rack-goods img + img {margin-inline-start:-23%;}
-.kitchen-rack-goods:has(img + img) img {max-width:62%;}
-.kitchen-stock b {
- position:absolute;bottom:0;transform:translateY(65%);
- background:var(--bakery-cream);border:1px solid #d5ae79;border-radius:9px;
- padding:3px clamp(4px,1.2cqw,13px);font-size:clamp(.75rem,2.3cqw,1.4rem);line-height:1.08;
+#kitchenRoom .kitchen-rack-goods:has(img + img) img {max-width:62%;}
+#kitchenRoom .kitchen-stock b {
+ position:static;transform:none;display:block;max-width:100%;box-sizing:border-box;
+ background:var(--bakery-cream);border:1px solid #d5ae79;border-radius:7px;
+ padding:2px 4px;font-size:clamp(.65rem,2.05cqw,1.2rem);line-height:1.1;
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ font-variant-numeric:tabular-nums;justify-self:center;
 }
 .kitchen-stock[data-aged=true] b {background:#f8d799;}
 .kitchen-stock[data-reserved=true]::after {content:"◆";position:absolute;right:3px;top:0;color:#684522;font-size:.7rem;}
@@ -319,9 +339,8 @@
  .kitchen-order {padding-inline:2%;padding-bottom:10%;}
  .kitchen-customer-area,.kitchen-cooling {border-radius:8px;}
  .kitchen-oven-label {inset-inline:10%;}
- .kitchen-shelf-goods:has(.kitchen-stock:nth-child(7)) {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(44px,1fr));
- }
+ .kitchen-shelf {margin-inline-start:0;}
+ .kitchen-cooling {background-image:linear-gradient(#ffe8b5 65%,#e4a457 66%,#f8cd81 81%,#a76133 94%,#c9884e);background-position:center;background-size:100% 100%;}
 }
 @container bakery (max-width:525px) and (min-height:626px) {
  .kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:minmax(0,1fr);}
