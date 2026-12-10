@@ -16,7 +16,7 @@ function mount(host){
  const matteReady=()=>liquid&&["glass","mask","cork"].every(id=>matte[id]?.complete&&matte[id].naturalWidth===115&&matte[id].naturalHeight===192);
  for(const [id,file] of Object.entries({glass:"glass-overlay.webp",mask:"liquid-mask.png",cork:"cork-overlay.webp"})){
   const image=matte[id]=new Image();
-  image.onload=()=>{staticKey="";if(!frame)render();};
+  image.onload=()=>{staticKey="";if(matteReady())host.dataset.matteArtwork="ready";if(!frame)render();};
   image.src=mattePath+file;
  }
  function layout(){
