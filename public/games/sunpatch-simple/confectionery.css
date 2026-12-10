@@ -1,5 +1,5 @@
 .production-room.confectionery-playing[open] {
- --confection-art:url("sprites/confectionery-v3/scene/shop-background.webp");
+ --confection-art:url("sprites/confectionery-v3/scene/shop-background-matte.webp");
  --confection-top:env(safe-area-inset-top,0px);
  --confection-bottom:env(safe-area-inset-bottom,0px);
  --confection-left:env(safe-area-inset-left,0px);

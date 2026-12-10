@@ -11,7 +11,7 @@ function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=matte-1",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
    const record=item=>({...item,image:null,status:"idle",promise:null});
