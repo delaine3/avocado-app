@@ -3,7 +3,7 @@
   "stageIndexBase": 0,
   "scene": {
     "background": {
-      "file": "scene/shop-background.webp",
+      "file": "scene/shop-background-matte.webp",
       "width": 1448,
       "height": 1086
     },
@@ -233,14 +233,14 @@
       {
         "stage": 1,
         "label": "preserve bowl",
-        "file": "sprites/strawberryJam/stage-01-preserve-bowl.webp",
-        "width": 389,
-        "height": 305,
-        "contentWidth": 373,
-        "contentHeight": 289,
+        "file": "sprites/strawberryJam/stage-01-preserve-bowl-matte.webp",
+        "width": 387,
+        "height": 367,
+        "contentWidth": 371,
+        "contentHeight": 351,
         "contactAnchor": [
           0.5,
-          0.97377
+          0.9782
         ]
       },
       {
@@ -259,14 +259,14 @@
       {
         "stage": 3,
         "label": "ribbon jar",
-        "file": "sprites/strawberryJam/stage-03-ribbon-jar.webp",
-        "width": 418,
-        "height": 439,
-        "contentWidth": 402,
-        "contentHeight": 423,
+        "file": "sprites/strawberryJam/stage-03-ribbon-jar-matte.webp",
+        "width": 339,
+        "height": 356,
+        "contentWidth": 323,
+        "contentHeight": 340,
         "contactAnchor": [
           0.5,
-          0.98178
+          0.97753
         ]
       },
       {
@@ -300,14 +300,14 @@
       {
         "stage": 1,
         "label": "preserve bowl",
-        "file": "sprites/blueberryJam/stage-01-preserve-bowl.webp",
-        "width": 389,
-        "height": 313,
-        "contentWidth": 373,
-        "contentHeight": 297,
+        "file": "sprites/blueberryJam/stage-01-preserve-bowl-matte.webp",
+        "width": 364,
+        "height": 297,
+        "contentWidth": 348,
+        "contentHeight": 281,
         "contactAnchor": [
           0.5,
-          0.97444
+          0.97306
         ]
       },
       {
@@ -326,14 +326,14 @@
       {
         "stage": 3,
         "label": "ribbon jar",
-        "file": "sprites/blueberryJam/stage-03-ribbon-jar.webp",
-        "width": 435,
-        "height": 468,
-        "contentWidth": 419,
-        "contentHeight": 452,
+        "file": "sprites/blueberryJam/stage-03-ribbon-jar-matte.webp",
+        "width": 336,
+        "height": 356,
+        "contentWidth": 320,
+        "contentHeight": 340,
         "contactAnchor": [
           0.5,
-          0.98291
+          0.97753
         ]
       },
       {
