@@ -5,13 +5,13 @@ const stockStage={
  turkishDelight:"pistachio-stack",whiteChocolate:"bar",caramel:"salted-caramel-pair",
  strawberryJam:"jar",blueberryJam:"jar",marshmallow:"twist",fruitGummies:"fruit-assortment",truffles:"decorated-truffle"
 };
-const stockIcon=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+".webp";
+const stockIcon=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+(id==="strawberryJam"||id==="blueberryJam"?"-rustic.png":".webp");
 let preparing,revision=0;
 function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json?v=matte-1",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=rustic-jam-1",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
    const record=item=>({...item,image:null,status:"idle",promise:null});

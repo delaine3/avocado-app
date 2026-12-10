@@ -220,66 +220,66 @@
       {
         "stage": 0,
         "label": "berry",
-        "file": "sprites/strawberryJam/stage-00-berry.webp",
-        "width": 306,
-        "height": 317,
-        "contentWidth": 290,
-        "contentHeight": 301,
+        "file": "sprites/strawberryJam/stage-00-berry-rustic.png",
+        "width": 195,
+        "height": 237,
+        "contentWidth": 183,
+        "contentHeight": 225,
         "contactAnchor": [
           0.5,
-          0.97476
+          0.9746835443037974
         ]
       },
       {
         "stage": 1,
-        "label": "preserve bowl",
-        "file": "sprites/strawberryJam/stage-01-preserve-bowl-matte.webp",
-        "width": 387,
-        "height": 367,
-        "contentWidth": 371,
-        "contentHeight": 351,
+        "label": "berry bowl",
+        "file": "sprites/strawberryJam/stage-01-berry-bowl-rustic.png",
+        "width": 249,
+        "height": 222,
+        "contentWidth": 237,
+        "contentHeight": 210,
         "contactAnchor": [
           0.5,
-          0.9782
+          0.972972972972973
         ]
       },
       {
         "stage": 2,
         "label": "jar",
-        "file": "sprites/strawberryJam/stage-02-jar.webp",
-        "width": 334,
-        "height": 397,
-        "contentWidth": 318,
-        "contentHeight": 381,
+        "file": "sprites/strawberryJam/stage-02-jar-rustic.png",
+        "width": 186,
+        "height": 240,
+        "contentWidth": 174,
+        "contentHeight": 228,
         "contactAnchor": [
           0.5,
-          0.97985
+          0.975
         ]
       },
       {
         "stage": 3,
-        "label": "ribbon jar",
-        "file": "sprites/strawberryJam/stage-03-ribbon-jar-matte.webp",
-        "width": 339,
-        "height": 356,
-        "contentWidth": 323,
-        "contentHeight": 340,
+        "label": "farmhouse jar",
+        "file": "sprites/strawberryJam/stage-03-farmhouse-jar-rustic.png",
+        "width": 296,
+        "height": 328,
+        "contentWidth": 284,
+        "contentHeight": 316,
         "contactAnchor": [
           0.5,
-          0.97753
+          0.9817073170731707
         ]
       },
       {
         "stage": 4,
         "label": "gift basket",
-        "file": "sprites/strawberryJam/stage-04-gift-basket.webp",
-        "width": 614,
-        "height": 631,
-        "contentWidth": 598,
-        "contentHeight": 615,
+        "file": "sprites/strawberryJam/stage-04-gift-basket-rustic.png",
+        "width": 325,
+        "height": 316,
+        "contentWidth": 314,
+        "contentHeight": 304,
         "contactAnchor": [
-          0.5,
-          0.98732
+          0.5015384615384615,
+          0.9810126582278481
         ]
       }
     ],
@@ -287,66 +287,66 @@
       {
         "stage": 0,
         "label": "berry",
-        "file": "sprites/blueberryJam/stage-00-berry.webp",
-        "width": 227,
-        "height": 226,
-        "contentWidth": 211,
-        "contentHeight": 210,
+        "file": "sprites/blueberryJam/stage-00-berry-rustic.png",
+        "width": 180,
+        "height": 188,
+        "contentWidth": 168,
+        "contentHeight": 176,
         "contactAnchor": [
           0.5,
-          0.9646
+          0.9680851063829787
         ]
       },
       {
         "stage": 1,
-        "label": "preserve bowl",
-        "file": "sprites/blueberryJam/stage-01-preserve-bowl-matte.webp",
-        "width": 364,
-        "height": 297,
-        "contentWidth": 348,
-        "contentHeight": 281,
+        "label": "berry bowl",
+        "file": "sprites/blueberryJam/stage-01-berry-bowl-rustic.png",
+        "width": 242,
+        "height": 203,
+        "contentWidth": 230,
+        "contentHeight": 191,
         "contactAnchor": [
           0.5,
-          0.97306
+          0.9704433497536946
         ]
       },
       {
         "stage": 2,
         "label": "jar",
-        "file": "sprites/blueberryJam/stage-02-jar.webp",
-        "width": 339,
-        "height": 417,
-        "contentWidth": 323,
-        "contentHeight": 401,
+        "file": "sprites/blueberryJam/stage-02-jar-rustic.png",
+        "width": 182,
+        "height": 229,
+        "contentWidth": 170,
+        "contentHeight": 217,
         "contactAnchor": [
           0.5,
-          0.98082
+          0.9737991266375546
         ]
       },
       {
         "stage": 3,
-        "label": "ribbon jar",
-        "file": "sprites/blueberryJam/stage-03-ribbon-jar-matte.webp",
-        "width": 336,
-        "height": 356,
-        "contentWidth": 320,
-        "contentHeight": 340,
+        "label": "farmhouse jar",
+        "file": "sprites/blueberryJam/stage-03-farmhouse-jar-rustic.png",
+        "width": 277,
+        "height": 299,
+        "contentWidth": 265,
+        "contentHeight": 287,
         "contactAnchor": [
           0.5,
-          0.97753
+          0.979933110367893
         ]
       },
       {
         "stage": 4,
         "label": "gift basket",
-        "file": "sprites/blueberryJam/stage-04-gift-basket.webp",
-        "width": 566,
-        "height": 621,
-        "contentWidth": 550,
-        "contentHeight": 605,
+        "file": "sprites/blueberryJam/stage-04-gift-basket-rustic.png",
+        "width": 322,
+        "height": 306,
+        "contentWidth": 314,
+        "contentHeight": 294,
         "contactAnchor": [
-          0.5,
-          0.98712
+          0.5062111801242236,
+          0.9803921568627451
         ]
       }
     ],

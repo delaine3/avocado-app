@@ -172,11 +172,24 @@ test("HD manifest covers every saved order product and all five stages",()=>{
   for(const asset of manifest.families[id]){
    assert.ok(asset.width>150&&asset.height>150);
    const file=fs.readFileSync(path.join(base,asset.file));
-   assert.equal(file.toString("ascii",8,12),"WEBP");
-   const encoding=file.toString("ascii",12,16);
-   assert.ok(encoding==="VP8X"?file[20]&16:encoding==="VP8L"&&(file.readUInt32LE(21)&(1<<28)),"WebP includes transparency");
+   if(asset.file.endsWith(".png")){
+    assert.ok(id==="strawberryJam"||id==="blueberryJam","Only jam artwork uses the new PNG sprites");
+    assert.equal(file.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+    assert.equal(file.readUInt32BE(16),asset.width);
+    assert.equal(file.readUInt32BE(20),asset.height);
+    assert.equal(file[24],8);
+    assert.equal(file[25],6,"PNG includes RGBA transparency");
+   }else{
+    assert.equal(file.toString("ascii",8,12),"WEBP");
+    const encoding=file.toString("ascii",12,16);
+    assert.ok(encoding==="VP8X"?file[20]&16:encoding==="VP8L"&&(file.readUInt32LE(21)&(1<<28)),"WebP includes transparency");
+   }
    seen.add(crypto.createHash("sha256").update(file).digest("hex"));
   }
  }
  assert.equal(seen.size,40);
+ for(const id of ["strawberryJam","blueberryJam"]){
+  assert.deepEqual(manifest.families[id].map(a=>a.label),["berry","berry bowl","jar","farmhouse jar","gift basket"]);
+  assert.ok(manifest.families[id].every(a=>a.file.endsWith("-rustic.png")));
+ }
 });
