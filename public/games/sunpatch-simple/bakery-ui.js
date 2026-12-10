@@ -142,12 +142,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  panels.kitchen.append(ovenStatus,jobs,recipeGrid);
  const recipeCards={};
  for(const [id,recipe] of Object.entries(bakery.RECIPES)){
-  const entry=card(recipe.name,null,id);
+  const entry=card(recipe.name);
   entry.element.dataset.bakeryRecipe=id;
   entry.element.tabIndex=-1;
-  entry.heading.querySelector("img")?.remove();
   const hero=make("div","bakery-recipe-hero");
-  hero.append(icon(id,76),entry.heading);entry.element.prepend(hero);
+  hero.append(entry.heading);entry.element.prepend(hero);
   const inventory=make("span","bakery-inventory");
   hero.append(inventory);
   const license=actionButton("unlock-recipe",id);
@@ -162,7 +161,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(license,`Unlock · ${gold(recipe.licensePrice)}`);
   license.setAttribute("aria-label",`Unlock ${recipe.name} for ${gold(recipe.licensePrice)}`);
   bakeButton.setAttribute("aria-label",`Bake ${recipe.name} for ${gold(recipe.bakeFee)}`);
-  recipeCards[id]={...entry,inventory,license,bakeButton};
+  recipeCards[id]={...entry,hero,inventory,license,bakeButton};
  }
 
  const pantry=make("dl","bakery-pantry");
@@ -302,7 +301,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  const orderSummary=make("p","bakery-band");
  const accepting=actionButton("acceptance");
  const forecast=make("p","bakery-detail");
- const bookings=card("Advance orders",null,"carrotCake");
+ const bookings=card("Advance orders");
  const history=make("details","bakery-history");
  history.append(make("summary","","Sales and service history"),make("ul",""));
  const discount=actionButton("sell-aged");
@@ -397,6 +396,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(ovenStatus,state.level?`Ovens ${state.jobs.length} / ${slots}`:"Build the bakery to open the kitchen.");
   renderJobs(jobs,state.jobs,bakery.RECIPES,state.clock,slots,state,farm);
   for(const [id,entry] of Object.entries(recipeCards)){
+   if(!entry.hero.dataset.art){entry.hero.dataset.art="true";entry.hero.prepend(icon(id,76));}
    const recipe=bakery.RECIPES[id];
    const unlocked=state.licenses[id]===true;
    const enoughLevel=state.level>=recipe.level;
@@ -578,6 +578,9 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  }
 
  function renderOrders(farm){
+  if(!bookings.heading.dataset.art){
+   bookings.heading.dataset.art="true";bookings.heading.prepend(icon("carrotCake",34));
+  }
   const state=farm.bakery;
   const outlook=bakery.trade.forecast(farm);
   setText(orderSummary,`${state.orders.length} waiting · Bakery reputation ${Math.round(outlook.reputation)}/100`);

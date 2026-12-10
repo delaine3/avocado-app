@@ -61,17 +61,18 @@ test("authorizing service from an alert charges one quoted price and resets its 
  assert.equal(business.nextAlert(farm).id,"tractor");
 });
 
-test("tap mixing saves partial progress and only loads an oven after the final tap",()=>{
+test("one tap mixes a restored partial batch and only charges ingredients once",()=>{
  let farm=estate(),id="blueberryPie";
  const inputs=bakery.recipeInputs(id),before=farm.market.stock.blueberry;
  for(let i=0;i<inputs.length;i++)assert.ok(bakery.prepareIngredient(farm,id,i).ok);
  assert.equal(farm.market.stock.blueberry,before-inputs[0].qty);
- assert.ok(bakery.mixPrep(farm).ok);
- assert.equal(farm.bakery.prep.stirs,1);
+ farm.bakery.prep.stirs=2; // Draft produced by the older repeated-tap kitchen.
  assert.equal(bakery.placePreparedBake(farm,0).ok,false);
  farm=restore(farm);
- assert.equal(farm.bakery.prep.stirs,1);
- for(let tap=2;tap<=bakery.MIX_TAPS;tap++)assert.equal(bakery.mixPrep(farm).complete,tap===bakery.MIX_TAPS);
+ assert.equal(farm.bakery.prep.stirs,2);
+ assert.equal(bakery.mixPrep(farm).complete,true);
+ farm=restore(farm);
+ assert.equal(farm.bakery.prep.mixed,true);
  assert.equal(bakery.mixPrep(farm).ok,false);
  assert.ok(bakery.placePreparedBake(farm,0).ok);
  assert.equal(farm.market.stock.blueberry,before-inputs[0].qty);
@@ -278,7 +279,7 @@ test("v15 saves retain staff, assets and prepared food with an empty business hi
  assert.equal(restored.trailers,farm.trailers);
  assert.deepEqual(restored.business.loans,[]);
  assert.deepEqual(restored.operations.staff,farm.operations.staff);
- assert.equal(restored.bakery.prep.stirs,bakery.MIX_TAPS);
+ assert.equal(restored.bakery.prep.stirs,5);
  assert.equal(restored.bakery.prep.mixed,true);
 });
 

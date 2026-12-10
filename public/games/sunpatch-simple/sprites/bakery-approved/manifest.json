@@ -1,0 +1,58 @@
+{
+  "bowls": {
+    "empty": "bowls/empty.png",
+    "chocolate": "bowls/chocolate.png",
+    "vanilla": "bowls/vanilla.png",
+    "strawberry": "bowls/strawberry.png",
+    "carrot": "bowls/carrot.png",
+    "kiwi": "bowls/kiwi.png",
+    "berry": "bowls/berry.png"
+  },
+  "mixing": {
+    "chocolate": [
+      "mixing/chocolate-01.png",
+      "mixing/chocolate-02.png",
+      "mixing/chocolate-03.png"
+    ],
+    "vanilla": [
+      "mixing/vanilla-01.png",
+      "mixing/vanilla-02.png",
+      "mixing/vanilla-03.png"
+    ],
+    "strawberry": [
+      "mixing/strawberry-01.png",
+      "mixing/strawberry-02.png",
+      "mixing/strawberry-03.png"
+    ],
+    "carrot": [
+      "mixing/carrot-01.png",
+      "mixing/carrot-02.png",
+      "mixing/carrot-03.png"
+    ],
+    "kiwi": [
+      "mixing/kiwi-01.png",
+      "mixing/kiwi-02.png",
+      "mixing/kiwi-03.png"
+    ],
+    "berry": [
+      "mixing/berry-01.png",
+      "mixing/berry-02.png",
+      "mixing/berry-03.png"
+    ]
+  },
+  "pastries": {
+    "brownies": "pastries/brownies.png",
+    "carrot-cake": "pastries/carrot-cake.png",
+    "kiwi-cheesecake": "pastries/kiwi-cheesecake.png",
+    "strawberry-shortcake": "pastries/strawberry-shortcake.png"
+  },
+  "customers": [
+    "customers/elder-cardigan.png",
+    "customers/elder-glasses.png",
+    "customers/farmer.png",
+    "customers/floral-blouse.png",
+    "customers/young-braids.png",
+    "customers/young-linen.png"
+  ],
+  "coolingRack": "equipment/cooling-rack.png"
+}

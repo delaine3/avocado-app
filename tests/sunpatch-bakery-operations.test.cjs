@@ -212,7 +212,7 @@ test("an active player can prepare, sell and recover two overlapping batches at 
   customer(farm,1);
   const ready=()=>{
    for(let index=0;index<needed.length;index++){assert.ok(bakery.prepareIngredient(farm,bakeId,index).ok);tick(farm,1200,{manual:true});}
-   for(let n=0;n<bakery.MIX_TAPS;n++){assert.ok(bakery.mixPrep(farm).ok);tick(farm,650,{manual:true});}
+   assert.equal(bakery.mixPrep(farm).complete,true);tick(farm,1000,{manual:true});
   };
   ready();
   const first=bakery.placePreparedBake(farm,0);

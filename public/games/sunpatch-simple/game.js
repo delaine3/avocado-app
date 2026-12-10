@@ -2138,8 +2138,16 @@ class LittleFarm extends Phaser.Scene{
  }
  buildingEffect(building,icon,resource){
   const point=this.estate?.anchor(building)||this.expansions.anchor(building);
+  const pastry=window.SunpatchBakeryArt.pastry(resource);
+  if(pastry&&!this.textures.exists("estate-resource-"+resource)){
+   const image=window.SunpatchBakeryArt.preload(pastry);
+   // The optional effect never stalls the render or production loop.
+   if(!image.naturalWidth)return;
+   this.textures.addImage("estate-resource-"+resource,image);
+  }
   const effect=resource?this.add.image(point.x,point.y-65,"estate-resource-"+resource).setDisplaySize(46,46):
    this.add.text(point.x,point.y-65,icon,{fontSize:"39px",stroke:"#5f432e",strokeThickness:4});
+  if(pastry)effect.setScale(46/Math.max(effect.width,effect.height));
   effect.setOrigin(.5).setDepth(2500);
   this.tweens.add({targets:effect,y:effect.y-(MOTION.matches?0:52),alpha:0,duration:760,onComplete:()=>effect.destroy()});
  }
