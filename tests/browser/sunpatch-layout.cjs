@@ -615,14 +615,17 @@ async function juiceryArtworkJourney(page,name,width,height){
   await dialog.getByRole("button",{name:"Play batch",exact:true}).tap();
   const active=page.locator(".juice-dialog.artisan-playing[open]");
   assert.equal(await active.getByRole("navigation",{name:"Juicery sections"}).isVisible(),false);
-  const table=active.locator(".artisan-worktable"),canvas=active.locator(".artisan-glasses canvas");
-  await table.evaluate(async img=>{
-   await img.decode();
-   const scene=new Image(),dialog=img.closest("dialog");
-   scene.src=getComputedStyle(dialog).getPropertyValue("--artisan-workshop-image").trim().slice(5,-2);
+  const canvas=active.locator(".artisan-glasses canvas");
+  assert.equal(await active.locator(".artisan-worktable").count(),0,"The matte background already includes its worktable");
+  await active.evaluate(async dialog=>{
+   const scene=new Image();
+   const value=getComputedStyle(dialog).getPropertyValue("--artisan-workshop-image").trim();
+   if(!value.includes("/juicery-matte/scene/shop-background.webp"))throw Error("Wrong workshop asset");
+   scene.src=value.slice(5,-2);
    await scene.decode();
-   if(img.naturalWidth!==1448||scene.naturalHeight!==1448)throw Error("Unexpected workshop dimensions");
+   if(scene.naturalWidth!==1536||scene.naturalHeight!==1024)throw Error("Unexpected matte workshop dimensions");
   });
+  await active.locator('.artisan-glasses[data-matte-artwork="ready"]').waitFor({timeout:20000});
   await canvas.waitFor();
   const ready=Date.now()-start;
   const check=async()=>{
