@@ -99,7 +99,7 @@
  margin:0;max-inline-size:none;max-block-size:none;
  inline-size:var(--sunpatch-view-width,100vw);block-size:var(--sunpatch-view-height,100dvh);
  border:0;border-radius:0;
- background:#865137 var(--artisan-workshop-image) center 49% / cover no-repeat;
+ background:#865137 var(--artisan-workshop-image) center center / cover no-repeat;
 }
 .artisan-playing .juice-header {
  border:0;background:none;
@@ -112,8 +112,8 @@
  grid-template-rows:auto;
 }
 .juice-dialog.artisan-playing .sunpatch-dialog-bar h2 {
- justify-self:start;padding:7px clamp(10px,2.6vw,23px);border:2px solid #f5bd70;border-radius:14px 14px 20px 20px;
- background:linear-gradient(#98471f,#653019);box-shadow:0 2px 5px #52290c84;
+ justify-self:start;padding:7px clamp(10px,2.6vw,23px);border:1px solid #c89c6b;border-radius:14px 14px 20px 20px;
+ background:#75462d;box-shadow:0 2px 4px #52290c50;
  color:#fff2c8;text-shadow:0 1px 1px #602c0e;font:700 clamp(1.25rem,3.6vw,2rem)/1.1 Georgia,serif;
 }
 .juice-dialog.artisan-playing .sunpatch-dialog-bar > #farmWallet,
@@ -145,7 +145,7 @@
 .artisan-game-head > span,.artisan-playing .artisan-game-actions details,
 .juice-dialog.artisan-playing :is([data-press=close],.artisan-game-actions button) {
  background:#fff0d3;color:#542e1e;
- border:1px solid #b87645;box-shadow:0 0 0 2px #f9d597,0 3px 7px #6035195c;
+ border:1px solid #b87645;box-shadow:0 2px 4px #60351940;
 }
 .artisan-game-head > span {
  display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:3px 6px;
@@ -185,7 +185,7 @@
 }
 .artisan-toast:empty {visibility:hidden;}
 @media (orientation:landscape) {
- .farm-dialog.juice-dialog.artisan-playing[open] {background-position:center 35%;}
+ .farm-dialog.juice-dialog.artisan-playing[open] {background-position:center center;}
  .artisan-worktable {inset-block-start:21%;height:76%;width:min(87%,950px);}
  .artisan-glasses {inset-block-start:17%;height:49%;width:min(66%,710px);}
  .artisan-game-head {top:1.5%;}

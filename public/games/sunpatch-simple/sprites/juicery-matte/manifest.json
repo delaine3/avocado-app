@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "assetRoot": "public/games/sunpatch-simple/sprites/juicery-matte/",
+  "scene": {
+    "background": "scene/shop-background.webp",
+    "backgroundIncludesTable": true,
+    "suggestedShelfBaseY": 0.428,
+    "suggestedFrontBaseY": 0.713
+  },
+  "bottle": {
+    "glass": "bottles/glass-overlay.webp",
+    "liquidMask": "bottles/liquid-mask.png",
+    "cork": "bottles/cork-overlay.webp",
+    "width": 115,
+    "height": 192,
+    "contactAnchor": [
+      0.5,
+      0.965
+    ],
+    "mouthAnchor": [
+      0.5,
+      0.13
+    ],
+    "liquidBodyBottomY": 178,
+    "liquidBodyTopY": 58,
+    "layerOrder": [
+      "dynamic clipped liquids",
+      "glass overlay",
+      "cork only if sealed",
+      "dynamic seal/accessibility marks"
+    ]
+  },
+  "files": {
+    "bottles/cork-overlay.webp": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 2266
+    },
+    "bottles/glass-overlay.webp": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 19114
+    },
+    "bottles/liquid-mask.png": {
+      "width": 115,
+      "height": 192,
+      "mode": "RGBA",
+      "bytes": 1778
+    },
+    "scene/shop-background.webp": {
+      "width": 1536,
+      "height": 1024,
+      "mode": "RGB",
+      "bytes": 396318
+    }
+  },
+  "notes": "Runtime artwork only; original optional examples and reference art are preserved in the uploaded ZIP's Git history."
+}
