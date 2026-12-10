@@ -10,18 +10,72 @@ function mount(host){
  const output=canvas.getContext("2d"),staticBoard=document.createElement("canvas"),cached=staticBoard.getContext("2d");
  let ctx=output,run,selected=-1,hint=[],symbols=false,key="",frame=0,generation=0,resolveFrame;
  let geometry=[],width=0,height=0,dpr=1,staticKey="";
+ const mattePath="/games/sunpatch-simple/sprites/juicery-matte/bottles/";
+ const matteCanvas=document.createElement("canvas");matteCanvas.width=115;matteCanvas.height=192;
+ const liquid=matteCanvas.getContext("2d"),matte={};
+ const matteReady=()=>liquid&&["glass","mask","cork"].every(id=>matte[id]?.complete&&matte[id].naturalWidth===115&&matte[id].naturalHeight===192);
+ for(const [id,file] of Object.entries({glass:"glass-overlay.webp",mask:"liquid-mask.png",cork:"cork-overlay.webp"})){
+  const image=matte[id]=new Image();
+  image.onload=()=>{staticKey="";if(!frame)render();};
+  image.src=mattePath+file;
+ }
  function layout(){
+  // Keep the two rows resting on the real shelf and workbench in the cover-scaled scene.
+  const room=host.closest(".juice-dialog")?.getBoundingClientRect(),workshop=host.parentElement?.getBoundingClientRect();
+  if(room&&workshop&&room.height>0&&workshop.height>0){
+   const cover=Math.max(room.width/1536,room.height/1024),imageHeight=1024*cover;
+   const offset=room.top+(room.height-imageHeight)/2-workshop.top;
+   const shelf=offset+.428*imageHeight,front=offset+.713*imageHeight;
+   const step=front-shelf,h=Math.min(186,step*.82);
+   const top=shelf-step*.56-h*.48;
+   if(top>=0&&top+step*2<=workshop.height*.91&&step>=45){
+    host.style.top=top+"px";host.style.height=step*2+"px";
+   }else{host.style.removeProperty("top");host.style.removeProperty("height");}
+  }
   const bounds=host.getBoundingClientRect();
   width=bounds.width;height=bounds.height;dpr=Math.min(2,devicePixelRatio||1);
   geometry=Array.from(host.querySelectorAll("[data-tank]"),element=>{
    const r=element.getBoundingClientRect(),h=Math.min(186,r.height*.82);
    const short=run?.caps?.[Number(element.dataset.tank)]<run?.capacity;
    return {x:r.left-bounds.left+r.width/2,y:r.top-bounds.top+r.height*.56+(short?h*.0816:0),
-    w:Math.min(h*.43,r.width*.68),h:short?h*.83:h};
+    w:Math.min(h*.51,r.width*.68),h:short?h*.83:h};
   });
   staticKey="";
  }
+ function matteGlass(x,y,w,h,angle,parts,slots,marked,seal,lock,impact){
+  const height=h*.99/(.965-.13),wide=Math.min(w*1.23,height*115/192),left=-wide/2,top=-h*.51-height*.13;
+  const sy=height/192,segment=120/Math.max(1,slots),slope=Math.sin(angle)*35;
+  liquid.clearRect(0,0,115,192);
+  let level=178;const marks=[];
+  for(const [i,part] of parts.entries()){
+   if(part.amount<=0)continue;
+   const {color,dark,symbol}=part.hidden?{color:"#b9b0d0",dark:"#68617d",symbol:"?"}:part;
+   const upper=level-part.amount*segment;
+   liquid.globalAlpha=part.hidden?.94:.96;liquid.fillStyle=color;
+   liquid.beginPath();liquid.moveTo(0,level+slope);liquid.lineTo(0,upper+slope);
+   liquid.quadraticCurveTo(57.5,upper-2,115,upper-slope);liquid.lineTo(115,level-slope);
+   liquid.quadraticCurveTo(57.5,level+2,0,level+slope);liquid.fill();
+   liquid.globalAlpha=1;liquid.strokeStyle="#fff8df44";liquid.lineWidth=1;
+   liquid.beginPath();liquid.moveTo(0,upper+slope);liquid.quadraticCurveTo(57.5,upper-2,115,upper-slope);liquid.stroke();
+   if((symbols||part.hidden)&&part.amount>.65)marks.push({symbol,dark,y:upper+segment*.5});
+   if(!part.hidden&&part.amount>.85){liquid.fillStyle="#fff5df35";for(let b=0;b<3;b++){liquid.beginPath();liquid.arc(31+b*22,upper+segment*(.34+b*.12),.8+(i+b)%3*.3,0,Math.PI*2);liquid.fill();}}
+   level=upper;
+  }
+  liquid.globalCompositeOperation="destination-in";liquid.drawImage(matte.mask,0,0);liquid.globalCompositeOperation="source-over";
+  ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+  if(marked){ctx.shadowColor="#fff0ad";ctx.shadowBlur=9;}
+  ctx.drawImage(matteCanvas,left,top,wide,height);
+  ctx.drawImage(matte.glass,left,top,wide,height);
+  ctx.shadowBlur=0;
+  if(seal)ctx.drawImage(matte.cork,left,top,wide,height);
+  for(const mark of marks){ctx.fillStyle="#fffdf7";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold "+Math.max(10,Math.round(segment*sy*.55))+"px sans-serif";ctx.shadowColor=mark.dark;ctx.shadowBlur=3;ctx.fillText(mark.symbol,0,top+mark.y*sy);ctx.shadowBlur=0;}
+  if(impact>0){ctx.strokeStyle="rgba(255,255,246,"+(1-impact)*.5+")";ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,top+level*sy,2+wide*.27*impact,1+3*impact,0,Math.PI*2);ctx.stroke();}
+  if(seal){const base=h*.48-10;ctx.fillStyle="#f5f2d7";ctx.beginPath();ctx.arc(0,base,7,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#456742";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-3,base);ctx.lineTo(-.5,base+2.5);ctx.lineTo(3.5,base-3);ctx.stroke();}
+  if(lock){ctx.fillStyle="#254936";ctx.font="18px sans-serif";ctx.textAlign="center";ctx.fillText("🔒",0,top+120*sy);}
+  ctx.restore();
+ }
  function glass(x,y,w,h,angle,parts,slots,marked,seal,lock,impact=0){
+  if(matteReady()){matteGlass(x,y,w,h,angle,parts,slots,marked,seal,lock,impact);return;}
   const head=-h*.51,base=h*.48,side=w*.47,bottom=base-7,bodyTop=head+19;
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);
   const liquidDepth=bottom-bodyTop;
