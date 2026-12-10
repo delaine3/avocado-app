@@ -71,14 +71,14 @@
       {
         "stage": 4,
         "label": "gift box",
-        "file": "sprites/turkishDelight/stage-04-gift-box.webp",
-        "width": 506,
-        "height": 423,
-        "contentWidth": 490,
-        "contentHeight": 407,
+        "file": "approved/turkish-delight-box.webp",
+        "width": 496,
+        "height": 474,
+        "contentWidth": 488,
+        "contentHeight": 466,
         "contactAnchor": [
           0.5,
-          0.98109
+          0.99156
         ]
       }
     ],
@@ -137,15 +137,15 @@
       },
       {
         "stage": 4,
-        "label": "gift box",
-        "file": "sprites/whiteChocolate/stage-04-gift-box.webp",
-        "width": 546,
-        "height": 469,
-        "contentWidth": 530,
-        "contentHeight": 453,
+        "label": "premium white chocolate box",
+        "file": "approved/white-chocolate-box.webp",
+        "width": 472,
+        "height": 496,
+        "contentWidth": 464,
+        "contentHeight": 488,
         "contactAnchor": [
           0.5,
-          0.98294
+          0.99194
         ]
       }
     ],
@@ -204,15 +204,15 @@
       },
       {
         "stage": 4,
-        "label": "gift tin",
-        "file": "sprites/caramel/stage-04-gift-tin.webp",
-        "width": 489,
-        "height": 477,
-        "contentWidth": 473,
-        "contentHeight": 461,
+        "label": "caramel box",
+        "file": "approved/caramel-box.webp",
+        "width": 496,
+        "height": 483,
+        "contentWidth": 488,
+        "contentHeight": 475,
         "contactAnchor": [
           0.5,
-          0.98323
+          0.99172
         ]
       }
     ],
@@ -406,14 +406,14 @@
       {
         "stage": 4,
         "label": "gift bag",
-        "file": "sprites/marshmallow/stage-04-gift-bag.webp",
-        "width": 460,
-        "height": 526,
-        "contentWidth": 444,
-        "contentHeight": 510,
+        "file": "approved/marshmallow-bag.webp",
+        "width": 396,
+        "height": 496,
+        "contentWidth": 388,
+        "contentHeight": 488,
         "contactAnchor": [
           0.5,
-          0.98479
+          0.99194
         ]
       }
     ],
@@ -447,14 +447,14 @@
       {
         "stage": 2,
         "label": "fruit assortment",
-        "file": "sprites/fruitGummies/stage-02-fruit-assortment.webp",
-        "width": 458,
-        "height": 395,
-        "contentWidth": 442,
-        "contentHeight": 379,
+        "file": "approved/fruit-gummy-assortment.webp",
+        "width": 496,
+        "height": 397,
+        "contentWidth": 488,
+        "contentHeight": 389,
         "contactAnchor": [
           0.5,
-          0.97975
+          0.98992
         ]
       },
       {
@@ -473,14 +473,14 @@
       {
         "stage": 4,
         "label": "candy jar",
-        "file": "sprites/fruitGummies/stage-04-candy-jar.webp",
-        "width": 486,
-        "height": 614,
-        "contentWidth": 470,
-        "contentHeight": 598,
+        "file": "approved/candy-jar.webp",
+        "width": 374,
+        "height": 496,
+        "contentWidth": 366,
+        "contentHeight": 488,
         "contactAnchor": [
           0.5,
-          0.98697
+          0.99194
         ]
       }
     ],
@@ -539,15 +539,15 @@
       },
       {
         "stage": 4,
-        "label": "gift box",
-        "file": "sprites/truffles/stage-04-gift-box.webp",
-        "width": 543,
-        "height": 497,
-        "contentWidth": 527,
-        "contentHeight": 481,
+        "label": "chocolate box",
+        "file": "approved/chocolate-box.webp",
+        "width": 472,
+        "height": 496,
+        "contentWidth": 464,
+        "contentHeight": 488,
         "contactAnchor": [
           0.5,
-          0.9839
+          0.99194
         ]
       }
     ]

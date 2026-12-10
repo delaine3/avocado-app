@@ -5,8 +5,14 @@
  const texture="estateArt";
  const FONT="Trebuchet MS,system-ui,sans-serif";
  const MOTION=window.matchMedia("(prefers-reduced-motion: reduce)");
+ // The shop's forecourt extends south from the gap in Sunset Ridge's fence.
+ const confectionery={
+  field:7,x:4680,y:1548,entrance:{x:4653,y:1595},
+  hit:{left:4556,right:4804,top:1348,bottom:1595},foot:{left:4586,right:4774,top:1512,bottom:1554},
+  gate:{left:4633,right:4727},title:"Confectionery",tone:0x75482f
+ };
  const factories={
-  chocolateFactory:{field:7,x:4940,y:778,title:"Confectionery",tone:0x75482f},
+  chocolateFactory:confectionery,
   mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
   sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
   gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
@@ -35,7 +41,12 @@
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
-  image.src=candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
+  image.src=id==="chocolate"?candyPath(id):candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
+  if(id==="chocolate"||candy(id))image.style.objectFit="contain";
+  if(id==="chocolate"||id==="fruitGummies")image.onerror=()=>{
+   image.onerror=null;
+   image.src=id==="chocolate"?resourcePath(id):window.SunpatchConfectioneryArt.stockFallback(id);
+  };
   image.width=size;image.height=size;image.alt="";
   image.setAttribute("aria-hidden","true");
   image.className="estate-icon";image.dataset.resource=id;image.draggable=false;
@@ -49,11 +60,18 @@
  function produceFrame(crop){return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?undefined:crop==="carrot"?7:crop+"-produce";}
  function preload(scene){
   scene.load.image("chocolate-factory-building",path+"chocolate-factory.svg");
-  for(const id of window.SunpatchConfectionery.IDS)scene.load.image("estate-resource-"+id,candyPath(id));
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
   iconNames.forEach(id=>{if(id!=="gold")scene.load.image("estate-resource-"+id,resourcePath(id));});
  }
 
+ // Stock illustrations can arrive after the first farm frame.
+ function loadConfectioneryGoods(scene){
+  for(const id of window.SunpatchConfectionery.IDS)scene.load.image("estate-resource-"+id,candyPath(id));
+  scene.load.image("estate-resource-chocolate-box",candyPath("chocolate"));
+  scene.load.start();
+ }
+
+ function contains(area,x,y){return x>area.left&&x<area.right&&y>area.top&&y<area.bottom;}
  class EstateDistrict{
   constructor(scene){
    this.scene=scene;
@@ -77,11 +95,14 @@
     yard.fillStyle(column%2?0xd9c094:0xe3cda2,.78).fillRoundedRect(x-70+column*36,y+12+row*21,31,14,5);
    }
    const shadow=scene.add.ellipse(x,y-4,133,24,0x4f6141,.24).setDepth(y-2);
-   const building=scene.add.image(x,y,id==="chocolateFactory"?"chocolate-factory-building":texture,id==="chocolateFactory"?undefined:id).setOrigin(.5,298/320).setDepth(y);
+   const shop=id==="chocolateFactory";
+   const legacy=shop&&scene.textures.exists("chocolate-factory-building");
+   const building=scene.add.image(x,y,legacy?"chocolate-factory-building":texture,legacy?undefined:shop?"creamery":id)
+    .setOrigin(.5,298/320).setDepth(y);
    const sign=scene.add.rectangle(x,y-143,133,32,tone,.94).setStrokeStyle(2,0xf5dfa9).setDepth(y+120);
    const name=scene.add.text(x,y-144,title,{fontFamily:FONT,fontStyle:"bold",fontSize:"22px",color:"#fff9e0"})
     .setOrigin(.5).setDepth(y+122);
-   const badge=scene.add.text(x,y-109,"",{fontFamily:FONT,fontStyle:"bold",fontSize:"24px",color:"#fff5cf",stroke:"#6d442e",strokeThickness:5})
+   const badge=scene.add.text(shop?x+53:x,shop?y+42:y-109,"",{fontFamily:FONT,fontStyle:"bold",fontSize:"24px",color:"#fff5cf",stroke:"#6d442e",strokeThickness:5})
     .setOrigin(.5).setDepth(y+123);
    const meter=scene.add.graphics().setDepth(y+123);
    const workshop=scene.add.graphics().setDepth(y+3);
@@ -145,11 +166,32 @@
    view.input.setVisible(visible&&active);
    view.output.setVisible(visible&&level>0&&(active||stock>0));
    if(!visible)return;
+   if(id==="chocolateFactory"){
+    if(!this.shopRequested){
+     this.shopRequested=true;
+     const image=new Image();
+     image.onload=()=>{
+      if(!this.scene.sys.isActive())return;
+      this.scene.textures.addImage("approved-confectionery-shop",image);
+      building.setTexture("approved-confectionery-shop").setOrigin(.5,1-4/image.naturalHeight);
+      view.level=-1;
+     };
+     image.onerror=()=>console.warn("Sunpatch optional artwork unavailable: Confectionery shop exterior");
+     image.src=window.SunpatchConfectioneryArt.path+"approved/confectionery-shop-exterior.webp";
+    }
+    if(building.texture.key==="approved-confectionery-shop"){
+     sign.setVisible(false);name.setVisible(false);
+    }
+   }
    const product=job?.product||window.SunpatchBakery.FACILITIES[id].products[0];
    const formula=window.SunpatchBakery.PROCESSING[product];
    const raw=Object.keys(formula.crops)[0]||Object.keys(formula.ingredients)[0];
-   if(raw&&view.input.texture.key!=="estate-resource-"+raw)view.input.setTexture("estate-resource-"+raw).setDisplaySize(33,33);
-   if(view.output.texture.key!=="estate-resource-"+product)view.output.setTexture("estate-resource-"+product).setDisplaySize(36,36);
+   if(raw&&this.scene.textures.exists("estate-resource-"+raw)&&view.input.texture.key!=="estate-resource-"+raw)view.input.setTexture("estate-resource-"+raw).setDisplaySize(33,33);
+   const outputKey=product==="chocolate"&&this.scene.textures.exists("estate-resource-chocolate-box")?
+    "estate-resource-chocolate-box":"estate-resource-"+product;
+   if(this.scene.textures.exists(outputKey)&&view.output.texture.key!==outputKey){
+    view.output.setTexture(outputKey).setScale(36/Math.max(view.output.width,view.output.height));
+   }
    const travel=MOTION.matches?0:(time%1700)/1700;
    view.input.setPosition(x-69+travel*36,y-10).setAlpha(1-travel*.8);
    view.output.setPosition(x+38+travel*25,y-10).setAlpha(stock>0||!job?1:Math.max(.18,1-(job.dueAt-clock)/Math.max(1,job.dueAt-job.startedAt)));
@@ -157,7 +199,11 @@
    if(level!==view.level){
     view.level=level;
     const size=155+level*12;
-    building.setDisplaySize(size,size).setAlpha(level?1:.5);
+    if(building.texture.key==="approved-confectionery-shop"){
+     const width=190+level*12;
+     building.setDisplaySize(width,width*building.frame.height/building.frame.width);
+    }else building.setDisplaySize(size,size);
+    building.setAlpha(level?1:.5);
     sign.setFillStyle(level?tone:0x736f50,.94);
    }
    const status=!level?"+ Build":broken?"⚒ Repair":suspended?"Ⅱ Paused":job?.ready?"✓ Collect":job?`• ${Math.max(0,Math.ceil((job.dueAt-clock)/1000))}s`:
@@ -179,11 +225,11 @@
   }
 
   hit(x,y){
-   return Object.entries(factories).find(([id,point])=>this.layouts[id].visible&&Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25)?.[0]||null;
+   return Object.entries(factories).find(([id,point])=>this.layouts[id].visible&&(point.hit?contains(point.hit,x,y):Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25))?.[0]||null;
   }
   blocked(x,y){
    return Object.entries(factories).some(([id,point])=>this.layouts[id].visible&&this.layouts[id].level>0&&
-    Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5);
+    (point.foot?contains(point.foot,x,y):Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5));
   }
   staffAction(id,resource,time,facility){
    const worker=this.staff[id];
@@ -196,5 +242,5 @@
   anchor(id){return anchors[id]||null;}
  }
 
- window.SunpatchEstateArt={preload,icon,cropTexture,produceFrame,anchors,create:scene=>new EstateDistrict(scene)};
+ window.SunpatchEstateArt={preload,loadConfectioneryGoods,icon,cropTexture,produceFrame,anchors,confectionery,create:scene=>new EstateDistrict(scene)};
 })();
