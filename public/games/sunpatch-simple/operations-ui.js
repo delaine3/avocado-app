@@ -37,7 +37,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let tab="overview",target="",previous="",confirmDismiss="",confirmSale="",externalBack=false;
  const history=[];
  let peopleFilter="",staffingReport=null,residentSearch="",residentBeds="";
- let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0;
+ let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0,coverageDayOffset=0;
  let reliefSearch="",preferredRelief="";
  const development={type:"",beds:"",quality:"",occupancy:"",kind:"quality",target:"3",mode:"percent",priority:"quality"};
  const developmentAmounts={percent:"25",count:"1",budget:"10000"};
@@ -146,8 +146,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const scope=local?rows.filter(row=>row.key===local||ops.staffingSite(row.key)===local):rows;
   const keys=new Set(scope.map(row=>row.key)),gaps=ops.uncovered(farm,true).filter(entry=>keys.has(entry.key));
   const visible=activeReport?gaps.filter(entry=>entry.index===staffingReport.shift):gaps;
-  const item=entry=>card(safe(entry.role),`<small>${safe(entry.workplace)} · ${entry.shift.label}${entry.current?"":" · Day "+entry.day} · ${safe(entry.reason)}</small>
-   ${button("alert","gap|"+entry.key+"|"+entry.day+"|"+entry.index,"Resolve this shift")}`,"",entry.key+"|"+entry.index);
+  const item=entry=>quickGap(farm,entry);
   if(local){
    const live=activeReport&&ops.managerReports(farm,"",true).find(report=>report.id===staffingReport.id&&report.key===staffingReport.key);
    const title=scope[0]?.workplace||ops.BUSINESS[local]||local;
@@ -173,9 +172,24 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${visible.map(item).join("")}${recruitment}${details}`;
   }
   const reports=ops.managerReports(farm,"",true);
-  return (reports.length?"<h3>Operational alerts · "+reports.length+"</h3>"+reports.map(entry=>managerReport(farm,entry)).join(""):"")+
-   "<h3>Current staffing gaps</h3>"+(staffingGroups(visible.filter(entry=>entry.current),item)||"<p>No current gaps.</p>")+
-   "<h3>Upcoming shifts</h3>"+(staffingGroups(visible.filter(entry=>!entry.current),item)||"<p>No upcoming gaps.</p>");
+  const current=visible.filter(entry=>entry.current),upcoming=visible.filter(entry=>!entry.current);
+  return `<p role="status"><strong>${visible.filter(entry=>entry.state==="uncovered").length} shifts need coverage</strong> · Assign directly below. Staff availability updates after each booking.</p>`+
+   "<h3>Current staffing gaps</h3>"+(staffingGroups(current,item)||"<p>No current gaps.</p>")+
+   "<h3>Upcoming shifts</h3>"+(staffingGroups(upcoming,item)||"<p>No upcoming gaps.</p>")+
+   (reports.length?lazyDetails("gap-operational-reports","Operational alerts · "+reports.length,()=>reports.map(entry=>managerReport(farm,entry)).join("")):"");
+ }
+ function quickGap(farm,entry){
+  const {key,day,index,row}=entry,value=key+"|"+day+"|"+index;
+  const available=entry.state==="uncovered"?ops.gapOptions(farm,entry,false).filter(o=>o.qualified&&!o.assigned&&!o.blockers.length):[];
+  const agency=entry.state==="uncovered"?ops.tempQuote(farm,key,index,row,entry):null;
+  const assignments=available.map(o=>button("book-gap",value+"|"+o.row.key,"Assign "+safe(ops.employeeName(farm,o.row.key)))).join("");
+  const actions=assignments+(agency?priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency "+coin(agency.price),agency.price,agency.blockers):"");
+  return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
+   <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
+   ${entry.state==="uncovered"?`<small>${available.length?available.length+" available employee"+(available.length===1?"":"s"):"No qualified staff available"}</small>`:""}
+   <div class="operations-actions">${actions}</div>
+   ${lazyDetails("quick-gap-details:"+value,"Training, recruitment & other options",()=>renderShiftPanel(farm,value,false,true))}
+   </div></article>`;
  }
  function renderGap(farm){
   return renderShiftPanel(farm,target);
@@ -187,7 +201,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }).sort((a,b)=>Number(!a.course)-Number(!b.course)||
    a.blockers.filter(b=>!b.startsWith("Qualification missing")).length-b.blockers.filter(b=>!b.startsWith("Qualification missing")).length);
  }
- function renderShiftPanel(farm,value,inline=false){
+ function renderShiftPanel(farm,value,inline=false,embedded=false){
   const [key,date,shift]=value.split("|"),day=Number(date),index=Number(shift);
   const slot=ops.staffingSlot(farm,key,day,index);
   if(!slot)return "<p>This position is no longer available.</p>";
@@ -199,8 +213,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const label=slot.state==="uncovered"?slot.reason:slot.name?slot.name+" · "+(slot.state==="regular"?"Regular assignment":"Covered"):slot.reason;
   const bookings=slot.relief||slot.booked;
   const agency=slot.state==="uncovered"?ops.tempQuote(farm,key,index,row,slot):null;
-  return `<section class="shift-resolution" data-item="shift:${safe(value)}" aria-labelledby="staffingShiftTitle">
-   <header><div><h3 id="staffingShiftTitle" tabindex="-1">${safe(slot.workplace+" · "+slot.role)}</h3>
+  return `<section class="shift-resolution" data-item="shift:${safe(value)}" ${embedded?`aria-label="${safe(slot.workplace+" · "+slot.role)}"`:'aria-labelledby="staffingShiftTitle"'}>
+   <header><div><h3 ${embedded?"":'id="staffingShiftTitle"'} tabindex="-1">${safe(slot.workplace+" · "+slot.role)}</h3>
    <small>Day ${day} · ${safe(slot.shift.name)} · ${slot.shift.label}</small></div>
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
@@ -219,7 +233,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      <div class="shift-alternatives">${vacancyOptions(farm,slot,row,true,true)}</div></details>`:""}
    ${unavailable.length?`<details data-detail-key="unavailable:${safe(value)}"><summary>Qualified but unavailable · ${unavailable.length}</summary>
     <ul class="shift-candidates">${unavailable.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul></details>`:""}
-   ${!inline?button("alert","coverage|"+key,"Open seven-day schedule",false,"secondary"):""}
+   ${!inline&&!embedded?button("alert","coverage|"+key,"Open seven-day schedule",false,"secondary"):""}
    </section>`;
  }
  function shiftCandidate(farm,{row,blockers,qualified,assigned,course},slot,value){
@@ -802,6 +816,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    }
   }
   const missing=week.reduce((total,{shifts})=>total+shifts.reduce((sum,line)=>sum+line.slots.filter(slot=>slot.state==="uncovered").length,0),0);
+  const dayGaps=[];
+  if(coverageMissing)for(const lines of groups.values())for(const {row,index,slots} of lines){
+   const slot=slots[coverageDayOffset];
+   if(slot?.state==="uncovered"){
+    const entry=ops.staffingSlot(farm,row.key,slot.date,index,row);
+    if(entry)dayGaps.push(entry);
+   }
+  }
   const marks={regular:"●",relief:"✓",staffed:"✓",uncovered:"!",past:"–"};
   const names={regular:"Regular assignment",relief:"Permanent relief",staffed:"Covered",uncovered:"Uncovered",past:"Shift ended"};
   return `<div class="coverage-tools" data-item="coverage-tools">
@@ -814,6 +836,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    </div>
    ${preferredRelief?`<small>Reviewing shifts for ${safe(ops.employeeName(farm,preferredRelief))}. Choose a gap to check eligibility.</small>${button("relief-reset","","Clear worker focus",false,"secondary")}`:""}
    ${selectedShift?renderShiftPanel(farm,selectedShift,true):""}
+   ${coverageMissing?`<section data-item="coverage-gap-list">
+    <label>Resolve gaps for <select data-coverage-day data-input="coverage-day">${Array.from({length:7},(_,i)=>`<option value="${i}" ${i===coverageDayOffset?"selected":""}>Day ${today+i}${i===0?" (today)":""}</option>`).join("")}</select></label>
+    <h3>${dayGaps.length} uncovered shifts · Day ${today+coverageDayOffset}</h3>
+    ${staffingGroups(dayGaps,entry=>quickGap(farm,entry))||"<p>No uncovered shifts match these filters for this day.</p>"}
+   </section>`:""}
    <p class="coverage-key" aria-label="Schedule legend">● Regular · ✓ Covered · ! Uncovered · L Leave <b>${missing} uncovered across the estate</b></p>
    <table class="staffing-calendar" data-item="schedule"><caption>Seven-day estate staffing schedule</caption>
     <colgroup><col class="calendar-role"><col span="7"></colgroup>
@@ -1559,10 +1586,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    if(key==="kind")development.target=development.kind==="quality"?"3":"4";
    render(true);return;
   }
-  if(event.target.matches("[data-coverage-place],[data-coverage-shift],[data-coverage-missing]")){
+  if(event.target.matches("[data-coverage-place],[data-coverage-shift],[data-coverage-missing],[data-coverage-day]")){
    if(event.target.matches("[data-coverage-place]")){coveragePlace=event.target.value;target="";}
    if(event.target.matches("[data-coverage-shift]"))coverageShift=event.target.value;
    if(event.target.matches("[data-coverage-missing]"))coverageMissing=event.target.checked;
+   if(event.target.matches("[data-coverage-day]"))coverageDayOffset=Number(event.target.value);
    render(true);return;
   }
   if(event.target.matches("[data-resident-beds]")){residentBeds=event.target.value;render(true);return;}
