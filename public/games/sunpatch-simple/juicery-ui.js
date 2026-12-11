@@ -22,6 +22,13 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  let workspace,canvas,feedback,visual,preload,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
  let tab="press",chosen="",selected=-1,markup="",nextRefresh=0,source="market",target="juice-intake",stockId="",amount=1,pouring=false;
+ const managementPointers=new Set();let managementQuietUntil=0;
+ panel.addEventListener("pointerdown",event=>{if(tab!=="press"||!workspace)managementPointers.add(event.pointerId);});
+ for(const type of ["pointerup","pointercancel"])window.addEventListener(type,event=>{
+  if(managementPointers.delete(event.pointerId))managementQuietUntil=performance.now()+300;
+ },true);
+ window.addEventListener("blur",()=>managementPointers.clear());
+ scroller.addEventListener("scroll",()=>{if(!workspace)managementQuietUntil=performance.now()+200;},{passive:true});
  function report(result){
   response.textContent=result.message;
   if(feedback)feedback.textContent=result.message;
@@ -240,7 +247,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!dialog.open||pouring&&!force)return;
   const farm=getFarm(),j=farm.juicery,now=performance.now();
   // Never write to the board during an input or pour. Clock and progress updates are polled separately.
-  if(!force&&(now<nextRefresh||panel.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))return;
+  if(!force&&(now<nextRefresh||managementPointers.size||now<managementQuietUntil||panel.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))return;
   nextRefresh=now+600;
   if(j.run&&tab==="press"){
    syncPlay(farm);
@@ -281,7 +288,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!dialog.open)dialog.showModal();
   scroller.scrollTop=0;render(true);
  }
- dialog.addEventListener("close",()=>{pouring=false;destroyPlay();panel.replaceChildren();});
+ dialog.addEventListener("close",()=>{managementPointers.clear();managementQuietUntil=0;pouring=false;destroyPlay();panel.replaceChildren();});
  dialog.addEventListener("click",event=>{
   const key=event.target.closest("[data-press]")?.dataset.press;if(!key)return;
   const farm=getFarm(),j=farm.juicery;
