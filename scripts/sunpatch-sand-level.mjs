@@ -10,24 +10,14 @@ const width = Number(process.argv[2] || 220);
 if (!Number.isInteger(width) || width < 173 || width > 272) throw new Error("Choose a width from 173 to 272 grains.");
 const height = Math.round(width * 227 / 338);
 const rgb = await sharp(artwork).resize(width, height, { fit: "fill" }).removeAlpha().raw().toBuffer();
-const palette = [
-  null,
-  ["Indigo", "#24275d"],
-  ["Blue", "#393578"],
-  ["Violet", "#814b9d"],
-  ["Lavender", "#ac68b5"],
-  ["Rose", "#e891b0"],
-  ["Gold", "#f6b542"],
-  ["Cream", "#ffe29a"],
-];
+// Match the approved Sugarworks palette and container sprite names.
+const palette = [null, ["Pink", "#ea8aa3"], ["Yellow", "#f5cc33"], ["Purple", "#7343ac"], ["Blue", "#2b69c0"]];
 
-// Quantize into recognizable bands rather than dithering adjacent collection colors.
 function classify(r, g, b) {
-  if (g > b && r > b + 28) return g > 196 ? 7 : 6;
-  if (r > b + 8) return 5;
-  if (r > 132 && b > r) return 4;
-  if (r > 70 && r > g + 13) return 3;
-  return b + g > 141 ? 2 : 1;
+  if (g > b && r > b + 28) return 2;
+  if (r > b + 8) return 1;
+  if (r > 132 && b > r || r > 70 && r > g + 13) return 3;
+  return 4;
 }
 const counts = Array(palette.length).fill(0);
 const cells = new Uint8Array(width * height);
@@ -37,21 +27,22 @@ for (let i = 0; i < cells.length; i++) {
   cells[i] = color;
   counts[color]++;
 }
-// Measured against the falling simulation at the default 220-column resolution.
-const stock = [
-  [], [820, 155, 17], [9742], [3500, 276], [2509, 64],
-  [7015, 592], [3360], [3035, 929, 502, 44],
-];
+// The first pink bin can fill from the opening cascade alone. Distribute the
+// rest evenly by color so the final bins never get stuck with tiny remainders.
+const stock = counts.map((count, color) => {
+  if (!color) return [];
+  const opener = color === 1 ? Math.round(1250 * cells.length / 32560) : 0;
+  const remaining = count - opener;
+  const size = Math.round(1900 * cells.length / 32560);
+  const bins = Math.max(1, Math.round(remaining / size));
+  const shares = Array.from({ length: bins }, (_, i) =>
+    Math.floor((i + 1) * remaining / bins) - Math.floor(i * remaining / bins));
+  return opener ? [opener, ...shares] : shares;
+});
 const containers = [];
-const assigned = Array(palette.length).fill(0);
-for (let round = 0; round < 4; round++) {
+for (let round = 0; round < Math.max(...stock.map(bins => bins.length)); round++) {
   for (let color = 1; color < palette.length; color++) {
-    const sizes = stock[color];
-    if (round >= sizes.length) continue;
-    const capacity = round === sizes.length - 1 ? counts[color] - assigned[color] :
-      Math.round(counts[color] * sizes[round] / sizes.reduce((sum, value) => sum + value, 0));
-    assigned[color] += capacity;
-    if (capacity) containers.push({ color, capacity });
+    if (stock[color][round]) containers.push({ color, capacity: stock[color][round] });
   }
 }
 const runs = [];

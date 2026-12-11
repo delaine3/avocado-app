@@ -9,23 +9,35 @@
 <body>
   <main>
     <header>
-      <div><p>Sugarworks prototype</p><h1>Crescent Moon</h1></div>
+      <div>
+        <p>Sugarworks</p>
+        <h1>Crescent Moon</h1>
+      </div>
       <div class="actions">
         <button id="undo" disabled>Undo</button>
         <button id="restart" disabled>Restart</button>
       </div>
     </header>
-    <section class="stage" aria-label="Crescent Moon sand chamber and extraction floor">
-      <canvas aria-label="Simulated Crescent Moon sand and falling grains"></canvas>
+    <section class="stage" aria-label="Sugarworks workshop">
+      <div class="workshop">
+        <div class="room-art"></div>
+        <div class="chamber">
+          <canvas aria-label="Simulated Crescent Moon grains and extraction floor"></canvas>
+        </div>
+        <div class="conveyor">
+          <div id="belt" class="belt" aria-label="Active conveyor"></div>
+        </div>
+      </div>
     </section>
     <section class="controls" aria-label="Collection controls">
-      <div class="label"><h2>Conveyor</h2><span id="slots"></span></div>
-      <div id="belt" class="belt" aria-label="Active containers"></div>
-      <p id="status" role="status">Loading Crescent Moon…</p>
-      <div class="label"><h2>Container queue</h2><span id="remaining"></span></div>
+      <div class="readout">
+        <p id="status" role="status">Loading Crescent Moon…</p>
+        <span id="slots"></span>
+        <progress id="total" max="100" value="0" aria-label="Sugar collected" hidden></progress>
+      </div>
+      <div class="label"><h2>Available containers</h2><span id="remaining"></span></div>
       <div id="queue" class="queue"></div>
     </section>
-    <footer><output id="total" aria-label="Grains collected"></output></footer>
   </main>
   <script type="module" src="./play.mjs"></script>
 </body>

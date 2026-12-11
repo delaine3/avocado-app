@@ -5,8 +5,8 @@ const { chromium, webkit } = require("playwright");
 
 const route = process.env.SAND_URL || "http://127.0.0.1:3000/games/sunpatch-simple/sugarworks-sand/index.html";
 const shots = process.env.SAND_SCREENSHOTS;
-const winning = [4, 2, 3, 5, 6, 1, 11, 0, 10, 13, 8, 7, 9, 12, 14];
-const losing = [0, 1, 2, 3, 7];
+const winning = [0, 2, 4, 1, 8, 6, 5, 12, 3, 10, 9, 7, 11, 13, 14, 15, 16];
+const losing = [3, 7, 11, 14, 15];
 const engine = process.argv[2];
 if (!["webkit", "chromium"].includes(engine)) throw new Error("Specify webkit or chromium.");
 
@@ -26,37 +26,51 @@ async function check() {
     const wait = state => page.waitForFunction(value => document.querySelector("main").dataset.state === value, state);
     const rest = () => page.waitForFunction(() => document.querySelector("main").dataset.state !== "running");
     const screenshot = name => shots && page.screenshot({ path: shots + "/" + engine + "-" + name + ".png" });
-    const fit = async () => assert.equal(await page.evaluate(() => {
-      const selectors = ["canvas", "#belt", "#queue", "#total", "#status", "#undo", "#restart"];
-      return document.documentElement.scrollHeight <= window.innerHeight &&
-        document.documentElement.scrollWidth <= window.innerWidth &&
-        selectors.every(selector => {
-          const bounds = document.querySelector(selector).getBoundingClientRect();
-          return bounds.width > 10 && bounds.height > 10 && bounds.bottom <= innerHeight && bounds.right <= innerWidth;
-        });
-    }), true);
+    const fit = async () => assert.deepEqual(await page.evaluate(() => {
+      const selectors = ["canvas", "#belt", "#queue", "#total", "#status", "#undo", "#restart",
+        ...Array.from(document.querySelectorAll("#queue button:not([hidden])"), button => '[data-bin="' + button.dataset.bin + '"]')];
+      const overflow = [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight];
+      const clipped = selectors.filter(selector => {
+        const bounds = document.querySelector(selector).getBoundingClientRect();
+        return bounds.width <= 1 || bounds.height <= 1 || bounds.bottom > innerHeight + 1 ||
+          bounds.right > innerWidth + 1 || bounds.x < -1 || bounds.y < -1;
+      });
+      return { overflow: overflow.map(value => Math.max(value, 0)), clipped };
+    }), { overflow: [0, 0], clipped: [] });
 
     await wait("ready");
     await fit();
     if (shots) await mkdir(shots, { recursive: true });
+    await page.waitForFunction(() => Array.from(document.querySelectorAll("#queue img")).every(img => "loaded" in img.dataset));
+    assert.match(await page.locator(".room-art").evaluate(node => getComputedStyle(node).backgroundImage), /sugarworks-interior\.webp/);
+    assert.match(await page.locator(".conveyor").evaluate(node => getComputedStyle(node).backgroundImage), /conveyor\.webp/);
     await screenshot("portrait-initial");
     const original = await page.evaluate(() => {
       window.originalCanvas = document.querySelector("canvas");
       return window.originalCanvas.toDataURL();
     });
-    assert.equal(await page.locator("#queue button:not([hidden])").count(), 15);
+    assert.equal(await page.locator("#queue button:not([hidden])").count(), 17);
     // Canvas taps have no gameplay effect. The first pair of container taps overlap a live run.
     await page.locator("canvas").tap();
     assert.equal(await page.locator("main").getAttribute("data-state"), "ready");
-    await tap(4);
+    await tap(0);
     await page.waitForFunction(() => Number(document.querySelector("main").dataset.flight) > 0);
     await tap(2);
     assert.equal(await page.locator("main").getAttribute("data-active"), "2");
-    await page.waitForFunction(() => document.querySelector('[data-container="2"] progress').value > 0 &&
-      document.querySelector('[data-container="4"] progress').value > 0);
+    await page.waitForFunction(() => {
+      const bin = document.querySelector('[data-container="0"]');
+      return Number(bin.getAttribute("aria-valuenow")) > 0 && bin.querySelector("img").dataset.loaded === "";
+    });
     await screenshot("portrait-collecting");
+    await page.waitForFunction(() => {
+      const first = document.querySelector('[data-container="0"]');
+      const second = document.querySelector('[data-container="2"]');
+      return first.dataset.place === "leaving" && second.style.getPropertyValue("--position") === "0";
+    });
+    const advance = await page.locator('[data-container="2"]').evaluate(bin => getComputedStyle(bin).transitionDuration);
+    assert.notEqual(advance, "0s");
     await page.locator("#undo").tap();
-    assert.equal(await page.locator("main").getAttribute("data-active"), "1");
+    assert.equal(await page.locator('[data-bin="2"]').isVisible(), true);
     await page.locator("#undo").tap();
     assert.equal(await page.evaluate(() => document.querySelector("canvas") === window.originalCanvas), true);
     assert.equal(await page.locator("canvas").evaluate(canvas => canvas.toDataURL()), original);
@@ -96,7 +110,7 @@ async function check() {
       assert.notEqual(await page.locator("main").getAttribute("data-state"), "blocked");
     }
     await wait("won");
-    assert.match(await page.locator("#total").textContent(), /32,560 \/ 32,560/);
+    assert.equal(await page.locator("#total").evaluate(progress => progress.value), 100);
     assert.equal(await page.locator('[data-place="active"]').count(), 0);
     const times = await page.evaluate(() => window.collectFrameTimes());
     times.sort((a, b) => a - b);
@@ -109,11 +123,24 @@ async function check() {
     await wait("ready");
     await fit();
     await screenshot("landscape-initial");
-    await tap(4);
+    await tap(0);
     await page.waitForFunction(() => Number(document.querySelector("main").dataset.flight) > 0);
     await fit();
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, ""]);
     assert.deepEqual(errors, []);
+    // The view remains playable even if the room, belt or collection art fails to load.
+    const fallback = await browser.newPage({ viewport: { width: 820, height: 1180 }, hasTouch: true });
+    await fallback.route(/sugarworks-interior\.webp|conveyor\.webp|containers\/pink\//, request => request.abort());
+    await fallback.goto(route);
+    await fallback.locator('[data-bin="0"] img[data-missing]').waitFor({ state: "attached" });
+    assert.equal(await fallback.locator('[data-bin="0"] .fallback').isVisible(), true);
+    await fallback.locator('[data-bin="0"]').tap();
+    await fallback.waitForFunction(() => {
+      const bin = document.querySelector('[data-container="0"]');
+      return Number(bin.getAttribute("aria-valuenow")) > 0 && bin.querySelector("img").hasAttribute("data-missing");
+    });
+    assert.equal(await fallback.locator('[data-container="0"] .fallback').isVisible(), true);
+    await fallback.close();
     console.log(engine + " " + browser.version() + " · " + times.length + " active frame intervals · " +
       fps.toFixed(1) + " FPS average · " + p95.toFixed(1) + " ms p95 · " + times.at(-1).toFixed(1) + " ms max");
   } finally {
