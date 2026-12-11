@@ -63,7 +63,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const inputs=plan?.inputs||{},status=job?job.remaining?"Pressing now":"Waiting to unload":!j.auto?"Automatic production paused":j.run?"Manual batch in progress":duty.kind==="working"&&worker.reason?worker.label:duty.message;
   const showBlocker=!job&&j.auto&&!j.run&&next?.reason;
   const readyList=recipes.map(id=>{
-   const enabled=selected.includes(id),q=press.plan(farm,id),available=Object.entries(q.inputs).every(([crop,n])=>{
+   const q=press.plan(farm,id),available=Object.entries(q.inputs).every(([crop,n])=>{
     const intake=j.intake[crop]||0;
     return intake+(j.source==="market"?production.sum(production.availableMarket(farm,crop)):0)>=n;
    });
@@ -98,7 +98,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    </section>`;
  }
  function stockView(farm){
-  const j=farm.juicery,q=press.quote(farm,chosen),recipe=PRODUCTS[chosen];
+  const j=farm.juicery;
   const locationNames=farm.logistics.tier?{...names,"logistics-warehouse":"Dispatch warehouse"}:names;
   if(!Object.hasOwn(locationNames,source))source="market";
   const routes=["market","reserve",...(farm.logistics.tier?["logistics-warehouse"]:[]),...(source==="juice-finished"?[]:["juice-intake"])].filter(id=>id!==source);
@@ -108,23 +108,22 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!items.includes(stockId))stockId=items[0]||"";
   const transfer=stockId?production.transferQuote(farm,stockId,source,target,amount):{count:0,max:0,reason:"No eligible stock at this source."};
   const grade=id=>Object.entries(production.grades(farm,"juice-finished",id)).map(([grade,count])=>count+" "+grade).join(" · ");
-  return stats(farm)+`<div class="juice-card">
-   <h3>Quick transfers</h3>
-   ${button("bulk-send","Send finished stock to Market")}
-   ${button("bulk-refill","Refill enabled intake")}
-   ${button("bulk-contract","Move qualifying contract stock")}
-   ${button("bulk-excess","Send excess intake to Market")}
+  const rows=(stock,finished=false)=>Object.entries(stock).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([id,count])=>`<div class="juice-inventory-row" data-item="stock:${id}">${icon(id,32)}<div><strong>${html(production.product(id).name)}</strong>${finished?`<small>${html(grade(id))}</small>`:""}</div><b>${count.toLocaleString()}</b></div>`).join("");
+  return stats(farm)+`<div class="juice-stock-grid">
+   <section class="juice-card" data-item="fruit-intake"><div class="juice-section-head"><div><h3>Fruit intake</h3><small>Ingredients waiting to be pressed</small></div></div>
+    ${rows(j.intake)||"<p>No fruit in intake yet.</p>"}<div class="juice-actions">${button("bulk-refill","Refill for production")}${button("bulk-excess","Return excess to Market")}</div></section>
+   <section class="juice-card" data-item="bottling-rack"><div class="juice-section-head"><div><h3>Bottling rack</h3><small>Finished juice ready to deliver</small></div></div>
+    ${rows(j.finished,true)||"<p>No finished bottles waiting.</p>"}<div class="juice-actions">${button("bulk-send","Send all to Market",!total(j.finished))}${button("bulk-contract","Send contract stock")}${button("commerce","Commercial contracts")}</div></section>
    </div>
-   <div class="juice-card"><h3>Transfer stock</h3><p>Deliver field crates to Market using your farm transport first.</p>
+   <section class="juice-card" data-item="manual-transfer"><h3>Move a specific product</h3><p>Use farm transport to deliver field crates to Market first.</p>
    <div class="juice-form"><label>From <select data-input="source">${Object.entries(locationNames).map(([id,label])=>`<option value="${id}" ${source===id?"selected":""}>${label}</option>`).join("")}</select></label>
    <label>To <select data-input="target">${routes.map(id=>`<option value="${id}" ${target===id?"selected":""}>${locationNames[id]}</option>`).join("")}</select></label>
    <label>Product <select data-input="item">${items.map(id=>`<option value="${id}" ${stockId===id?"selected":""}>${production.product(id).name} · ${sourceStock[id]}</option>`).join("")||"<option>No stock here</option>"}</select></label>
    <label>Quantity <input type="number" min="1" max="${Math.max(1,transfer.max)}" inputmode="numeric" data-input="amount" value="${amount}"></label></div>
-   <p class="juice-blocker">${transfer.count?"Ready to move "+transfer.count+" · Maximum "+transfer.max:html(transfer.reason)}</p>
-   ${button("transfer","Move "+transfer.count,!transfer.count)} ${button("max","Move maximum ("+transfer.max+")",!transfer.max)}
-   </div><div class="juice-card"><h3>Finished bottles</h3>${Object.keys(j.finished).map(id=>`<p>${icon(id)} <b>${PRODUCTS[id].name}</b> · ${grade(id)}</p>`).join("")||"<p>No bottles waiting.</p>"}
-   ${button("commerce","Commercial contracts")}</div>
-   ${q?.input?.missing&&recipe?`<small>${recipe.name} needs more ${rules.CROPS[q.input.missing].name.toLowerCase()}.</small>`:""}`;
+   <p class="${transfer.count?"":"juice-blocker"}">${transfer.count?"Ready to move "+transfer.count+" · Maximum "+transfer.max:html(transfer.reason)}</p>
+   <div class="juice-actions">${button("transfer","Move "+transfer.count,!transfer.count)} ${button("max","Move maximum ("+transfer.max+")",!transfer.max)}</div>
+   </section>`;
+
  }
  function floor(farm){
   const j=farm.juicery,choices=press.unlocked(farm),q=press.quoteArtisan(farm,chosen,mode,second),recipe=PRODUCTS[chosen];
