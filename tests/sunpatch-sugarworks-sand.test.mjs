@@ -104,6 +104,20 @@ test("container capacities are enforced during transit and full containers depar
   assert.equal(puzzle.status, "won");
 });
 
+test("two active containers of the same color reserve independent space during one extraction step", () => {
+  const puzzle = fixture(["11122"], [[1, 1], [1, 2], [2, 2]]);
+  assert.ok(puzzle.activate(0));
+  assert.ok(puzzle.activate(1));
+  puzzle.step();
+  assert.deepEqual([...puzzle.reserved], [1, 2, 0]);
+  assert.deepEqual([...puzzle.filled], [0, 0, 0]);
+  assert.equal(board(puzzle), "00022");
+  conserved(puzzle);
+  advanceToRest(puzzle);
+  assert.deepEqual([...puzzle.filled], [1, 2, 0]);
+  assert.deepEqual(puzzle.belt, []);
+});
+
 test("incompatible capacity cannot create an unfillable residual", () => {
   assert.throws(() => fixture(["122"], [[1, 2], [2, 1]]), /match the artwork by color/);
 });

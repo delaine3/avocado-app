@@ -15,7 +15,8 @@ function run(level) {
   const { width, height, palette } = level;
   const puzzle = new SandPuzzle(level);
   const canvas = document.querySelector("canvas");
-  const context = canvas.getContext("2d", { alpha: false });
+  // Keep this small pixel buffer CPU-backed to avoid synchronizing GPU uploads each frame.
+  const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
   if (!context) throw new Error("This browser could not start Canvas.");
   const chute = 12;
   canvas.width = width;
