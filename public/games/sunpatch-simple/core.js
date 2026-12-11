@@ -96,7 +96,8 @@ const PLANTERS=[
  {name:"Kofi",hirePrice:4700,dailyWage:315,unlockAt:39},
  {name:"Noa",hirePrice:6500,dailyWage:370,unlockAt:45}
 ];
-const PLANTER_CROP_LIMIT=3;
+const PLANTER_BASE_CROPS=3,PLANTER_CROP_LIMIT=6;
+const PLANTER_SLOT_PRICES=[500,1000,2000];
 const CRATE_TIERS=[
  {capacity:12,price:0},
  {capacity:24,price:140},
@@ -181,7 +182,7 @@ function initial(){
  return {version:SAVE_VERSION,coins:START_COINS,seeds:START_SEEDS,unlocked:1,carrier:0,ownedCarriers:[0],trailers:0,
   carried:0,loaded:0,carriedByCrop:{},loadedByCrop:{},rescueUsed:false,cropAccess:{},
   fieldWorkers:FIELDS.map(emptyWorker),crates:FIELDS.map(emptyCrate),
-  planters:FIELDS.map(emptyPlanter),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
+  planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
   farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), relief:FIELDS.map(emptyWorker),
@@ -515,12 +516,16 @@ function normalize(raw,now=Date.now(),onStage){
    s.cultivation[field]=finite(raw.cultivation?.[field],0,CULTIVATION.length-1,0);
    if(s.cultivation[field]>=2&&Object.hasOwn(SPECIALTIES,raw.specialties?.[field]))s.specialties[field]=raw.specialties[field];
    const saved=raw.planters?.[field];
+   // Existing paid specializations retain their usable capacity, up to the new maximum.
+   const oldCategory=saved?.hired&&saved.category===true?categoryCrops(s,field).filter(id=>!Array.isArray(saved.excluded)||!saved.excluded.includes(id)).length:0;
+   const legacyCapacity=Math.min(PLANTER_CROP_LIMIT,Math.max(PLANTER_BASE_CROPS,oldCategory));
+   s.planterSlots[field]=finite(raw.planterSlots?.[field],PLANTER_BASE_CROPS,PLANTER_CROP_LIMIT,legacyCapacity);
    if(saved?.hired!==true||planterStatus(s,field,now)==="locked"){
     if(previousVersion>=20&&saved?.category===true&&SPECIALTIES[s.specialties[field]].crops.length)
      s.planters[field].category=true;
     continue;
    }
-   const crops=normalizeAssignedCrops(s,Array.isArray(saved.crops)?saved.crops.map(canonicalCrop):saved.crops);
+   const crops=normalizeAssignedCrops(s,Array.isArray(saved.crops)?saved.crops.map(canonicalCrop):saved.crops).slice(0,planterCapacity(s,field));
    const category=previousVersion>=20&&saved.category===true&&SPECIALTIES[s.specialties[field]].crops.length>0;
    const excluded=category&&Array.isArray(saved.excluded)?[...new Set(saved.excluded.filter(id=>SPECIALTIES[s.specialties[field]].crops.includes(id)))]:[];
    s.planters[field]={...normalizeWorker(saved),crops,cursor:finite(saved.cursor,0,category?CROP_IDS.length-1:crops.length-1,0),bedCursor:finite(saved.bedCursor,0,STARTER_TOTAL-1,0),...(category?{category,excluded}:{})};
@@ -754,7 +759,7 @@ function hirePlanter(s,field,now=s.dayClock){
  recordCoins(s,-hirePrice);recordCoins(s,-dailyWage,"wages",now);
  s.planters[field]={...emptyPlanter(),hired:true,paidUntil:dayEnd(now),...(s.planters[field].category||["vegetables","soft","orchard"].includes(s.specialties[field])?{category:true,excluded:[]}:{})};
  operations.startEmployment(s,"planter"+":"+field);
- return {ok:true,action:"hirePlanter",field,spent:cost,message:operations.employeeName(s,"planter:"+field,name)+" hired. Assign up to three crops."};
+ return {ok:true,action:"hirePlanter",field,spent:cost,message:operations.employeeName(s,"planter:"+field,name)+" hired. Assign up to "+planterCapacity(s,field)+" crops."};
 }
 function dismissPlanter(s,field){
  if(!fieldOpened(s,field)||!s.planters[field].hired)return {ok:false,message:"There is no planter to dismiss here."};
@@ -765,12 +770,28 @@ function dismissPlanter(s,field){
 function normalizeAssignedCrops(s,raw){
  return Array.isArray(raw)?[...new Set(raw.filter(crop=>hasCrop(s,crop)))].slice(0,PLANTER_CROP_LIMIT):[];
 }
+function planterCapacity(s,field){
+ return finite(s.planterSlots?.[field],PLANTER_BASE_CROPS,PLANTER_CROP_LIMIT,PLANTER_BASE_CROPS);
+}
+function planterSlotQuote(s,field){
+ const capacity=planterCapacity(s,field),price=PLANTER_SLOT_PRICES[capacity-PLANTER_BASE_CROPS];
+ if(price===undefined)return null;
+ return {...affordability(s,price,!fieldOpened(s,field)||!s.planters[field]?.hired?["Hire a planter first"]:[]),capacity,next:capacity+1,price};
+}
+function buyPlanterSlot(s,field){
+ const q=planterSlotQuote(s,field);
+ if(!q)return {ok:false,message:"All six crop slots are unlocked."};
+ if(!q.ok)return {ok:false,message:q.blockers.join(" · ")||q.shortfall+" gold short for this crop slot."};
+ recordCoins(s,-q.price,"expenses",{label:FIELDS[field].shortName+" · Planter crop slot "+q.next});
+ (s.planterSlots??=FIELDS.map(()=>PLANTER_BASE_CROPS))[field]=q.next;
+ return {ok:true,action:"buyPlanterSlot",field,spent:q.price,message:"Crop slot "+q.next+" unlocked."};
+}
 function categoryCrops(s,field){
  return SPECIALTIES[s.specialties[field]].crops.filter(id=>hasCrop(s,id));
 }
 function fieldPlan(s,field){
  const worker=s.planters[field];
- return worker?.hired?worker.category?categoryCrops(s,field).filter(id=>!worker.excluded?.includes(id)):worker.crops:[];
+ return worker?.hired?(worker.category?categoryCrops(s,field).filter(id=>!worker.excluded?.includes(id)):worker.crops).slice(0,planterCapacity(s,field)):[];
 }
 function useCropCategory(s,field,enabled=true){
  const worker=s.planters[field];
@@ -781,6 +802,7 @@ function useCropCategory(s,field,enabled=true){
 function assignPlanter(s,field,assignments){
  if(!fieldOpened(s,field)||!s.planters[field].hired)return {ok:false,message:"Hire a planter for this field first."};
  const worker=s.planters[field];
+ if(!Array.isArray(assignments)||assignments.length>planterCapacity(s,field))return {ok:false,message:"Unlock another crop slot or choose up to "+planterCapacity(s,field)+" crops."};
  if(worker.category){
   const available=categoryCrops(s,field);
   if(!Array.isArray(assignments)||new Set(assignments).size!==assignments.length||assignments.some(id=>!available.includes(id)))
@@ -790,7 +812,7 @@ function assignPlanter(s,field,assignments){
  }
  const crops=normalizeAssignedCrops(s,assignments);
  if(!Array.isArray(assignments)||crops.length!==assignments.length){
-  return {ok:false,message:"Choose up to three different crops you have unlocked."};
+  return {ok:false,message:"Choose up to "+planterCapacity(s,field)+" different crops you have unlocked."};
  }
  s.planters[field].crops=crops;
  s.planters[field].cursor=0;
@@ -1289,7 +1311,7 @@ function facing(dx,dy,old="front"){
 const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationIrrigation,cultivationBlockers,improveCultivation,specialize,affordability,harvestThroughput,cropYield,cropPreview,previewCrops,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,HAULER,CRATE_TIERS,fieldOpened,
  IRRIGATION,wateringMode,irrigationTier,nextIrrigation,canUpgradeIrrigation,upgradeIrrigation,plantingEligibility,
- PLANTERS,PLANTER_CROP_LIMIT,fieldPlan,categoryCrops,useCropCategory,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,
+ PLANTERS,PLANTER_CROP_LIMIT,planterCapacity,planterSlotQuote,buyPlanterSlot,fieldPlan,categoryCrops,useCropCategory,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,
  TRAILERS,nextTrailer,canBuyTrailer,buyTrailer,
  canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
  performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
