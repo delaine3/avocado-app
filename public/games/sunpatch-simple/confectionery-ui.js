@@ -5,7 +5,6 @@ const {W,H,LAUNCH,RADII,FAMILIES,IDS,COLLECTIONS,BATCH_SIZE}=spec;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=root.SunpatchConfectioneryArt;
 const make=(tag,className="",text="")=>Object.assign(document.createElement(tag),{className,textContent:text});
-const money=new Intl.NumberFormat();
 function icon(assets,id,level=0){
  const el=make("img","confection-icon");
  const data=assets.sprites[id][level];
@@ -17,7 +16,6 @@ function icon(assets,id,level=0){
 function mount({host,getFarm,onChange}){
  host.innerHTML=`
   <div class="confection-workbench">
-   <aside class="confection-orders" aria-label="Tasting orders"></aside>
    <div class="confection-play">
     <img class="confection-board-art" alt="" draggable="false">
     <canvas aria-label="Sliding merge table. Tap to aim. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
@@ -41,7 +39,7 @@ function mount({host,getFarm,onChange}){
   </div>`;
  const find=selector=>host.querySelector(selector);
  const canvas=find("canvas"),ctx=canvas.getContext("2d"),notice=find("[role=status]"),collection=find("[data-collection]");
- const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients"),orders=find(".confection-orders");
+ const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients");
  const next=find(".confection-next"),prepare=find("[data-prepare]"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
@@ -108,10 +106,10 @@ function mount({host,getFarm,onChange}){
  function refresh(){
   if(!assets)return;
   const farm=getFarm(),state=game.state(farm),b=game.board(farm),id=game.family(farm),count=game.remaining(farm,id);
-  const ids=COLLECTIONS[state.selected].ids,tickets=ids.map(k=>game.order(farm,k));
+  const ids=COLLECTIONS[state.selected].ids;
   const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key)]);
   const blocker=count?game.ready(farm,id):game.batchBlock(farm,id);
-  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),tickets,parts,blocker,pack]);
+  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack]);
   if(key===lastUI)return;
   lastUI=key;redraw=true;
   const focused=document.activeElement?.dataset.recipe;
@@ -125,25 +123,6 @@ function mount({host,getFarm,onChange}){
    return btn;
   }));
   if(focused)recipes.querySelector(`[data-recipe="${focused}"]`)?.focus({preventScroll:true});
-  orders.replaceChildren(...ids.map((k,i)=>{
-   const t=tickets[i],advanced=t.best>=t.stage,label=FAMILIES[k].name;
-   const el=make("article","confection-order");
-   el.setAttribute("aria-label",`${label} tasting order${t.completed?": "+t.completed+" filled":""}`);
-   el.classList.toggle("confection-order-complete",sparks.some(e=>e.family===k&&e.bonus));
-   const sweet=icon(assets,k,t.stage),line=make("strong","",label);
-   const customer=make("img","confection-customer");
-   customer.alt="";customer.src=art.path+`optional-ui-reference/customer-0${i+1}.webp`;
-   const terms=make("span","confection-order-count",`${t.count}/${t.target}`);
-   const milestone=make("small","confection-milestone",advanced?"Showcase made":"Make "+assets.sprites[k][t.stage].label);
-   const meter=make("progress");meter.value=t.count;meter.max=t.target;meter.setAttribute("aria-label",label+" order progress");
-   const reward=make("span","confection-reward",money.format(t.reward));
-   reward.prepend(root.SunpatchEstateArt.icon("gold",16));
-   reward.setAttribute("aria-label",`${t.reward} gold`);
-   const orderArt=make("div","confection-order-art");
-   orderArt.append(sweet,terms);
-   el.append(customer,line,orderArt,milestone,meter,reward);
-   return el;
-  }));
   next.replaceChildren(icon(assets,id),make("span","",count?`Next · ${count} ready`:"Next batch"),make("strong","",assets.sprites[id][0].label));
   ingredients.replaceChildren(...parts.map(([key,need,have])=>{
    const name=rules.production.product(key)?.name||key;
@@ -254,7 +233,6 @@ function mount({host,getFarm,onChange}){
    acc-=1/60;
   }
   sparks=sparks.filter(s=>(s.life-=elapsed)>0);
-  if(animated&&!sparks.length)orders.querySelectorAll(".confection-order-complete").forEach(el=>el.classList.remove("confection-order-complete"));
   if(moving)dirty=true;
   if(dirty&&now-lastSave>=900){lastSave=now;save();}
   if(now-lastRefresh>=220){lastRefresh=now;refresh();}

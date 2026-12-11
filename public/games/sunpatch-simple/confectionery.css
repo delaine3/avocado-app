@@ -63,7 +63,7 @@
 .confectionery-table {flex:1;min-height:0;min-width:0;color:#512b1b;}
 .confection-workbench {
  block-size:100%;min-height:0;display:grid;
- grid-template:"orders orders" auto "play play" minmax(0,1fr) "tray launcher" auto "receipts receipts" auto /
+ grid-template:"play play" minmax(0,1fr) "tray launcher" auto "receipts receipts" auto /
   minmax(0,1fr) minmax(0,1fr);
  gap:3px 8px;align-items:center;padding:0 3px 4px;
 }
@@ -81,28 +81,6 @@
 .confectionery-playing :is(button,select,canvas):focus-visible {outline:3px solid #713013;outline-offset:2px;}
 .confection-play canvas:focus-visible {outline-offset:-5px;}
 .confection-icon {display:block;flex:none;object-fit:contain;object-position:center;width:36px;height:36px;pointer-events:none;}
-.confection-orders {
- grid-area:orders;justify-self:center;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;
- width:min(88%,640px);padding-top:16px;
-}
-.confection-order {
- position:relative;display:grid;justify-items:center;text-align:center;min-width:0;
- padding:10px 8px 0;background:url("sprites/confectionery-v3/optional-ui-reference/order-ticket-empty.webp") center/105% 174%;
- font-size:clamp(.59rem,1.8vw,.82rem);line-height:1.08;
-}
-.confection-order > strong {padding-inline:12px 4px;color:#5e2d15;min-width:0;}
-.confection-customer {position:absolute;top:-19px;left:-12px;width:clamp(24px,4.5vw,47px);height:auto;filter:drop-shadow(0 2px 2px #6a3b3060);}
-.confection-order-art {display:flex;align-items:center;gap:4px;justify-content:center;font-weight:800;}
-.confection-order .confection-icon {width:clamp(26px,6.3vh,57px);height:clamp(26px,6.3vh,57px);}
-.confection-milestone {color:#643b23;font-weight:700;padding-inline:4px;}
-.confection-order progress {width:55%;height:5px;accent-color:#8a641c;margin:2px 0;}
-.confection-reward {
- display:flex;align-items:center;gap:3px;transform:translateY(3px);
- background:#ffd461;border:1px solid #d18d34;border-radius:8px;padding:2px 7px;
- color:#5a2a11;font-weight:800;box-shadow:0 2px 4px #7440285c;
-}
-.confection-reward img {inline-size:14px;block-size:14px;}
-.confection-order-complete .confection-reward {background:#e4f195;}
 .confection-tray,.confection-launcher {display:flex;align-items:center;gap:5px;min-width:0;justify-content:center;flex-wrap:wrap;}
 .confection-tray {grid-area:tray;}
 .confection-launcher {grid-area:launcher;}
@@ -149,14 +127,8 @@
 .confection-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .confectionery-table [hidden] {display:none!important;}
 @media (max-width:630px) {
- .confection-workbench {grid-template:"orders" auto "play" minmax(0,1fr) "tray" auto "launcher" auto "receipts" auto / minmax(0,1fr);}
- .confection-orders {width:94%;gap:3px;}
- .confection-order > strong {padding-inline:2px;}
- .confection-customer {left:-4px;}
+ .confection-workbench {grid-template:"play" minmax(0,1fr) "tray" auto "launcher" auto "receipts" auto / minmax(0,1fr);}
 }
 @media (max-height:530px) and (orientation:landscape) {
- .confection-order .confection-icon {height:25px;}
- .confection-customer {width:28px;}
- .confection-order .confection-milestone {display:none;}
  .confection-play {width:min(85%,calc(100dvh * 1.45));}
 }
