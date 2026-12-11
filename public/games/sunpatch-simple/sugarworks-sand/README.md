@@ -12,7 +12,7 @@ The single Crescent Moon level uses 32,560 grains in seven collection colors. Th
 
 The prototype never starts the farm engine or connects to accounts, production or saves. The board lives in memory until reload or closure. The simulation uses a fixed 72 Hz step with a capped per-frame workload. The display paints one Canvas pixel per grain and runs only while the sand is moving. The floor spans the chamber, and the prototype uses discrete gravity and throughput rather than continuous momentum or a mechanical chute model.
 
-To resample at a different development resolution, run `node scripts/sunpatch-sand-level.mjs WIDTH` (173–272 columns, default 220) from the repository root. The generator uses the repository's Sharp install. It scales container capacities by color; recheck solvability if changing the resolution. The tested release board is 220 × 148.
+To resample at a different development resolution, run `node scripts/sunpatch-sand-level.mjs WIDTH` (173–272 columns, default 220) from the repository root. The generator uses the repository's Sharp install. It scales container capacities by color. Recheck solvability after changing the resolution. The tested release board is 220 × 148.
 
 ```sh
 node --test --test-isolation=none tests/sunpatch-sugarworks-sand.test.mjs tests/sunpatch-sugarworks.test.cjs
