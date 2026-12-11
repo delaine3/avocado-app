@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "../../lib/supabase-server";
 import { redirect } from "next/navigation";
 import { validateWeatherArea } from "../../lib/validateWeatherArea";
 import { buildPlantOriginNotes, originQuestions } from "../../lib/plant-origin";
+import { containerIsSoil, containerIsWater, plantPlacement } from "../../lib/plant-placement";
 import { bulkActions, isCareGroup, isValidBulkDate, parseBulkPlantIds, type BulkPlant } from "../../lib/bulk-care";
 export type ActionResult = {
   ok: boolean;
@@ -204,16 +205,7 @@ export async function updateCareLog(
   }
 
   if (actionType === "repotted" && containerType) {
-    const { error: plantUpdateError } = await supabase
-      .from("plants")
-      .update({
-        container_type: containerType,
-        in_soil: containerIsSoil(containerType),
-        weather_exposed: false,
-        weather_location_id: null,
-        weather_tracking_started_on: null,
-      })
-      .eq("id", plantId).eq("user_id", user.id);
+    const plantUpdateError = await repotPlant(supabase, user.id, plantId, containerType);
 
     if (plantUpdateError) {
       revalidatePath(`/plants/${plantId}`);
@@ -237,8 +229,8 @@ export async function updatePlant(
   const plantId = formData.get("plant_id")?.toString();
   const name = formData.get("name")?.toString().trim();
   const startedAt = formData.get("started_at")?.toString() || null;
-  const stage = formData.get("stage")?.toString().trim() || null;
-  const location = formData.get("location")?.toString().trim() || null;
+  const requestedStage = formData.get("stage")?.toString().trim() || null;
+  const requestedLocation = formData.get("location")?.toString().trim() || null;
   const containerType =
     formData.get("container_type")?.toString().trim() || null;
   const existingNotes = formData.get("notes")?.toString().trim() || "";
@@ -279,11 +271,12 @@ export async function updatePlant(
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { ok: false, message: "Please sign in." };
   const { data: current, error: currentError } = await supabase.from("plants")
-    .select("in_soil,weather_exposed,weather_location_id,weather_tracking_started_on")
+    .select("in_soil,weather_exposed,weather_location_id,weather_tracking_started_on,stage,location,container_type")
     .eq("id", Number(plantId)).eq("user_id", user.id).maybeSingle();
   if (currentError || !current) return { ok: false, message: "Plant not found." };
 
   const keepWeather = inSoil && weatherExposed;
+  const { stage, location } = plantPlacement({ in_soil: inSoil, weather_exposed: keepWeather, container_type: containerType, stage: requestedStage, location: requestedLocation }, current);
   const requestedArea = formData.get("weather_location_id");
   const area = await validateWeatherArea(supabase, user.id, keepWeather,
     requestedArea ?? (current.weather_location_id === null ? null : String(current.weather_location_id)));
@@ -349,14 +342,22 @@ export async function updatePlant(
 
   return { ok: true, message: photos.length ? "Plant updated with new photos." : "Plant updated." };
 }
-function containerIsSoil(containerType: string | null) {
-  if (!containerType) return false;
-  return ["pot", "grow_bag", "outdoor_ground", "small_pot", "medium_pot",
-    "large_pot", "terracotta_pot", "ceramic_pot", "plastic_pot", "planter_box"].includes(containerType);
-}
-
-function containerIsWater(containerType: string | null) {
-  return ["water_glass", "water_jar", "glass_vase"].includes(containerType ?? "");
+async function repotPlant(supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>, userId: string, plantId: number, containerType: string) {
+  const { data: current, error } = await supabase.from("plants")
+    .select("in_soil,weather_exposed,weather_location_id,weather_tracking_started_on,stage,location,container_type")
+    .eq("id", plantId).eq("user_id", userId).maybeSingle();
+  if (error || !current) return { message: error?.message ?? "Plant not found." };
+  const inSoil = containerIsSoil(containerType);
+  const keepWeather = inSoil && containerType === "outdoor_ground";
+  const area = await validateWeatherArea(supabase, userId, keepWeather, current.weather_location_id == null ? null : String(current.weather_location_id));
+  const exposed = keepWeather && !area.error && area.id !== null;
+  const placement = plantPlacement({ ...current, in_soil: inSoil, weather_exposed: exposed, container_type: containerType }, current);
+  const { error: updateError } = await supabase.from("plants").update({
+    ...placement, container_type: containerType, in_soil: inSoil,
+    weather_exposed: exposed, weather_location_id: exposed ? area.id : null,
+    weather_tracking_started_on: exposed ? (current.weather_tracking_started_on ?? new Date().toISOString().slice(0, 10)) : null,
+  }).eq("id", plantId).eq("user_id", userId);
+  return updateError;
 }
 
 // Fetch the complete owned plant list on demand, independent of dashboard pagination.
@@ -540,24 +541,7 @@ export async function createCareLog(
   }
 
   if (actionType === "repotted" && containerType) {
-    const plantUpdatePayload: {
-      container_type: string;
-      in_soil: boolean;
-      weather_exposed: boolean;
-      weather_location_id: null;
-      weather_tracking_started_on: null;
-    } = {
-      container_type: containerType,
-      in_soil: containerIsSoil(containerType),
-      weather_exposed: false,
-      weather_location_id: null,
-      weather_tracking_started_on: null,
-    };
-
-    const { error: plantUpdateError } = await supabase
-      .from("plants")
-      .update(plantUpdatePayload)
-      .eq("id", Number(plantId)).eq("user_id", user.id);
+    const plantUpdateError = await repotPlant(supabase, user.id, Number(plantId), containerType);
 
     if (plantUpdateError) {
       return { ok: false, message: plantUpdateError.message };
