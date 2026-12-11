@@ -2,11 +2,13 @@
 (function(root){
 "use strict";
 const catalog=root.SunpatchJuicery;
-const SITE={x:1792,y:414,left:1648,right:1977,top:228,bottom:461};
-const WIDTHS=[0,202,231,246,255];
-const DOOR={x:SITE.x-53,y:SITE.y+11};
-const LOADING={x:SITE.x+104,y:SITE.y+23};
-const CREW={x:SITE.x-105,y:SITE.y+19};
+// Move west of the bakery and toward the existing Honeybrook path.
+const SITE={x:1638,y:478,left:1468,right:1854,top:158,bottom:530};
+const WIDTHS=[0,252,288,308,320];
+const ANNEX_OFFSET=130;
+const DOOR={x:SITE.x-65,y:SITE.y+11};
+const LOADING={x:SITE.x+130,y:SITE.y+23};
+const CREW={x:SITE.x-125,y:SITE.y+19};
 function preload(scene){
  scene.load.image("juicery-annex","/games/sunpatch-simple/sprites/juicery-annex.webp");
  scene.load.image("juicery-building","/games/sunpatch-simple/sprites/juicery-building.webp");
@@ -117,14 +119,18 @@ function create(scene){
  const yard=scene.add.graphics().setDepth(-25),status=scene.add.graphics().setDepth(SITE.y+3);
  const mainArt=scene.textures.exists("juicery-building"),annexArt=scene.textures.exists("juicery-annex");
  const building=scene.add.image(SITE.x,SITE.y,mainArt?"juicery-building":"estateArt",mainArt?undefined:"creamery").setOrigin(.5,1).setDepth(SITE.y).setVisible(false);
- const annex=scene.add.image(SITE.x+105,SITE.y-11,"juicery-annex").setOrigin(.5,1).setDepth(SITE.y-1).setVisible(false);
+ const annex=scene.add.image(SITE.x+ANNEX_OFFSET,SITE.y-11,"juicery-annex").setOrigin(.5,1).setDepth(SITE.y-1).setVisible(false);
  const title=scene.add.text(SITE.x,SITE.y+4,"",{
   fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"14px",color:"#fff6d8",stroke:"#30412d",strokeThickness:4
  }).setOrigin(.5,0).setDepth(SITE.y+2);
  let lastTier=-1,lastActive=null,lastFrame=0;
  function paint(level){
   const {x,y}=SITE,width=WIDTHS[level]||208;
-  yard.clear().fillStyle(0x51694b,.22).fillEllipse(x,y-1,width+12,35);
+  yard.clear();
+  // Join the enlarged forecourt to the existing east field lane.
+  yard.fillStyle(0xc6ac77,.9).fillRoundedRect(x-25,y+27,50,58,17);
+  yard.fillStyle(0xe6c995).fillRoundedRect(x-20,y+28,40,55,15);
+  yard.fillStyle(0x51694b,.22).fillEllipse(x,y-1,width+12,35);
   yard.fillStyle(0xad9370,.95).fillRoundedRect(x-width*.5,y-11,width,49,11);
   yard.fillStyle(0xd7c39e).fillRoundedRect(x-width*.5+3,y-10,width-6,44,9);
   for(let i=0;i<Math.floor(width/24);i++){
@@ -134,7 +140,7 @@ function create(scene){
   yard.fillStyle(0xe7daba).fillRoundedRect(DOOR.x-15,y+1,32,26,4);
   yard.fillStyle(0xbb9b71).fillRoundedRect(LOADING.x-21,LOADING.y-10,42,21,5);
   yard.fillStyle(0xb49f76).fillRoundedRect(CREW.x-18,CREW.y-10,35,20,4);
-  if(level>=3)yard.fillStyle(0xceba91).fillRoundedRect(x+62,y-14,level===4?122:99,50,8);
+  if(level>=3)yard.fillStyle(0xceba91).fillRoundedRect(x+80,y-14,level===4?140:115,50,8);
   if(level>=2)yard.fillStyle(0xe8d1a0).fillRoundedRect(x+42,y+34,91,8,4);
   if(level>=3){
    for(let i=0;i<level;i++){
@@ -143,9 +149,9 @@ function create(scene){
    }
   }
   building.setVisible(Boolean(level));
-  if(level)building.setScale(width/building.width);
+  if(level){const scale=width/building.width;building.setScale(scale,scale);}
   annex.setVisible(annexArt&&level>=3);
-  if(level>=3)annex.setScale((level===4?156:128)/annex.width);
+  if(level>=3){const scale=(level===4?180:148)/annex.width;annex.setScale(scale,scale);}
   title.setText(level?["","Juice Shed","Sunpatch Juicery","Bottling Hall","Cold Press Works"][level]:"Juicery site");
  }
  return {
@@ -173,7 +179,7 @@ function create(scene){
   blocked(farm,x,y){
    const width=WIDTHS[farm.juicery.tier];
    const main=width>0&&Math.abs(x-SITE.x)<width*.47&&y>SITE.y-41&&y<SITE.y-2;
-   const wing=farm.juicery.tier>=3&&x>SITE.x+100&&x<SITE.x+(farm.juicery.tier===4?177:163)&&y>SITE.y-44&&y<SITE.y-12;
+   const wing=farm.juicery.tier>=3&&x>SITE.x+ANNEX_OFFSET-22&&x<SITE.x+(farm.juicery.tier===4?212:194)&&y>SITE.y-44&&y<SITE.y-12;
    return main||wing;
   }
  };
