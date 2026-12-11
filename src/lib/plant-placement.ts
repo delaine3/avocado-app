@@ -18,13 +18,14 @@ type Placement = {
 };
 
 function isOutdoor(plant: Placement) {
-  return plant.in_soil && (plant.weather_exposed === true || plant.container_type === "outdoor_ground" || plant.stage === "outdoor");
+  return plant.in_soil && (plant.weather_exposed === true || plant.container_type === "outdoor_ground");
 }
 
 export function plantPlacement(next: Placement, previous?: Placement) {
   const location = next.location?.trim() || null;
   const outdoor = isOutdoor(next);
-  if (outdoor && (!previous || !isOutdoor(previous))) {
+  const outdoorStageSelected = next.in_soil && next.stage === "outdoor" && previous?.stage !== "outdoor";
+  if ((outdoor && (!previous || !isOutdoor(previous))) || (outdoorStageSelected && (!previous || !isOutdoor(previous)))) {
     // An unchanged indoor label is stale; a different, explicitly entered
     // location is allowed. Never use the generic Outside placeholder.
     return {
