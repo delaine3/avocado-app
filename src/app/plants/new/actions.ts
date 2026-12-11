@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "../../../lib/supabase-server";
 import type { ActionResult } from "../../actions/plant-actions";
 import { validateWeatherArea } from "../../../lib/validateWeatherArea";
 import { buildPlantOriginNotes, originQuestions } from "../../../lib/plant-origin";
+import { containerIsSoil, containerIsWater, plantPlacement } from "../../../lib/plant-placement";
 
 export async function createChildPlant(
   _prevState: ActionResult | null,
@@ -24,14 +25,15 @@ export async function createChildPlant(
   const parentPlantId = formData.get("parent_plant_id")?.toString();
   const name = formData.get("name")?.toString().trim();
   const startedAt = formData.get("started_at")?.toString() || null;
-  const stage = formData.get("stage")?.toString().trim();
-  const location = formData.get("location")?.toString().trim() || (formData.get("is_outside") === "on" ? "Outside" : null);
+  const requestedStage = formData.get("stage")?.toString().trim() || null;
+  const requestedLocation = formData.get("location")?.toString().trim() || null;
   const containerType =
     formData.get("container_type")?.toString().trim() || null;
   const notes = formData.get("notes")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
-  const inSoil = formData.get("in_soil") === "on";
+  const inSoil = !containerIsWater(containerType) && (containerIsSoil(containerType) || formData.get("is_outside") === "on" || formData.get("in_soil") === "on");
   const weatherExposed = inSoil && (formData.get("weather_exposed") === "on" || formData.get("is_outside") === "on");
+  const { stage, location } = plantPlacement({ in_soil: inSoil, weather_exposed: weatherExposed, container_type: containerType, stage: requestedStage, location: requestedLocation });
   const area = await validateWeatherArea(supabase, user.id, weatherExposed, formData.get("weather_location_id"));
   if (area.error) return { ok: false, message: area.error };
 
@@ -96,13 +98,13 @@ export async function createPlant(
 
   const name = formData.get("name")?.toString().trim();
   const startedAt = formData.get("started_at")?.toString() || null;
-  const stage = formData.get("stage")?.toString().trim();
-  const location = formData.get("location")?.toString().trim() || (formData.get("is_outside") === "on" ? "Outside" : null);
+  const requestedStage = formData.get("stage")?.toString().trim() || null;
+  const requestedLocation = formData.get("location")?.toString().trim() || null;
   const containerType = formData.get("container_type")?.toString().trim() || null;
   const isPrivate = formData.get("is_private") === "on";
-  const inSoil = formData.get("is_outside") === "on" || ["pot", "grow_bag", "outdoor_ground"].includes(containerType ?? "")
-    ? true : containerType === "water_glass" ? false : formData.get("in_soil") === "on";
+  const inSoil = !containerIsWater(containerType) && (containerIsSoil(containerType) || formData.get("is_outside") === "on" || formData.get("in_soil") === "on");
   const weatherExposed = inSoil && (formData.get("weather_exposed") === "on" || formData.get("is_outside") === "on");
+  const { stage, location } = plantPlacement({ in_soil: inSoil, weather_exposed: weatherExposed, container_type: containerType, stage: requestedStage, location: requestedLocation });
   const area = await validateWeatherArea(supabase, user.id, weatherExposed, formData.get("weather_location_id"));
   if (area.error) return { ok: false, message: area.error };
   if (!name) return { ok: false, message: "Plant name is required." };
