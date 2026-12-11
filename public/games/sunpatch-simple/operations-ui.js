@@ -831,7 +831,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       `<option ${name===place?"selected":""}>${safe(name)}</option>`).join("")}</select></label>
     <label>Shift <select data-coverage-shift data-input="shift"><option value="">All shifts</option>${ops.SHIFTS.map((shift,index)=>
       `<option value="${index}" ${coverageShift===String(index)?"selected":""}>${shift.name}</option>`).join("")}</select></label>
-    <label><input type="checkbox" data-coverage-missing data-input="missing" ${coverageMissing?"checked":""}> Uncovered only</label>
+    <label><input type="checkbox" data-coverage-missing data-input="missing" ${coverageMissing?"checked":""}> Uncovered only · resolve in list</label>
     ${button("alert","reliefPool","Relief pool",false,"secondary")}
    </div>
    ${preferredRelief?`<small>Reviewing shifts for ${safe(ops.employeeName(farm,preferredRelief))}. Choose a gap to check eligibility.</small>${button("relief-reset","","Clear worker focus",false,"secondary")}`:""}
@@ -1589,8 +1589,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(event.target.matches("[data-coverage-place],[data-coverage-shift],[data-coverage-missing],[data-coverage-day]")){
    if(event.target.matches("[data-coverage-place]")){coveragePlace=event.target.value;target="";}
    if(event.target.matches("[data-coverage-shift]"))coverageShift=event.target.value;
-   if(event.target.matches("[data-coverage-missing]"))coverageMissing=event.target.checked;
-   if(event.target.matches("[data-coverage-day]"))coverageDayOffset=Number(event.target.value);
+   if(event.target.matches("[data-coverage-missing]")){coverageMissing=event.target.checked;selectedShift="";}
+   if(event.target.matches("[data-coverage-day]")){coverageDayOffset=Number(event.target.value);selectedShift="";}
    render(true);return;
   }
   if(event.target.matches("[data-resident-beds]")){residentBeds=event.target.value;render(true);return;}
