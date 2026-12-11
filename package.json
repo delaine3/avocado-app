@@ -3,8 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/install-orchard-art.cjs && next dev",
+    "build": "node scripts/install-orchard-art.cjs && next build",
+    "prepare:orchard": "node scripts/install-orchard-art.cjs",
     "start": "next start",
     "lint": "eslint"
   },

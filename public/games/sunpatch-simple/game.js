@@ -917,7 +917,7 @@ class LittleFarm extends Phaser.Scene{
   this.load.spritesheet("carrotRemaining","/games/sunpatch-simple/sprites/remaining_carrots.webp",{frameWidth:256,frameHeight:256});
   this.load.image("goldCoin","/games/sunpatch-simple/sprites/gold_coin.webp");
   this.load.on("loaderror",file=>{
-   if(file.key.startsWith("estate-resource-")||["chocolate-factory-building","juicery-annex","juicery-building"].includes(file.key)){
+   if(file.key.startsWith("estate-resource-")||file.key.startsWith("orchard-resource-")||["chocolate-factory-building","juicery-annex","juicery-building"].includes(file.key)){
     console.warn("Sunpatch optional artwork unavailable: "+file.key);
     return;
    }
@@ -1377,7 +1377,7 @@ class LittleFarm extends Phaser.Scene{
    cropArt.setVisible(visualBlock?open:specialty&&(planted||growing||ready));
    if(cropArt.visible){
     if(visualBlock){
-     const texture=window.SunpatchJuiceryScene.blockTexture(this,orchard?plot.crop:"grape",plot.phase,cultivation);
+     const texture=window.SunpatchJuiceryScene.blockTexture(this,orchard?plot.crop:"grape",plot.phase,cultivation,ratio,orchard&&(plot.waitingRegrowth||plot.regrows<rules.CROPS[plot.crop].regrows));
      cropArt.setTexture(texture).setPosition(x,y+8).setOrigin(.5).setDisplaySize(176,110);
     }else {
      const stage=ready?"ripe":growing?"growing":"seed";
@@ -2145,7 +2145,7 @@ class LittleFarm extends Phaser.Scene{
    if(!image.naturalWidth)return;
    this.textures.addImage("estate-resource-"+resource,image);
   }
-  const effect=resource?this.add.image(point.x,point.y-65,"estate-resource-"+resource).setDisplaySize(46,46):
+  const effect=resource?this.add.image(point.x,point.y-65,Object.hasOwn(window.SunpatchJuicery.FRUIT,resource)?cropTexture(resource):"estate-resource-"+resource).setDisplaySize(46,46):
    this.add.text(point.x,point.y-65,icon,{fontSize:"39px",stroke:"#5f432e",strokeThickness:4});
   if(pastry)effect.setScale(46/Math.max(effect.width,effect.height));
   effect.setOrigin(.5).setDepth(2500);

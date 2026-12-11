@@ -31,6 +31,9 @@
  ]);
 
  const bakeryArt=window.SunpatchBakeryArt;
+ const orchardFruit=id=>Object.hasOwn(window.SunpatchJuicery.FRUIT,id);
+ const orchardIcon=id=>path+"orchard-approved/"+id+"/harvest/fruit.png";
+ let orchardTextures;
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
  const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
@@ -44,6 +47,7 @@
   const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
   if(pastry)bakeryArt.use(image,pastry,resourcePath(id));
+  else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
   if(id==="chocolate"||id==="fruitGummies")image.onerror=()=>{
@@ -58,11 +62,13 @@
   return image;
  }
  function cropTexture(crop){
-  return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?"estate-resource-"+crop:crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":
+  if(orchardFruit(crop)&&orchardTextures?.exists("orchard-resource-"+crop))return "orchard-resource-"+crop;
+  return (orchardFruit(crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?"estate-resource-"+crop:crop==="carrot"?"carrotArt":crop==="sugarcane"?"expansionArt":
    crop==="wheat"||crop==="pineapple"?texture:"cropArt";
  }
  function produceFrame(crop){return (Object.hasOwn(window.SunpatchJuicery.FRUIT,crop)||Object.hasOwn(window.SunpatchJuicery.PRODUCTS,crop))?undefined:crop==="carrot"?7:crop+"-produce";}
  function preload(scene){
+  orchardTextures=scene.textures;
   scene.load.image("chocolate-factory-building",path+"chocolate-factory.svg");
   scene.load.atlas(texture,path+"estate_frames.webp",path+"estate_frames.json");
   iconNames.forEach(id=>{if(id!=="gold"&&!bakeryArt.pastry(id))scene.load.image("estate-resource-"+id,resourcePath(id));});
@@ -72,6 +78,7 @@
  function loadConfectioneryGoods(scene){
   for(const id of window.SunpatchConfectionery.IDS)scene.load.image("estate-resource-"+id,candyPath(id));
   scene.load.image("estate-resource-chocolate-box",candyPath("chocolate"));
+  for(const id of Object.keys(window.SunpatchJuicery.FRUIT))scene.load.image("orchard-resource-"+id,orchardIcon(id));
   scene.load.start();
  }
 
