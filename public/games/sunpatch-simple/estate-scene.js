@@ -194,6 +194,22 @@
      sign.setVisible(false);name.setVisible(false);
     }
    }
+   if(id==="sugarworks"&&level){
+    if(!this.sugarworksRequested){
+     this.sugarworksRequested=true;
+     const image=new Image();
+     image.onload=()=>{
+      if(!this.scene.sys.isActive())return;
+      if(!this.scene.textures.exists("approved-sugarworks"))this.scene.textures.addImage("approved-sugarworks",image);
+      building.setTexture("approved-sugarworks").setOrigin(.5,.98);view.level=-1;
+     };
+     image.onerror=()=>console.warn("Sunpatch optional Sugarworks exterior unavailable");
+     image.src=path+"sugarworks/scene/sugarworks-exterior.webp";
+    }
+    if(building.texture.key==="approved-sugarworks"){
+     sign.setVisible(false);name.setVisible(false);badge.setPosition(x,y+34);
+    }
+   }
    const product=job?.product||window.SunpatchBakery.FACILITIES[id].products[0];
    const formula=window.SunpatchBakery.PROCESSING[product];
    const raw=Object.keys(formula.crops)[0]||Object.keys(formula.ingredients)[0];
@@ -210,8 +226,8 @@
    if(level!==view.level){
     view.level=level;
     const size=155+level*12;
-    if(building.texture.key==="approved-confectionery-shop"){
-     const width=190+level*12;
+    if(building.texture.key==="approved-confectionery-shop"||building.texture.key==="approved-sugarworks"){
+     const width=building.texture.key==="approved-sugarworks"?192+level*8:190+level*12;
      building.setDisplaySize(width,width*building.frame.height/building.frame.width);
     }else building.setDisplaySize(size,size);
     building.setAlpha(level?1:.5);
