@@ -18,6 +18,12 @@ export class SandPuzzle {
 
   restart() {
     this.board = this.initial.slice();
+    this.rowCounts = new Uint16Array(this.height);
+    for (let i = 0; i < this.board.length; i++) {
+      if (this.board[i]) this.rowCounts[Math.floor(i / this.width)]++;
+    }
+    this.dirtyTop = 0;
+    this.dirtyBottom = this.height - 1;
     this.queue = this.containers.map(({ id }) => id);
     this.belt = [];
     this.filled = new Uint32Array(this.containers.length);
@@ -38,7 +44,7 @@ export class SandPuzzle {
     const position = this.queue.indexOf(id);
     if (position < 0 || this.belt.length >= this.slots || this.status === "won" || this.status === "blocked") return false;
     const snapshot = {};
-    for (const key of ["board", "queue", "belt", "filled", "reserved", "flightCount", "flightX", "flightTo"]) {
+    for (const key of ["board", "rowCounts", "queue", "belt", "filled", "reserved", "flightCount", "flightX", "flightTo"]) {
       snapshot[key] = this[key].slice();
     }
     for (const key of ["boardCount", "inFlight", "collected", "tick", "status"]) snapshot[key] = this[key];
@@ -53,6 +59,8 @@ export class SandPuzzle {
     const snapshot = this.history.pop();
     if (!snapshot) return false;
     Object.assign(this, snapshot);
+    this.dirtyTop = 0;
+    this.dirtyBottom = this.height - 1;
     return true;
   }
 
@@ -99,6 +107,11 @@ export class SandPuzzle {
       }
     }
     this.flightCount[slot] = extracted;
+    if (extracted) {
+      this.rowCounts[height - 1] -= extracted;
+      this.dirtyTop = Math.min(this.dirtyTop, height - 1);
+      this.dirtyBottom = height - 1;
+    }
     this.boardCount -= extracted;
     this.inFlight += extracted;
     const moved = this.fall();
@@ -112,10 +125,13 @@ export class SandPuzzle {
   }
 
   fall() {
-    const { board, width, height, tick } = this;
+    const { board, width, height, tick, rowCounts } = this;
     let moved = false;
     // Bottom up means each grain moves at most once during a step.
     for (let row = height - 2; row >= 0; row--) {
+      // Empty rows and rows over solid support cannot move in either direction.
+      if (!rowCounts[row] || rowCounts[row + 1] === width) continue;
+      let dropped = 0;
       const direction = (row + tick) % 2 ? -1 : 1;
       const end = direction > 0 ? width : -1;
       const start = row * width;
@@ -132,6 +148,13 @@ export class SandPuzzle {
         }
         board[index] = 0;
         board[below] = color;
+        dropped++;
+      }
+      if (dropped) {
+        rowCounts[row] -= dropped;
+        rowCounts[row + 1] += dropped;
+        this.dirtyTop = Math.min(this.dirtyTop, row);
+        this.dirtyBottom = Math.max(this.dirtyBottom, row + 1);
         moved = true;
       }
     }
