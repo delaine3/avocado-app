@@ -1,0 +1,23 @@
+# Sugarworks falling-sand prototype
+
+Open `/games/sunpatch-simple/sugarworks-sand/index.html` on the branch's app server. For a standalone local session from the repository root:
+
+```sh
+python3 -m http.server 3000 --directory public
+```
+
+Then open `http://localhost:3000/games/sunpatch-simple/sugarworks-sand/index.html`. Choose colored containers to collect sand from the extraction floor. The five-slot conveyor makes the order matter. Use Undo to return to the moment before your last choice, or Restart for a clean board.
+
+The single Crescent Moon level uses 32,560 grains in seven collection colors. The existing WebP is sampled offline into row-major runs of palette indices. A bottom-up cellular pass moves each grain downward or diagonally into vacant cells. A short transfer queue conserves grains in transit and reserves container space until they arrive. All containers together hold exactly the source image's grains by color. Filled containers leave the conveyor automatically.
+
+The prototype never starts the farm engine or connects to accounts, production or saves. The board lives in memory until reload or closure. The simulation uses a fixed 72 Hz step with a capped per-frame workload. The display paints one Canvas pixel per grain and runs only while the sand is moving. The floor spans the chamber, and the prototype uses discrete gravity and throughput rather than continuous momentum or a mechanical chute model.
+
+To resample at a different development resolution, run `node scripts/sunpatch-sand-level.mjs WIDTH` (173–272 columns, default 220) from the repository root. The generator uses the repository's Sharp install. It scales container capacities by color. Recheck solvability after changing the resolution. The tested release board is 220 × 148.
+
+```sh
+node --test --test-isolation=none tests/sunpatch-sugarworks-sand.test.mjs tests/sunpatch-sugarworks.test.cjs
+node tests/browser/sunpatch-sugarworks-sand.cjs chromium
+node tests/browser/sunpatch-sugarworks-sand.cjs webkit
+```
+
+The browser runner requires Playwright and the corresponding installed browser. Keep the static server running. Optionally set `SAND_URL` to another instance, `BROWSER_PATH` to an installed browser executable or `SAND_SCREENSHOTS` to capture the tablet layouts.
