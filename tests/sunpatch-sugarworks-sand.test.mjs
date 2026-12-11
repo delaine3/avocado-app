@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { SandPuzzle } from "../public/games/sunpatch-simple/sugarworks-sand/sand.mjs";
-import { decodeLevel } from "../public/games/sunpatch-simple/sugarworks-sand/level.mjs";
+import physics from "../public/games/sunpatch-simple/sugarworks-sand/sand.js";
+import session from "../public/games/sunpatch-simple/sugarworks-sand/session.js";
 
-const level = decodeLevel(JSON.parse(readFileSync(
-  new URL("../public/games/sunpatch-simple/sugarworks-sand/crescent-moon.json", import.meta.url),
-)));
+const { SandPuzzle } = physics;
+const { level } = session;
 const require = createRequire(import.meta.url);
 const approved = require("../public/games/sunpatch-simple/sugarworks-puzzle.js").COLORS;
 const routes = [

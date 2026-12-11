@@ -1,38 +1,32 @@
-/* Artwork is the focus; the approved workshop is the frame. */
-.sugarworks-table[hidden]{display:none!important}
-.sugarworks-table{min-width:0;width:100%;color:#422b19}
-.production-room.sugarworks-playing[open]{width:min(96vw,1100px);max-width:1100px;block-size:min(94dvh,850px);max-height:94dvh}
-.production-room.sugarworks-playing .inventory-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0;overflow-anchor:none}
-.sugarworks-welcome,.sugarworks-stage{background:#b68c61 url("/games/sunpatch-simple/sprites/sugarworks/scene/sugarworks-interior.webp") center/cover no-repeat;position:relative;isolation:isolate;min-width:0;border-radius:9px;padding:10px}
-.sugarworks-welcome{display:grid;place-items:center;min-height:460px}
-.sugarworks-intro{display:grid;gap:8px;justify-items:center;text-align:center;width:min(100%,420px);background:#fff4dcf2;border:2px solid #92704c;border-radius:12px;padding:15px}
-.sugarworks-intro h3,.sugarworks-intro p{margin:0}
-.sugarworks-preview{width:min(100%,310px);aspect-ratio:18/12;object-fit:cover;border-radius:6px;border:3px solid #8e6a47}
-.sugarworks-stage{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:5px;--board-width:min(100%,clamp(260px,65dvh,660px));background-position:center}
-.sugarworks-hud,.sugarworks-bottom{width:var(--board-width);background:#fff2dceF;border:1px solid #a17d56;border-radius:8px;padding:7px 9px}
-.sugarworks-hud{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;font-size:clamp(.75rem,1.8vw,.95rem);font-variant-numeric:tabular-nums}
-.sugarworks-artboard{width:var(--board-width);aspect-ratio:18/12;background:#6b4933;box-shadow:inset 0 1px 8px #2c1b0a99;border:5px solid #866448;border-radius:5px;overflow:hidden}
-.sand-board{width:100%;height:100%;display:grid;grid-template-columns:repeat(18,minmax(0,1fr));grid-template-rows:repeat(12,minmax(0,1fr));gap:0}
-.sand-board .sand-cell{min-width:0;min-height:0;max-width:none;max-height:none;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;box-shadow:none;touch-action:manipulation;background-image:radial-gradient(circle at 1px 1px,#fff3 0 .4px,transparent .65px),linear-gradient(color-mix(in srgb,var(--sand) 37%,transparent),color-mix(in srgb,var(--sand) 37%,transparent)),var(--art);background-size:3px 3px,100% 100%,1800% 1200%;background-position:0 0,0 0,var(--px) var(--py);background-color:var(--sand)}
-.sand-board .sand-cell:disabled{opacity:.94;filter:none;cursor:default}
-.sand-board .sand-cell.exposed:not(:disabled){box-shadow:inset 0 -1px 0 #fff6;cursor:pointer}
-.sand-board .sand-cell.hinted{outline:2px solid #fff;outline-offset:-2px;z-index:1}
-.sand-board .sand-cell:focus-visible{outline:2px solid white;outline-offset:-2px;z-index:2}
-.sand-cleared{background:#6d5039}
-.sugarworks-complete{width:100%;height:100%;object-fit:cover}
-.sugarworks-belt{width:var(--board-width);aspect-ratio:511/98;background:url("/games/sunpatch-simple/sprites/sugarworks/equipment/conveyor.webp") center/100% 100% no-repeat;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:start;padding:4% 6% 0;gap:3%;box-sizing:border-box}
-.sand-load{display:grid;place-items:center;aspect-ratio:2.2;background:var(--sand);border-radius:6px;color:#fff;text-shadow:0 1px 3px #2c1b0a;box-shadow:inset 0 1px 3px #0003;font-size:.75rem;font-weight:bold}
-.sand-load:empty{background:#281b1266}
-.sugarworks-bins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:min(100%,460px)}
-.sugarworks-bin{position:relative;aspect-ratio:176/128;max-height:94px;justify-self:center;width:100%;max-width:129px}
-.sugarworks-bin img{width:100%;height:100%;object-fit:contain;position:absolute;inset:0}
-.sugarworks-bin .sand-fill{position:absolute;left:16%;right:16%;bottom:45%;height:calc(37% * var(--fill));background:var(--sand);border-radius:45% 45% 9% 9%;background-image:radial-gradient(circle at 1px 1px,#fff5 0 .4px,transparent .65px);background-size:3px 3px;pointer-events:none}
-.bin-label{position:absolute;bottom:8%;left:10%;right:10%;display:flex;align-items:center;justify-content:center;gap:4px;font-size:.8rem;font-weight:800;color:#fff8e7;text-shadow:0 1px 2px #342214}
-.bin-label i{width:12px;height:12px;background:var(--sand);border:1px solid #f5e3cc;border-radius:3px}
-.sugarworks-bottom{text-align:center;display:grid;gap:5px}
-.sugarworks-status{margin:0;font-size:.88rem;font-weight:600}
-.sugarworks-tools{display:flex;justify-content:center;gap:5px;flex-wrap:wrap}
-.sugarworks-tools button,.sugarworks-intro button,.sugarworks-bottom>button{min-height:42px;touch-action:manipulation}
-.sand-particles{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5}
-@media(max-width:600px){.sugarworks-stage{--board-width:100%;padding:5px}.sugarworks-bins{width:75%}.sugarworks-bin{max-height:76px}.sugarworks-tools button{font-size:.75rem;padding-inline:7px}.sugarworks-welcome{min-height:360px}}
-@media(orientation:landscape) and (max-height:650px){.sugarworks-stage{--board-width:min(100%,52dvh);gap:3px}.sugarworks-bin{max-height:65px}.sugarworks-bins{width:240px}}
+.sugarworks-table[hidden] {display:none!important}
+.sugarworks-table {min-width:0;width:100%;color:#422b19}
+.production-room.sugarworks-playing[open] {
+ width:min(98vw,1120px);
+ max-width:1120px;
+ max-height:96dvh;
+ max-height:min(96dvh,var(--sunpatch-view-height,100dvh));
+ background:#ead2ad;
+}
+.production-room.sugarworks-playing .inventory-scroll {overflow:clip;padding:0;scrollbar-gutter:auto;}
+.sugarworks-playing .bakery-notice:empty {display:none;}
+.sugarworks-playing .sugar-sand {--sand-chrome:220px;margin-inline:auto;padding-block-end:4px;}
+.sugarworks-welcome {
+ display:grid;place-items:center;min-width:0;min-height:min(440px,68dvh);padding:10px;
+ background:#b68c61 url("sprites/sugarworks/scene/sugarworks-interior.webp") center/cover no-repeat;
+}
+.sugarworks-intro {
+ display:grid;gap:8px;justify-items:center;text-align:center;width:min(100%,420px);
+ background:#fff4dcf2;border:2px solid #92704c;border-radius:12px;padding:15px;
+}
+.sugarworks-intro h3,.sugarworks-intro p {margin:0;}
+.sugarworks-preview {width:min(100%,260px);height:min(22dvh,172px);object-fit:cover;border-radius:6px;border:3px solid #8e6a47;}
+.sugarworks-playing #sand-result {
+ align-items:center;justify-content:space-between;gap:6px;
+ background:var(--paper);padding:3px 8px;border-radius:6px;font-size:.85rem;
+}
+.sugarworks-playing #sand-result:not([hidden]) {display:flex;}
+.sugarworks-playing #sand-result button {padding:4px 10px;min-height:36px;}
+@media(orientation:landscape) and (max-height:550px) {
+ .sugarworks-playing .sugar-sand {--sand-chrome:80px;}
+ .sugarworks-intro {gap:4px;padding:7px;}
+}

@@ -92,7 +92,7 @@ function mountInventory(host,getFarm,onChange){
   update();
  };
 }
-function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
+function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
@@ -115,7 +115,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
  const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
- const sugar=window.SunpatchSugarworksUI.mount({host:dialog.querySelector(".sugarworks-table"),getFarm,onChange,onBatch:()=>{view="batch";manual=true;render();},onRequirement:req=>onRequirement(req,{view:"station",id:"sugarworks",product:"sugar"},"Sugarworks")});
+ const sugar=window.SunpatchSugarworksUI.mount({host:dialog.querySelector(".sugarworks-table"),getFarm,onChange,onProgress,isVisible:()=>dialog.open&&mode==="sugarworks"&&view==="work",onBatch:()=>{view="batch";manual=true;render();},onRequirement:req=>onRequirement(req,{view:"station",id:"sugarworks",product:"sugar"},"Sugarworks")});
  const options=dialog.querySelector("[data-production=options]");
  function closeOptions(){
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
@@ -263,7 +263,7 @@ function mount({getFarm,onChange,onNavigate,onRequirement,resetInput}){
    return;
   }
   if(["staff","service","manage","close"].includes(verb)){
-   dialog.close();
+   sugar.hide();dialog.close();
    if(verb!=="close")onNavigate(mode,verb==="staff"?"staffing":verb,product,view);
    return;
   }

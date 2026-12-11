@@ -283,7 +283,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
  onFind(id,need,product){guided.begin({type:"resource",id,from:"juice-intake",amount:need},{view:"juicery",id:product},"Juicery intake");}
 });
 const productionRoom=window.SunpatchProductionUI.mount({
- onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
+ onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
  onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
 });
 const notices=window.SunpatchBusinessUI.mount({

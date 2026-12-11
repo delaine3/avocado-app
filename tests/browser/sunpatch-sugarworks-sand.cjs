@@ -23,8 +23,8 @@ async function check() {
     page.on("response", response => { if (response.status() >= 400) errors.push(response.url() + " " + response.status()); });
     await page.goto(route);
     const tap = id => page.locator('[data-bin="' + id + '"]').tap({ timeout: 6000 });
-    const wait = state => page.waitForFunction(value => document.querySelector("main").dataset.state === value, state);
-    const rest = () => page.waitForFunction(() => document.querySelector("main").dataset.state !== "running");
+    const wait = state => page.waitForFunction(value => document.querySelector(".sugar-sand").dataset.state === value, state);
+    const rest = () => page.waitForFunction(() => document.querySelector(".sugar-sand").dataset.state !== "running");
     const screenshot = name => shots && page.screenshot({ path: shots + "/" + engine + "-" + name + ".png" });
     const fit = async () => assert.deepEqual(await page.evaluate(() => {
       const selectors = ["canvas", "#belt", "#queue", "#total", "#status", "#undo", "#restart",
@@ -52,11 +52,11 @@ async function check() {
     assert.equal(await page.locator("#queue button:not([hidden])").count(), 17);
     // Canvas taps have no gameplay effect. The first pair of container taps overlap a live run.
     await page.locator("canvas").tap();
-    assert.equal(await page.locator("main").getAttribute("data-state"), "ready");
+    assert.equal(await page.locator(".sugar-sand").getAttribute("data-state"), "ready");
     await tap(0);
-    await page.waitForFunction(() => Number(document.querySelector("main").dataset.flight) > 0);
+    await page.waitForFunction(() => Number(document.querySelector(".sugar-sand").dataset.flight) > 0);
     await tap(2);
-    assert.equal(await page.locator("main").getAttribute("data-active"), "2");
+    assert.equal(await page.locator(".sugar-sand").getAttribute("data-active"), "2");
     await page.waitForFunction(() => {
       const bin = document.querySelector('[data-container="0"]');
       return Number(bin.getAttribute("aria-valuenow")) > 0 && bin.querySelector("img").dataset.loaded === "";
@@ -91,7 +91,7 @@ async function check() {
       let measuring = false;
       const samples = [];
       function sample(time) {
-        if (document.querySelector("main").dataset.state === "running") {
+        if (document.querySelector(".sugar-sand").dataset.state === "running") {
           if (measuring) samples.push(time - previous);
           measuring = true;
         } else measuring = false;
@@ -107,7 +107,7 @@ async function check() {
     for (const id of winning) {
       await tap(id);
       await rest();
-      assert.notEqual(await page.locator("main").getAttribute("data-state"), "blocked");
+      assert.notEqual(await page.locator(".sugar-sand").getAttribute("data-state"), "blocked");
     }
     await wait("won");
     assert.equal(await page.locator("#total").evaluate(progress => progress.value), 100);
@@ -124,7 +124,7 @@ async function check() {
     await fit();
     await screenshot("landscape-initial");
     await tap(0);
-    await page.waitForFunction(() => Number(document.querySelector("main").dataset.flight) > 0);
+    await page.waitForFunction(() => Number(document.querySelector(".sugar-sand").dataset.flight) > 0);
     await fit();
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, ""]);
     assert.deepEqual(errors, []);
