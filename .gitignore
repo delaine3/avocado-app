@@ -36,3 +36,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Orchard sprites are extracted from the checked-in approved ZIP by the build.
+/public/games/sunpatch-simple/sprites/orchard-approved/

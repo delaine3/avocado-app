@@ -40,11 +40,70 @@ function renderBlock(g,x,y,id,stage,level){
   }
  }
 }
-function blockTexture(scene,id,stage,level){
+// The approved plant canvases share a ground anchor at (192,372).
+// Only request the stage actually present in a bed; missing artwork keeps the
+// previous procedural rendering usable instead of blocking game startup.
+const orchardPath="/games/sunpatch-simple/sprites/orchard-approved/";
+const stages=["01-seedling","02-sapling","03-young","04-flowering","05-unripe","06-ripe"];
+const sceneImages=new WeakMap();
+function growthStage(stage,ratio=0,regrowth=false){
+ if(stage==="ready")return 5;
+ if(stage==="planted")return regrowth?3:0;
+ if(stage!=="growing")return -1;
+ const progress=Number.isFinite(ratio)?Math.max(0,Math.min(1,ratio)):0;
+ return regrowth?(progress<.5?3:4):Math.min(4,Math.floor(progress*5));
+}
+function stageImage(scene,id,index){
+ let cache=sceneImages.get(scene);
+ if(!cache){cache=new Map();sceneImages.set(scene,cache);}
+ const url=orchardPath+id+"/growth/"+stages[index]+".png";
+ if(!cache.has(url)){
+  const record={image:new Image(),ready:false};
+  cache.set(url,record);
+  record.image.onload=()=>{
+   record.ready=true;
+   if(scene.sys?.isActive()&&scene.bedViews)scene.drawBeds();
+  };
+  record.image.onerror=()=>{record.ready=false;console.warn("Optional orchard artwork unavailable: "+url);};
+  record.image.src=url;
+ }
+ const record=cache.get(url);
+ return record.ready?record.image:null;
+}
+function approvedBlock(scene,id,index,density,image){
+ const key="approved-orchard-"+id+"-"+index+"-"+density;
+ if(scene.textures.exists(key))return key;
+ const texture=scene.textures.createCanvas(key,176,110),ctx=texture.getContext();
+ const count=density>=7?5:density>=5?4:3;
+ // Existing bed footprint, two rows, fixed canvas scaling across growth stages.
+ // The front row is painted last so overlapping trees look natural.
+ ctx.fillStyle="rgba(98,81,58,.38)";
+ ctx.beginPath();ctx.ellipse(88,64,82,32,0,0,Math.PI*2);ctx.fill();
+ for(let row=0;row<2;row++){
+  const ground=58+row*25;
+  ctx.fillStyle=row?"#795135":"#846040";
+  ctx.beginPath();ctx.roundRect(10,ground-3,156,15,7);ctx.fill();
+ }
+ const size=count===5?59:64;
+ for(let row=0;row<2;row++){
+  const ground=58+row*25;
+  for(let i=0;i<count;i++){
+   const x=28+i*120/(count-1);
+   ctx.drawImage(image,x-size/2,ground-size*372/384,size,size);
+  }
+ }
+ texture.refresh();return key;
+}
+function blockTexture(scene,id,stage,level,ratio=0,regrowth=false){
  const density=level>=7?7:level>=5?5:0;
- const planted=stage==="planted"||stage==="empty";
+ const index=growthStage(stage,ratio,regrowth);
+ if(index>=0&&Object.hasOwn(catalog.FRUIT,id)){
+  const image=stageImage(scene,id,index);
+  if(image)return approvedBlock(scene,id,index,density,image);
+ }
+ const planted=(stage==="planted"&&!regrowth)||stage==="empty";
  const crop=planted?(id==="grape"||id==="kiwi"?"grape":"apple"):id;
- const phase=planted?"planted":stage;
+ const phase=planted?"planted":stage==="planted"?"growing":stage;
  const key="orchard-"+crop+"-"+phase+"-"+density;
  if(!scene.textures.exists(key)){
   const brush=scene.make.graphics({x:0,y:0,add:false});
@@ -119,5 +178,5 @@ function create(scene){
   }
  };
 }
-root.SunpatchJuiceryScene={create,preload,blockTexture,SITE,DOOR,LOADING,CREW};
+root.SunpatchJuiceryScene={create,preload,blockTexture,growthStage,SITE,DOOR,LOADING,CREW};
 })(window);
