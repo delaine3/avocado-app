@@ -38,7 +38,7 @@ function mount({host,getFarm,onChange,onRequirement,onBatch}){
   };
   const bin=(b,i)=>b?`<div class="sugarworks-bin" data-bin="${b.color}" style="--sand:${puzzle.COLORS[b.color][1]};--fill:${b.filled/b.amount}">
    <img src="${emptyBin}" alt=""><span class="sand-fill"></span><span class="bin-label"><i></i>${b.filled}/${b.amount}</span></div>`:'<div class="sugarworks-bin empty-slot" aria-hidden="true"></div>';
-  const status=blocked?(broken?"Service the equipment to continue.":"Resume the workshop to continue."):s.won?"Artwork complete!":!s.legal.length?"Conveyor jammed. Undo or restart this batch.":s.belt.length===puzzle.BELT?"Conveyor full. Release a color that fits a bin.":message||"Tap an exposed color.";
+  const status=blocked?(broken?"Service the equipment to continue.":"Resume the workshop to continue."):s.won?(message||"Artwork complete!"):!s.legal.length?"Conveyor jammed. Undo or restart this batch.":s.belt.length===puzzle.BELT?"Conveyor full. Release a color that fits a bin.":message||"Tap an exposed color.";
   host.innerHTML=`<section class="sugarworks-stage">
    <div class="sugarworks-hud"><strong>${artName(run.art)}</strong><span>${Math.floor(s.cleared/s.total*100)}% cleared</span><span>${s.belt.length}/${puzzle.BELT} conveyor</span></div>
    <div class="sugarworks-artboard">${s.won?`<img class="sugarworks-complete" src="${picture(run.art)}" alt="${artName(run.art)} completed artwork">`:`<div class="sand-board" role="group" aria-label="Sand artwork; release exposed groups">${p.cells.map((_,i)=>cell(i)).join("")}</div>`}</div>
