@@ -31,7 +31,9 @@
   upgrades.querySelector("#farmUpgradeMessage").before(late,shortcuts);
   const rotation=document.createElement("button");
   rotation.type="button";rotation.className="secondary";
-  $("planterCrops").before(rotation);
+  const slotUpgrade=document.createElement("button");
+  slotUpgrade.type="button";slotUpgrade.className="secondary";
+  $("planterCrops").before(rotation,slotUpgrade);
   let field=0,choicesKey="",confirmDismiss=false,draft=[];
 
   function chooseField(index){field=index??getField();}
@@ -81,7 +83,10 @@
    text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
     status==="training"?"Training":status==="unpaid"?"Off shift":status==="working"?"On shift":"Choose crops after hiring.");
    const wage=rules.operations.payInfo(farm,"planter:"+field,worker.dailyWage).currentWage;
-   text("planterCosts",job.hired?`${coins(wage)} / day · ${job.category?"Category rotation · Tap crops to exclude or restore":"Choose up to 3 crops"} · No crops pauses planting`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
+   const capacity=rules.planterCapacity(farm,field),quote=rules.planterSlotQuote(farm,field);
+   text("planterCosts",job.hired?`${coins(wage)} / day · ${draft.length} / ${capacity} crop slots selected · No crops pauses planting`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
+   slotUpgrade.hidden=!job.hired||!quote;
+   if(quote){slotUpgrade.textContent=`Unlock crop slot ${quote.next} · ${coins(quote.price)}`;slotUpgrade.disabled=!quote.ok;window.SunpatchPolish.explain(slotUpgrade,farm,quote.price,quote.blockers);}
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
    $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);
@@ -91,9 +96,9 @@
    $("dismissPlanterBtn").hidden=!job.hired;
    text("dismissPlanterBtn",confirmDismiss?`Confirm dismissal of ${worker.name}`:"Dismiss planter");
    rotation.hidden=!job.hired||!rules.SPECIALTIES[farm.specialties[field]].crops.length;
-   rotation.textContent=job.category?"Restore manual crop picks":"Rotate all unlocked crops in this category";
+   rotation.textContent=job.category?"Restore manual crop picks":"Rotate category crops (up to "+capacity+")";
    const unlocked=job.category?rules.categoryCrops(farm,field):Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id));
-   const key=job.category+":"+unlocked.join(",")+":"+draft.join(",");
+   const key=job.category+":"+capacity+":"+unlocked.join(",")+":"+draft.join(",");
    if(choicesKey!==key){
     choicesKey=key;
     const container=$("planterCrops"),focused=document.activeElement?.dataset.planterCrop;
@@ -101,7 +106,7 @@
      const crop=rules.CROPS[id],button=document.createElement("button");
      button.type="button";button.dataset.planterCrop=id;
      button.setAttribute("aria-pressed",String(draft.includes(id)));
-     button.disabled=!job.category&&draft.length>=rules.PLANTER_CROP_LIMIT&&!draft.includes(id);
+     button.disabled=draft.length>=capacity&&!draft.includes(id);
      const icon=window.SunpatchEstateArt.icon(id,23);if(icon)button.append(icon);
      button.append(crop.name);
      return button;
@@ -109,7 +114,7 @@
     if(focused)container.querySelector(`[data-planter-crop="${focused}"]`)?.focus({preventScroll:true});
    }
    $("assignPlanterBtn").disabled=draft.join(",")===rules.fieldPlan(farm,field).join(",");
-   window.SunpatchPolish.explain($("assignPlanterBtn"),farm,0,["Crop plan unchanged"]);
+   window.SunpatchPolish.explain($("assignPlanterBtn"),farm,0,$("assignPlanterBtn").disabled?["Crop plan unchanged"]:[]);
   }
 
   function render(){
@@ -154,6 +159,11 @@
    if(result.ok)onChange();
    render();
   });
+  slotUpgrade.addEventListener("click",()=>{
+   const farm=getFarm(),result=rules.buyPlanterSlot(farm,field);
+   if(result.ok){if(farm.planters[field].category)draft=[...rules.fieldPlan(farm,field)];onChange(result);}
+   window.SunpatchPolish.actionFeedback(result);message("planterMessage",result.message);render();
+  });
   $("assignPlanterBtn").addEventListener("click",()=>act("planterMessage",(farm,index)=>rules.assignPlanter(farm,index,draft)));
   $("dismissPlanterBtn").addEventListener("click",()=>{
    if(!confirmDismiss){confirmDismiss=true;render();return;}
@@ -164,7 +174,7 @@
    const crop=event.target.closest("[data-planter-crop]")?.dataset.planterCrop;
    if(!crop)return;
    if(draft.includes(crop))draft=draft.filter(id=>id!==crop);
-   else if(getFarm().planters[field].category||draft.length<rules.PLANTER_CROP_LIMIT)draft=[...draft,crop];
+   else if(draft.length<rules.planterCapacity(getFarm(),field))draft=[...draft,crop];
    render();
   });
   return {render,openUpgrades:showUpgrades,openPlanter:showPlanter,close(){if(upgrades.open)upgrades.close();if(planter.open)planter.close();},isOpen:()=>upgrades.open||planter.open};
