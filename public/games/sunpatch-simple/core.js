@@ -517,7 +517,7 @@ function normalize(raw,now=Date.now(),onStage){
    if(s.cultivation[field]>=2&&Object.hasOwn(SPECIALTIES,raw.specialties?.[field]))s.specialties[field]=raw.specialties[field];
    const saved=raw.planters?.[field];
    // Existing paid specializations retain their usable capacity, up to the new maximum.
-   const oldCategory=saved?.hired&&saved.category===true?categoryCrops(s,field).filter(id=>!saved.excluded?.includes(id)).length:0;
+   const oldCategory=saved?.hired&&saved.category===true?categoryCrops(s,field).filter(id=>!Array.isArray(saved.excluded)||!saved.excluded.includes(id)).length:0;
    const legacyCapacity=Math.min(PLANTER_CROP_LIMIT,Math.max(PLANTER_BASE_CROPS,oldCategory));
    s.planterSlots[field]=finite(raw.planterSlots?.[field],PLANTER_BASE_CROPS,PLANTER_CROP_LIMIT,legacyCapacity);
    if(saved?.hired!==true||planterStatus(s,field,now)==="locked"){
