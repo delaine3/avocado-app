@@ -42,6 +42,16 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
  shifts.addEventListener("click",()=>{dialog.close();onStaff();});
  $("marketStaffPanel").insertBefore(shifts,$("marketStaffPanel").querySelector("[data-local-workforce]"));
  let counter=false,staffAccess=false,tab="orders",stockKey="",wholesalePayout=0,confirmDismiss=false,manualCounter=false;
+ const stockPointers=new Set();let stockInteractionUntil=0;
+ stockRows.addEventListener("pointerdown",event=>stockPointers.add(event.pointerId));
+ for(const type of ["pointerup","pointercancel"])window.addEventListener(type,event=>{
+  if(stockPointers.delete(event.pointerId))stockInteractionUntil=performance.now()+350;
+ },true);
+ window.addEventListener("blur",()=>stockPointers.clear());
+ dialog.addEventListener("scroll",event=>{
+  if(tab==="stock"&&event.target.matches?.(".sunpatch-scroll"))stockInteractionUntil=performance.now()+250;
+ },true);
+ dialog.addEventListener("close",()=>{stockPointers.clear();stockInteractionUntil=0;});
 
  function showMessage(value){
   message.hidden=!value;
@@ -170,13 +180,17 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
   }
  }
  function renderStock(farm,demand){
-  const key=JSON.stringify([farm.market.tier,demand,farm.production.reserve,market.wholesaleValue(farm),farm.production.lots.market]);
+  // Sort the display only; preserve demand/shortage priorities elsewhere.
+  const sorted=[...demand].sort((a,b)=>b.stock-a.stock||production.product(a.crop).name.localeCompare(production.product(b.crop).name));
+  if(stockPointers.size||performance.now()<stockInteractionUntil)return;
+  const key=JSON.stringify([farm.market.tier,sorted,farm.production.reserve,market.wholesaleValue(farm),farm.production.lots.market]);
   if(stockKey!==key){
    stockKey=key;
    wholesalePayout=market.wholesaleValue(farm);
-   stockRows.replaceChildren(...demand.map(row=>{
+   const next=document.createElement("tbody");
+   next.append(...sorted.map(row=>{
     const crop=production.product(row.crop);
-    const entry=make("tr");
+    const entry=make("tr");entry.dataset.item=row.crop;
     const name=make("th",null,crop.name);
     const icon=window.SunpatchEstateArt.icon(row.crop,21);if(icon)name.prepend(icon);
     name.scope="row";
@@ -193,7 +207,8 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
      release.type="button";
      release.disabled=!market.stockRoom(farm,row.crop);
      release.addEventListener("click",()=>{
-      const result=production.transferReserve(getFarm(),row.crop,"market",stored);
+      const live=getFarm();
+      const result=production.transferReserve(live,row.crop,"market",live.production.reserve[row.crop]||0);
       if(result.ok)onChange(result);
       showMessage(result.message);render();
      });
@@ -203,6 +218,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
     }
     return entry;
    }));
+   const scroll=dialog.querySelector(".sunpatch-scroll"),top=scroll?.scrollTop;
+   window.SunpatchPolish.syncControls(stockRows,next);
+   if(scroll&&top!==undefined&&scroll.scrollTop!==top)scroll.scrollTop=top;
   }
   $("marketWholesale").hidden=!counter||!wholesalePayout;
   $("sellMarketSurplus").disabled=!counter||!wholesalePayout;

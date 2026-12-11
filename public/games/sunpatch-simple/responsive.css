@@ -198,3 +198,41 @@ dialog.sunpatch-frame[open] {
 .bakery-advance-lines {list-style:none;margin:4px 0;padding:0;}
 .bakery-advance-lines li {display:flex;align-items:center;gap:6px;}
 .bakery-history {margin-block:8px;}
+
+
+/* Market: keep the frame and touch targets stationary as orders and stock change. */
+#marketDialog.sunpatch-frame[open] {
+ block-size:min(740px,var(--dialog-height));
+ margin:auto;
+}
+#marketDialog.sunpatch-frame > [data-dialog-chrome] {
+ padding:8px 10px 10px;
+}
+#marketDialog.sunpatch-frame .sunpatch-dialog-bar {
+ grid-template-rows:44px 36px;
+}
+#marketDialog.sunpatch-frame .dialog-title {
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#marketDialog.sunpatch-frame .sunpatch-shift-strip {
+ min-height:36px;max-height:36px;white-space:nowrap;
+}
+#marketDialog.sunpatch-frame .sunpatch-shift-strip button {
+ min-height:32px;max-height:36px;white-space:nowrap;
+}
+#marketDialog.sunpatch-frame .market-tabs {
+ display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:8px;margin:12px 0 0;padding:10px 0 0;
+ border-top:1px solid #dec291;
+}
+#marketDialog.sunpatch-frame .market-tabs button {
+ min-height:44px;padding:6px 4px;touch-action:manipulation;
+}
+#marketDialog.sunpatch-frame > .sunpatch-scroll {
+ overflow-anchor:none;min-height:0;
+}
+#marketDialog .market-stock th[aria-sort="descending"] {white-space:nowrap;}
+@media(max-width:380px) {
+ #marketDialog.sunpatch-frame .sunpatch-shift-strip {gap:3px;}
+ #marketDialog.sunpatch-frame .sunpatch-shift-strip button {padding-inline:3px;font-size:11px;}
+}
