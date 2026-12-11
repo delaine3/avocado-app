@@ -1,5 +1,7 @@
+(function(root){
+"use strict";
 // Cells are palette indices; zero is empty. The only exits are at the floor.
-export class SandPuzzle {
+class SandPuzzle {
   constructor({ width, height, cells, containers, slots = 5, rate = 36, travel = 8 }) {
     this.width = width;
     this.height = height;
@@ -161,3 +163,8 @@ export class SandPuzzle {
     return moved;
   }
 }
+
+const api = { SandPuzzle };
+if (typeof module === "object" && module.exports) module.exports = api;
+else root.SunpatchSandPhysics = api;
+})(globalThis);

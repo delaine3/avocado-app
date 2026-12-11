@@ -1,6 +1,8 @@
-# Sugarworks falling-sand prototype
+# Sugarworks falling sand
 
-Open `/games/sunpatch-simple/sugarworks-sand/index.html` on the branch's app server. For a standalone local session from the repository root:
+In Sunpatch Farm, open Sugarworks on the map and select **Sand puzzle**. **Play a batch** uses the normal factory input and payment checks. The paid job stores the container choices and simulation ticks needed to restore the artwork, conveyor and grains in transit. Finished sugar uses the normal workshop collection and distribution rules.
+
+The original standalone page at `/games/sunpatch-simple/sugarworks-sand/index.html` uses the same renderer and simulation. Start a local server from the repository root.
 
 ```sh
 python3 -m http.server 3000 --directory public
@@ -12,7 +14,7 @@ The single Crescent Moon level uses 32,560 grains in four approved collection co
 
 The standalone room uses the original Sugarworks interior, conveyor, and color-matched wooden container stages copied verbatim from the approved sprite archive. The playable conveyor occupies the spot reserved by the illustrated belt. Grain shading is presentation-only, and the fill meter and functional container placeholders remain usable if a sprite is missing.
 
-The prototype never starts the farm engine or connects to accounts, production or saves. The board lives in memory until reload or closure. The simulation uses a fixed 72 Hz step with a capped per-frame workload. The display uses one Canvas pixel per grain. Physics skips empty rows and rows resting on solid support, and Canvas updates only changed bands and the active chute. The floor spans the chamber, and the prototype uses discrete gravity and throughput rather than continuous momentum or a mechanical chute model.
+The standalone page never starts the farm engine or connects to accounts, production or saves. The board lives in memory until reload or closure. The simulation uses a fixed 72 Hz step with a capped per-frame workload. The display uses one Canvas pixel per grain. Physics skips empty rows and rows resting on solid support, and Canvas updates only changed bands and the active chute. The floor spans the chamber, and the prototype uses discrete gravity and throughput rather than continuous momentum or a mechanical chute model.
 
 To resample at a different development resolution, run `node scripts/sunpatch-sand-level.mjs WIDTH` (173–272 columns, default 220) from the repository root. The generator uses the repository's Sharp install. It scales container capacities by color. Recheck solvability after changing the resolution. The tested release board is 220 × 148.
 

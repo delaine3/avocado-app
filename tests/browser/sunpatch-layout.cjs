@@ -111,6 +111,20 @@ async function routeAssets(context) {
       },
       field(index){scene.travelToField(index,true);},
       plan:index=>rules.fieldPlan(state,index),
+      sugarworksMapPoint(){
+       const anchor=estateArt.anchors.sugarworks,camera=scene.cameras.main;
+       const point={x:anchor.x,y:anchor.y-60};
+       const box=scene.game.canvas.getBoundingClientRect();
+       return {x:box.x+camera.width/2+(point.x-camera.midPoint.x)*camera.zoom,
+        y:box.y+camera.height/2+(point.y-camera.midPoint.y)*camera.zoom,
+        hit:scene.estate.hit(point.x,point.y)};
+      },
+      sugarworksState(){
+       const job=state.bakery.factories.sugarworks.jobs[0];
+       return {job,puzzle:job?.sand?window.SunpatchSandSession.engine(job.sand).status:null,
+        cane:state.market.stock.sugarcane||0,gold:state.coins,pantry:state.bakery.pantry.sugar||0,
+        market:state.market.stock.sugar||0,quote:bakeryRules.factoryQuote(state,"sugar")};
+      },
       juiceryFixture(){
        const j=state.juicery;
        j.tier=Math.max(2,j.tier);
@@ -1082,6 +1096,146 @@ async function estateIntegrationJourney(page,name,width,height){
  console.log(name,width+"x"+height,"Sunset Ridge entrance, seven approved pieces, Juicery hire, training, assignment, upgrade and reload passed");
 }
 
+async function sugarworksJourney(page,name,width,height){
+ const route=[0,2,4,1,8,6,5,12,3,10,9,7,11,13,14,15,16];
+ const read=()=>page.evaluate(()=>window.layoutAudit.sugarworksState());
+ const room=page.locator(".production-room");
+ const start=room.getByRole("button",{name:"Play a batch"});
+ const board=room.locator(".sugar-sand");
+ const select=id=>board.locator('[data-bin="'+id+'"]').tap();
+ const settled=()=>page.waitForFunction(()=>document.querySelector(".production-room .sugar-sand")?.dataset.state!=="running");
+ async function enterFromMap(){
+  await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.dismissEstateBriefing();window.layoutAudit.field(6);});
+  const {x,y,hit}=await page.evaluate(()=>window.layoutAudit.sugarworksMapPoint());
+  assert.equal(hit,"sugarworks");
+  assert.ok(x>=0&&y>=0&&x<width&&y<height,JSON.stringify({x,y,width,height}));
+  await page.touchscreen.tap(x,y);
+  await room.locator("[data-production=work-view]").waitFor();
+  assert.equal(await room.getByRole("button",{name:"Sand puzzle"}).getAttribute("aria-pressed"),"true");
+ }
+ async function fits(){
+  const result=await room.evaluate(node=>{
+   const scroller=node.querySelector(".inventory-scroll"),view=visualViewport;
+   const targets=[".sunpatch-dialog-bar",".station-actions",".sugar-sand canvas","#belt","#queue","#sand-result"];
+   const clipped=targets.filter(selector=>{
+    const rect=node.querySelector(selector).getBoundingClientRect();
+    const bounds=scroller.getBoundingClientRect();
+    return rect.top<view.offsetTop-1||rect.bottom>view.offsetTop+view.height+1||
+     (selector.startsWith("#")||selector.endsWith("canvas"))&&rect.bottom>bounds.bottom+1;
+   });
+   return {overflow:Math.max(0,scroller.scrollHeight-scroller.clientHeight),clipped};
+  });
+  assert.deepEqual(result,{overflow:0,clipped:[]});
+ }
+ const initial=await read();
+ await enterFromMap();
+ await start.tap();
+ await board.locator("canvas").waitFor();
+ assert.ok(await room.locator("#farmWallet").isVisible());
+ assert.ok(await room.locator(".sunpatch-shift-strip").isVisible());
+ await fits();
+ const started=await read();
+ assert.equal(started.cane,initial.cane-initial.quote.crops.sugarcane);
+ assert.equal(started.gold,initial.gold-initial.quote.price);
+ await select(0);
+ await select(2);
+ const stock=room.getByRole("button",{name:"Stock & transfers"});
+ await stock.tap();
+ const stopped=await read();
+ assert.ok(stopped.job.sand.moves.length);
+ await page.waitForTimeout(200);
+ assert.deepEqual((await read()).job.sand,stopped.job.sand);
+ await room.getByRole("button",{name:"Sand puzzle"}).tap();
+ await settled();
+ await board.getByRole("button",{name:"Undo",exact:true}).tap();
+ assert.equal((await read()).job.sand.moves.length,1);
+ await room.getByRole("button",{name:"Close work station"}).tap();
+ const closed=await read();
+ await page.waitForTimeout(150);
+ assert.deepEqual((await read()).job.sand,closed.job.sand);
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ await enterFromMap();
+ const reopened=await read();
+ assert.equal(reopened.job.id,closed.job.id);
+ assert.deepEqual(reopened.job.sand.moves,closed.job.sand.moves);
+ assert.ok(reopened.job.sand.tick>=closed.job.sand.tick);
+ await board.getByRole("button",{name:"Restart",exact:true}).tap();
+ assert.equal((await read()).job.sand.tick,0);
+ assert.equal((await read()).cane,started.cane);
+ assert.equal((await read()).gold,started.gold);
+ await screenshot(page,`${name}-sugarworks-integrated-${width}x${height}`);
+ for(const id of route){
+  await select(id);
+  await settled();
+ }
+ assert.equal((await read()).puzzle,"won");
+ assert.equal((await read()).pantry,initial.pantry);
+ assert.equal((await read()).market,initial.market);
+ const collect=room.getByRole("button",{name:"Collect sugar"});
+ await page.evaluate(()=>window.layoutAudit.resume());
+ await collect.waitFor();
+ await fits();
+ await collect.tap();
+ await page.evaluate(()=>window.layoutAudit.pause());
+ const finished=await read();
+ assert.equal(finished.job,undefined);
+ assert.equal(finished.pantry+finished.market-initial.pantry-initial.market,initial.quote.count);
+ assert.equal(finished.cane,started.cane);
+ assert.equal(await collect.count(),0);
+ assert.equal(await start.isVisible(),true);
+ console.log(name,width+"x"+height,"map entry, real paid batch, tab/close pause, reload, undo, restart and single collection passed");
+}
+
+async function sugarworksManagedJourney(context){
+ const original=JSON.stringify(estate());
+ await context.route(origin+"/sugarworks-account",route=>route.fulfill({contentType:"text/html",body:`<style>body{margin:0}iframe{width:100vw;height:100dvh;border:0}</style><script>
+  const initial=${JSON.stringify(original)};
+  let sent=false;
+  function launch(frame){
+   if(sent)return;sent=true;
+   frame.contentWindow.postMessage({type:"AVO_FARM_LOAD_SAVE",run:"sugarworks",text:sessionStorage.getItem("checkpoint")||initial,canvas:true},location.origin);
+  }
+  window.sunpatchCheckpoint=(sender,run,text)=>{
+   if(sender!==document.querySelector("iframe").contentWindow||run!=="sugarworks")return false;
+   sessionStorage.setItem("checkpoint",text);
+   return true;
+  };
+ </script><iframe title="Farm" src="${url}?managed=1" onload="launch(this)"></iframe>`}));
+ const page=await context.newPage();
+ await page.setViewportSize({width:820,height:1180});
+ try{
+  await page.goto(origin+"/sugarworks-account");
+  async function open(){
+   await page.frameLocator("iframe").locator("#loading").waitFor({state:"hidden",timeout:25000});
+   const frame=page.frame({url:/managed=1/});
+   await frame.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.open("station","sugarworks");});
+   return frame;
+  }
+  let frame=await open();
+  await frame.getByRole("button",{name:"Play a batch"}).tap();
+  await frame.locator('.sugar-sand [data-bin="0"]').tap();
+  await frame.waitForFunction(()=>window.layoutAudit.sugarworksState().job?.sand.tick>10);
+  await frame.getByRole("button",{name:"Stock & transfers"}).tap();
+  const stopped=await frame.evaluate(()=>window.layoutAudit.sugarworksState());
+  assert.ok(stopped.job.sand.tick>0);
+  await page.waitForFunction(tick=>{
+   const checkpoint=JSON.parse(sessionStorage.getItem("checkpoint"));
+   return checkpoint?.bakery.factories.sugarworks.jobs[0]?.sand?.tick===tick;
+  },stopped.job.sand.tick);
+  await page.reload();
+  frame=await open();
+  await frame.getByRole("button",{name:"Stock & transfers"}).tap();
+  const restored=await frame.evaluate(()=>window.layoutAudit.sugarworksState());
+  assert.equal(restored.job.id,stopped.job.id);
+  assert.deepEqual(restored.job.sand.moves,stopped.job.sand.moves);
+  assert.ok(restored.job.sand.tick>=stopped.job.sand.tick);
+  assert.equal(restored.cane,stopped.cane);
+  assert.equal(restored.gold,stopped.gold);
+  console.log("managed Sugarworks checkpoint bridge restores the paid batch");
+ }finally{await page.close();}
+}
+
 async function developmentJourney(page,name,width,height){
  await page.evaluate(()=>{window.layoutAudit.developmentFixture();window.layoutAudit.open("operations","laneBuildings");});
  const office=page.locator(".operations-dialog[open]");
@@ -1159,7 +1313,7 @@ async function run(browser, name) {
   const page=await context.newPage(),errors=[];
   const failures=[],earlyBakery=[];
   page.on("request",request=>{if(request.url().includes("/bakery-approved/"))earlyBakery.push(request.url());});
-  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX){
+  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX||process.env.SUNPATCH_SUGARWORKS){
    page.on("response",response=>{if(response.status()>=400)failures.push("Failed asset: "+response.url()+" "+response.status());});
    page.on("console",message=>{if(message.type()==="error")errors.push(message.text());});
   }
@@ -1190,6 +1344,7 @@ async function run(browser, name) {
         await approvedMixingJourney(page,name,width,height);
         break;
       }
+      if(process.env.SUNPATCH_SUGARWORKS){await sugarworksJourney(page,name,width,height);if(process.env.SUNPATCH_SUGARWORKS_MANAGED)await sugarworksManagedJourney(context);break;}
       if(process.env.SUNPATCH_ESTATE_INTEGRATION){await estateIntegrationJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_JUICERY_ART){await juiceryArtworkJourney(page,name,width,height);continue;}
       if(process.env.SUNPATCH_CONFECTIONERY){await confectioneryJourneys(page,name,width,height);continue;}

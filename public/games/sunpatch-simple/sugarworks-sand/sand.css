@@ -1,4 +1,4 @@
-:root {
+.sugar-sand {
   color-scheme: light;
   font: 15px system-ui, sans-serif;
   --paper: #f7ebd4;
@@ -6,34 +6,35 @@
   --wood: #79482d;
   --gold: #b87938;
   color: var(--ink);
-  background: #ead2ad;
 }
-* { box-sizing: border-box; }
-body {
+.sugar-sand * { box-sizing: border-box; }
+.sugar-sand-page {
+  background: #ead2ad;
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
 }
-main {
+.sugar-sand-page #sand-demo { width: min(100%, 1120px); }
+.sugar-sand {
   width: min(100%, 1120px);
   padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   display: grid;
   gap: clamp(4px, 1dvh, 10px);
 }
-header, .label, .actions {
+.sugar-sand header, .sugar-sand .label, .sugar-sand .actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
 }
-h1, h2, p { margin: 0; }
-header p, .label span, .readout span { font-size: .8rem; }
-h1 { font: bold clamp(1.25rem, 3.3vw, 2rem)/1.05 Georgia, serif; }
-h2 { font-size: .9rem; }
-button {
+.sugar-sand h1, .sugar-sand h2, .sugar-sand p { margin: 0; }
+.sugar-sand header p, .sugar-sand .label span, .sugar-sand .readout span { font-size: .8rem; }
+.sugar-sand h1 { font: bold clamp(1.25rem, 3.3vw, 2rem)/1.05 Georgia, serif; }
+.sugar-sand h2 { font-size: .9rem; }
+.sugar-sand button {
   font: inherit;
   color: inherit;
   min-height: 44px;
@@ -42,11 +43,11 @@ button {
   border-radius: 7px;
   background: var(--paper);
 }
-button:focus-visible { outline: 2px solid #6a3684; outline-offset: 1px; }
-.actions button { padding: 0 11px; }
-button:disabled { opacity: .6; }
-.stage {
-  --room-width: min(147vw, 1330px, calc((100dvh - 307px) * 2.02));
+.sugar-sand button:focus-visible { outline: 2px solid #6a3684; outline-offset: 1px; }
+.sugar-sand .actions button { padding: 0 11px; }
+.sugar-sand button:disabled { opacity: .6; }
+.sugar-sand .stage {
+  --room-width: min(147vw, 1330px, calc((100dvh - 307px - var(--sand-chrome, 0px)) * 2.02));
   position: relative;
   block-size: calc(var(--room-width) / 2.02);
   overflow: clip;
@@ -54,14 +55,14 @@ button:disabled { opacity: .6; }
   background: #6c422b;
   isolation: isolate;
 }
-.workshop {
+.sugar-sand .workshop {
   width: var(--room-width);
   height: 100%;
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
 }
-.room-art {
+.sugar-sand .room-art {
   position: absolute;
   inset: 0;
   /* Keep the room on either side of the interactive equipment. */
@@ -69,55 +70,55 @@ button:disabled { opacity: .6; }
     16.5% 70.3%, 16.5% 100%, 0 100%);
   background: #93613b url("../sprites/sugarworks/scene/sugarworks-interior.webp") center top / 100% auto no-repeat;
 }
-.chamber {
+.sugar-sand .chamber {
   position: absolute;
   inset: 21.3% 27.7% 31.4% 26.6%;
   display: grid;
   place-items: center;
   container-type: size;
 }
-canvas {
+.sugar-sand canvas {
   display: block;
   width: min(100cqw, calc(100cqh * var(--board-aspect, 1.375)));
   height: auto;
   border-radius: 3px;
   background: #261e2e;
 }
-.conveyor {
+.sugar-sand .conveyor {
   position: absolute;
   inset: 65.5% 17% 0;
   background: url("../sprites/sugarworks/equipment/conveyor.webp") center bottom / 100% auto no-repeat;
 }
-.belt {
+.sugar-sand .belt {
   position: absolute;
   inset: 0 9% 36%;
   overflow: clip;
 }
-.belt .bin {
+.sugar-sand .belt .bin {
   position: absolute;
   inset: 0 auto 0 0;
   width: calc(100% / var(--slots));
   transform: translateX(calc(var(--position, 0) * 100%));
   transition: transform 160ms ease-out;
 }
-.belt .bin[data-place="leaving"] {
+.sugar-sand .belt .bin[data-place="leaving"] {
   transform: translateX(calc(var(--slots) * 100%));
   opacity: 0;
   visibility: hidden;
   transition: transform 190ms ease-in, opacity 190ms, visibility 190ms;
 }
-.bin[data-place="queued"], .queue button[hidden] { display: none; }
-.bin {
+.sugar-sand .bin[data-place="queued"], .sugar-sand .queue button[hidden] { display: none; }
+.sugar-sand .bin {
   position: relative;
   display: grid;
   justify-items: center;
   align-content: center;
   min-width: 0;
 }
-.bin img { display: block; width: min(100%, 110px); height: 100%; object-fit: contain; }
-.belt .bin img { width: 100%; }
-.bin img[data-missing], .bin img:not([data-loaded]) { visibility: hidden; }
-.bin .fallback {
+.sugar-sand .bin img { display: block; width: min(100%, 110px); height: 100%; object-fit: contain; }
+.sugar-sand .belt .bin img { width: 100%; }
+.sugar-sand .bin img[data-missing], .sugar-sand .bin img:not([data-loaded]) { visibility: hidden; }
+.sugar-sand .bin .fallback {
   display: none;
   position: absolute;
   inset: 25% 13% 12%;
@@ -126,15 +127,15 @@ canvas {
   background: #653d28;
   overflow: hidden;
 }
-.bin img:not([data-loaded]) + .fallback, .bin img[data-missing] + .fallback { display: block; }
-.bin .fallback::before {
+.sugar-sand .bin img:not([data-loaded]) + .fallback, .sugar-sand .bin img[data-missing] + .fallback { display: block; }
+.sugar-sand .bin .fallback::before {
   content: "";
   position: absolute;
   inset: auto 0 0;
   height: calc(var(--fill, 0) * 100%);
   background: var(--sand);
 }
-.bin .marker {
+.sugar-sand .bin .marker {
   position: absolute;
   bottom: 10%;
   left: 50%;
@@ -145,10 +146,12 @@ canvas {
   border-left: 4px solid var(--sand);
   font-size: clamp(.64rem, 1.55vw, .78rem);
   font-weight: 700;
+  inline-size: max-content;
+  white-space: nowrap;
 }
-.belt .bin .marker { bottom: 9%; }
-.controls { display: grid; gap: 4px; }
-.readout {
+.sugar-sand .belt .bin .marker { bottom: 9%; }
+.sugar-sand .controls { display: grid; gap: 4px; }
+.sugar-sand .readout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(40px, 12%);
   align-items: center;
@@ -158,29 +161,29 @@ canvas {
   border-radius: 6px;
   background: var(--paper);
 }
-#status { font-size: .9rem; font-weight: 550; line-height: 1.15; }
-main[data-state="blocked"] #status { color: #852c22; }
-main[data-state="won"] #status { color: #285738; }
-#total { width: 100%; height: 7px; accent-color: #a36224; }
-.queue {
+.sugar-sand #status { font-size: .9rem; font-weight: 550; line-height: 1.15; }
+.sugar-sand[data-state="blocked"] #status { color: #852c22; }
+.sugar-sand[data-state="won"] #status { color: #285738; }
+.sugar-sand #total { width: 100%; height: 7px; accent-color: #a36224; }
+.sugar-sand .queue {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
   grid-auto-rows: clamp(44px, 8.6dvh, 76px);
   grid-template-rows: repeat(2, clamp(44px, 8.6dvh, 76px));
   gap: 4px;
 }
-.queue button { padding: 1px 3px; display: block; }
-.queue img { margin: auto; }
+.sugar-sand .queue button { padding: 1px 3px; display: block; }
+.sugar-sand .queue img { margin: auto; }
 @media (max-width: 700px) {
-  .stage { --room-width: min(164vw, calc((100dvh - 330px) * 2.02)); }
-  .queue { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, clamp(44px, 8dvh, 65px)); }
+  .sugar-sand .stage { --room-width: min(164vw, calc((100dvh - 330px - var(--sand-chrome, 0px)) * 2.02)); }
+  .sugar-sand .queue { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, clamp(44px, 8dvh, 65px)); }
 }
 @media (orientation: landscape) and (max-height: 550px) {
-  main { grid-template: auto minmax(0,1fr) / minmax(0, 1.45fr) minmax(0, 1fr); }
-  header { grid-column: 1 / -1; }
-  .stage { --room-width: min(93vw, calc((100dvh - 70px) * 2.02)); }
-  .queue { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, 44px); grid-auto-rows: 44px; }
+  .sugar-sand { grid-template: auto minmax(0,1fr) / minmax(0, 1.45fr) minmax(0, 1fr); }
+  .sugar-sand header { grid-column: 1 / -1; }
+  .sugar-sand .stage { --room-width: min(93vw, calc((100dvh - 70px - var(--sand-chrome, 0px)) * 2.02)); }
+  .sugar-sand .queue { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, 44px); grid-auto-rows: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .belt .bin, .belt .bin[data-place="leaving"] { transition: none; }
+  .sugar-sand .belt .bin, .sugar-sand .belt .bin[data-place="leaving"] { transition: none; }
 }

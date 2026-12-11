@@ -4,7 +4,8 @@
 const rules=typeof module==="object"&&module.exports?require("./core.js"):root.SunpatchSimple;
 
 const production=rules.production;
-const sand=typeof module==="object"&&module.exports?require("./sugarworks-puzzle.js"):root.SunpatchSugarworksPuzzle;
+const legacySand=typeof module==="object"&&module.exports?require("./sugarworks-puzzle.js"):root.SunpatchSugarworksPuzzle;
+const sand=typeof module==="object"&&module.exports?require("./sugarworks-sand/session.js"):root.SunpatchSandSession;
 const tradeModule=typeof module==="object"&&module.exports?require("./bakery-trade.js"):root.SunpatchBakeryTrade;
 const trade=tradeModule.create(rules,()=>({RECIPES,recipeInputs,openForTrade,recipeSupplyReady}));
 const OVEN_WINDOWS=[null,{collect:18000,burn:17000},{collect:24000,burn:21000},
@@ -284,7 +285,15 @@ function normalize(raw){
    if(factory.parallel&&job.sideLine===true)restored.sideLine=true;
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
    if(id==="sugarworks"&&typeof job.heat==="boolean"){restored.heat=job.heat;if(job.waitingHeat)restored.waitingHeat=true;}
-   if(id==="sugarworks"&&sand){const run=sand.normalize(job.sand);if(run){restored.sand=run;restored.manual=true;if(!sand.state(run).won)delete restored.ready;}}
+   if(id==="sugarworks"&&sand&&job.sand&&typeof job.sand==="object"){
+    const old=legacySand?.normalize(job.sand);
+    // A completed old puzzle is already a paid finished batch. Leave its job and grade intact.
+    if(!old||!legacySand.state(old).won){
+     restored.sand=sand.normalize(job.sand)||sand.create(old?.retries);
+     restored.manual=true;restored.heat=true;delete restored.waitingHeat;
+     if(sand.engine(restored.sand).status!=="won")delete restored.ready;
+    }
+   }
    factory.jobs.push(restored);
    state.nextProcessId=Math.max(state.nextProcessId,jobId+1);
    processIds.add(jobId);
@@ -683,29 +692,35 @@ function startSandBatch(farm,destination="split"){
  const result=startProcess(farm,"sugar",undefined,true,undefined,destination);
  if(!result.ok)return result;
  const job=result.job;
- job.sand={art:sand.ART[(job.id-1)%sand.ART.length],moves:[],retries:0};
+ job.sand=sand.create();
  job.heat=true;delete farm.production.staged.sugarworks;
  return {...result,message:"Refining batch started."};
+}
+function sandWorkBlocked(farm){
+ return farm.business.suspended.sugarworks||rules.operations.condition(farm,"sugarworks").broken;
 }
 function sandAction(farm,verb,id){
  const job=farm.bakery.factories.sugarworks.jobs[0];
  if(!job?.sand||!sand)return fail("Start a sand batch first.");
- const run=job.sand,s=sand.state(run);
- if(s.won)return fail("This artwork is already complete.");
+ if(sand.engine(job.sand).status==="won")return fail("This artwork is already complete.");
  if(verb==="normal"){
   delete job.sand;
   return {ok:true,message:"Batch transferred to the normal production line."};
  }
- if(farm.business.suspended.sugarworks||rules.operations.condition(farm,"sugarworks").broken)return fail("Resume or repair the Sugarworks first.");
- const ok=verb==="move"?sand.move(run,id):verb==="undo"?sand.undo(run):verb==="restart"?sand.restart(run):false;
- if(!ok)return fail("That release is blocked. Try another exposed color.");
- const next=sand.state(run);
- if(next.won){
+ if(sandWorkBlocked(farm))return fail("Resume or repair the Sugarworks first.");
+ if(!sand.decide(job.sand,verb,id))return fail("That container cannot enter the conveyor right now.");
+ return {ok:true,action:"sand-"+verb};
+}
+function stepSandBatch(farm,job){
+ if(farm.bakery.factories.sugarworks.jobs[0]!==job||!job.sand||sandWorkBlocked(farm))return false;
+ const run=job.sand,puzzle=sand.engine(run);
+ if(puzzle.status!=="running")return false;
+ const changed=sand.step(run);
+ if(puzzle.status==="won"){
   if(!run.retries&&(!job.grade||job.grade==="standard"))job.grade="premium";
   job.startedAt=farm.bakery.clock;job.dueAt=job.startedAt+1;
-  return {ok:true,action:"sand-complete",message:"Artwork cleared! Your sugar is ready to finish."};
  }
- return {ok:true,action:"sand-"+verb,message:verb==="restart"?"Same batch restarted. No extra cane used.":verb==="undo"?"Last release reversed.":""};
+ return changed;
 }
 function needsHeat(farm,job){
  return job?.heat===false&&(job.waitingHeat||farm.bakery.clock>=job.startedAt+(job.dueAt-job.startedAt)*.44);
@@ -719,7 +734,7 @@ function heatFactory(farm){
 function factoryCollectionBlockers(farm,id){
  const job=farm.bakery.factories[id]?.jobs[0];
  if(!job)return ["No batch queued"];
- if(job.sand&&sand&&!sand.state(job.sand).won)return ["Finish the sand puzzle first"];
+ if(job.sand&&sand&&sand.engine(job.sand).status!=="won")return ["Finish the sand puzzle first"];
  if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
  const room=production.outputRooms(farm,job.product,"pantry",false),free=room.storage+room.market;
  return free<job.count?["Pantry and market need "+(job.count-free)+" more spaces"]: [];
@@ -741,7 +756,7 @@ function tickFactories(farm,events,elapsed,activeDepartment){
    continue;
   }
   const front=building.jobs[0];
-  if(id==="sugarworks"&&front?.sand&&sand&&!sand.state(front.sand).won){
+  if(id==="sugarworks"&&front?.sand&&sand&&sand.engine(front.sand).status!=="won"){
    for(const job of building.jobs){job.startedAt+=elapsed;job.dueAt+=elapsed;}
    continue;
   }
@@ -1415,7 +1430,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,startSandBatch,sandAction,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,

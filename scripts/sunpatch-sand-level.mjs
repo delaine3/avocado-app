@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const game = new URL("../public/games/sunpatch-simple/", import.meta.url);
 const artwork = fileURLToPath(new URL("sprites/sugarworks/artwork/crescent-moon.webp", game));
-const destination = new URL("sugarworks-sand/crescent-moon.json", game);
+const destination = new URL("sugarworks-sand/crescent-moon.js", game);
 const width = Number(process.argv[2] || 220);
 if (!Number.isInteger(width) || width < 173 || width > 272) throw new Error("Choose a width from 173 to 272 grains.");
 const height = Math.round(width * 227 / 338);
@@ -51,6 +51,8 @@ for (let i = 0; i < cells.length;) {
   while (i < cells.length && cells[i] === cells[first]) i++;
   runs.push((i - first).toString(36) + cells[first]);
 }
-writeFileSync(destination, JSON.stringify({ width, height, palette,
-  containers, runs: runs.join(".") }) + "\n");
+const level = JSON.stringify({ width, height, palette, containers, runs: runs.join(".") });
+writeFileSync(destination, "// Generated from the approved Crescent Moon artwork by scripts/sunpatch-sand-level.mjs.\n" +
+  "(function(level){if(typeof module===\"object\"&&module.exports)module.exports=level;" +
+  "else globalThis.SunpatchCrescentMoon=level;})(" + level + ");\n");
 console.log(width * height, counts, containers.length);
