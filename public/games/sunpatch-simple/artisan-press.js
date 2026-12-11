@@ -69,7 +69,7 @@ function mount(host){
   ctx.shadowBlur=0;
   if(seal)ctx.drawImage(matte.cork,left,top,wide,height);
   for(const mark of marks){ctx.fillStyle="#fffdf7";ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold "+Math.max(10,Math.round(segment*sy*.55))+"px sans-serif";ctx.shadowColor=mark.dark;ctx.shadowBlur=3;ctx.fillText(mark.symbol,0,top+mark.y*sy);ctx.shadowBlur=0;}
-  if(impact>0){ctx.strokeStyle="rgba(255,255,246,"+(1-impact)*.5+")";ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,top+level*sy,2+wide*.27*impact,1+3*impact,0,Math.PI*2);ctx.stroke();}
+  if(impact>0){ctx.strokeStyle="rgba(255,255,246,"+(1-impact)*.5+")";ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(0,top+level*sy,2+wide*.27*impact,1+3*impact,0,0,Math.PI*2);ctx.stroke();}
   if(seal){const base=h*.48-10;ctx.fillStyle="#f5f2d7";ctx.beginPath();ctx.arc(0,base,7,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#456742";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-3,base);ctx.lineTo(-.5,base+2.5);ctx.lineTo(3.5,base-3);ctx.stroke();}
   if(lock){ctx.fillStyle="#254936";ctx.font="18px sans-serif";ctx.textAlign="center";ctx.fillText("🔒",0,top+120*sy);}
   ctx.restore();
@@ -249,15 +249,25 @@ function mount(host){
   return new Promise(resolve=>{
    resolveFrame=resolve;
    const start=performance.now();
+   function recover(error){
+    console.error("Sunpatch Juicery animation failed",error);
+    ctx=output;staticKey="";
+    stopAnimation();
+    try{render();}catch(redrawError){console.error("Sunpatch Juicery redraw failed",redrawError);}
+   }
    function next(now){
-    if(token!==generation||!host.isConnected){stopAnimation();return;}
+    if(token!==generation)return;
+    if(!host.isConnected){stopAnimation();return;}
     const t=clamp((now-start)/duration);
-    render({...state,t});
-    if(t<1)frame=requestAnimationFrame(next);
-    else {stopAnimation();render();}
+    try{
+     render({...state,t});
+     if(t<1)frame=requestAnimationFrame(next);
+     else {stopAnimation();render();}
+    }catch(error){recover(error);}
    }
    // Render zero progress on the same frame as the tap.
-   render({...state,t:0});frame=requestAnimationFrame(next);
+   try{render({...state,t:0});frame=requestAnimationFrame(next);}
+   catch(error){recover(error);}
   });
  }
  const resizing=new ResizeObserver(()=>{layout();if(!frame)render();});
