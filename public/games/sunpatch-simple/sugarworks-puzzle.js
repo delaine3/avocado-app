@@ -15,7 +15,7 @@ const MAPS={
  sunflowers:"55a5555a272734a333,aa7aaa422222223337,aaaaa722111122234a,aa4333221111122355,a33332221181122333,aa7333221111121333,a22222221111122333,221111222222213333,221111212222123345,221111233333333333,221112333333333333,312221333333333333"
 };
 const ART=["butterfly","hibiscus","fruit-bowl","koi-pond","crescent-moon","bluebird","sunflowers","lavender-cottage"];
-const cache=new Map(),BELT=5,BINS=3;
+const cache=new Map(),states=new WeakMap(),BELT=5,BINS=3;
 function neighbors(i){const x=i%W,y=Math.floor(i/W);return [x?i-1:-1,x<W-1?i+1:-1,y?i-W:-1,y<H-1?i+W:-1].filter(n=>n>=0);}
 function exposed(plan,removed,group){return !removed.has(group.id)&&group.cells.some(i=>i>=W*(H-1)||removed.has(plan.cellGroup[i+W]));}
 function plan(art){
@@ -61,10 +61,11 @@ function apply(p,s,id){
  return next.belt.length<=BELT?next:null;
 }
 function state(run){
+ const key=run.art+":"+run.moves.join(",");const prior=states.get(run);if(prior?.key===key)return prior.value;
  const p=plan(run.art);let s=blank(p);
  for(const id of run.moves){const next=apply(p,s,id);if(!next)return null;s=next;}
  const available=p.groups.filter(g=>exposed(p,s.removed,g)).map(g=>g.id),legal=available.filter(id=>apply(p,s,id));
- return {...s,available,legal,won:s.removed.size===p.groups.length&&s.belt.length===0,cleared:[...s.removed].reduce((sum,id)=>sum+p.groups[id].cells.length,0),total:W*H};
+ const value={...s,available,legal,won:s.removed.size===p.groups.length&&s.belt.length===0,cleared:[...s.removed].reduce((sum,id)=>sum+p.groups[id].cells.length,0),total:W*H};states.set(run,{key,value});return value;
 }
 function normalize(raw){
  if(!raw||!Object.hasOwn(MAPS,raw.art)||!Array.isArray(raw.moves)||raw.moves.length>W*H||raw.moves.some(id=>!Number.isInteger(id)||id<0))return null;
