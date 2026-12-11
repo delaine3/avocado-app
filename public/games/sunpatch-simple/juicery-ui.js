@@ -15,13 +15,20 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  dialog.className="farm-dialog juice-dialog";dialog.setAttribute("aria-labelledby","juiceHeading");
  dialog.innerHTML=`<header data-dialog-chrome class="juice-header"><div class="sunpatch-dialog-bar">
  <button type="button" data-press="close" aria-label="Close Juicery">×</button><h2 id="juiceHeading">Juicery</h2></div>
- <nav aria-label="Juicery sections">${button("tab:press","Play")}${button("tab:production","Production")}${button("tab:stock","Inventory")}${button("staff","Staff & shifts")}${button("tab:plans","Building upgrades")}</nav></header>
+ <nav aria-label="Juicery sections">${button("tab:press","Play a batch")}${button("tab:production","Juice production")}${button("tab:stock","Stock & deliveries")}${button("staff","Staff")}${button("tab:plans","Upgrades")}</nav></header>
  <div class="juice-content"><p class="juice-response" role="status" aria-live="polite"></p><div class="juice-view"></div></div>`;
  document.body.append(dialog);
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  let workspace,canvas,feedback,visual,preload,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
  let tab="press",chosen="",selected=-1,markup="",nextRefresh=0,source="market",target="juice-intake",stockId="",amount=1,pouring=false;
+ const managementPointers=new Set();let managementQuietUntil=0;
+ panel.addEventListener("pointerdown",event=>{if(tab!=="press"||!workspace)managementPointers.add(event.pointerId);});
+ for(const type of ["pointerup","pointercancel"])window.addEventListener(type,event=>{
+  if(managementPointers.delete(event.pointerId))managementQuietUntil=performance.now()+300;
+ },true);
+ window.addEventListener("blur",()=>managementPointers.clear());
+ scroller.addEventListener("scroll",()=>{if(!workspace)managementQuietUntil=performance.now()+200;},{passive:true});
  function report(result){
   response.textContent=result.message;
   if(feedback)feedback.textContent=result.message;
@@ -54,27 +61,51 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   ${button("upgrade",(current?"Upgrade to ":"Construct ")+next.name+" · "+coins(next.price),!quote.ok)}</div></div>`;
  }
  function productionView(farm){
-  const j=farm.juicery,recipes=press.unlocked(farm),recipe=PRODUCTS[j.assignment],duty=press.duty(farm);
-  const strategies=[["specific","One recipe"],["rotate","Rotate selected recipes"],["any","Any available recipe"],["contracts","Put contracts first"],["target","Maintain finished stock"]];
-  return stats(farm)+`<section class="juice-card"><h3>Operator</h3>
-    <p>${html(duty.message)}${j.job?" · "+Math.ceil(j.job.remaining/1000)+"s left":""}</p>
-    <div class="artisan-options">${strategies.map(([id,label])=>`<button data-press="strategy:${id}" aria-pressed="${j.strategy===id}">${label}</button>`).join("")}</div>
-    <details ${j.strategy==="specific"?"open":""}><summary>Recipe · ${recipe.name}</summary><label><select data-input="assignment">${recipes.map(id=>`<option value="${id}" ${j.assignment===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label></details>
-    ${j.strategy!=="specific"?`<details><summary>Recipe list & targets</summary>${recipes.map(id=>`<div class="artisan-policy-row">${icon(id)}
-     <span>${PRODUCTS[id].name}</span>
-     ${j.strategy==="rotate"?button("recipe-enable:"+id,j.enabled.includes(id)?"Remove from rotation":"Add to rotation"):
-      button("recipe-exclude:"+id,j.excluded?.includes(id)?"Restore recipe":"Exclude recipe")}
-     ${j.strategy==="target"?`<label>Target <input aria-label="${PRODUCTS[id].name} stock target" type="number" data-input="target-count" data-product="${id}" min="0" max="1200" value="${j.targets[id]||0}"></label>`:""}</div>`).join("")}</details>`:""}
-    <details><summary>Supply and routing</summary>
-    <label>Operator source <select data-input="policy"><option value="intake" ${j.source==="intake"?"selected":""}>Intake only</option><option value="market" ${j.source==="market"?"selected":""}>Intake and Market</option></select></label>
-    <label>Manual batch source <select data-input="manualSupply">
-    ${[["estate","Accessible estate stores"],["intake","Intake only"],["market","Intake and Market"],...(farm.logistics.tier?[["warehouse","Intake, Market and warehouse"]]:[]),["reserve","Intake, Market and Reserve"]].map(([id,label])=>`<option value="${id}" ${j.manualSupply===id?"selected":""}>${label}</option>`).join("")}</select></label>
-    <label>Finished stock <select data-input="destination"><option value="rack" ${j.destination==="rack"?"selected":""}>Bottling rack</option><option value="split" ${j.destination==="split"?"selected":""}>Split with Market</option></select></label></details>
-    ${button("auto",j.auto?"Pause automatic batches":"Enable automatic batches")} ${button("service","Press service")}
-    </section>`;
+  const j=farm.juicery,recipes=press.unlocked(farm),duty=press.duty(farm),ops=rules.operations;
+  const worker=ops.employeeDuty(farm,catalog.KEY,""),hours=ops.opening(farm,"juicery");
+  const operator=ops.employeeName(farm,catalog.KEY,"Juice operator",true);
+  const strategies=[["specific","Make one juice"],["rotate","Rotate my selected juices"],["any","Make any available juice"],["contracts","Prioritize commercial orders"],["target","Keep stock at my targets"]];
+  const selected=press.automaticChoices(farm),quotes=selected.map(id=>press.quote(farm,id,false)),next=quotes.find(q=>!q.reason)||quotes[0];
+  const job=j.job,plan=job?press.plan(farm,job.id):next,recipe=plan&&PRODUCTS[plan.id];
+  const inputs=plan?.inputs||{},status=job?job.remaining?"Pressing now":"Waiting to unload":!j.auto?"Automatic production paused":j.run?"Manual batch in progress":duty.kind==="working"&&worker.reason?worker.label:duty.message;
+  const showBlocker=!job&&j.auto&&!j.run&&next?.reason;
+  const readyList=recipes.map(id=>{
+   const q=press.plan(farm,id),available=Object.entries(q.inputs).every(([crop,n])=>{
+    const intake=j.intake[crop]||0;
+    return intake+(j.source==="market"?production.sum(production.availableMarket(farm,crop)):0)>=n;
+   });
+   const count=(j.finished[id]||0)+(farm.market.stock[id]||0);
+   return `<article class="juice-recipe-row" data-item="production:${id}">
+    ${icon(id,38)}<div><strong>${PRODUCTS[id].name}</strong><small>${count} bottles on rack + Market · ${available?"Fruit ready":"Needs fruit"}</small></div>
+    ${j.strategy==="specific"?`<button type="button" data-press="produce:${id}" aria-pressed="${j.assignment===id}">${j.assignment===id?"Selected":"Make this"}</button>`:
+      j.strategy==="rotate"?`<button type="button" data-press="recipe-enable:${id}" aria-pressed="${j.enabled.includes(id)}">${j.enabled.includes(id)?"Included":"Include"}</button>`:
+      button("recipe-exclude:"+id,j.excluded?.includes(id)?"Include":"Exclude")}
+    ${j.strategy==="target"?`<label>Stock target <input type="number" min="0" max="1200" inputmode="numeric" data-input="target-count" data-product="${id}" aria-label="${PRODUCTS[id].name} stock target" value="${j.targets[id]||0}"></label>`:""}
+    </article>`;
+  }).join("");
+  return `<section class="juice-card juice-management-lead" data-item="production-status">
+    <div class="juice-section-head"><div><small>YOUR JUICERY · ${html(press.tier(farm).name)}</small><h3>${html(status)}</h3></div>
+    ${button("auto",j.auto?"Pause auto production":"Start auto production")}</div>
+    <p><b>${html(operator)}</b> · ${html(worker.label)}${worker.reason?" · "+html(worker.reason):""} · ${html(hours.label)}</p>
+    ${job?`<div class="juice-running-batch">${icon(job.id,48)}<div><strong>${PRODUCTS[job.id].name}</strong><small>${job.count} bottles · ${job.remaining?Math.ceil(job.remaining/1000)+"s remaining":"Ready to unload"}</small><progress aria-label="Current batch progress" max="${Math.max(1,job.duration)}" value="${Math.max(0,job.duration-job.remaining)}"></progress></div></div>`:
+      recipe?`<div class="juice-running-batch">${icon(plan.id,48)}<div><strong>${recipe.name}</strong><small>Next planned batch · ${plan.quantity} bottles · ${coins(plan.fee)} pressing cost</small></div></div>`:"<p>No recipe is currently scheduled.</p>"}
+    ${showBlocker?`<p class="juice-blocker">${html(next.reason)}</p>`:""}
+    ${!job&&plan?`<div class="juice-ingredients">${Object.entries(inputs).map(([id,n])=>`<span>${icon(id)} <b>${j.intake[id]||0} / ${n}</b><small>${html(rules.CROPS[id].name)} in intake</small></span>`).join("")}</div>`:""}
+    <div class="juice-actions">${button("bulk-refill","Refill fruit intake")}${button("bulk-send","Send bottles to Market")}${button("staff","Manage operator")}${button("service","Service press")}</div>
+   </section>`+stats(farm)+`<section class="juice-card" data-item="production-recipes">
+    <div class="juice-section-head"><div><h3>What should we make?</h3><small>Choose how your operator works. Changes apply to the next batch.</small></div></div>
+    <label>Production plan <select data-input="strategy">${strategies.map(([id,label])=>`<option value="${id}" ${j.strategy===id?"selected":""}>${label}</option>`).join("")}</select></label>
+    <div class="juice-recipe-list">${readyList||"<p>No unlocked recipes.</p>"}</div>
+   </section>
+   <section class="juice-card" data-item="production-routing"><h3>Supply & deliveries</h3>
+    <div class="juice-form"><label>Operator gets fruit from <select data-input="policy"><option value="intake" ${j.source==="intake"?"selected":""}>Intake only</option><option value="market" ${j.source==="market"?"selected":""}>Intake and Market</option></select></label>
+    <label>Send finished juice to <select data-input="destination"><option value="rack" ${j.destination==="rack"?"selected":""}>Bottling rack</option><option value="split" ${j.destination==="split"?"selected":""}>Split between rack and Market</option></select></label></div>
+    <details><summary>Manual play supply settings</summary><label>Get fruit for manual batches from <select data-input="manualSupply">
+    ${[["estate","Accessible estate stores"],["intake","Intake only"],["market","Intake and Market"],...(farm.logistics.tier?[["warehouse","Intake, Market and warehouse"]]:[]),["reserve","Intake, Market and Reserve"]].map(([id,label])=>`<option value="${id}" ${j.manualSupply===id?"selected":""}>${label}</option>`).join("")}</select></label></details>
+   </section>`;
  }
  function stockView(farm){
-  const j=farm.juicery,q=press.quote(farm,chosen),recipe=PRODUCTS[chosen];
+  const j=farm.juicery;
   const locationNames=farm.logistics.tier?{...names,"logistics-warehouse":"Dispatch warehouse"}:names;
   if(!Object.hasOwn(locationNames,source))source="market";
   const routes=["market","reserve",...(farm.logistics.tier?["logistics-warehouse"]:[]),...(source==="juice-finished"?[]:["juice-intake"])].filter(id=>id!==source);
@@ -84,23 +115,22 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!items.includes(stockId))stockId=items[0]||"";
   const transfer=stockId?production.transferQuote(farm,stockId,source,target,amount):{count:0,max:0,reason:"No eligible stock at this source."};
   const grade=id=>Object.entries(production.grades(farm,"juice-finished",id)).map(([grade,count])=>count+" "+grade).join(" · ");
-  return stats(farm)+`<div class="juice-card">
-   <h3>Quick transfers</h3>
-   ${button("bulk-send","Send finished stock to Market")}
-   ${button("bulk-refill","Refill enabled intake")}
-   ${button("bulk-contract","Move qualifying contract stock")}
-   ${button("bulk-excess","Send excess intake to Market")}
+  const rows=(stock,finished=false)=>Object.entries(stock).filter(([,count])=>count>0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([id,count])=>`<div class="juice-inventory-row" data-item="stock:${id}">${icon(id,32)}<div><strong>${html(production.product(id).name)}</strong>${finished?`<small>${html(grade(id))}</small>`:""}</div><b>${count.toLocaleString()}</b></div>`).join("");
+  return stats(farm)+`<div class="juice-stock-grid">
+   <section class="juice-card" data-item="fruit-intake"><div class="juice-section-head"><div><h3>Fruit intake</h3><small>Ingredients waiting to be pressed</small></div></div>
+    ${rows(j.intake)||"<p>No fruit in intake yet.</p>"}<div class="juice-actions">${button("bulk-refill","Refill for production")}${button("bulk-excess","Return excess to Market")}</div></section>
+   <section class="juice-card" data-item="bottling-rack"><div class="juice-section-head"><div><h3>Bottling rack</h3><small>Finished juice ready to deliver</small></div></div>
+    ${rows(j.finished,true)||"<p>No finished bottles waiting.</p>"}<div class="juice-actions">${button("bulk-send","Send all to Market",!total(j.finished))}${button("bulk-contract","Send contract stock")}${button("commerce","Commercial contracts")}</div></section>
    </div>
-   <div class="juice-card"><h3>Transfer stock</h3><p>Deliver field crates to Market using your farm transport first.</p>
+   <section class="juice-card" data-item="manual-transfer"><h3>Move a specific product</h3><p>Use farm transport to deliver field crates to Market first.</p>
    <div class="juice-form"><label>From <select data-input="source">${Object.entries(locationNames).map(([id,label])=>`<option value="${id}" ${source===id?"selected":""}>${label}</option>`).join("")}</select></label>
    <label>To <select data-input="target">${routes.map(id=>`<option value="${id}" ${target===id?"selected":""}>${locationNames[id]}</option>`).join("")}</select></label>
    <label>Product <select data-input="item">${items.map(id=>`<option value="${id}" ${stockId===id?"selected":""}>${production.product(id).name} · ${sourceStock[id]}</option>`).join("")||"<option>No stock here</option>"}</select></label>
    <label>Quantity <input type="number" min="1" max="${Math.max(1,transfer.max)}" inputmode="numeric" data-input="amount" value="${amount}"></label></div>
-   <p class="juice-blocker">${transfer.count?"Ready to move "+transfer.count+" · Maximum "+transfer.max:html(transfer.reason)}</p>
-   ${button("transfer","Move "+transfer.count,!transfer.count)} ${button("max","Move maximum ("+transfer.max+")",!transfer.max)}
-   </div><div class="juice-card"><h3>Finished bottles</h3>${Object.keys(j.finished).map(id=>`<p>${icon(id)} <b>${PRODUCTS[id].name}</b> · ${grade(id)}</p>`).join("")||"<p>No bottles waiting.</p>"}
-   ${button("commerce","Commercial contracts")}</div>
-   ${q?.input?.missing&&recipe?`<small>${recipe.name} needs more ${rules.CROPS[q.input.missing].name.toLowerCase()}.</small>`:""}`;
+   <p class="${transfer.count?"":"juice-blocker"}">${transfer.count?"Ready to move "+transfer.count+" · Maximum "+transfer.max:html(transfer.reason)}</p>
+   <div class="juice-actions">${button("transfer","Move "+transfer.count,!transfer.count)} ${button("max","Move maximum ("+transfer.max+")",!transfer.max)}</div>
+   </section>`;
+
  }
  function floor(farm){
   const j=farm.juicery,choices=press.unlocked(farm),q=press.quoteArtisan(farm,chosen,mode,second),recipe=PRODUCTS[chosen];
@@ -110,7 +140,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     ${receipt.results.map(item=>`<p><b>${item.count} ${item.grade} ${PRODUCTS[item.id].name}</b><small>${item.committed} fruit pressed${item.lost?" · "+item.lost+" lost":" · Full yield"} · ${item.score}% efficiency</small></p>`).join("")}
     <div class="artisan-options">${button("receipt","Replay")}${button("close","Exit")}</div></section>`;
   return `<section class="artisan-prep"><div class="artisan-welcome"><img src="/games/sunpatch-simple/sprites/estate-icons/strawberryJuice.webp" alt="">
-   <div><h3>Choose a juice</h3></div></div>
+   <div><h3>Make a batch yourself</h3><p>Pick a recipe, sort the bottles by colour and earn finished juice for your estate.</p></div></div>
    ${j.recovery?button("claim","Collect "+j.recovery.count+" recovered Mixed Juice"):""}
    ${j.job?`<div class="juice-card"><b>${icon(j.job.id)} ${PRODUCTS[j.job.id].name}</b> · ${j.job.remaining?Math.ceil(j.job.remaining/1000)+"s left":"Ready to unload"}
     <progress max="${j.job.duration}" value="${Math.max(0,j.job.duration-j.job.remaining)}"></progress></div>`:""}
@@ -132,7 +162,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    ${q.minimum&&q.grades?.[0]&&production.GRADES.indexOf(q.grades[0])<production.GRADES.indexOf(q.minimum)?
     '<p class="juice-blocker">This batch cannot reach the contract grade with the current fruit and equipment.</p>':""}
    ${q.reason?`<p class="juice-blocker">${html(q.reason)}</p>`:""}
-   ${recipe?button("start","Play batch",Boolean(q.reason)):""}
+   ${recipe?button("start","Play "+recipe.name+" batch",Boolean(q.reason)):""}
    </section>`;
  }
  function destroyPlay(){
@@ -217,7 +247,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!dialog.open||pouring&&!force)return;
   const farm=getFarm(),j=farm.juicery,now=performance.now();
   // Never write to the board during an input or pour. Clock and progress updates are polled separately.
-  if(!force&&(now<nextRefresh||panel.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))return;
+  if(!force&&(now<nextRefresh||managementPointers.size||now<managementQuietUntil||panel.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName)))return;
   nextRefresh=now+600;
   if(j.run&&tab==="press"){
    syncPlay(farm);
@@ -258,7 +288,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(!dialog.open)dialog.showModal();
   scroller.scrollTop=0;render(true);
  }
- dialog.addEventListener("close",()=>{pouring=false;destroyPlay();panel.replaceChildren();});
+ dialog.addEventListener("close",()=>{managementPointers.clear();managementQuietUntil=0;pouring=false;destroyPlay();panel.replaceChildren();});
  dialog.addEventListener("click",event=>{
   const key=event.target.closest("[data-press]")?.dataset.press;if(!key)return;
   const farm=getFarm(),j=farm.juicery;
@@ -281,6 +311,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(key==="symbols"){symbols=!symbols;syncPlay(farm);return;}
   if(key==="hint"){result=press.recoveryHint(farm);if(result.ok)help=result.move;}
   if(key.startsWith("recover:")){result=press.recover(farm,key.slice(8));selected=-1;help=[];}
+  if(key.startsWith("produce:"))result=press.configure(farm,key.slice(8),j.source,j.auto,j.destination,{strategy:"specific"});
   if(key.startsWith("strategy:"))result=press.configure(farm,j.assignment,j.source,j.auto,j.destination,{strategy:key.slice(9)});
   if(key.startsWith("recipe-")){
    const [action,id]=key.split(":"),field=action==="recipe-enable"?"enabled":"excluded";
@@ -366,6 +397,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   else if(node.dataset.input==="target")target=node.value;
   else if(node.dataset.input==="item")stockId=node.value;
   else if(node.dataset.input==="amount")amount=Number(node.value);
+  else if(node.dataset.input==="strategy")result=press.configure(farm,j.assignment,j.source,j.auto,j.destination,{strategy:node.value});
   else if(node.dataset.input==="assignment")result=press.configure(farm,node.value,j.source,j.auto);
   else if(node.dataset.input==="policy")result=press.configure(farm,j.assignment,node.value,j.auto);
   else if(node.dataset.input==="destination")result=press.configure(farm,j.assignment,j.source,j.auto,node.value);
