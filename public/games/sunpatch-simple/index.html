@@ -352,7 +352,7 @@
 .grain-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:420px;margin:12px auto;background:#bea77f;padding:8px;border-radius:9px}
 .grain-board button{aspect-ratio:1;min-width:0;padding:0;border:1px solid #bfa680;background:#f9efda;color:#68502e;font-size:clamp(16px,4vw,24px);border-radius:3px;display:grid;place-items:center}
 .grain-board button.filled{opacity:1;background:var(--grain-color);color:transparent;position:relative}
-.grain-board button.filled:after{content:"";width:68%;height:68%;background:var(--grain-color);border:1px solid #fff7d5aa;transform:rotate(45deg);box-shadow:inset 1px 1px 2px #fff8,1px 1px 2px #59421d44}
+.grain-board button.filled:after{content:"";position:absolute;inset:16%;background:var(--grain-color);border:1px solid #fff7d5aa;transform:rotate(45deg);box-shadow:inset 1px 1px 2px #fff8,1px 1px 2px #59421d44}
 </style></head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>

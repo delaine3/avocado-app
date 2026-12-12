@@ -502,7 +502,7 @@ function expandLine(farm,id){
  if(!quote)return fail("This workshop has no additional line available.");
  const funds=rules.affordability(farm,quote.price,quote.blockers);
  if(!funds.ok)return fail([...funds.blockers,...(funds.shortfall?[funds.shortfall+" gold short"]:[])].join(" · "));
- rules.recordCoins(farm,-quote.price,"expenses",{label:FACILITIES[id].name+" · second line"});
+ rules.recordCoins(farm,-quote.price,"expenses",{label:FACILITIES[id].name+" · additional line"});
  if(id==="mill")farm.bakery.factories[id].grainLines=grainLines(farm.bakery.factories[id])+1;
  farm.bakery.factories[id].parallel=true;
  return okLine(id);
@@ -628,12 +628,12 @@ function operatorWork(farm,id,activeDepartment){
  return blocked||{reason:id==="processor"?"Available for delegated requests":"Choose a product"};
 }
 
-function processingBlock(farm,product,destination="split",automated=false,handmade=false){
+function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false){
  const quote=factoryQuote(farm,product),{tier,building}=factoryInfo(farm,quote.facility);
  if(!tier)return {reason:"Workshop not built"};
  if(farm.business.suspended[quote.facility])return {reason:"Workshop paused",kind:"paused"};
  if(rules.operations.condition(farm,quote.facility).broken)return {reason:"Equipment broken",requirement:{type:"condition",id:quote.facility,amount:1}};
- if(building.jobs.length>=tier.queue)return {reason:"Queue full"};
+ if(!grainTable&&building.jobs.length>=tier.queue)return {reason:"Queue full"};
  for(const [from,items] of [["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve||{}]])for(const [id,amount] of Object.entries(items)){
   const supply=(production.stock(farm,from)[id]||0)+(handmade?rules.artisan.total(farm,from,id):0);
   if(supply<amount)return {reason:"Need "+(amount-supply)+" more "+(rules.CROPS[id]?.name||INGREDIENTS[id].name).toLowerCase(),requirement:{type:"resource",id,from,amount}};
@@ -655,10 +655,10 @@ function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bak
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
-function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false){
+function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false){
  const quote=factoryQuote(farm,product,manual?"":worker);
  if(!quote)return fail("Choose an ingredient to make.");
- const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker);
+ const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,grainTable&&quote.facility==="mill"&&manual&&!worker);
  if(block)return fail(block.reason);
  const {building}=factoryInfo(farm,quote.facility);
  const inputs={};
@@ -754,7 +754,7 @@ function grainPattern(seed){
 function startGrainPuzzle(farm,product,destination="split",handmade=false){
  if(farm.bakery.grainPuzzle)return fail("Finish the current grain artwork first.");
  if(!FACILITIES.mill.products.includes(product))return fail("Choose flour or cornmeal.");
- const result=startProcess(farm,product,undefined,true,undefined,destination,handmade);
+ const result=startProcess(farm,product,undefined,true,undefined,destination,handmade,true);
  if(!result.ok)return result;
  const job=result.job,site=farm.bakery.factories.mill;
  site.jobs=site.jobs.filter(row=>row!==job);

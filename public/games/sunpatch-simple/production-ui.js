@@ -199,7 +199,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    chocolateFactory:["Ingredient store","Batch preparation","Confectionery equipment","Finishing vessel","Finished goods"]}[mode];
   const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?(id==="chocolate"?"Roasting & tempering":"Making "+bakery.INGREDIENTS[id].name):"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
-   site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
+   site.jobs.length>=bakery.factoryInfo(farm,mode).tier.queue?"Queue full":"",
    bakery.processingBlock(farm,id,destination,false,handmade)?.reason].filter(Boolean);
   const input=Object.keys(quote.crops)[0]||Object.keys(quote.ingredients)[0]||Object.keys(quote.reserve||{})[0];
   const ingredients=[...Object.entries(quote.crops).map(([id,n])=>["market",id,n]),...Object.entries(quote.ingredients).map(([id,n])=>["pantry",id,n]),...Object.entries(quote.reserve||{}).map(([id,n])=>["reserve",id,n])];
@@ -220,7 +220,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    <div class="dialog-actions">${action("handmade",handmade?"Handcrafted ingredients allowed":"Allow handcrafted ingredients")}</div>
    ${mode==="mill"||mode==="creamery"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    ${mode==="chocolateFactory"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
-   <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
+   <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.factoryInfo(farm,mode).tier.queue}
 </p>
    ${mode==="creamery"?`<p>${bakery.staffName(farm,"creamOperator")} · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
    ${broken?action("repair","Service equipment"):""}
@@ -231,7 +231,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   const puzzle=farm.bakery.grainPuzzle,selected=puzzle?.product||product;
   const palette=selected==="cornmeal"?["#f6e5a0","#e9c24f","#c79035","#935b28"]:["#fff8e8","#dfc9a1","#b58c59","#795a39"];
   const symbols=["○","＋","◇","✦"],board=puzzle?bakery.grainPattern(puzzle.seed):[];
-  const quote=bakery.factoryQuote(farm,selected),block=bakery.processingBlock(farm,selected,destination);
+  const quote=bakery.factoryQuote(farm,selected),block=bakery.processingBlock(farm,selected,destination,false,handmade,true);
   const html='<h3>Grain mosaic</h3><p>Match each symbol with its grain color. No timer or penalties.</p>'+
    '<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,Boolean(puzzle)||id===selected)).join("")+'</div>'+
    (!puzzle?'<p>'+coin(quote.price)+' · '+quote.count+' finished units · '+(block?block.reason:"Ready to mill")+'</p>'+
@@ -357,7 +357,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   notice.textContent=result.message||"";
   if(result.ok){
    onChange(result);render();
-   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:"wheat",sugarworks:"sugarcane",creamery:"milk",gristmill:"corn",chocolateFactory:"cacao"}[mode]:id,event.clientX,event.clientY);
+   if(["nest","collect","stage"].includes(verb))animate(verb==="stage"?{mill:product==="cornmeal"?"corn":"wheat",sugarworks:"sugarcane",creamery:"milk",chocolateFactory:"cacao"}[mode]:id,event.clientX,event.clientY);
   }
  });
  function open(id,requested,directed,pane="work"){
