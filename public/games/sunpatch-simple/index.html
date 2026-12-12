@@ -318,7 +318,7 @@
   <script defer src="/games/sunpatch-simple/sugarworks-sand/crescent-moon.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/levels.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/session.js?v=2"></script>
-  <script defer src="/games/sunpatch-simple/bakery-core.js?v=jewel-art-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-core.js?v=jewel-sockets-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=market-catalog-hotfix-1"></script>
@@ -335,7 +335,7 @@
   <script defer src="/games/sunpatch-simple/confectionery-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/view.js?v=3"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-ui.js?v=player-mastery-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=jewel-art-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=jewel-sockets-1"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/guidance.js?v=farmhouse-bunks-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
@@ -381,6 +381,23 @@
 .grain-active .grain-notice{font-size:.8rem;min-height:1em;margin:2px}.grain-active .bakery-notice{display:none}
 .grain-flight{z-index:9999;pointer-events:none;margin:0;filter:none!important}.grain-complete{display:flex;flex-direction:column;gap:6px;background:#e7f1df;border-radius:8px;padding:8px;color:#2b5b39}
 @media(max-width:600px) and (orientation:portrait){.grain-active .grain-play-layout{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:3px}.grain-active .grain-board{width:min(100%,calc(100cqh - 160px));max-width:100%;margin:auto}.grain-active .grain-shelf{grid-template-columns:repeat(18,minmax(0,1fr));gap:2px;padding:3px}.grain-active .grain-side{gap:2px}.grain-active .grain-shelf-head{margin:0}.grain-active .grain-tools{margin:0}.grain-active .grain-tools button{min-height:28px}.grain-active .grain-side small{font-size:.7rem}}
+/* Jewel sockets: matte recessed wells versus raised, solid stones. */
+.grain-active .station-actions,.grain-active [data-production=options]{display:none!important}
+.grain-active[open]{width:min(1100px,calc(100% - 12px));height:calc(100dvh - 12px);max-height:calc(100dvh - 12px)}
+.grain-active .grain-board{background:#c3b6a2;gap:2px;padding:4px}
+.grain-active .grain-board button.empty{background:color-mix(in srgb,var(--target) 32%,#e9e0d2);box-shadow:inset 0 2px 3px #0005,inset 0 -1px 0 #fff8;border-radius:3px}
+.grain-active .grain-board button.misplaced{background:color-mix(in srgb,var(--target) 45%,#e9e0d2);box-shadow:none!important}
+.grain-active .grain-board button.misplaced .grain-gem{width:78%;height:78%;filter:drop-shadow(0 2px 1px #0007)}
+.grain-active .grain-board button.correct{background:var(--target);border-radius:1px}
+.grain-active .grain-board button.correct .grain-gem{width:100%;height:100%}
+.grain-active .grain-gem{background:linear-gradient(145deg,color-mix(in srgb,var(--gem) 72%,white) 0 15%,var(--gem) 16% 80%,color-mix(in srgb,var(--gem) 76%,#172c35) 81%);border-radius:3px}
+.grain-active .grain-board button.empty.hint{outline:2px solid #fff;outline-offset:-2px;box-shadow:inset 0 0 0 3px var(--target),inset 0 2px 3px #0005}
+.grain-active .grain-board button.empty.dimmed{opacity:.55}
+.grain-active .grain-board button.selected,.grain-active .grain-shelf button.selected{outline:2px solid white;outline-offset:-1px;transform:translateY(-2px)}
+.grain-active .grain-shelf{grid-template-columns:repeat(8,minmax(0,1fr))}
+.grain-active .grain-shelf button.empty{background:#d4c5b1;box-shadow:inset 0 2px 3px #0004}
+.grain-active .grain-shelf button.occupied .grain-gem{filter:drop-shadow(0 2px 1px #0005)}
+@media(max-width:600px) and (orientation:portrait){.grain-active .grain-shelf{grid-template-columns:repeat(15,minmax(0,1fr))}.grain-active .grain-board{gap:1px}}
 </style></head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
