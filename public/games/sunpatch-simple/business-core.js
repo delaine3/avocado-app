@@ -34,9 +34,8 @@ const SERVICE={
  wheelbarrow:["Wheel bearings","The farm switches to a basket.","The wheelbarrow stays unavailable until repair."],
  trailers:["Wagon bearings","Towing slows down as the bearings deteriorate.","Wagons stay attached and usable."],
  bakery:["Mixer and oven fixtures","All bakery batches take longer.","The kitchen stays open."],
- mill:["Mill drive and bearings","Flour processing stops.","Queued flour resumes after repair."],
+ mill:["Mill drive and bearings","Grain processing stops.","Queued flour and cornmeal resume after repair."],
  creamery:["Creamery drive","Butter and cream processing stop.","Queued batches resume after repair."],
- gristmill:["Grinding drive","Cornmeal production stops.","Queued batches resume after repair."],
  sugarworks:["Sugarworks drive","Sugar processing stops.","Queued batches resume after repair."],
  dairy:["Milking and cooling equipment","Staffed care and fast manual milking pause.","Hand feeding and collection remain available."],
  coop:["Feeders and nesting equipment","Staffed care pauses and manual batches take longer.","Manual feeding and collection remain available."],
@@ -162,7 +161,7 @@ function create(rules){
   farm.business.alerts[id]={stage:alert.stage,remindAt:choice==="remind"?Math.floor(farm.dayClock)+120000:0};
   return true;
  }
- function canSuspend(id){return ["tractor","mill","sugarworks","gristmill","creamery","chocolateFactory","juicery"].includes(id);}
+ function canSuspend(id){return ["tractor","mill","sugarworks","creamery","chocolateFactory","juicery"].includes(id);}
  function suspend(farm,id){
   if(!canSuspend(id)||!ops().serviceInfo(farm,id))return fail("This operation is unavailable.");
   if(farm.business.suspended[id]){

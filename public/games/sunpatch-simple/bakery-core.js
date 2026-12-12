@@ -52,7 +52,7 @@ const PROCESSING={
  flour:{facility:"mill",quantity:4,price:18,durationMs:11500,crops:{},ingredients:{wheat:4}},
  sugar:{facility:"sugarworks",quantity:4,price:20,durationMs:14000,crops:{sugarcane:3},ingredients:{}},
  butter:{facility:"creamery",quantity:1,price:22,durationMs:11500,crops:{},ingredients:{milk:2}},
- cornmeal:{facility:"gristmill",quantity:3,price:32,durationMs:15000,crops:{corn:3},ingredients:{}},
+ cornmeal:{facility:"mill",quantity:3,price:32,durationMs:15000,crops:{corn:3},ingredients:{}},
  cream:{facility:"creamery",quantity:2,price:36,durationMs:15500,crops:{},ingredients:{milk:4}}
 };
 const HAND_PROCESSING=["flour","sugar","butter"];
@@ -61,18 +61,14 @@ const FACILITIES={
   {name:"Confectionery workshop",price:12500,beds:36,queue:1,rate:1,bonus:1},
   {name:"Confectionery Works",price:24000,beds:42,queue:2,rate:.73,bonus:2},
   {name:"Estate confectionery works",price:48000,beds:48,queue:4,rate:.48,bonus:3}]},
- mill:{name:"Flour mill",icon:"⚙",products:["flour"],tiers:[null,
-  {name:"Flour mill",price:2600,beds:12,queue:1,rate:1,bonus:1},
-  {name:"Belt mill",price:5300,beds:22,queue:2,rate:.73,bonus:2},
-  {name:"Stone mill",price:9300,beds:30,queue:4,rate:.48,bonus:3}]},
+ mill:{name:"Grain Mill",icon:"⚙",products:["flour","cornmeal"],tiers:[null,
+  {name:"Village Grain Mill",price:2600,beds:12,queue:1,rate:1,bonus:1},
+  {name:"Commercial Grain Mill",price:5300,beds:22,queue:2,rate:.73,bonus:2},
+  {name:"Estate Grain Mill",price:9300,beds:30,queue:4,rate:.48,bonus:3}]},
  sugarworks:{name:"Sugarworks",icon:"♨",products:["sugar"],tiers:[null,
   {name:"Sugarworks",price:3000,beds:14,queue:1,rate:1,bonus:1},
   {name:"Copper sugarhouse",price:5800,beds:24,queue:2,rate:.73,bonus:2},
   {name:"Estate sugarhouse",price:10400,beds:32,queue:4,rate:.48,bonus:3}]},
- gristmill:{name:"Gristmill",icon:"🪨",products:["cornmeal"],tiers:[null,
-  {name:"Gristmill",price:3400,beds:18,queue:1,rate:1,bonus:1},
-  {name:"Double-quern gristmill",price:6200,beds:26,queue:2,rate:.73,bonus:2},
-  {name:"Estate gristmill",price:11200,beds:34,queue:4,rate:.48,bonus:3}]},
  creamery:{name:"Creamery workshop",icon:"🏭",products:["butter","cream"],tiers:[null,
   {name:"Creamery workshop",price:3800,beds:18,queue:1,rate:1,bonus:1},
   {name:"Copper creamery",price:7200,beds:27,queue:2,rate:.73,bonus:2},
@@ -87,9 +83,9 @@ const STAFF={
  chocolateOperator:{name:"Amara",role:"Confectioner",workplace:"Confectionery Works",facility:"chocolateFactory",icon:"🍬",purpose:"Makes dark chocolate and trained confectionery products for the bakery and market.",hirePrice:4400,dailyWage:285},
  marketAssistant:{name:"Muna",role:"Second market attendant",workplace:"Market",facility:"market",expansion:true,icon:"🧺",
   purpose:"Serves a separate customer queue position while the first counter is busy.",hirePrice:6400,dailyWage:340},
- millAssistant:{name:"Neha",role:"Second flour line operator",workplace:"Flour mill",facility:"mill",expansion:true,icon:"⚙",hirePrice:6800,dailyWage:365},
+ millAssistant:{name:"Neha",role:"Second grain line operator",workplace:"Grain Mill",facility:"mill",expansion:true,icon:"⚙",hirePrice:6800,dailyWage:365},
  creamAssistant:{name:"Hakim",role:"Second dairy line operator",workplace:"Creamery",facility:"creamery",expansion:true,icon:"⚙",hirePrice:7400,dailyWage:395},
- gristAssistant:{name:"Ingrid",role:"Second grist line operator",workplace:"Gristmill",facility:"gristmill",expansion:true,icon:"⚙",hirePrice:6900,dailyWage:369},
+ gristAssistant:{name:"Ingrid",role:"Fourth grain line operator",workplace:"Grain Mill",facility:"mill",expansion:true,icon:"⚙",hirePrice:6900,dailyWage:369},
  ingredientRunner:{name:"Rojina",role:"Factory ingredient distributor",workplace:"Dispatch office",facility:"logistics",icon:"📦",hirePrice:8500,dailyWage:415},
  storageKeeper:{name:"Kwadwo",role:"Warehouse stockkeeper",workplace:"Dispatch office",facility:"logistics",icon:"📦",hirePrice:9100,dailyWage:440},
  fertilizerCoordinator:{name:"Lucía",role:"Fertilizer coordinator",workplace:"Dispatch office",facility:"logistics",icon:"🌱",
@@ -108,10 +104,10 @@ const STAFF={
  coop:{name:"Noah",role:"Coop keeper",icon:"🐔",purpose:"Feeds hens and sends eggs to the pantry and market.",hirePrice:820,dailyWage:80},
  baker:{name:"Celia",role:"Bakery assistant",icon:"👩‍🍳",purpose:"Tends ovens, serves customers and bakes learned recipes. Reservations and waiting orders take priority over a small counter supply.",hirePrice:2300,dailyWage:240},
  processor:{name:"Oren",role:"Workshop floater",icon:"🛠",purpose:"Covers unstaffed lines and handles delegated requests. Covers assignments while dedicated staff are off shift.",hirePrice:1750,dailyWage:175},
- millOperator:{name:"Mina",role:"Mill operator",workplace:"Flour mill",facility:"mill",icon:"⚙",purpose:"Runs the mill when flour is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
+ millOperator:{name:"Mina",role:"Grain mill operator",workplace:"Grain Mill",facility:"mill",icon:"⚙",purpose:"Mills flour and cornmeal according to their training.",hirePrice:2200,dailyWage:190},
  sugarOperator:{name:"Ivo",role:"Sugarworks operator",workplace:"Sugarworks",facility:"sugarworks",icon:"⚙",purpose:"Runs the sugarworks when sugar is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
  creamOperator:{name:"Ada",role:"Creamery operator",workplace:"Creamery",facility:"creamery",icon:"⚙",purpose:"Makes cream, butter, or alternates between them when both are assigned.",hirePrice:2400,dailyWage:205},
- gristOperator:{name:"Remy",role:"Gristmill operator",workplace:"Gristmill",facility:"gristmill",icon:"⚙",purpose:"Runs the gristmill when cornmeal is assigned and there is space for output.",hirePrice:2200,dailyWage:190},
+ gristOperator:{name:"Remy",role:"Third grain line operator",workplace:"Grain Mill",facility:"mill",expansion:true,icon:"⚙",purpose:"Mills flour and cornmeal on an additional line.",hirePrice:2200,dailyWage:190},
  dairyHand:{name:"Sofia",role:"Dairy assistant",workplace:"Dairy",icon:"🐄",purpose:"Keeps large dairy batches on schedule.",hirePrice:3300,dailyWage:230},
  coopHand:{name:"Luca",role:"Poultry assistant",workplace:"Chicken coop",icon:"🐔",purpose:"Helps keep larger flocks productive.",hirePrice:2600,dailyWage:185},
  counter:{name:"Nora",role:"Bakery counter hand",workplace:"Bakery",icon:"🥧",purpose:"Serves waiting customers while the baker works.",hirePrice:4800,dailyWage:285}
@@ -178,9 +174,22 @@ function batchOperator(raw){
  if(typeof raw?.name!=="string"||!Array.isArray(raw.inputs))return {};
  return {operator:{name:raw.name.slice(0,70),inputs:raw.inputs.filter(value=>typeof value==="string"&&value.length<=30).slice(0,12)}};
 }
+const GRAIN_ROLES=["millOperator","millAssistant","gristOperator","gristAssistant"];
+function grainLines(building){return building?.tier?Math.max(1,Math.min(4,building.grainLines||(building.parallel?2:1))):0;}
+function migrateGrainBakery(raw){
+ if(!raw?.factories?.gristmill)return raw;
+ const old=raw.factories.gristmill,first=raw.factories.mill||{tier:0,jobs:[]};
+ const tier=Math.max(integer(first.tier,0,3,0),integer(old.tier,0,3,0));
+ const slots=Math.min(4,Math.max(1,grainLines(first)+grainLines(old),...GRAIN_ROLES.map((role,i)=>raw.staff?.[role]?.hired?i+1:0),old.tier?(old.parallel?4:3):1));
+ const jobs=[...(Array.isArray(first.jobs)?first.jobs:[]).map(job=>({...job,grainLine:job.sideLine?1:0})),
+  ...(Array.isArray(old.jobs)?old.jobs:[]).map(job=>({...job,grainLine:job.sideLine?3:2}))];
+ const factories={...raw.factories,mill:{tier,jobs,grainLines:slots,parallel:slots>1}};delete factories.gristmill;
+ return {...raw,factories};
+}
 function normalize(raw){
  const state=initial();
  if(!raw||typeof raw!=="object")return state;
+ raw=migrateGrainBakery(raw);
  state.level=integer(raw.level,1,BAKERY_TIERS.length-1,0);
  if(!state.level)return state;
  const limit=Number.MAX_SAFE_INTEGER;
@@ -208,6 +217,10 @@ function normalize(raw){
  state.nextProcessId=integer(raw.nextProcessId,1,limit,1);
  const savedSand=raw.sandProgress;
  const progress=state.sandProgress;
+ const puzzle=raw.grainPuzzle;
+ if(puzzle&&["flour","cornmeal"].includes(puzzle.product)&&Number.isSafeInteger(puzzle.count)&&puzzle.count>0&&puzzle.count<=7&&Number.isSafeInteger(puzzle.seed)&&puzzle.seed>0){
+  state.grainPuzzle={product:puzzle.product,count:puzzle.count,seed:puzzle.seed,destination:puzzle.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(puzzle.grade)?puzzle.grade:"standard",filled:[...new Set((Array.isArray(puzzle.filled)?puzzle.filled:[]).filter(i=>Number.isInteger(i)&&i>=0&&i<36))]};
+ }
  progress.completed=integer(savedSand?.completed,0,1e9,0);
  progress.destination=savedSand?.destination==="pantry"?"pantry":"split";
  if(savedSand?.immersive===true)progress.immersive=true;
@@ -292,8 +305,9 @@ function normalize(raw){
   const rawFactory=raw.factories?.[id],factory=state.factories[id];
   factory.tier=integer(rawFactory?.tier,0,spec.tiers.length-1,0);
   if(!factory.tier||!Array.isArray(rawFactory.jobs))continue;
-  if(factory.tier===3&&rawFactory.parallel===true&&["mill","creamery","gristmill"].includes(id))factory.parallel=true;
-  for(const job of rawFactory.jobs.slice(0,spec.tiers[factory.tier].queue+(rawFactory.parallel===true?2:0))){
+  if(id==="mill"&&factory.tier){factory.grainLines=grainLines(rawFactory);if(factory.grainLines>1)factory.parallel=true;}
+  else if(factory.tier===3&&rawFactory.parallel===true&&id==="creamery")factory.parallel=true;
+  for(const job of rawFactory.jobs.slice(0,id==="mill"?Math.max(spec.tiers[factory.tier].queue*grainLines(factory),12):spec.tiers[factory.tier].queue+(rawFactory.parallel===true?2:0))){
    if(!Object.hasOwn(PROCESSING,job?.product)||!spec.products.includes(job.product))continue;
    const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
@@ -304,6 +318,7 @@ function normalize(raw){
    if(job.manual===true)restored.manual=true;
    if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
    if(factory.parallel&&job.sideLine===true)restored.sideLine=true;
+   if(id==="mill")restored.grainLine=integer(job.grainLine,0,3,job.sideLine?1:0);
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
    if(id==="sugarworks"&&typeof job.heat==="boolean"){restored.heat=job.heat;if(job.waitingHeat)restored.waitingHeat=true;}
    if(id==="sugarworks"&&sand&&job.sand&&typeof job.sand==="object"){
@@ -319,7 +334,7 @@ function normalize(raw){
    state.nextProcessId=Math.max(state.nextProcessId,jobId+1);
    processIds.add(jobId);
   }
-  factory.jobs.sort((a,b)=>a.startedAt-b.startedAt||a.id-b.id);
+  factory.jobs.sort((a,b)=>id==="mill"?a.dueAt-b.dueAt||a.id-b.id:a.startedAt-b.startedAt||a.id-b.id);
  }
  for(const id of Object.keys(STAFF)){
   const saved=raw.staff?.[id];
@@ -333,7 +348,7 @@ function normalize(raw){
   state.staff[id]={skills,hired:true,paidUntil:integer(saved.paidUntil,0,8.64e15,0),
    assignment:id==="creamOperator"&&!assignment&&!assignmentPaused?"cream+butter":assignment,
    ...(assignmentPaused?{assignmentPaused}:{}),
-   rotation:integer(saved.rotation,0,1,0),nextAt:integer(saved.nextAt,0,limit,0)};
+   rotation:integer(saved.rotation,0,Math.max(1,skills.length-1),0),nextAt:integer(saved.nextAt,0,limit,0)};
  }
  return state;
 }
@@ -475,9 +490,10 @@ function processInputs(farm,id){
  if(!ingredients[input])delete ingredients[input];
  return {...formula,crops,ingredients,reserve};
 }
-const PARALLEL_LINES={mill:{staff:"millAssistant",price:52000},creamery:{staff:"creamAssistant",price:68000},gristmill:{staff:"gristAssistant",price:57000}};
+const PARALLEL_LINES={mill:{staff:"millAssistant",price:52000},creamery:{staff:"creamAssistant",price:68000}};
 function lineQuote(farm,id){
  const plan=PARALLEL_LINES[id],building=farm.bakery.factories[id];
+ if(id==="mill"&&building){const lines=grainLines(building);return lines<4?{staff:GRAIN_ROLES[lines||1],price:[0,52000,65000,80000][lines||1],blockers:[building.tier<3?"Max out this workshop first":"",farm.farmhouse<5?"Requires Estate offices":""].filter(Boolean)}:null;}
  if(!plan||!building||building.parallel)return null;
  return {...plan,blockers:[building.tier<3?"Max out this workshop first":"",farm.farmhouse<5?"Requires Estate offices":""].filter(Boolean)};
 }
@@ -487,19 +503,21 @@ function expandLine(farm,id){
  const funds=rules.affordability(farm,quote.price,quote.blockers);
  if(!funds.ok)return fail([...funds.blockers,...(funds.shortfall?[funds.shortfall+" gold short"]:[])].join(" · "));
  rules.recordCoins(farm,-quote.price,"expenses",{label:FACILITIES[id].name+" · second line"});
+ if(id==="mill")farm.bakery.factories[id].grainLines=grainLines(farm.bakery.factories[id])+1;
  farm.bakery.factories[id].parallel=true;
  return okLine(id);
 }
-function okLine(id){return {ok:true,message:FACILITIES[id].name+" now has a second line. Hire its operator under People."};}
+function okLine(id){return {ok:true,message:FACILITIES[id].name+" has an additional line. Hire its operator under People."};}
 function extraLineOpen(farm,id){
  if(id==="marketAssistant")return farm.market.secondCounter===true;
  const facility=STAFF[id]?.facility;
+ if(facility==="mill")return GRAIN_ROLES.indexOf(id)<grainLines(farm.bakery.factories.mill);
  return !!(PARALLEL_LINES[facility]?.staff===id&&farm.bakery.factories[facility].parallel);
 }
 function factoryInfo(farm,id){
  const spec=FACILITIES[id],building=farm.bakery.factories[id],level=building.tier;
  const tier=spec.tiers[level];
- return {spec,building,level,tier:building.parallel?{...tier,queue:tier.queue+2}:tier};
+ return {spec,building,level,tier:id==="mill"&&tier?{...tier,queue:tier.queue*grainLines(building)}:building.parallel?{...tier,queue:tier.queue+2}:tier};
 }
 function canUpgradeFactory(farm,id){
  if(!Object.hasOwn(FACILITIES,id))return false;
@@ -659,16 +677,18 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  rules.recordCoins(farm,-quote.price,"expenses",{category:"supplies",label:"Workshop batch · "+INGREDIENTS[product].name,product});
  const grade=production.factoryGrade(farm,quote.facility,inputs,worker??(manual?"":operator(farm,quote.facility,product)),product);
  const sideLine=Boolean(worker&&STAFF[worker]?.expansion);
- const sameLine=building.parallel?building.jobs.filter(job=>!!job.sideLine===sideLine):building.jobs;
+ const grainLine=quote.facility==="mill"?Math.max(0,GRAIN_ROLES.indexOf(worker)):0;
+ const sameLine=quote.facility==="mill"?building.jobs.filter(job=>(job.grainLine??Number(!!job.sideLine))===grainLine):building.parallel?building.jobs.filter(job=>!!job.sideLine===sideLine):building.jobs;
  const startedAt=Math.max(farm.bakery.clock,...sameLine.map(job=>job.dueAt));
  const job={id:farm.bakery.nextProcessId++,product,count:quote.count,destination,startedAt,dueAt:startedAt+quote.durationMs};
  if(sideLine)job.sideLine=true;
+ if(quote.facility==="mill")job.grainLine=grainLine;
  if(grade!=="standard")job.grade=grade;
  if(manual)job.manual=true;
  if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
   .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
  building.jobs.push(job);
- if(building.parallel)building.jobs.sort((a,b)=>a.dueAt-b.dueAt||a.id-b.id);
+ if(building.parallel||quote.facility==="mill")building.jobs.sort((a,b)=>a.dueAt-b.dueAt||a.id-b.id);
  return {ok:true,action:"startProcess",facility:quote.facility,product,job,spent:quote.price,
   message:`${INGREDIENTS[product].name} batch queued.`};
 }
@@ -717,10 +737,49 @@ function runFactory(farm,building,interactive=false,destination="split",handmade
   delete farm.production.staged[building];
   if(interactive){
    if(building==="sugarworks")result.job.heat=false;
-   else result.job.handcrafted=true;
+   else if(building!=="mill")result.job.handcrafted=true;
   }
  }
  return result;
+}
+function grainPattern(seed){
+ const patterns=[
+  (x,y)=>Math.abs(x-2.5)+Math.abs(y-2.5)<2?3:(x+y)%2?1:0,
+  (x,y)=>x===y||x+y===5?3:(x===0||x===5||y===0||y===5)?0:2,
+  (x,y)=>((x===1||x===4)&&y>0&&y<5)||(y===1||y===4)&&x>0&&x<5?3:(x+y)%3,
+  (x,y)=>Math.min(x,y,5-x,5-y)%4
+ ];
+ return Array.from({length:36},(_,i)=>patterns[seed%patterns.length](i%6,Math.floor(i/6)));
+}
+function startGrainPuzzle(farm,product,destination="split",handmade=false){
+ if(farm.bakery.grainPuzzle)return fail("Finish the current grain artwork first.");
+ if(!FACILITIES.mill.products.includes(product))return fail("Choose flour or cornmeal.");
+ const result=startProcess(farm,product,undefined,true,undefined,destination,handmade);
+ if(!result.ok)return result;
+ const job=result.job,site=farm.bakery.factories.mill;
+ site.jobs=site.jobs.filter(row=>row!==job);
+ farm.bakery.grainPuzzle={product,count:job.count,seed:job.id,destination:job.destination,grade:job.grade||"standard",filled:[]};
+ return {ok:true,message:"Grain loaded. Match the symbols to mill your batch."};
+}
+function grainCell(farm,index,color){
+ const puzzle=farm.bakery.grainPuzzle;
+ if(!puzzle||!Number.isInteger(index)||index<0||index>=36)return fail("Choose a grain cell.");
+ if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
+ if(puzzle.filled.includes(index))return fail("Already filled.");
+ if(grainPattern(puzzle.seed)[index]!==color)return fail("Choose the matching grain color.");
+ puzzle.filled.push(index);
+ return {ok:true,message:""};
+}
+function finishGrainPuzzle(farm){
+ const puzzle=farm.bakery.grainPuzzle;
+ if(!puzzle||puzzle.filled.length!==36)return fail("Complete the artwork first.");
+ const room=production.outputRooms(farm,puzzle.product,"pantry",false);
+ if(room.storage+room.market<puzzle.count)return fail("Make room in the pantry or market before collecting.");
+ if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
+ const grade=puzzle.grade==="standard"?"premium":puzzle.grade;
+ const artisan=rules.artisan.finish(farm,"mill",puzzle.product,puzzle.count,grade,"pantry",{route:puzzle.destination,bonusRoom:room.storage+room.market-puzzle.count});
+ delete farm.bakery.grainPuzzle;rules.operations.use(farm,"mill",2);
+ return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:artisan.message};
 }
 function startSandBatch(farm,destination="split",handmade=false){
  const site=farm.bakery.factories.sugarworks;
@@ -1528,7 +1587,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,grainPattern,startGrainPuzzle,grainCell,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,

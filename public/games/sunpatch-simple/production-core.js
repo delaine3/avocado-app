@@ -542,7 +542,7 @@ function create(rules){
    const stage=integer(raw.alerts?.[id],2);
    if(stage)state.alerts[id]=stage;
   }
-  for(const id of ["mill","sugarworks","creamery","gristmill","chocolateFactory","dairy"]){
+  for(const id of ["mill","sugarworks","creamery","chocolateFactory","dairy"]){
    const staged=raw.staged?.[id];
    if(staged===true||specs()?.FACILITIES[id]?.products.includes(staged))state.staged[id]=staged;
   }

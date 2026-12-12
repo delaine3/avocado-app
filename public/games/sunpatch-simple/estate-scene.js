@@ -13,9 +13,8 @@
  };
  const factories={
   chocolateFactory:confectionery,
-  mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
+  mill:{field:6,x:4480,y:398,title:"Grain Mill",tone:0x9d7442},
   sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
-  gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
   creamery:{field:2,x:2370,y:276,title:"Creamery",tone:0x657e81}
  };
  const anchors=Object.fromEntries(Object.entries(factories).map(([id,{x,y}])=>[id,{x,y}]));
@@ -147,7 +146,8 @@
     const animate=!MOTION.matches;
     const elapsed=time-(view.job?.start??-Infinity),moving=elapsed>=0&&elapsed<1300;
     const reach=moving&&animate?Math.sin(Math.PI*elapsed/1300):0;
-    const x=anchor.x+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
+    const grainOffset=target==="mill"?(['millOperator','millAssistant','gristOperator','gristAssistant'].indexOf(id)-1)*24:0;
+    const x=anchor.x+grainOffset+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
     const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
     view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";

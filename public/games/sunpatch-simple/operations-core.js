@@ -2,8 +2,8 @@
 (function(root){
 "use strict";
 const identities=root.SunpatchEmployeeIdentities||require("./employee-identities.js");
-const FACTORIES={chocolateFactory:["Confectionery Works",1600],mill:["Flour mill",900],sugarworks:["Sugarworks",1050],
- gristmill:["Gristmill",1000],creamery:["Creamery",1200]};
+const FACTORIES={chocolateFactory:["Confectionery Works",1600],mill:["Grain Mill",900],sugarworks:["Sugarworks",1050],
+ creamery:["Creamery",1200]};
 const UPGRADES=[
  {name:"Estate engine",price:8500,description:"25% faster trips",speed:1.25,loading:1,wear:1},
  {name:"Hydraulic loader",price:14700,description:"Faster crate and basket loading",speed:1.25,loading:.55,wear:1},
@@ -39,7 +39,7 @@ const DRIVERS={
 };
 const HOURS=[{name:"Standard",label:"09:00–17:00",price:0},{name:"Extended",label:"09:00–22:00",price:4800},{name:"Continuous",label:"24 hours",price:12800}];
 const SHIFTS=[{name:"Day",label:"09:00–17:00",premium:1},{name:"Evening",label:"17:00–22:00",premium:1.3},{name:"Overnight",label:"22:00–09:00",premium:1.6}];
-const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Flour mill",sugarworks:"Sugarworks",creamery:"Creamery",gristmill:"Gristmill"};
+const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};
 const WEAR_RATES=[.28,.17,.09];
 const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
