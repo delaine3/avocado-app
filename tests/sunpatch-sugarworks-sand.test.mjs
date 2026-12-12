@@ -6,7 +6,7 @@ import physics from "../public/games/sunpatch-simple/sugarworks-sand/sand.js";
 import session from "../public/games/sunpatch-simple/sugarworks-sand/session.js";
 
 const { SandPuzzle } = physics;
-const { level } = session;
+const level = session.levelFor({format:session.LEGACY});
 const require = createRequire(import.meta.url);
 const approved = require("../public/games/sunpatch-simple/sugarworks-puzzle.js").COLORS;
 const routes = [
@@ -251,4 +251,48 @@ test("three distinct Crescent Moon openings can finish with all 32,560 grains co
     assert.deepEqual(puzzle.belt, []);
     assert.deepEqual([...puzzle.filled], puzzle.containers.map(bin => bin.capacity));
   }
+});
+
+test("all library boards conserve grains under their restricted queues", () => {
+  const routes = require("./sunpatch-sand-solutions.json");
+  assert.equal(session.catalog.length,8);
+  for(const [index,art] of session.catalog.entries()){
+    const options=routes[art.id];
+    if(index<2)assert.ok(options.length>=2&&options[0][0]!==options[1][0]);
+    for(const route of options){
+      const run=session.create(0,art.id), puzzle=session.engine(run);
+      const behind=puzzle.columns[0][1];
+      assert.equal(session.decide(run,"activate",behind),false);
+      for(let i=0;i<route.length;i++){
+        const id=route[i];
+        assert.equal(puzzle.isFront(id),true,art.id+" bin "+id);
+        assert.ok(session.decide(run,"activate",id));
+        advanceToRest(puzzle);
+        run.tick=puzzle.tick;
+        conserved(puzzle);
+        if(i===2){
+          const restored=session.normalize(JSON.parse(JSON.stringify(run)));
+          assert.deepEqual(state(session.engine(restored)),state(puzzle));
+          assert.ok(session.decide(restored,"undo"));
+          assert.ok(session.engine(restored).queue.includes(id));
+          assert.ok(session.engine(restored).isFront(id));
+          assert.ok(session.decide(restored,"restart"));
+          assert.deepEqual(session.engine(restored).queue,puzzle.containers.map(bin=>bin.id));
+        }
+      }
+      assert.equal(puzzle.status,"won",art.id);
+      assert.equal(puzzle.collected,puzzle.total);
+    }
+  }
+});
+
+test("old falling runs preserve unrestricted selections and their recorded transit",()=>{
+  const raw={format:session.LEGACY,tick:9,moves:[[16,0],[0,1]],retries:1};
+  const run=session.normalize(raw);
+  assert.ok(run);
+  assert.deepEqual(run,raw);
+  const puzzle=session.engine(run);
+  assert.equal(puzzle.columns,undefined);
+  assert.deepEqual(puzzle.belt,[16,0]);
+  assert.ok(puzzle.inFlight);
 });

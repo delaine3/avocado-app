@@ -3,35 +3,91 @@
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,sand=window.SunpatchSandSession;
 const btn=(id,label,disabled=false)=>`<button type="button" data-sand="${id}" ${disabled?"disabled":""}>${label}</button>`;
-function mount({host,getFarm,onChange,onProgress,onRequirement,onBatch,isVisible}){
- let visible=false,previousJob=null,controller=null,last="",message="",destination="split";
+const artPath=id=>"/games/sunpatch-simple/sprites/sugarworks/artwork/"+id+".webp";
+const targetName=destination=>destination==="pantry"?"Pantry first":"Pantry and Market";
+function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmersive,isVisible}){
+ host.innerHTML=`<button class="sugar-immersive-toggle" type="button" data-sand="immersive">Full-screen gameplay</button>
+  <div class="sugar-workspace"></div>`;
+ const content=host.querySelector(".sugar-workspace"),toggle=host.querySelector(".sugar-immersive-toggle");
+ let visible=false,previousJob=null,controller=null,last="",message="",immersive=false;
  const jobOf=farm=>farm.bakery.factories.sugarworks.jobs[0];
- function showBatch(farm,job){
-  const quote=bakery.factoryQuote(farm,"sugar");
+ function setImmersive(value){
+  immersive=value;
+  getFarm().bakery.sandProgress.immersive=value;
+  onProgress();
+  updateImmersive();
+ }
+ function updateImmersive(){
+  onImmersive(visible&&immersive);
+  toggle.textContent=immersive?"Exit full screen":"Full-screen gameplay";
+  toggle.setAttribute("aria-pressed",String(immersive));
+ }
+ function showBatch(farm,job,progress){
+  const quote=bakery.factoryQuote(farm,"sugar"),level=sand.upcoming(progress.completed),destination=progress.destination;
   const reason=bakery.processingBlock(farm,"sugar",destination);
-  const signature=JSON.stringify([job?.id,quote.count,quote.price,reason?.reason,destination,message]);
+  const blocker=reason?.kind==="funds"?reason.reason+" · "+rules.affordability(farm,quote.price).shortfall.toLocaleString()+" gold short":reason?.reason;
+  const signature=JSON.stringify(["start",job?.id,level.id,progress.completed,quote.count,quote.price,blocker,destination,message]);
   if(last===signature)return;
   last=signature;
-  host.innerHTML=`<section class="sugarworks-welcome"><div class="sugarworks-intro">
-   <h3>Crescent Moon</h3><p>Choose containers to collect matching sugar from the floor.</p>
-   <img class="sugarworks-preview" src="/games/sunpatch-simple/sprites/sugarworks/artwork/crescent-moon.webp" alt="">
+  const resolution=reason?.requirement?btn("requirement",reason.requirement.type==="condition"?"Service Sugarworks":"Find sugarcane"):
+   reason?.kind==="storage"?btn("stock","Open stock & transfers"):reason?.kind==="funds"?btn("finance","Review finances"):
+   reason?.kind==="paused"?btn("manage","Open Sugarworks management"):"";
+  content.innerHTML=`<section class="sugarworks-welcome"><div class="sugarworks-intro">
+   <small>Level ${progress.completed+1}</small><h3>${level.name}</h3>
+   <img class="sugarworks-preview" src="${artPath(level.id)}" alt="">
    <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
-   <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry</option></select></label>
-   ${job?btn("batch","Manage current batch"):btn("start","Play a batch",Boolean(reason))}
-   ${!job&&reason?`<p>${reason.reason}</p>${reason.requirement?btn("requirement","Get required supplies"):""}`:""}
+   <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
+   ${job?`<p>Finish or collect the current production batch first.</p>${btn("batch","Manage current batch")}`:btn("start","Play a batch",Boolean(reason))}
+   ${!job&&reason?`<p role="status">${blocker}</p>${resolution}`:""}
    ${message?`<p role="status">${message}</p>`:""}</div></section>`;
+ }
+ function showCompletion(farm,job,receipt){
+  const artwork=receipt?sand.artwork(receipt.art):sand.artwork(sand.levelFor(job.sand).id);
+  const blockers=job?bakery.factoryCollectionBlockers(farm,"sugarworks"):[];
+  const paused=job&&farm.business.suspended.sugarworks;
+  const broken=job&&rules.operations.condition(farm,"sugarworks").broken;
+  const pending=Boolean(job);
+  const title=content.querySelector(".sugar-complete h3");
+  const signature=JSON.stringify(["complete",artwork.id,receipt,job?.ready,job?.count,job?.grade,paused,broken,blockers]);
+  if(last===signature)return;
+  last=signature;
+  if(!title){
+   content.innerHTML=`<section class="sugarworks-welcome sugar-complete"><div class="sugarworks-intro">
+    <h3 tabindex="-1">${artwork.name} complete!</h3>
+    <img class="sugarworks-preview" src="${artPath(artwork.id)}" alt="${artwork.name}">
+    <p>Every grain collected. Well done!</p>
+    <div class="sugar-completion-result" aria-live="polite"></div>
+   </div></section>`;
+   content.querySelector(".sugar-complete h3").focus({preventScroll:true});
+  }
+  const delivery=receipt?[receipt.pantry?`${receipt.pantry} to Pantry`:"",receipt.market?`${receipt.market} to Market`:""].filter(Boolean).join(" · "):targetName(job.destination);
+  const count=receipt?receipt.pantry+receipt.market:job.count;
+  const blocked=paused?"Sugarworks is paused. Resume it to finish.":broken?"Sugarworks needs service before this batch can finish.":
+   job?.ready?blockers[0]||"Ready to deliver.":"The batch is finishing.";
+  content.querySelector(".sugar-completion-result").innerHTML=`<p><strong>${count} ${(receipt?.grade||job?.grade||"standard")} sugar</strong> · ${delivery}</p>
+   ${pending?`<p>${blocked||"Waiting for storage."}</p>`:""}
+   <div class="sugar-completion-actions">${pending&&(paused||broken||job?.ready)?btn(paused?"manage":broken?"service":"stock",
+    paused?"Open Sugarworks management":broken?"Service Sugarworks":"Free up storage"):""}
+   ${pending&&job.ready&&!blockers.length?btn("collect","Collect sugar"):""}
+   ${btn("next","Next level",pending)}${btn("return","Return to Sugarworks")}</div>`;
  }
  function render(){
   if(!visible)return;
-  const farm=getFarm(),job=jobOf(farm),run=job?.sand;
-  if(previousJob!==job||!run&&controller){
-   controller?.dispose();controller=null;
-   previousJob=job;last="";
+  const farm=getFarm(),job=jobOf(farm),run=job?.sand,progress=farm.bakery.sandProgress;
+  const won=run&&sand.engine(run).status==="won";
+  if(previousJob!==job||controller&&(!run||won)){
+   if(controller)host.prepend(toggle);
+   controller?.dispose();controller=null;previousJob=job;last="";
   }
-  if(!run){showBatch(farm,job);return;}
+  if(won||!run&&progress.receipt){
+   showCompletion(farm,won?job:null,won?null:progress.receipt);
+   return;
+  }
+  if(!run){showBatch(farm,job,progress);return;}
   if(!controller){
-   host.replaceChildren();
-   controller=window.SunpatchSandView.mount(host,sand.engine(run),{
+   content.replaceChildren();
+   controller=window.SunpatchSandView.mount(content,sand.engine(run),{
+    level:sand.levelFor(run),
     decide(verb,id){
      const result=bakery.sandAction(getFarm(),verb,id);
      if(result.ok)onProgress();
@@ -44,42 +100,43 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onBatch,isVisible
     onProgress,
     onComplete:render,
    });
+   controller.actions.append(toggle);
+   controller.result.hidden=false;
+   controller.result.innerHTML=btn("normal","Use normal batch");
   }
   controller.show();
-  const won=sand.engine(run).status==="won";
-  const blockers=won?bakery.factoryCollectionBlockers(farm,"sugarworks"):[];
-  const signature=JSON.stringify([won,job.ready,job.grade,blockers]);
-  if(last===signature)return;
-  last=signature;
-  const panel=controller.result;
-  panel.hidden=false;
-  panel.innerHTML=won?
-   `<span>${job.count} sugar · ${job.grade||"standard"} grade${job.ready&&blockers.length?" · "+blockers.join(" · "):""}</span>`+
-     btn("collect",job.ready?"Collect sugar":"Finishing batch…",Boolean(blockers.length)):
-   btn("normal","Use normal batch");
  }
  host.addEventListener("change",event=>{
-  if(event.target.hasAttribute("data-sand-destination")){destination=event.target.value;render();}
+  if(!event.target.hasAttribute("data-sand-destination"))return;
+  getFarm().bakery.sandProgress.destination=event.target.value==="pantry"?"pantry":"split";
+  onProgress();render();
  });
  host.addEventListener("click",event=>{
   const button=event.target.closest("[data-sand]");if(!button||button.disabled)return;
-  const farm=getFarm(),verb=button.dataset.sand;
-  if(verb==="batch"){onBatch();return;}
+  const farm=getFarm(),verb=button.dataset.sand,progress=farm.bakery.sandProgress;
+  if(verb==="immersive"){setImmersive(!immersive);return;}
+  if(verb==="next"||verb==="return"){
+   delete progress.receipt;onProgress();last="";message="";
+   if(verb==="return")onResolve("batch");else render();
+   return;
+  }
+  if(["batch","stock","service","manage","finance"].includes(verb)){onResolve(verb);return;}
   if(verb==="requirement"){
-   const requirement=bakery.processingBlock(farm,"sugar",destination)?.requirement;
+   const requirement=bakery.processingBlock(farm,"sugar",progress.destination)?.requirement;
    if(requirement)onRequirement(requirement);
    return;
   }
-  const result=verb==="start"?bakery.startSandBatch(farm,destination):
-   verb==="normal"?bakery.sandAction(farm,verb):bakery.collectProcess(farm,"sugarworks");
-  message=verb==="start"&&result.ok?"":result.message||"";
+  const result=verb==="start"?bakery.startSandBatch(farm,progress.destination):
+   verb==="collect"?bakery.collectProcess(farm,"sugarworks"):bakery.sandAction(farm,verb);
+  message=result.ok?"":result.message||"";
   if(result.ok)onChange(result);
   render();
-  if(verb==="normal"&&result.ok)onBatch();
+  if(verb==="normal"&&result.ok)onResolve("batch");
  });
  return {
-  show(){visible=true;host.hidden=false;render();},
-  hide(){visible=false;controller?.hide();host.hidden=true;},
+  show(){visible=true;host.hidden=false;immersive=Boolean(getFarm().bakery.sandProgress.immersive);updateImmersive();render();},
+  hide(){if(!visible)return;visible=false;controller?.hide();host.hidden=true;updateImmersive();},
+  exitImmersive(){if(!visible||!immersive)return false;setImmersive(false);return true;},
   render,
  };
 }

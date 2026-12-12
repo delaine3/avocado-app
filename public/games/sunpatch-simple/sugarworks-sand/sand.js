@@ -2,12 +2,14 @@
 "use strict";
 // Cells are palette indices; zero is empty. The only exits are at the floor.
 class SandPuzzle {
-  constructor({ width, height, cells, containers, slots = 5, rate = 36, travel = 8 }) {
+  constructor({ width, height, cells, containers, columns, slots = 5, rate = 36, travel = 8 }) {
     this.width = width;
     this.height = height;
     this.total = cells.reduce((count, color) => count + Number(color !== 0), 0);
     this.initial = cells.slice();
     this.containers = containers.map((container, id) => ({ ...container, id }));
+    this.columns = columns;
+    this.columnFor = new Map(columns?.flatMap(column => column.map(id => [id, column])));
     this.slots = slots;
     this.rate = Math.min(rate, width);
     this.travel = travel;
@@ -42,9 +44,14 @@ class SandPuzzle {
     this.history = [];
   }
 
+  isFront(id) {
+    const column = this.columnFor.get(id);
+    return !this.columns || column?.find(candidate => this.queue.includes(candidate)) === id;
+  }
+
   activate(id) {
     const position = this.queue.indexOf(id);
-    if (position < 0 || this.belt.length >= this.slots || this.status === "won" || this.status === "blocked") return false;
+    if (position < 0 || !this.isFront(id) || this.belt.length >= this.slots || this.status === "won" || this.status === "blocked") return false;
     const snapshot = {};
     for (const key of ["board", "rowCounts", "queue", "belt", "filled", "reserved", "flightCount", "flightX", "flightTo"]) {
       snapshot[key] = this[key].slice();

@@ -1,8 +1,7 @@
 (function(root){
 "use strict";
-const { level } = root.SunpatchSandSession;
 function mount(host, puzzle, {
-  decide, step, blocked = () => "", isVisible = () => true, lockedWin = false,
+  level, decide, step, blocked = () => "", isVisible = () => true, lockedWin = false,
   onProgress = () => {}, onComplete = () => {},
 }){
   const { width, height, palette } = level;
@@ -12,7 +11,7 @@ function mount(host, puzzle, {
     <header>
       <div>
         <p>Sugarworks</p>
-        <h1>Crescent Moon</h1>
+        <h1>${level.name}</h1>
       </div>
       <div class="actions">
         <button id="undo" disabled>Undo</button>
@@ -23,7 +22,7 @@ function mount(host, puzzle, {
       <div class="workshop">
         <div class="room-art"></div>
         <div class="chamber">
-          <canvas aria-label="Simulated Crescent Moon grains and extraction floor"></canvas>
+          <canvas aria-label="${level.name} sand board and extraction floor"></canvas>
         </div>
         <div class="conveyor">
           <div id="belt" class="belt" aria-label="Active conveyor"></div>
@@ -32,11 +31,12 @@ function mount(host, puzzle, {
     </section>
     <section class="controls" aria-label="Collection controls">
       <div class="readout">
-        <p id="status" role="status">Loading Crescent Moon…</p>
+        <p id="status" role="status">Loading board…</p>
         <span id="slots"></span>
         <progress id="total" max="100" value="0" aria-label="Sugar collected" hidden></progress>
       </div>
-      <div class="label"><h2>Available containers</h2><span id="remaining"></span></div>
+      <div class="label"><h2>${puzzle.columns?"Container queue":"Available containers"}</h2><span id="remaining"></span></div>
+      ${puzzle.columns?'<p class="queue-guide">Select the front container in a column.</p>':""}
       <div id="queue" class="queue"></div>
       <div id="sand-result" hidden></div>
     </section>
@@ -51,7 +51,9 @@ function mount(host, puzzle, {
   const chute = 12;
   canvas.width = width;
   canvas.height = height + chute;
-  canvas.style.setProperty("--board-aspect", width / canvas.height);
+  const aspect = width / canvas.height;
+  canvas.style.setProperty("--board-aspect", aspect);
+  view.style.setProperty("--stage-aspect", aspect);
   const grainShade = Uint8Array.from(puzzle.board, (_, i) => (Math.imul(i ^ (i >>> 4), 1013) >>> 3) & 7);
   const image = context.createImageData(width, canvas.height);
   const pixels = new Uint32Array(image.data.buffer);
@@ -79,6 +81,13 @@ function mount(host, puzzle, {
   const events = new AbortController();
   const listen = { signal: events.signal };
   belt.style.setProperty("--slots", puzzle.slots);
+  if (puzzle.columns) {
+    queue.dataset.columns = "";
+    queue.style.setProperty("--columns", puzzle.columns.length);
+    const rows=Math.max(...puzzle.columns.map(column => column.length));
+    queue.style.setProperty("--rows",rows);
+    view.style.setProperty("--queue-extra",Math.max(0,rows-3)*50+"px");
+  }
   restart.disabled = false;
   total.hidden = false;
   function makeContainer(element, name, swatch) {
@@ -143,6 +152,19 @@ function mount(host, puzzle, {
     undo.disabled = Boolean(blocker) || !puzzle.history.length || lockedWin && puzzle.status === "won";
     restart.disabled = Boolean(blocker) || lockedWin && puzzle.status === "won";
     const disabled = Boolean(blocker) || puzzle.status === "won" || puzzle.status === "blocked" || activeCount >= puzzle.slots;
+    if (puzzle.columns && (queueCount !== reportedAvailable || instant)) {
+      for (const [column, choices] of puzzle.columns.entries()) {
+        let depth = 0;
+        for (const id of choices) {
+          if (!puzzle.queue.includes(id)) continue;
+          const {button,name} = bins[id];
+          button.dataset.front = String(depth === 0);
+          button.setAttribute("aria-label", name + (depth ? " container, blocked by the one in front" : " container, front of queue"));
+          button.style.setProperty("--column",column);
+          button.style.setProperty("--depth",depth++);
+        }
+      }
+    }
     for (let id = 0; id < bins.length; id++) {
       const bin = bins[id];
       const { button, active, sprite, name, capacity } = bin;
@@ -161,7 +183,8 @@ function mount(host, puzzle, {
       }
       const hidden = place !== "queued";
       if (button.hidden !== hidden) button.hidden = hidden;
-      if (button.disabled !== disabled) button.disabled = disabled;
+      const unavailable = disabled || !hidden && Boolean(puzzle.columns) && button.dataset.front !== "true";
+      if (button.disabled !== unavailable) button.disabled = unavailable;
       if (hidden) {
         const fill = Math.floor(7 * filled / capacity);
         if (bin.stage !== fill) {
@@ -192,7 +215,7 @@ function mount(host, puzzle, {
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const messages = {
-    won: "Crescent Moon complete. Every grain collected.",
+    won: level.name + " complete. Every grain collected.",
     blocked: "Conveyor stuck. No matching sand can reach the floor. Undo or restart.",
     ready: "Choose a container to collect matching grains from the floor.",
     running: "Collecting through the extraction floor…",
@@ -319,6 +342,7 @@ function mount(host, puzzle, {
       view.remove();
     },
     result: byId("sand-result"),
+    actions: view.querySelector("header .actions"),
   };
 }
 

@@ -154,7 +154,7 @@ const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
  return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
-  factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1,
+  factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
 }
@@ -206,6 +206,17 @@ function normalize(raw){
  }
  state.nextJobId=integer(raw.nextJobId,1,limit,1);
  state.nextProcessId=integer(raw.nextProcessId,1,limit,1);
+ const savedSand=raw.sandProgress;
+ const progress=state.sandProgress;
+ progress.completed=integer(savedSand?.completed,0,1e9,0);
+ progress.destination=savedSand?.destination==="pantry"?"pantry":"split";
+ if(savedSand?.immersive===true)progress.immersive=true;
+ const receipt=savedSand?.receipt;
+ if(receipt&&sand?.artwork(receipt.art)&&Number.isInteger(receipt.pantry)&&Number.isInteger(receipt.market)&&
+    Math.min(receipt.pantry,receipt.market)>=0&&receipt.pantry+receipt.market>0&&receipt.pantry+receipt.market<=20){
+  progress.receipt={art:receipt.art,pantry:receipt.pantry,market:receipt.market,
+   grade:production.GRADES.includes(receipt.grade)?receipt.grade:"standard"};
+ }
  state.nextOrderId=integer(raw.nextOrderId,1,limit,1);
  state.nextOrderAt=integer(raw.nextOrderAt,0,limit,state.clock);
  state.sold=integer(raw.sold,0,limit,0);
@@ -289,7 +300,7 @@ function normalize(raw){
     const old=legacySand?.normalize(job.sand);
     // A completed old puzzle is already a paid finished batch. Leave its job and grade intact.
     if(!old||!legacySand.state(old).won){
-     restored.sand=sand.normalize(job.sand)||sand.create(old?.retries);
+     restored.sand=sand.normalize(job.sand)||sand.create(old?.retries,sand.upcoming(progress.completed).id);
      restored.manual=true;restored.heat=true;delete restored.waitingHeat;
      if(sand.engine(restored.sand).status!=="won")delete restored.ready;
     }
@@ -692,7 +703,10 @@ function startSandBatch(farm,destination="split"){
  const result=startProcess(farm,"sugar",undefined,true,undefined,destination);
  if(!result.ok)return result;
  const job=result.job;
- job.sand=sand.create();
+ const progress=farm.bakery.sandProgress;
+ job.sand=sand.create(0,sand.upcoming(progress.completed).id);
+ progress.destination=job.destination;
+ delete progress.receipt;
  job.heat=true;delete farm.production.staged.sugarworks;
  return {...result,message:"Refining batch started."};
 }
@@ -744,7 +758,14 @@ function collectProcess(farm,id){
  const blockers=factoryCollectionBlockers(farm,id);
  if(blockers.length)return fail(blockers.join(" · "));
  building.jobs.shift();
- production.distribute(farm,job.product,job.count,qty=>({[job.grade||"standard"]:qty}),"pantry",job.destination||"pantry",false);
+ const grade=job.grade||"standard";
+ const delivery=production.distribute(farm,job.product,job.count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
+ if(id==="sugarworks"&&job.sand&&sand){
+  const progress=farm.bakery.sandProgress;
+  progress.completed++;
+  progress.destination=job.destination;
+  progress.receipt={art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade};
+ }
  return {ok:true,type:"processed",facility:id,product:job.product,count:job.count,
   message:`${job.count} ${INGREDIENTS[job.product].name.toLowerCase()} stored.`};
 }
@@ -779,10 +800,10 @@ function tickFactories(farm,events,elapsed,activeDepartment){
     events.push({type:"factory-ready",facility:id});
    }
    const staffed=operator(farm,id,job.product,true)||operator(farm,id,"");
-   if(activeDepartment===id||job.manual&&!staffed)break;
+   if(!job.sand&&(activeDepartment===id||job.manual&&!staffed))break;
    const result=collectProcess(farm,id);
    if(!result.ok)break;
-   if(staffed)rules.operations.noteAction(farm,"bakery:"+staffed,"Collected "+qualificationName(job.product));
+   if(staffed&&!job.sand)rules.operations.noteAction(farm,"bakery:"+staffed,"Collected "+qualificationName(job.product));
    events.push(result);
    if(rules.operations.condition(farm,id).broken)break;
   }

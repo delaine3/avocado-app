@@ -92,7 +92,7 @@ function mountInventory(host,getFarm,onChange){
   update();
  };
 }
-function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,resetInput}){
+function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
@@ -115,7 +115,20 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,resetInput}
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
  const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
- const sugar=window.SunpatchSugarworksUI.mount({host:dialog.querySelector(".sugarworks-table"),getFarm,onChange,onProgress,isVisible:()=>dialog.open&&mode==="sugarworks"&&view==="work",onBatch:()=>{view="batch";manual=true;render();},onRequirement:req=>onRequirement(req,{view:"station",id:"sugarworks",product:"sugar"},"Sugarworks")});
+ const sugar=window.SunpatchSugarworksUI.mount({host:dialog.querySelector(".sugarworks-table"),
+  getFarm,onChange,onProgress,isVisible:()=>dialog.open&&mode==="sugarworks"&&view==="work",
+  onImmersive:active=>dialog.classList.toggle("sugarworks-immersive",active),
+  onResolve(action){
+   if(action==="batch"||action==="stock"){
+    view=action;manual=action==="batch";render();return;
+   }
+   sugar.hide();dialog.close();
+   if(action==="finance")onFinance();
+   else onNavigate("sugarworks",action,product,"work");
+  },
+  onRequirement:req=>onRequirement(req,{view:"station",id:"sugarworks",product:"sugar"},"Sugarworks")
+ });
+ dialog.addEventListener("cancel",event=>{if(sugar.exitImmersive())event.preventDefault();});
  const options=dialog.querySelector("[data-production=options]");
  function closeOptions(){
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");

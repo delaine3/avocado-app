@@ -6,7 +6,7 @@ const bakery=require("../public/games/sunpatch-simple/bakery-core.js");
 const legacy=require("../public/games/sunpatch-simple/sugarworks-puzzle.js");
 const sand=require("../public/games/sunpatch-simple/sugarworks-sand/session.js");
 
-const winning=[0,2,4,1,8,6,5,12,3,10,9,7,11,13,14,15,16];
+const winning=require("./sunpatch-sand-solutions.json")["crescent-moon"][0];
 function estate(){
  const farm=rules.initial();
  Object.assign(farm,{unlocked:48,coins:1000000,harvests:10000,farmhouse:4});
@@ -72,17 +72,27 @@ test("clean completion keeps the existing premium reward and collects exactly on
  assert.equal(sand.engine(job.sand).status,"won");
  assert.equal(job.grade,"premium");
  assert.equal(bakery.sandAction(farm,"restart").ok,false);
- bakery.tick(farm,1000,Date.now(),false,"sugarworks");
- assert.ok(job.ready);
- const restored=reload(farm);
- assert.ok(jobOf(restored).ready);
- assert.equal(restored.bakery.pantry.sugar||0,0);
- const output=bakery.collectProcess(restored,"sugarworks");
- assert.ok(output.ok);
- assert.ok(restored.bakery.pantry.sugar>0 && restored.market.stock.sugar>0);
- assert.equal(restored.bakery.pantry.sugar+restored.market.stock.sugar,output.count);
- assert.equal(rules.production.grades(restored,"market","sugar").premium,restored.market.stock.sugar);
- assert.equal(bakery.collectProcess(reload(restored),"sugarworks").ok,false);
+ const pending=reload(farm);
+ assert.equal(sand.engine(jobOf(pending).sand).status,"won");
+ assert.equal(pending.bakery.pantry.sugar||0,0);
+ bakery.tick(pending,1000,Date.now(),false,"sugarworks");
+ const restored=reload(pending);
+ assert.equal(jobOf(restored),undefined);
+ assert.equal(restored.bakery.sandProgress.completed,1);
+ const receipt=restored.bakery.sandProgress.receipt;
+ assert.deepEqual(receipt,{art:"crescent-moon",pantry:restored.bakery.pantry.sugar,
+  market:restored.market.stock.sugar,grade:"premium"});
+ assert.ok(receipt.pantry>0&&receipt.market>0);
+ assert.equal(receipt.pantry+receipt.market,job.count);
+ assert.equal(rules.production.grades(restored,"market","sugar").premium,receipt.market);
+ assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
+ bakery.tick(restored,1000,Date.now(),false,"sugarworks");
+ assert.equal(restored.bakery.sandProgress.completed,1);
+ assert.equal(restored.market.stock.sugarcane,197);
+ assert.ok(bakery.startSandBatch(restored,restored.bakery.sandProgress.destination).ok);
+ assert.equal(jobOf(restored).sand.level,"bluebird");
+ assert.equal(restored.market.stock.sugarcane,194);
+ assert.equal(restored.bakery.sandProgress.receipt,undefined);
 });
 
 test("unfinished legacy batch migrates in place and a completed legacy batch stays collectible",()=>{
@@ -135,4 +145,27 @@ test("suspension and broken equipment stop a manual cascade, and normal producti
  bakery.tick(farm,30000,Date.now(),false,"sugarworks");
  assert.ok(job.ready);
  assert.ok(bakery.collectProcess(farm,"sugarworks").ok);
+});
+
+
+test("completed artwork waits for room and awards once after storage is freed",()=>{
+ const farm=estate();
+ assert.ok(bakery.startSandBatch(farm,"pantry").ok);
+ const job=play(farm,winning);
+ farm.bakery.pantry.sugar=rules.production.inventory(farm,"sugar","pantry").capacity;
+ farm.market.stock.sugar=rules.production.inventory(farm,"sugar","market").capacity;
+ bakery.tick(farm,1000,Date.now(),false,"sugarworks");
+ assert.equal(jobOf(farm),job);
+ assert.match(bakery.factoryCollectionBlockers(farm,"sugarworks")[0],/spaces/);
+ assert.equal(farm.bakery.sandProgress.completed,0);
+ assert.equal(bakery.startSandBatch(farm).ok,false);
+ const restored=reload(farm);
+ assert.equal(sand.engine(jobOf(restored).sand).status,"won");
+ restored.bakery.pantry.sugar-=job.count;
+ const prior=restored.bakery.pantry.sugar;
+ bakery.tick(restored,1000,Date.now(),false,"sugarworks");
+ assert.equal(restored.bakery.pantry.sugar,prior+job.count);
+ assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",pantry:job.count,market:0,grade:"premium"});
+ assert.equal(restored.bakery.sandProgress.destination,"pantry");
+ assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
 });
