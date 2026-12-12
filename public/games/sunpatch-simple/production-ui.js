@@ -263,15 +263,15 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    html+='<div class="grain-progress"><strong>'+progress.matched+' / '+progress.total+'</strong><progress max="'+progress.total+'" value="'+progress.matched+'"></progress><span>'+progress.completed+'/'+progress.colors+' colors</span></div>'+
    '<div class="grain-play-layout"><div class="grain-board" style="--size:'+puzzle.size+'" role="group" aria-label="Jewel sorting board">'+target.map((color,i)=>{
     const value=puzzle.board[i],correct=value===color,chosen=sel?.source==="board"&&sel.indices.includes(i),hint=sel&&value===-1&&sel.color===color;
-    return '<button type="button" data-production="grain-board:'+i+'" class="'+(correct?'correct ': '')+(chosen?'selected ':'')+(hint?'hint':'')+'" style="--target:'+palette[color]+'" aria-label="'+(value===-1?'Empty '+labels[color]:labels[value]+' jewel'+(correct?', matched':''))+'" '+(correct?'disabled':'')+'>'+ (value===-1?'':gem(value))+'</button>';
+    return '<button type="button" data-production="grain-board:'+i+'" class="'+(correct?'correct ':value===-1?'empty ':'misplaced ')+(chosen?'selected ':'')+(hint?'hint':'')+(sel&&value===-1&&!hint?' dimmed':'')+'" style="--target:'+palette[color]+'" aria-label="'+(value===-1?'Empty '+labels[color]:labels[value]+' jewel'+(correct?', matched':''))+'" '+(correct?'disabled':'')+'>'+ (value===-1?'':gem(value))+'</button>';
    }).join("")+'</div>'+
    '<div class="grain-side"><div class="grain-shelf-head"><strong>Jewel shelf</strong><span>'+puzzle.shelf.length+' / '+progress.capacity+'</span></div>'+
    '<div class="grain-shelf" role="group" aria-label="Temporary jewel shelf">'+Array.from({length:progress.capacity},(_,i)=>{
     const color=puzzle.shelf[i],chosen=sel?.source==="shelf"&&sel.indices.includes(i);
-    return '<button type="button" class="'+(chosen?'selected':'')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
+    return '<button type="button" class="'+(chosen?'selected ': '')+(color===undefined?'empty':'occupied')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
    }).join("")+'</div>'+
    '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"Group move ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
-   (progress.matched===progress.total?'<div class="grain-complete"><strong>Beautiful work!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect reward & unlock next artwork")+'</div>':'<small>Tap a jewel group, then an empty matching cell or the shelf.</small>')+'</div></div>';
+   (progress.matched===progress.total?'<div class="grain-complete"><strong>Beautiful work!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect reward & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Select a raised, misplaced jewel or a jewel in the tray.')+'</small>')+'</div></div>';
   }
   html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
   if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}

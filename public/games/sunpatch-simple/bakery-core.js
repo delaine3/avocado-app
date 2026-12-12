@@ -779,8 +779,10 @@ function grainShuffle(target,seed,fixed=[]){
   // Shuffle compact 3x3 groups, retaining useful clusters rather than hundreds of isolated jewels.
   const blocks=Array.from({length:64},(_,i)=>i);
   for(let i=blocks.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[blocks[i],blocks[j]]=[blocks[j],blocks[i]];}
-  for(let i=0;i<64;i++)for(let y=0;y<3;y++)for(let x=0;x<3;x++){
-   const dest=(Math.floor(i/8)*3+y)*24+i%8*3+x,src=(Math.floor(blocks[i]/8)*3+y)*24+blocks[i]%8*3+x;
+  const moving=blocks.slice(0,40);const rotated=moving.slice(1).concat(moving[0]);
+  for(let k=0;k<moving.length;k++)for(let y=0;y<3;y++)for(let x=0;x<3;x++){
+   const i=moving[k];
+   const dest=(Math.floor(i/8)*3+y)*24+i%8*3+x,src=(Math.floor(rotated[k]/8)*3+y)*24+rotated[k]%8*3+x;
    board[dest]=target[src];
   }
   if(board.some((v,i)=>v!==target[i]))return board;
@@ -791,7 +793,7 @@ function grainShuffle(target,seed,fixed=[]){
 function grainProgress(puzzle){
  const target=grainTarget(puzzle),colors=[...new Set(target)];
  const completed=colors.filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c)).length;
- return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:(puzzle.size===24?18:6)+2*completed};
+ return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:(puzzle.size===24?36:6)+2*completed};
 }
 function restoreGrainPuzzle(raw){
  const size=raw.size===24?24:raw.size===8?8:6,art=integer(raw.art,0,GRAIN_GALLERY.length-1,0),target=grainPattern(raw.seed,size,art);
