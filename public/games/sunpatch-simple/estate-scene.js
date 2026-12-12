@@ -87,7 +87,7 @@
    this.scene=scene;
    this.visible=false;
    this.layouts=Object.fromEntries(Object.entries(factories).map(([id,point])=>[id,this.build(id,point)]));
-   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['chocolateOperator','amina'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
+   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['millAssistant','hana'],['gristAssistant','amina'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['chocolateOperator','amina'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
     const picture=scene.add.image(0,0,"workerArt",art+"-front-idle").setOrigin(.5,.91).setScale(.38).setVisible(false);
     const shadow=scene.add.ellipse(0,0,38,11,0x536546,.22).setVisible(false);
     const carry=scene.add.image(0,0,"estate-resource-wheat").setDisplaySize(23,23).setVisible(false);

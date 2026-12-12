@@ -1531,7 +1531,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     return card(site.name,`<small>${built?safe(hoursSummary(farm,id)):"Available to build"}</small>`,
      (built?button("go-station",id,id==="logistics"?"Open Dispatch & Storage":"Open "+site.name):"")+
      button("department-staff",id,"Manage "+site.name)+
-     (line?priced(farm,"factory-line",id,"Build second line "+coin(line.price),line.price,line.blockers):""),id);
+     (line?priced(farm,"factory-line",id,(id==="mill"?"Build line "+(bakery.grainLines(farm.bakery.factories.mill)+1):"Build second line")+" "+coin(line.price),line.price,line.blockers):""),id);
    }).join("")).join(""),
    customers:farm=>{
     const market=window.SunpatchMarket,quote=market.counterQuote(farm),staff=bakery.STAFF.marketAssistant;

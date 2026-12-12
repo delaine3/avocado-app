@@ -61,7 +61,7 @@ const office = ["overview","reports","requests","workforce","gaps","recruitment"
 const screens = [
   ...office.map(view=>["Office "+view,"operations",view]),
   ...["kitchen","supplies","orders","factories","staff","upgrades"].map(view=>["Bakery "+view,"bakery",view]),
-  ...["mill","sugarworks","gristmill","creamery","dairy","coop"].map(view=>["Station "+view,"station",view]),
+  ...["mill","sugarworks","creamery","dairy","coop"].map(view=>["Station "+view,"station",view]),
   ...["house","dairy","coop"].map(view=>["Homestead "+view,"home",view]),
   ...["press","stock","plans"].map(view=>["Juicery "+view,"juicery",view]),
   ...["settings","workers","fieldCrate","hauler","seedLicenses","resetFarm","guide","farmUpgrades"].map(id=>[id,"legacy",id]),
@@ -426,7 +426,7 @@ async function workplaceJourneys(page,external){
   const hours=(id)=>office.locator('[data-op=hours][data-value="'+id+'"]');
   const back=()=>office.getByRole("button",{name:"← Back",exact:true}).click();
   const body=office.locator(".operations-content");
-  const workshops={creamery:"Creamery",mill:"Flour Mill",sugarworks:"Sugarworks",gristmill:"Gristmill"};
+  const workshops={creamery:"Creamery",mill:"Grain Mill",sugarworks:"Sugarworks"};
   for(const [id,name] of Object.entries(external?{creamery:"Creamery"}:workshops)){
     await open("station",id);
     await station.getByRole("button",{name:"Manage "+name,exact:true}).click();

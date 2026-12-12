@@ -74,11 +74,11 @@ test("flour mill draws from delivered wheat first and queues subsequent batches"
  assert.equal(backup.bakery.factories.mill.jobs.length,0);
 });
 
-test("sugarworks, gristmill and creamery create separate resources with fee, storage and recipe checks",()=>{
+test("sugarworks, grain mill and creamery create separate resources with fee, storage and recipe checks",()=>{
  const farm=estate();
  farm.market.stock={sugarcane:3,corn:3};
  farm.bakery.pantry.milk=6;
- for(const facility of ["sugarworks","gristmill","creamery"])assert.ok(bakery.upgradeFactory(farm,facility).ok);
+ for(const facility of ["sugarworks","mill","creamery"])assert.ok(bakery.upgradeFactory(farm,facility).ok);
  assert.ok(bakery.upgradeFactory(farm,"creamery").ok);
  assert.equal(bakery.process(farm,"cornmeal").ok,false);
  const inputs=[["sugar",5],["cornmeal",4],["butter",3],["cream",4]];
