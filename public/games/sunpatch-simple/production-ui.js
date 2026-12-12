@@ -271,7 +271,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
     return '<button type="button" class="'+(chosen?'selected ': '')+(color===undefined?'empty':'occupied')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
    }).join("")+'</div>'+
    '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"Group move ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
-   (progress.matched===progress.total?'<div class="grain-complete"><strong>Beautiful work!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect reward & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Select a raised, misplaced jewel or a jewel in the tray.')+'</small>')+'</div></div>';
+   (progress.matched===progress.total?'<div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Select a raised, misplaced jewel or a jewel in the tray.')+'</small>')+'</div></div>';
   }
   html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
   if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}
