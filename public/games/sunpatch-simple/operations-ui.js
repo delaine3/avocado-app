@@ -790,7 +790,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   return `<div class="relief-head" data-item="relief-head"><div><h3>Permanent relief</h3><small>${pool.length} / ${slots} salaried employees</small></div>
    <label>Find employee <input data-relief-search data-input="relief-search" type="search" value="${safe(reliefSearch)}"></label>
    ${pool.length<slots&&farm.farmhouse>=4?button("alert","recruitment|reserve","Hire relief employee"):""}
-   ${next?priced(farm,"expand-relief","","Expand to "+next.slots+" · "+coin(next.price),next.price,next.blockers):""}</div>
+   ${next?priced(farm,"expand-relief","","Add "+(next.slots-slots)+" positions · "+coin(next.price),next.price,next.blockers):""}</div>
+    <small>${next?"Next capacity: "+next.slots.toLocaleString()+" · Expand again whenever funds allow.":""}</small>
    <small>Unassigned means no current booking. Eligibility depends on the selected date, shift and role.</small>
    <ul class="relief-directory" aria-label="Permanent relief employees">${matches.map(row=>{
     const key=row.key,record=ops.person(farm,key),assigned=ops.reliefAssignment(farm,key);
