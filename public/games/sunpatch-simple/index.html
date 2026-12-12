@@ -318,7 +318,7 @@
   <script defer src="/games/sunpatch-simple/sugarworks-sand/crescent-moon.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/levels.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/session.js?v=2"></script>
-  <script defer src="/games/sunpatch-simple/bakery-core.js?v=jewel-sort-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-core.js?v=jewel-art-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=market-catalog-hotfix-1"></script>
@@ -335,7 +335,7 @@
   <script defer src="/games/sunpatch-simple/confectionery-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/view.js?v=3"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-ui.js?v=player-mastery-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=jewel-sort-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=jewel-art-1"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/guidance.js?v=farmhouse-bunks-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
@@ -360,6 +360,27 @@
 .grain-shelf{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;max-width:540px;margin:0 auto;padding:7px;background:#294764;border-radius:12px}
 .grain-shelf button{background:#172e47;min-height:26px}
 .grain-notice{min-height:1.2em;margin:6px}
+.grain-gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px auto;max-width:510px}
+.grain-gallery button{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:6px;font-size:.8rem;background:#f6ead9;color:#3f3327;border:1px solid #c8b79f;border-radius:9px}
+.grain-gallery button[aria-pressed=true]{outline:2px solid #397d65}.grain-gallery button:disabled{opacity:.62}
+.grain-gallery svg,.grain-mystery{width:100%;max-width:120px;aspect-ratio:1;border-radius:5px;background:#20333b;display:grid;place-items:center;color:#d7c3a0;font-size:2rem}
+.grain-gallery small{font-size:.7rem}.grain-active[open]{width:min(960px,calc(100% - 12px));height:min(880px,calc(100dvh - 12px));max-height:calc(100dvh - 12px)}
+.grain-active .inventory-scroll{flex:1;overflow:hidden;display:flex;flex-direction:column;padding:4px 8px;min-height:0}
+.grain-active .grain-diamond-table{flex:1;display:flex;flex-direction:column;width:100%;max-width:none;min-height:0;padding:0}
+.grain-active .grain-diamond-table h3{font-size:1rem;margin:0}.grain-active .grain-progress{width:100%;margin:3px auto}
+.grain-active .grain-play-layout{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,235px);gap:10px;align-items:center;container-type:size}
+.grain-active .grain-board{width:min(100%,100cqh);max-width:none;gap:1px;padding:3px;margin:auto;border-radius:6px;box-sizing:border-box;aspect-ratio:1;grid-template-rows:repeat(var(--size),minmax(0,1fr))}
+.grain-active .grain-board button,.grain-active .grain-shelf button{min-height:0;min-width:0;border-radius:2px;border:0;aspect-ratio:1;padding:0;box-shadow:none}
+.grain-active .grain-board button:not(.correct):has(.grain-gem){box-shadow:inset 0 0 0 1px var(--target)}
+.grain-active .grain-board button.correct{background:var(--target);opacity:1}
+.grain-active .grain-gem{width:90%;height:90%;background:linear-gradient(135deg,color-mix(in srgb,var(--gem) 84%,white) 0 16%,var(--gem) 17% 82%,color-mix(in srgb,var(--gem) 80%,#182c35) 83%);clip-path:polygon(12% 0,88% 0,100% 12%,100% 88%,88% 100%,12% 100%,0 88%,0 12%);filter:none}
+.grain-active .grain-gem:after{display:none}.grain-active .grain-side{min-width:0;display:flex;flex-direction:column;gap:5px}
+.grain-active .grain-shelf{width:100%;grid-template-columns:repeat(6,minmax(0,1fr));padding:5px;gap:3px;background:#bba78d;border-radius:8px;box-sizing:border-box}
+.grain-active .grain-shelf button{background:#e8dac4}.grain-active .grain-tools{margin:3px 0;gap:4px}
+.grain-active .grain-tools button,.grain-complete button{min-height:34px;font-size:.78rem;padding:4px 7px}
+.grain-active .grain-notice{font-size:.8rem;min-height:1em;margin:2px}.grain-active .bakery-notice{display:none}
+.grain-complete{display:flex;flex-direction:column;gap:6px;background:#e7f1df;border-radius:8px;padding:8px;color:#2b5b39}
+@media(max-width:600px) and (orientation:portrait){.grain-active .grain-play-layout{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto;gap:3px}.grain-active .grain-board{width:min(100%,calc(100cqh - 160px));max-width:100%;margin:auto}.grain-active .grain-shelf{grid-template-columns:repeat(18,minmax(0,1fr));gap:2px;padding:3px}.grain-active .grain-side{gap:2px}.grain-active .grain-shelf-head{margin:0}.grain-active .grain-tools{margin:0}.grain-active .grain-tools button{min-height:28px}.grain-active .grain-side small{font-size:.7rem}}
 </style></head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>

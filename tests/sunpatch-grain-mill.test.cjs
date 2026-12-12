@@ -20,7 +20,7 @@ test("both jewel artworks conserve gems, restore shelf and award once",()=>{
   assert.ok(bakery.startGrainPuzzle(farm,product).ok);
   assert.equal(farm.bakery.factories.mill.jobs.length,0);
   const p=farm.bakery.grainPuzzle,target=bakery.grainTarget(p);
-  assert.equal(target.length,64);
+  assert.equal(target.length,576);
   const i=p.board.findIndex((v,i)=>v!==target[i]);
   assert.ok(bakery.moveGrainJewels(farm,"board",i,"shelf",0,true).ok);
   assert.equal(bakery.finishGrainPuzzle(farm).ok,false);
@@ -59,4 +59,14 @@ test("diamond table does not occupy the ordinary production queue",()=>{
  assert.ok(bakery.startGrainPuzzle(farm,"cornmeal").ok);
  assert.equal(farm.bakery.factories.mill.jobs.length,1);
  assert.equal(farm.bakery.grainPuzzle.product,"cornmeal");
+});
+
+test("detailed gallery unlocks sequentially and keeps its collection after reload",()=>{
+ let farm=estate();assert.equal(bakery.GRAIN_GALLERY.length,6);
+ for(const item of bakery.GRAIN_GALLERY){assert.equal(item.pixels.length,576);assert.equal(item.palette.length,12);}
+ assert.equal(bakery.startGrainPuzzle(farm,"flour","split",false,1).ok,false);
+ assert.ok(bakery.startGrainPuzzle(farm,"flour").ok);assert.equal(farm.bakery.grainPuzzle.art,0);
+ solve(farm);assert.ok(bakery.finishGrainPuzzle(farm).ok);farm=clone(farm);
+ assert.deepEqual(farm.bakery.grainGallery,[0]);assert.ok(bakery.grainUnlocked(farm,1));assert.equal(bakery.grainUnlocked(farm,2),false);
+ assert.ok(bakery.startGrainPuzzle(farm,"cornmeal").ok);assert.equal(farm.bakery.grainPuzzle.art,1);
 });

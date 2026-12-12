@@ -150,7 +150,7 @@ const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
  return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
-  factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, sandProgress:{completed:0,destination:"split"},
+  factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, grainGallery:[], sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
 }
@@ -217,6 +217,8 @@ function normalize(raw){
  state.nextProcessId=integer(raw.nextProcessId,1,limit,1);
  const savedSand=raw.sandProgress;
  const progress=state.sandProgress;
+ state.grainGallery=Array.from({length:GRAIN_GALLERY.length},(_,i)=>i).filter(i=>Array.isArray(raw.grainGallery)&&raw.grainGallery.includes(i));
+ state.grainGallery=state.grainGallery.filter((v,i)=>v===i);
  const puzzle=raw.grainPuzzle;
  if(puzzle&&["flour","cornmeal"].includes(puzzle.product)&&Number.isSafeInteger(puzzle.count)&&puzzle.count>0&&puzzle.count<=7&&Number.isSafeInteger(puzzle.seed)&&puzzle.seed>0){
   state.grainPuzzle=restoreGrainPuzzle(puzzle);
@@ -760,43 +762,59 @@ const GRAIN_ART=[
  ["00000000","00500500","05555550","55322355","05322350","00555500","00055000","00000000"],
  ["00011000","00211200","02211220","22233222","02233220","00444400","00455400","00044000"]
 ];
-function grainPattern(seed,size=8){
+const GRAIN_GALLERY=[{"name":"Sunflower","palette":["#17653a","#fc9b01","#a54208","#7f2ad0","#381e58","#e36c00","#ffcc11","#354410","#0f262d","#5d921d","#712a0b","#853671"],"pixels":"8833334487678808a54b8078833bb3480a66750761809998843b3b19751661216699000444333b16151665566697708448844751661661666551662499255a516611116611666180995611166615511111661200807156661155255511155708808a5161515aaa255511665887555261522222aa25166661211115515a2a4b22a516612aa21166152aa4bb42a511528087251615aaa44442a2515557997a22512a2aa4a2a2166658785525615aa2222aa516661587a25666612aaaaa225555229977516665a222a511522577097a511522561655666122a0880a5a7a55166611511178888899787a55511651122123004099977727a11525124bb33080099990877a52aa5743bb34889900880778aa7877b3bb348008887778877777978333b8"},{"name":"Butterfly","palette":["#67d0e8","#903632","#243028","#d99692","#a94fc8","#b88231","#5e1a6e","#0b4055","#c43a49","#a5237e","#1b7ee3","#656453"],"pixels":"22222bb77b7777bb7777772211852257b337775577775811881955773337777777b58888186643577bb77777753461898669444371177b573444969888940aaab22b7b75aaa048881894000aab7bb7baa0003381289400aaa4bbb73aaaa049822169300aaa1551aaa003998778933000aa6556aaa004398776869400aa7556aa00496917728643bbb62152615939982777211116aa7157aa61111177332216400a7157a0049122b7357194000a6556a00049873322289400aa91564a00498bb55528636aa4b1164aa63981255521898444122644438982222222868969277799986113b722821896817bb7286188b333763121881272552211813553726228222337255b2211b33372b2889b23372552b518b32b2b33813b2222222251282222"},{"name":"Cherry Pair","palette":["#0f2b33","#e2061d","#834b17","#f7c5cd","#dd8999","#940410","#95b609","#78576a","#1a5f3d","#477f0b","#f44a4a","#352e1e"],"pixels":"b00000969980089022bb4700b080b989999000022b724707b008669980898022003a7b97b0b669999969222b0b743787b09699666660022922b74444096966666900b2b66733aa47b996666690b02bb96933aa47b96669880b02202066b73334b998000098820020969737b7b80000008822882b09692bbbb0b00555b82888220b2699bb77801aa1162888828009690077011a4a52118802b25bb207b0711434a111521221115b07b4a111a44a151a1521411b88b715111111151a3aa4a11100b0515111115511434a115508b8b15551555511111111550874ba15555551151111155108b7335115111b5555155515087444745515b0515555511b08734a43bb000805111111b088b44a47b6b08900b55550088024443bb9bb8bbbbbbbbbb880"},{"name":"Cupcake","palette":["#f17189","#2a3e1b","#e47c07","#7b2d70","#fbc7a3","#92380d","#d62123","#23214b","#6c9214","#f7a736","#3763c7","#d63e6c"],"pixels":"173777337177777882177771733177b017566581711773373319877117606557777bb00733188871366b656b7730b6b077188870465660b6073bb6b3811111b04406666694730b07888113b2200406669443333788110b6b2b0040444440711118110492b992944499943188111bb0403b9944996b4403111130bb002440300440404411773bbbb9400b004440444418bb3bb040bb044400044400113b33333bbb00b000440b03771711556655556bb6666657048811555552522222222253607811155552222222922277337111155552222992922218881771115522292992929518887aaa115522292999922111817aaa71555222292992218877777aaa3552222922225188877777aaa15552222255188887335777777711111111111117"},{"name":"Moon & Stars","palette":["#d596ae","#072491","#ca5f14","#374265","#fdd454","#aa6bb1","#f88a06","#81573d","#743f9b","#09145e","#ca9a62","#f6cdc3"],"pixels":"99997a99999999999999999993997a937aaa2318199799399a79932444679991193693399739766462999139132673999997664629171113374b473131966446993481132644667919266467911711119766631193264469111111113376331197264469111115a1313211339726446911113a431193111182264463111113311113119152264440b3851111111313a38226644a5bbbb111911113a3372264b45555b59805113131872266b4a885555bbb5a7111582226644a88850588a6001155722266444a8888a4650081888abb266444444462abbb50885b0bb2266666662ab055050b0850b0a26666277b000850800800050a7777008505585588888885bb0390bb08888588938888855500005850588833999888888880555888888399"},{"name":"Grape Cluster","palette":["#929104","#3b2421","#9217bb","#617309","#0e282c","#3b1164","#c846cd","#3b550d","#8c2159","#690f8d","#c5c30c","#ed74fb"],"pixels":"14547074a3473347100003471410aa033a373443031443771430aa0373743700144744071944700377333007447004371570a0300700404374371707140a00aaa33378b63943001447000aaa000412bb265477444300aa0a1006192259295434173a03455592899252b664441303452b25256256b26285441714592b26b2599269988303144459995262625988588700854449995992b2118681777415944452226292699881700018a37426259692b699873a003a0774995951922281473007113747552b65529981444433155407452229665984477447154304452995625917773341155835545996999177030015156644541259591433a000448989457311529814733a0358891592301492817744400756195569114418144774443755"}];
+function grainPattern(seed,size=8,art=0){
+ if(size===24)return [...GRAIN_GALLERY[art].pixels].map(v=>parseInt(v,16));
  if(size===6)return legacyGrainPattern(seed);
  return GRAIN_ART[seed%GRAIN_ART.length].join("").split("").map(n=>(Number(n)+Math.floor(seed/GRAIN_ART.length))%6);
 }
-function grainTarget(puzzle){return grainPattern(puzzle.seed,puzzle.size||8);}
+function grainTarget(puzzle){return grainPattern(puzzle.seed,puzzle.size||8,puzzle.art||0);}
+function grainPalette(puzzle){return puzzle?.size===24?GRAIN_GALLERY[puzzle.art].palette:["#2563eb","#ee295f","#14b878","#9a45e4","#ffc529","#06c9de"];}
+function grainUnlocked(farm,id){return Number.isInteger(id)&&id>=0&&id<GRAIN_GALLERY.length&&id<=(farm.bakery.grainGallery||[]).length;}
+function grainNext(farm){return Math.min((farm.bakery.grainGallery||[]).length,GRAIN_GALLERY.length-1);}
 function grainShuffle(target,seed,fixed=[]){
  const board=target.slice(),locked=new Set(fixed),indices=target.map((_,i)=>i).filter(i=>!locked.has(i));
  let rng=seed>>>0;
+ if(target.length===576&&!fixed.length){
+  // Shuffle compact 3x3 groups, retaining useful clusters rather than hundreds of isolated jewels.
+  const blocks=Array.from({length:64},(_,i)=>i);
+  for(let i=blocks.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[blocks[i],blocks[j]]=[blocks[j],blocks[i]];}
+  for(let i=0;i<64;i++)for(let y=0;y<3;y++)for(let x=0;x<3;x++){
+   const dest=(Math.floor(i/8)*3+y)*24+i%8*3+x,src=(Math.floor(blocks[i]/8)*3+y)*24+blocks[i]%8*3+x;
+   board[dest]=target[src];
+  }
+  if(board.some((v,i)=>v!==target[i]))return board;
+ }
  for(let i=indices.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[indices[i]],board[indices[j]]]=[board[indices[j]],board[indices[i]]];}
  return board;
 }
 function grainProgress(puzzle){
  const target=grainTarget(puzzle),colors=[...new Set(target)];
  const completed=colors.filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c)).length;
- return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:6+2*completed};
+ return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:(puzzle.size===24?18:6)+2*completed};
 }
 function restoreGrainPuzzle(raw){
- const size=raw.size===8?8:6,target=grainPattern(raw.seed,size);
- const base={product:raw.product,count:raw.count,seed:raw.seed,size,destination:raw.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(raw.grade)?raw.grade:"standard"};
- const validGem=n=>Number.isInteger(n)&&n>=0&&n<6;
+ const size=raw.size===24?24:raw.size===8?8:6,art=integer(raw.art,0,GRAIN_GALLERY.length-1,0),target=grainPattern(raw.seed,size,art);
+ const base={product:raw.product,count:raw.count,seed:raw.seed,size,...(size===24?{art}:{}),destination:raw.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(raw.grade)?raw.grade:"standard"};
+ const validGem=n=>Number.isInteger(n)&&n>=0&&n<(size===24?12:6);
  if(Array.isArray(raw.board)&&raw.board.length===target.length&&raw.board.every(n=>n===-1||validGem(n))&&Array.isArray(raw.shelf)&&raw.shelf.every(validGem)){
   const candidate={...base,board:raw.board.slice(),shelf:raw.shelf.slice()};
   const all=[...candidate.board.filter(n=>n!==-1),...candidate.shelf];
-  if(all.length===target.length&&[0,1,2,3,4,5].every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
+  if(all.length===target.length&&Array.from({length:size===24?12:6},(_,i)=>i).every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
  }
  // Keep paid legacy batches and their completed cells; convert remaining tiles into movable jewels.
  const fixed=Array.isArray(raw.filled)?raw.filled.filter(i=>Number.isInteger(i)&&i>=0&&i<target.length):[];
  return {...base,board:grainShuffle(target,raw.seed,fixed),shelf:[]};
 }
-function startGrainPuzzle(farm,product,destination="split",handmade=false){
+function startGrainPuzzle(farm,product,destination="split",handmade=false,art=grainNext(farm)){
+ if(!grainUnlocked(farm,art))return fail("Complete the previous artwork to unlock this one.");
  if(farm.bakery.grainPuzzle)return fail("Finish the current grain artwork first.");
  if(!FACILITIES.mill.products.includes(product))return fail("Choose flour or cornmeal.");
  const result=startProcess(farm,product,undefined,true,undefined,destination,handmade,true);
  if(!result.ok)return result;
  const job=result.job,site=farm.bakery.factories.mill;
  site.jobs=site.jobs.filter(row=>row!==job);
- farm.bakery.grainPuzzle=restoreGrainPuzzle({product,count:job.count,seed:job.id,size:8,destination:job.destination,grade:job.grade||"standard"});
+ farm.bakery.grainPuzzle=restoreGrainPuzzle({product,count:job.count,seed:job.id,size:24,art,destination:job.destination,grade:job.grade||"standard"});
  return {ok:true,message:""};
 }
 function grainCluster(puzzle,index,accept){
@@ -855,8 +873,13 @@ function finishGrainPuzzle(farm){
  if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
  const grade=puzzle.grade==="standard"?"premium":puzzle.grade;
  const artisan=rules.artisan.finish(farm,"mill",puzzle.product,puzzle.count,grade,"pantry",{route:puzzle.destination,bonusRoom:room.storage+room.market-puzzle.count});
+ const completed=farm.bakery.grainGallery??=[];
+ const unlocked=puzzle.size===24&&!completed.includes(puzzle.art)&&puzzle.art===completed.length;
+ if(unlocked)completed.push(puzzle.art);
+ const name=puzzle.size===24?GRAIN_GALLERY[puzzle.art].name:"Mosaic";
+ const next=unlocked&&completed.length<GRAIN_GALLERY.length;
  delete farm.bakery.grainPuzzle;rules.operations.use(farm,"mill",2);
- return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:artisan.message};
+ return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:name+" complete! "+artisan.message+(next?" · New artwork unlocked!":""),artwork:name,unlocked:next};
 }
 function startSandBatch(farm,destination="split",handmade=false){
  const site=farm.bakery.factories.sugarworks;
@@ -1664,7 +1687,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,grainPattern,grainTarget,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
