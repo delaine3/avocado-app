@@ -849,11 +849,11 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
  if(!selection)return fail("Select an unsorted jewel.");
  if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
  const target=grainTarget(puzzle),{color,indices}=selection;
- let count=0;
+ let count=0,arrivals=[];
  if(destination==="shelf"&&source==="board"){
   count=Math.min(indices.length,grainProgress(puzzle).capacity-puzzle.shelf.length);
   if(!count)return fail("Shelf full. Place jewels into matching empty cells.");
-  for(const i of indices.slice(0,count)){puzzle.board[i]=-1;puzzle.shelf.push(color);}
+  for(const i of indices.slice(0,count)){puzzle.board[i]=-1;arrivals.push(puzzle.shelf.length);puzzle.shelf.push(color);}
  }else if(destination==="board"){
   const cells=grainCluster(puzzle,at,i=>puzzle.board[i]===-1&&target[i]===color);
   count=Math.min(indices.length,cells.length);
@@ -861,9 +861,9 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
   const moved=indices.slice(0,count);
   if(source==="board")for(const i of moved)puzzle.board[i]=-1;
   else {const remove=new Set(moved);puzzle.shelf=puzzle.shelf.filter((_,i)=>!remove.has(i));}
-  for(const i of cells.slice(0,count))puzzle.board[i]=color;
+  arrivals=cells.slice(0,count);for(const i of arrivals)puzzle.board[i]=color;
  }else return fail("Choose the board or shelf.");
- return {ok:true,count,message:""};
+ return {ok:true,count,message:"",grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals}};
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
