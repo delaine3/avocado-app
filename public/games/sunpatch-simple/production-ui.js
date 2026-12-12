@@ -129,7 +129,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
- let grainColor=0,grainNotice="",grainPrevious="";
+ let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="";
  const grainHost=dialog.querySelector(".grain-diamond-table");
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
@@ -229,18 +229,31 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
 
  function renderGrain(farm){
   const puzzle=farm.bakery.grainPuzzle,selected=puzzle?.product||product;
-  const palette=selected==="cornmeal"?["#f6e5a0","#e9c24f","#c79035","#935b28"]:["#fff8e8","#dfc9a1","#b58c59","#795a39"];
-  const symbols=["○","＋","◇","✦"],board=puzzle?bakery.grainPattern(puzzle.seed):[];
+  const palette=["#2563eb","#ee295f","#14b878","#9a45e4","#ffc529","#06c9de"],labels=["Sapphire","Ruby","Emerald","Amethyst","Citrine","Aqua"];
   const quote=bakery.factoryQuote(farm,selected),block=bakery.processingBlock(farm,selected,destination,false,handmade,true);
-  const html='<h3>Grain mosaic</h3><p>Match each symbol with its grain color. No timer or penalties.</p>'+
-   '<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,Boolean(puzzle)||id===selected)).join("")+'</div>'+
-   (!puzzle?'<p>'+coin(quote.price)+' · '+quote.count+' finished units · '+(block?block.reason:"Ready to mill")+'</p>'+
+  let html='<h3>Jewel mosaic</h3>';
+  if(!puzzle){
+   html+='<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,id===selected)).join("")+'</div>'+
+   '<p>'+coin(quote.price)+' · '+quote.count+' handcrafted units'+(block?' · '+block.reason:'')+'</p>'+
    Object.entries({...quote.crops,...quote.ingredients,...quote.reserve}).map(([id,n])=>'<small>'+icon(id,24)+' '+n+' '+(rules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)+'</small>').join(" ")+
-   guarded(farm,"grain-start","Start artwork",block?[block.reason]:[],quote.price):
-   '<p>'+puzzle.filled.length+' / 36 filled</p><div class="grain-palette">'+palette.map((color,i)=>'<button type="button" data-production="grain-color:'+i+'" aria-pressed="'+(grainColor===i)+'" style="--grain-color:'+color+'"><span>'+symbols[i]+'</span> '+["Ivory","Wheat","Gold","Toast"][i]+'</button>').join("")+'</div>'+
-   '<div class="grain-board" role="group" aria-label="Diamond coloring board">'+board.map((color,i)=>'<button type="button" data-production="grain-cell:'+i+'" aria-label="Cell '+(i+1)+' '+symbols[color]+'" '+(puzzle.filled.includes(i)?'disabled class="filled" style="--grain-color:'+palette[color]+'"':'')+'><span>'+symbols[color]+'</span></button>').join("")+'</div>'+
-   action("grain-finish","Collect handcrafted batch",puzzle.filled.length!==36))+
-   '<p role="status">'+grainNotice+'</p>';
+   guarded(farm,"grain-start","Start artwork",block?[block.reason]:[],quote.price);
+  }else{
+   const target=bakery.grainTarget(puzzle),progress=bakery.grainProgress(puzzle),sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
+   const gem=(color)=>'<i class="grain-gem" style="--gem:'+palette[color]+'"></i>';
+   html+='<div class="grain-progress"><strong>'+progress.matched+' / '+progress.total+'</strong><progress max="'+progress.total+'" value="'+progress.matched+'"></progress><span>'+progress.completed+'/'+progress.colors+' colors</span></div>'+
+   '<div class="grain-board" style="--size:'+puzzle.size+'" role="group" aria-label="Jewel sorting board">'+target.map((color,i)=>{
+    const value=puzzle.board[i],correct=value===color,chosen=sel?.source==="board"&&sel.indices.includes(i),hint=sel&&value===-1&&sel.color===color;
+    return '<button type="button" data-production="grain-board:'+i+'" class="'+(correct?'correct ': '')+(chosen?'selected ':'')+(hint?'hint':'')+'" style="--target:'+palette[color]+'" aria-label="'+(value===-1?'Empty '+labels[color]:labels[value]+' jewel'+(correct?', matched':''))+'" '+(correct?'disabled':'')+'>'+ (value===-1?'':gem(value))+'</button>';
+   }).join("")+'</div>'+
+   '<div class="grain-shelf-head"><strong>Jewel shelf</strong><span>'+puzzle.shelf.length+' / '+progress.capacity+'</span></div>'+
+   '<div class="grain-shelf" role="group" aria-label="Temporary jewel shelf">'+Array.from({length:progress.capacity},(_,i)=>{
+    const color=puzzle.shelf[i],chosen=sel?.source==="shelf"&&sel.indices.includes(i);
+    return '<button type="button" class="'+(chosen?'selected':'')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
+   }).join("")+'</div>'+
+   '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"Group move ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
+   (progress.matched===progress.total?action("grain-finish","Collect handcrafted batch"):'<small>Tap a misplaced jewel, then a matching empty space or the shelf. Connected jewels move together.</small>');
+  }
+  html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
   if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}
  }
  function render(){
@@ -249,7 +262,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   const confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
   grainHost.hidden=!grainPlaying;if(grainPlaying)renderGrain(farm);
   dialog.querySelector("[data-production=batch-view]").hidden=!confection&&!sweet&&!grain;
-  dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":sweet?"Sand puzzle":grain?"Diamond coloring":"Work station";
+  dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":sweet?"Sand puzzle":grain?"Jewel coloring":"Work station";
   dialog.querySelector("[data-production=takeover]").hidden=playing||sugarPlaying||grainPlaying||manual||view==="stock";
   dialog.querySelector(".confectionery-table").hidden=!playing;
   dialog.querySelector("[data-confection-stock]").hidden=!(confection||grain)||view!=="stock";
@@ -317,11 +330,23 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   }
   if(verb==="takeover"){manual=true;render();return;}
   if(mode==="mill"&&verb.startsWith("grain-")){
-   let result;if(verb.startsWith("grain-product:")){product=verb.slice(14);grainNotice="";render();return;}
-   if(verb.startsWith("grain-color:")){grainColor=Number(verb.slice(12));grainNotice="";render();return;}
-   if(verb==="grain-start")result=bakery.startGrainPuzzle(farm,product,destination,handmade);
-   if(verb.startsWith("grain-cell:"))result=bakery.grainCell(farm,Number(verb.slice(11)),grainColor);
-   if(verb==="grain-finish")result=bakery.finishGrainPuzzle(farm);
+   let result;
+   if(verb.startsWith("grain-product:")){product=verb.slice(14);grainNotice="";render();return;}
+   if(verb==="grain-single"){grainSingle=!grainSingle;render();return;}
+   if(verb==="grain-clear"){grainPick=null;grainNotice="";render();return;}
+   if(verb==="grain-start"){grainPick=null;result=bakery.startGrainPuzzle(farm,product,destination,handmade);}
+   const puzzle=farm.bakery.grainPuzzle;
+   if(puzzle&&(verb.startsWith("grain-board:")||verb.startsWith("grain-shelf:")||verb==="grain-park")){
+    const source=verb.startsWith("grain-board:")?"board":"shelf",index=verb==="grain-park"?-1:Number(verb.split(":")[1]);
+    const occupied=source==="board"?puzzle.board[index]>=0:puzzle.shelf[index]!==undefined;
+    if(occupied&&verb!=="grain-park"){
+     if(grainPick?.source===source&&grainPick.index===index)grainPick=null;
+     else if(bakery.grainSelection(puzzle,source,index,grainSingle))grainPick={source,index};
+     grainNotice="";render();return;
+    }
+    if(grainPick){result=bakery.moveGrainJewels(farm,grainPick.source,grainPick.index,source,index,grainSingle);if(result.ok)grainPick=null;}
+   }
+   if(verb==="grain-finish"){result=bakery.finishGrainPuzzle(farm);if(result.ok)grainPick=null;}
    if(result){grainNotice=result.message||"";if(result.ok)onChange(result);render();}return;
   }
   if(verb==="handmade"){handmade=!handmade;render();return;}
@@ -365,7 +390,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
   view=(id==="chocolateFactory"||id==="sugarworks"||id==="mill")&&directed&&pane==="work"?"batch":pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
-  mode=id;grainPrevious="";grainNotice="";grainColor=0;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
+  mode=id;grainPrevious="";grainNotice="";grainPick=null;grainSingle=false;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));
