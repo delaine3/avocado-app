@@ -480,3 +480,11 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 .artisan-row summary { cursor: pointer; }
 .artisan-dialog .sunpatch-scroll { padding: 0 1rem 1rem; }
 .artisan-message:empty { display: none; }
+
+/* Direct recruitment: keep actual hiring actions visible, not nested in interviews. */
+.recruit-housing {margin-block:8px;min-width:0;}
+.recruit-housing h4 {margin:4px 0;}
+.recruit-home-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;}
+.recruit-home-grid > .workforce-slot {margin:0;min-width:0;display:flex;flex-direction:column;gap:3px;}
+.recruit-home-grid button {margin-top:auto;max-width:100%;white-space:normal;min-height:44px;}
+.agency-fallback {margin-top:9px;}
