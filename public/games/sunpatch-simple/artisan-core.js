@@ -115,7 +115,14 @@ function create(rules){
  function comparison(farm,id,roster=ops.roster(farm)){
   if(!own(PROFESSIONS,id))return [];
   const topic=PROFESSIONS[id].topic;
-  return roster.filter(row=>row.worker.hired&&ops.topics(farm,row.key).includes(topic))
+  const belongs=row=>{
+    if(id==="field"||id==="orchard")return /^(field|planter|relief):/.test(row.key);
+    if(id==="bakery")return row.key==="bakery:baker"||ops.qualifiedProducts(farm,row.key).some(product=>Object.hasOwn(root.SunpatchBakery?.RECIPES||{},product));
+    if(id==="dairy"||id==="coop")return ops.department(row.key)===id;
+    const site=id==="confectionery"?"chocolateFactory":id;
+    return ops.department(row.key)===site||ops.qualifiedProducts(farm,row.key).some(product=>root.SunpatchBakery?.PROCESSING[product]?.facility===site);
+   };
+   return roster.filter(row=>row.worker.hired&&belongs(row)&&ops.topics(farm,row.key).includes(topic))
    .map(row=>({key:row.key,name:row.name||ops.employeeName(farm,row.key),level:ops.person(farm,row.key).levels?.[topic]||0,status:row.status}))
    .filter(row=>row.level>0).sort((a,b)=>b.level-a.level||a.name.localeCompare(b.name));
  }

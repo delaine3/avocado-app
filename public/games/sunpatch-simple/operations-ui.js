@@ -7,7 +7,7 @@ const nav=window.SunpatchWorkplaceNavigation;
 const lane=rules.neighborhood,logistics=rules.logistics;
 const sections={
  overview:["Management",{overview:"Today",requests:"Approvals",reports:"Manager reports"}],
- workforce:["People",{workforce:"Directory",gaps:"Vacancies",recruitment:"Recruitment",shifts:"Shifts & managers",coverage:"7-day coverage",reliefPool:"Relief pool",training:"Training",personal:"My coverage"}],
+ workforce:["People",{workforce:"Directory",gaps:"Vacancies",recruitment:"Recruitment",shifts:"Shifts & managers",coverage:"7-day coverage",reliefPool:"Relief pool",training:"Academy",personal:"My coverage"}],
  fields:["Operations",{fields:"Fields",workshops:"Production",logistics:"Dispatch & storage",transport:"Transport",service:"Maintenance"}],
  neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services",laneDevelopment:"Development"}],
  finance:["Finance",{finance:"Accounts & transactions",incidents:"Settlements"}],
@@ -39,6 +39,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let peopleFilter="",staffingReport=null,residentSearch="",residentBeds="";
  let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0,coverageDayOffset=0;
  let reliefSearch="",preferredRelief="";
+  let academyView="overview",academyDepartment="",academyCourse="",academyPercent=25;
  const development={type:"",beds:"",quality:"",occupancy:"",kind:"quality",target:"3",mode:"percent",priority:"quality"};
  const developmentAmounts={percent:"25",count:"1",budget:"10000"};
  let developmentPreview="",developmentComplete=false;
@@ -1134,32 +1135,67 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function developmentCard(farm,row,option){
   return card(personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace),developmentAction(farm,row,option),"",row.key,"person-card");
  }
- function trainingDashboard(farm){
-  const rows=ops.roster(farm).filter(row=>row.worker.hired);
-  const requests=new Map(ops.requests(farm).filter(request=>request.kind==="develop").map(request=>[request.key,request]));
-  function employeeCard(row){
-   const active=trainingProgress(farm,row.key),request=requests.get(row.key);
-   const options=active?[]:ops.developmentOptions(farm,row);
-   const best=options.find(option=>!option.cross.length)||options[0];
-   const other=best?options.filter(option=>option!==best):[];
-   return card(personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace),
-    `<div class="training-current">${active||(best?"<small>Available for development</small>":"<small>No training available this shift</small>")}</div>
-    ${request?`<small>${safe(request.description)}</small>`+button("alert","requests|"+request.code,"Review training request"):""}
-    ${best?developmentAction(farm,row,best):""}
-    ${other.length?lazyDetails("training:"+row.key,"More courses & cross-training · "+other.length,
-     ()=>other.map(option=>developmentAction(farm,row,option)).join("")):""}`,
-    button("alert","training|"+row.key,"Review all training"),row.key,"person-card");
+ function academyRows(farm){
+   return ops.roster(farm).filter(row=>row.worker.hired&&(!academyDepartment||row.workplace===academyDepartment));
   }
-  const first=8;
-  return "<h3>Employee development</h3>"+(rows.slice(0,first).map(employeeCard).join("")||"<p>No employees to train.</p>")+
-   (rows.length>first?lazyDetails("training:more","More employees · "+(rows.length-first),()=>rows.slice(first).map(employeeCard).join("")):"");
- }
- function renderTraining(farm){
+  function academyOptions(farm){
+   return academyRows(farm).flatMap(row=>ops.developmentOptions(farm,row).map(option=>({row,option,code:[option.kind,option.id,option.name,option.level].join("|")})));
+  }
+  function academyPlan(farm,options=academyOptions(farm)){
+   const candidates=options.filter(entry=>entry.code===academyCourse);
+   const selected=candidates.slice(0,Math.ceil(candidates.length*academyPercent/100));
+   return {candidates,selected,total:selected.reduce((sum,entry)=>sum+entry.option.price,0),
+    affected:selected.filter(entry=>entry.row.status==="working"&&!entry.row.key.startsWith("reserve:")).length};
+  }
+  function academyTranscript(farm,row){
+   const record=ops.person(farm,row.key),skills=record.levels||{},products=ops.qualifiedProducts(farm,row.key);
+   const entries=[...Object.entries(rules.business.coursePortfolio(farm,row.key)).map(([name,level])=>name+" course L"+level),
+    ...Object.entries(skills).filter(([id])=>Object.hasOwn(ops.SKILLS,id)).map(([id,level])=>ops.SKILLS[id]+" L"+level),
+    ...products.map(id=>bakery.qualificationName(id)+" L"+(skills[id]||1))];
+   return "<small>Work practice L"+(farm.operations.staff[row.key]?.trained||0)+"/2 · "+(farm.operations.staff[row.key]?.shifts||0)+" shifts</small>"+
+    (entries.length?"<small>"+safe(entries.join(" · "))+"</small>":"<small>No formal qualifications recorded yet.</small>")+
+    "<small>Additional eligible posts: "+safe(ops.qualifiedRoles(farm,row.key).map(role=>role.role+" · "+role.workplace).join(", ")||"None yet")+"</small>";
+  }
+  function trainingDashboard(farm){
+   const all=ops.roster(farm).filter(row=>row.worker.hired),rows=academyRows(farm),places=[...new Set(all.map(row=>row.workplace))].sort();
+   const requests=new Map(ops.requests(farm).filter(request=>request.kind==="develop").map(request=>[request.key,request]));
+   const navBar='<h3>Sunpatch Academy</h3><div class="dialog-actions">'+[["overview","Overview"],["courses","Enroll by course"],["people","Qualifications"]].map(([id,label])=>button("academy-view",id,label,false,academyView===id?"secondary":"")).join("")+button("artisan","field","Player development")+"</div>"+
+    '<label>Department <select data-academy-department><option value="">All departments</option>'+places.map(place=>'<option value="'+safe(place)+'" '+(academyDepartment===place?"selected":"")+'>'+safe(place)+'</option>').join("")+'</select></label>';
+   if(academyView==="overview"){
+    const active=rows.filter(row=>ops.activeTraining(farm,row.key).length).length;
+    return navBar+card("Workforce development","<small>"+rows.length+" employees · "+active+" studying · "+rows.filter(row=>requests.has(row.key)).length+" training requests</small>",button("academy-view","courses","Enroll employees")+button("alert","requests","Review requests"))+
+     (places.filter(place=>!academyDepartment||place===academyDepartment).map(place=>{
+      const team=rows.filter(row=>row.workplace===place),open=ops.roster(farm).filter(row=>row.workplace===place&&row.status!=="locked"&&!row.worker.hired);
+      return card(safe(place),"<small>"+team.length+" employed · "+team.filter(row=>ops.activeTraining(farm,row.key).length).length+" studying · "+open.length+" listed vacancies</small>",
+       button("academy-department",place,"View qualifications"),place);
+     }).join("")||"<p>No employees yet.</p>");
+   }
+   if(academyView==="courses"){
+    const options=academyOptions(farm),groups=new Map();
+    for(const entry of options){const group=groups.get(entry.code)||[];group.push(entry);groups.set(entry.code,group);}
+    const groupList=[...groups].sort((a,b)=>a[1][0].option.name.localeCompare(b[1][0].option.name)||a[1][0].option.level-b[1][0].option.level);
+    const plan=academyPlan(farm,options);
+    return navBar+'<label>Course <select data-academy-course><option value="">Select course and level</option>'+groupList.map(([code,entries])=>{
+      const option=entries[0].option;return '<option value="'+safe(code)+'" '+(academyCourse===code?"selected":"")+'>'+safe(option.name+" L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible")+'</option>';
+     }).join("")+'</select></label>'+
+     (plan.candidates.length?card("Bulk enrollment","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
+      '<div class="dialog-actions">'+[25,50,75,100].map(n=>button("academy-percent",String(n),n+"%",false,academyPercent===n?"secondary":"")).join("")+'</div>'+
+      (plan.affected?"<small>Starting now removes these workers from their posts until training ends. Arrange coverage or use smaller groups.</small>":"")+
+      "<small>Selected: "+safe(plan.selected.map(entry=>entry.row.spec.name).join(", "))+"</small>",
+      priced(farm,"academy-enroll",academyCourse,"Start "+plan.selected.length+" · "+coin(plan.total),plan.total))+
+      plan.candidates.map(({row,option})=>developmentCard(farm,row,option)).join(""):"<p>Select a course to see eligible employees and total cost.</p>");
+   }
+   return navBar+(rows.map(row=>card(personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace),
+    trainingProgress(farm,row.key)+academyTranscript(farm,row)+(requests.has(row.key)?"<small>"+safe(requests.get(row.key).description)+"</small>":""),
+    button("alert","training|"+row.key,"Review training"),row.key,"person-card")).join("")||"<p>No employees to train.</p>");
+  }
+  function renderTraining(farm){
   const row=ops.roster(farm).find(row=>row.key===target);
   if(!row?.worker.hired)return trainingDashboard(farm);
   const heading=`<h3>${personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace)}</h3>`+trainingProgress(farm,row.key)+
    (ops.reliefAssignment(farm,row.key)?"<p>Starting training opens the current relief assignment.</p>":"");
-  if(row.key.startsWith("civic:"))return heading+trainingControls(farm,row.key,undefined,true);
+  const transcript=card("Qualifications",academyTranscript(farm,row));
+   if(row.key.startsWith("civic:"))return heading+transcript+trainingControls(farm,row.key,undefined,true);
   const wage=row.spec.dailyWage,practice=ops.practiceQuote(farm,row);
   const info=business.courseInfo(farm,row.key,wage),{current,next,nextPractice,cost}=info;
   const role=business.role(row.key),[group,assignment]=row.key.split(":");
@@ -1168,7 +1204,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    window.SunpatchMarket.serviceDelay(farm,undefined,speed):
    group==="bakery"&&["processor","counter","baker"].includes(role)?bakery.staffDelay(farm,assignment,speed):null;
   const before=delay(current.speed),after=delay(nextPractice.speed);
-  return heading+card("Work Practice",`
+  return heading+transcript+card("Work Practice",`
     ${before&&after?change("Pause between work actions",seconds(before),seconds(after)):""}
     ${trainingEffects(current,nextPractice)}<small>${trainingDuration(farm,practice)} · Completed L${practice.level}/2</small>`,
     priced(farm,"train",row.key,"Start "+trainingLevel("Work Practice",practice.level,Math.min(2,practice.level+1))+" "+coin(practice.price),practice.price,practice.blockers))+
@@ -1599,7 +1635,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    render(true);return;
   }
   if(event.target.matches("[data-resident-beds]")){residentBeds=event.target.value;render(true);return;}
-  if(event.target.matches("[data-people-filter]")){peopleFilter=event.target.value;render(true);return;}
+  if(event.target.matches("[data-academy-department]")){academyDepartment=event.target.value;academyCourse="";render(true);return;}
+   if(event.target.matches("[data-academy-course]")){academyCourse=event.target.value;render(true);return;}
+   if(event.target.matches("[data-people-filter]")){peopleFilter=event.target.value;render(true);return;}
   if(!event.target.matches("[data-fertilizer]"))return;
   const farm=getFarm(),id=event.target.value;
   if(!ops.FERTILIZER_TIERS.includes(id)||farm.unlocked<ops.FERTILIZERS[id].beds)return;
@@ -1619,6 +1657,15 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="employee-transfer"){const [key,to,confirmation]=value.split("|");result=ops.transferEmployee(farm,key,to,confirmation==="confirm");}
   if(op==="transfer-request")result=ops.decideRequest(farm,value,"approve","confirm");
   if(op==="develop")result=ops.startDevelopment(farm,...value.split("|"));
+   if(op==="academy-enroll"){
+    if(value!==academyCourse)return {ok:false,message:"Select the course again."};
+    const plan=academyPlan(farm);
+    if(!plan.selected.length)return {ok:false,message:"No eligible employees."};
+    if(!affordable(farm,plan.total))return {ok:false,message:"Not enough gold for the selected enrollment."};
+    let started=0;const failed=[];
+    for(const {row,option} of plan.selected){const outcome=ops.startDevelopment(farm,row.key,option.kind,option.id);if(outcome.ok)started++;else failed.push(row.spec.name+": "+outcome.message);}
+    return {ok:started>0,message:"Started "+started+" of "+plan.selected.length+" enrollments."+(failed.length?" "+failed.join("; "):"")};
+   }
   if(op==="gap-train-all"){
    const [key,date,index]=value.split("|"),slot=ops.staffingSlot(farm,key,Number(date),Number(index));
    if(!slot||(slot.state!=="uncovered"&&!slot.relief))return {ok:false,message:"This shift no longer needs coverage."};
@@ -1776,7 +1823,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const {op,value}=el.dataset,farm=getFarm();
   if(op==="close"){dialog.close();return;}
   if(op==="artisan"){const origin=[tab,target];dialog.close();onArtisan(value,...origin);return;}
-  if(op==="tab"){select(value);return;}
+  if(op==="academy-view"){academyView=value;render(true);return;}
+   if(op==="academy-department"){academyDepartment=value;academyView="people";academyCourse="";render(true);return;}
+   if(op==="academy-percent"){academyPercent=Number(value);render(true);return;}
+   if(op==="tab"){select(value);return;}
   if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
   if(op==="relief-reset"){preferredRelief="";render(true);return;}
   if(op==="relief-find"){
