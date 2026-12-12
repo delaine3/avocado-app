@@ -118,3 +118,38 @@ test("briefing reports eligible relief and the schedule accounts for training co
  assert.equal(cell.reason,"Approved leave");
  assert.equal(cell.state,"relief");
 });
+
+ test("relief capacity expands indefinitely beyond the old campus and preserves high-index employees",()=>{
+  let farm=rules.initial();
+  Object.assign(farm,{unlocked:48,harvests:650,coins:10000000,farmhouse:4,dayClock:120000});
+  for(let i=0;i<9;i++){
+   const quote=ops.reliefOfficeQuote(farm),before=farm.coins;
+   assert.ok(quote);
+   assert.ok(ops.expandRelief(farm).ok);
+   assert.equal(farm.coins,before-quote.price);
+  }
+  assert.equal(ops.reliefCapacity(farm),80);
+  assert.ok(ops.reserveHire(farm,73).ok);
+  const key="reserve:73",identity=ops.person(farm,key).identity;
+  ops.person(farm,key).levels.customers=2;
+  farm=clone(farm);
+  assert.equal(ops.reliefCapacity(farm),80);
+  assert.equal(ops.person(farm,key).identity,identity);
+  assert.equal(ops.person(farm,key).levels.customers,2);
+  assert.ok(ops.roster(farm).some(row=>row.key===key&&row.worker.hired));
+  assert.equal(ops.reliefOfficeQuote(farm).slots,90);
+  assert.ok(ops.expandRelief(farm).ok);
+  farm.coins=0;
+  assert.equal(ops.expandRelief(farm).ok,false);
+  assert.equal(ops.reliefCapacity(farm),90);
+ });
+ test("old relief saves retain capacity and a large expanded campus does not enumerate every vacancy",()=>{
+  let farm=rules.initial();farm.farmhouse=6;
+  farm.operations.workforce.reliefOffice=5;
+  farm=clone(farm);
+  assert.equal(ops.reliefCapacity(farm),40);
+  farm.operations.workforce.reliefOffice=1005;
+  farm=clone(farm);
+  assert.equal(ops.reliefCapacity(farm),10040);
+  assert.equal(ops.roster(farm).filter(row=>row.key.startsWith("reserve:")).length,10);
+ });

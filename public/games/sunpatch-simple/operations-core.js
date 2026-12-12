@@ -1365,14 +1365,17 @@ function create(rules){
   const until=bound(raw?.rental?.until,1e12);
   if(until&&!rules.ownsCarrier(farm,4))state.rental={until,warned:raw.rental.warned===true,notified:raw.rental.notified===true};
   if(state.rental)farm.operations.rental=state.rental;
-  for(let i=0;i<RELIEF_OFFICES.at(-1).slots;i++){
-   const employee=raw?.workforce?.reserve?.[i];
-   if(employee?.hired)state.workforce.reserve[i]={hired:true,paidUntil:bound(employee.paidUntil,1e12),skills:levelsForProducts(employee.skills),nextAt:bound(employee.nextAt,1e12),rotation:bound(employee.rotation,1000)};
-  }
-  farm.operations.workforce.reserve=state.workforce.reserve;
-  const slots=Math.max(0,...Object.keys(state.workforce.reserve).map(i=>Number(i)+1));
-  state.workforce.reliefOffice=Math.max(bound(raw?.workforce?.reliefOffice,RELIEF_OFFICES.length-1),RELIEF_OFFICES.findIndex(tier=>tier.slots>=slots));
-  farm.operations.workforce.reliefOffice=state.workforce.reliefOffice;
+  // Restore sparse employee records, including positions beyond the original 40-slot campus.
+   let slots=0;
+   for(const [id,employee] of Object.entries(raw?.workforce?.reserve||{})){
+    const i=Number(id);
+    if(!Number.isSafeInteger(i)||i<0||String(i)!==id||i>=reliefTier(MAX_RELIEF_LEVEL).slots||employee?.hired!==true)continue;
+    state.workforce.reserve[i]={hired:true,paidUntil:bound(employee.paidUntil,1e12),skills:levelsForProducts(employee.skills),nextAt:bound(employee.nextAt,1e12),rotation:bound(employee.rotation,1000)};
+    slots=Math.max(slots,i+1);
+   }
+   farm.operations.workforce.reserve=state.workforce.reserve;
+   state.workforce.reliefOffice=Math.max(bound(raw?.workforce?.reliefOffice,MAX_RELIEF_LEVEL),reliefLevelForSlots(slots));
+   farm.operations.workforce.reliefOffice=state.workforce.reliefOffice;
   state.nextBreakdownAt=bound(raw?.nextBreakdownAt,1e12);
   for(const id of Object.keys(assets(farm))){
    const item=raw?.equipment?.[id];
@@ -1908,21 +1911,46 @@ function create(rules){
   {name:"Estate relief campus",slots:30,price:280000,house:6},
   {name:"Regional relief campus",slots:40,price:460000,house:6}
  ];
- const reliefCapacity=farm=>RELIEF_OFFICES[farm.operations.workforce.reliefOffice||0].slots;
- function reliefOfficeQuote(farm){
-  const next=RELIEF_OFFICES[(farm.operations.workforce.reliefOffice||0)+1];
-  return next?{...next,blockers:farm.farmhouse<next.house?["Requires "+rules.HOUSE_TIERS[next.house].name]:[]}:null;
- }
- function expandRelief(farm){
-  const next=reliefOfficeQuote(farm);
-  if(!next)return failure("The regional workforce centre is fully expanded.");
-  const block=costFailure(farm,next.price,next.blockers);
-  if(block)return block;
-  spend(farm,next.price,{label:next.name});
-  farm.operations.workforce.reliefOffice++;
-  return success(next.name+" opened · "+next.slots+" permanent positions.");
- }
- function logisticsPosition(farm,key){
+ // Existing tiers retain their indices and prices. Subsequent wings add ten positions
+  // at the last campus's price, without any gameplay level ceiling.
+  const RELIEF_WING_SLOTS=10,RELIEF_WING_PRICE=460000;
+  const MAX_RELIEF_LEVEL=RELIEF_OFFICES.length-1+Math.floor((Number.MAX_SAFE_INTEGER-RELIEF_OFFICES.at(-1).slots)/RELIEF_WING_SLOTS);
+  function reliefTier(level){
+   if(level<RELIEF_OFFICES.length)return RELIEF_OFFICES[level];
+   const wings=level-(RELIEF_OFFICES.length-1);
+   return {name:"Regional relief campus · Wing "+wings,slots:RELIEF_OFFICES.at(-1).slots+wings*RELIEF_WING_SLOTS,price:RELIEF_WING_PRICE,house:4};
+  }
+  function reliefLevelForSlots(slots){
+   const fixed=RELIEF_OFFICES.findIndex(tier=>tier.slots>=slots);
+   return fixed>=0?fixed:RELIEF_OFFICES.length-1+Math.ceil((slots-RELIEF_OFFICES.at(-1).slots)/RELIEF_WING_SLOTS);
+  }
+  const reliefCapacity=farm=>reliefTier(farm.operations.workforce.reliefOffice||0).slots;
+  function reliefOfficeQuote(farm){
+   const level=farm.operations.workforce.reliefOffice||0;
+   if(level>=MAX_RELIEF_LEVEL)return null; // JavaScript safe integer limit, not a game progression cap.
+   const next=reliefTier(level+1);
+   return {...next,blockers:farm.farmhouse<4?["Requires "+rules.HOUSE_TIERS[4].name]:[]};
+  }
+  function expandRelief(farm){
+   const next=reliefOfficeQuote(farm);
+   if(!next)return failure("The capacity exceeds the supported numeric range.");
+   const block=costFailure(farm,next.price,next.blockers);
+   if(block)return block;
+   spend(farm,next.price,{label:next.name});
+   farm.operations.workforce.reliefOffice++;
+   return success(next.name+" opened · "+next.slots+" permanent positions.");
+  }
+  // For large campuses do not materialize thousands of empty roster rows each tick.
+  // All hired employees remain represented; vacancies are offered in manageable batches.
+  function reliefRosterIndices(farm){
+   const capacity=reliefCapacity(farm);
+   if(capacity<=40)return Array.from({length:capacity},(_,i)=>i);
+   const hired=Object.keys(farm.operations.workforce.reserve).map(Number).filter(i=>Number.isSafeInteger(i)&&i>=0&&i<capacity&&farm.operations.workforce.reserve[i]?.hired);
+   const occupied=new Set(hired),vacancies=[];
+   for(let i=0;i<capacity&&vacancies.length<10;i++)if(!occupied.has(i))vacancies.push(i);
+   return [...hired,...vacancies].sort((a,b)=>a-b);
+  }
+  function logisticsPosition(farm,key){
   const id=key.slice(7),slot=root.SunpatchLogistics.STAFF.indexOf(id);
   const office=rules.logistics.tier(farm);
   if(id==="ingredientRunner"||id==="storageKeeper")return farm.logistics.tier>=3;
@@ -2234,7 +2262,7 @@ function create(rules){
    add(key,worker,{name:spec.role,dailyWage:spec.wage,hirePrice:spec.wage*5},spec.role,spec.name,[],
     worker.hired||extraStaff(farm,key)?civicStatus(farm,key,worker,spec.skill):"available",()=>civicHire(farm,id),()=>civicDismiss(farm,id));
   }
-  if(farm.farmhouse>=4||Object.keys(farm.operations.workforce.reserve).length)for(let index=0;index<reliefCapacity(farm);index++){
+  if(farm.farmhouse>=4||Object.keys(farm.operations.workforce.reserve).length)for(const index of reliefRosterIndices(farm)){
    const key="reserve:"+index,worker=workerAt(farm,key)||{hired:false,paidUntil:0};
    add(key,worker,{...RESERVE,name:"Permanent relief"},"Permanent relief","Relief pool",qualifiedProducts(farm,key),
     worker.hired?shift(farm,key,worker):"available",()=>reserveHire(farm,index),()=>dismissReserve(farm,index));
