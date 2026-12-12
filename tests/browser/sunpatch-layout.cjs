@@ -122,8 +122,8 @@ async function routeAssets(context) {
       sugarworksState(){
        const job=state.bakery.factories.sugarworks.jobs[0];
        return {job,progress:state.bakery.sandProgress,puzzle:job?.sand?window.SunpatchSandSession.engine(job.sand).status:null,
-        cane:state.market.stock.sugarcane||0,gold:state.coins,pantry:state.bakery.pantry.sugar||0,
-        market:state.market.stock.sugar||0,quote:bakeryRules.factoryQuote(state,"sugar")};
+        cane:state.market.stock.sugarcane||0,gold:state.coins,pantry:(state.bakery.pantry.sugar||0)+rules.artisan.total(state,"pantry","sugar"),
+        market:(state.market.stock.sugar||0)+rules.artisan.total(state,"market","sugar"),quote:bakeryRules.factoryQuote(state,"sugar")};
       },
       sugarworksDeepQueue(){
        const site=state.bakery.factories.sugarworks;
@@ -141,7 +141,7 @@ async function routeAssets(context) {
        const j=state.juicery,press=rules.juicery,run=j.run;
        return {beds:state.unlocked,coins:state.coins,run,quote:press.quoteArtisan(state,"carrotJuice","premium"),
         available:press.manualAvailability(state,"carrot").reduce((sum,slot)=>sum+slot.count,0),
-        finished:(j.finished.carrotJuice||0)+(state.market.stock.carrotJuice||0)};
+        finished:(j.finished.carrotJuice||0)+(state.market.stock.carrotJuice||0)+rules.artisan.total(state,"juice-finished","carrotJuice")+rules.artisan.total(state,"market","carrotJuice")};
       },
       juiceryMove(){
        const run=state.juicery.run;
@@ -248,6 +248,12 @@ async function routeAssets(context) {
       resume:()=>scene.game.loop.wake(),
       prep:()=>state.bakery.prep,
       jobs:()=>state.bakery.jobs,
+      artisan:()=>state.artisan,
+      finishCurrentBake(){
+       const elapsed=state.bakery.jobs[0].dueAt-state.bakery.clock;
+       bakeryRules.tick(state,elapsed,state.dayClock,true,"bakery");
+       kitchen.render();
+      },
       mixingFixture(id,resetShop=false){
        const shop=state.bakery;
        if(resetShop){
@@ -979,6 +985,93 @@ async function confectioneryJourneys(page,name,width,height){
   console.log(name,width+"x"+height,"40 decoded sweets, no-scroll touch merge, stock deposits, save/reload, dark chocolate and market");
 }
 
+async function artisanJourney(page,name,width,height){
+ const open=(kind,id)=>page.evaluate(([kind,id])=>window.layoutAudit.open(kind,id),[kind,id]);
+ const transcript=()=>page.evaluate(()=>window.layoutAudit.artisan());
+ await page.evaluate(()=>{
+  window.layoutAudit.pause();window.layoutAudit.mixingFixture("carrotCake",true);
+ });
+ await open("kitchen","carrotCake");
+ const bakeryRoom=page.locator("#kitchenRoom[open]");
+ for(const ingredient of await bakeryRoom.locator("[data-kitchen=pour]").all())await ingredient.tap();
+ await bakeryRoom.locator("[data-kitchen=mix]").tap();
+ await bakeryRoom.locator("[data-kitchen=oven][data-accept=true]").first().tap();
+ await page.evaluate(()=>window.layoutAudit.finishCurrentBake());
+ await bakeryRoom.locator("[data-kitchen=oven][data-stage=ready]").first().tap();
+ assert.equal((await transcript()).professions.bakery.xp,100);
+ assert.ok((await transcript()).lots.baked["carrotCake:signature:standard"]);
+
+ await page.evaluate(()=>window.layoutAudit.juiceryFixture());
+ await open("juicery","press");
+ const juice=page.locator(".juice-dialog[open]");
+ await juice.getByRole("button",{name:"Carrot juice",exact:true}).tap();
+ await juice.getByRole("button",{name:"Routine",exact:true}).tap();
+ await juice.locator('[data-press="start"]').tap();
+ const active=page.locator(".juice-dialog.artisan-playing[open]");
+ await active.locator("[data-tank]").first().waitFor();
+ for(let n=0;n<30&&await active.isVisible();n++){
+  const move=await page.evaluate(()=>window.layoutAudit.juiceryState().run&&window.layoutAudit.juiceryMove());
+  if(!move)break;
+  await active.locator(`[data-tank="${move[0]}"]`).tap();
+  await active.locator(`[data-tank="${move[1]}"]`).tap();
+  await page.waitForFunction(()=>!document.querySelector('.artisan-workshop[data-frozen="true"]'));
+ }
+ await juice.getByRole("button",{name:"Replay",exact:true}).waitFor();
+ assert.equal((await transcript()).professions.juicery.xp,75);
+
+ await page.evaluate(()=>window.layoutAudit.confectioneryInstall());
+ await open("station","chocolateFactory");
+ const confection=page.locator(".confectionery-playing[open]"),canvas=confection.locator("canvas");
+ await confection.locator('[data-artwork="ready"]').waitFor({timeout:20000});
+ await confection.getByRole("button",{name:"Prepare 8 pieces"}).tap();
+ const aim=async()=>{
+  const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.5,.13));
+  const box=await canvas.boundingBox();
+  await canvas.tap({position:{x:box.width*p.x,y:box.height*p.y}});
+ };
+ await aim();
+ await page.waitForFunction(()=>window.layoutAudit.confectionery().pieces.length===1&&window.layoutAudit.confectionery().pieces.every(p=>!p.vx&&!p.vy));
+ await aim();
+ await page.waitForFunction(()=>window.layoutAudit.artisan().professions.confectionery?.products===1);
+ assert.equal((await transcript()).professions.confectionery.xp,0);
+ await confection.getByRole("button",{name:"Close work station"}).tap();
+ await confection.waitFor({state:"hidden"});
+ await page.evaluate(()=>new Promise(requestAnimationFrame));
+
+ await open("station","sugarworks");
+ const sugar=page.locator(".production-room[open]");
+ await sugar.getByRole("button",{name:"Play a batch"}).tap();
+ const board=sugar.locator(".sugar-sand");
+ const sequence=require("../sunpatch-sand-solutions.json")["crescent-moon"][0];
+ for(const id of sequence){
+  await board.locator(`[data-bin="${id}"]`).tap();
+  await page.waitForFunction(()=>document.querySelector(".production-room .sugar-sand")?.dataset.state!=="running");
+ }
+ await sugar.getByRole("heading",{name:"Crescent Moon complete!"}).waitFor();
+ await page.evaluate(()=>window.layoutAudit.resume());
+ await page.waitForFunction(()=>window.layoutAudit.artisan().professions.sugarworks?.xp===100);
+ await page.evaluate(()=>window.layoutAudit.pause());
+ await open("home","house");
+ await page.getByRole("button",{name:"Artisan Mastery",exact:true}).tap();
+ const profile=page.getByRole("dialog",{name:"Artisan Mastery"});
+ await profile.getByText("275 total XP",{exact:false}).waitFor();
+ await profile.locator('details[data-profession="bakery"] summary').tap();
+ await profile.getByText("1 manual completion · 2 handcrafted goods").waitFor();
+ await screenshot(page,`${name}-artisan-profile-${width}x${height}`);
+ await profile.getByRole("button",{name:"Back",exact:true}).tap();
+ await page.getByRole("dialog",{name:/Farmhouse/}).waitFor();
+
+ const before=await transcript();
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ await page.evaluate(()=>window.layoutAudit.pause());
+ assert.deepEqual(await transcript(),before);
+ await open("operations","overview");
+ await page.getByRole("button",{name:"Artisan Mastery",exact:true}).tap();
+ assert.ok(await profile.isVisible());
+ console.log(name,width+"x"+height,"Bakery, Juicery, Confectionery and Sugarworks gameplay, both profile entries and reload");
+}
+
 async function freshFarmJourney(browser,name){
  for(const [managed,fault] of [[false,false],[false,true],[true,true]]){
   const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844}});
@@ -1460,6 +1553,7 @@ async function run(browser, name) {
         assert.deepEqual([...missing].sort(),["carrot-02.webp","cooling-rack.webp"]);
         break;
       }
+      if(process.env.SUNPATCH_ARTISAN){await artisanJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_BAKERY_MIX){
         assert.deepEqual(earlyBakery,[],"No approved bakery artwork loads before entering");
         await approvedMixingJourney(page,name,width,height);

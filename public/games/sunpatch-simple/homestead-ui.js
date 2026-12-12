@@ -2,7 +2,7 @@
 (function(){
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery;
-function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,workplace,play,onRequirement,resetInput}){
+function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market,bakeryBook,staff,factories,operations,workplace,play,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog homestead";
  dialog.setAttribute("aria-labelledby","homesteadTitle");
@@ -91,7 +91,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   return `<p class="bakery-band">${tier.name}</p>
    <p class="bakery-detail">Bunk capacity: ${bunks} people · ${crew} / ${bunks} bunks occupied</p>
    <p class="bakery-detail">${occupants||"No bunk occupants."}</p>
-   <div class="dialog-actions">${button("operations","Farm office")}${button("hr","Staff & bunks")}</div>
+   <div class="dialog-actions">${button("operations","Farm office")}${button("artisan","Artisan Mastery")}${button("hr","Staff & bunks")}</div>
    <h3>Farm ledger</h3><table class="market-stock"><caption>Sunpatch days · older entries use calendar dates</caption>
    <thead><tr><th>Day</th><th>Sales</th><th>Wages</th><th>Costs</th><th>Net</th></tr></thead><tbody>${rows.join("")}</tbody></table>
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field staff")}${button("planters","Planter")}
@@ -148,7 +148,7 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
    return;
   }
   if(!action)return;
-  const links={play:()=>play(mode),maintenance:()=>workplace(mode,"service"),standards:()=>operations("standards",mode==="coop"?"range":"dairy",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("residents","bunk","house"),dairy:()=>open("dairy"),coop:()=>open("coop"),
+  const links={artisan,play:()=>play(mode),maintenance:()=>workplace(mode,"service"),standards:()=>operations("standards",mode==="coop"?"range":"dairy",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("residents","bunk","house"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};
   if(action==="close"||links[action]){
    dialog.close();links[action]?.();return;
@@ -156,9 +156,9 @@ function mount({getFarm,getField,onChange,workers,planters,hauler,market,bakeryB
   const farm=getFarm(),field=getField();
   const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
   const animalActions={"expand-dairy":bakery.expandDairy,"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
-   animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split"})};
+   animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split",player:true})};
   const result=mode==="house"?houseActions[action](farm,field):
-   action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5)):animalActions[action](farm,mode);
+   action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5),false,undefined,true):animalActions[action](farm,mode);
   window.SunpatchPolish.actionFeedback(result);
   notice.textContent=result.message;notice.hidden=false;
   if(result.ok){

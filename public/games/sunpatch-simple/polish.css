@@ -466,3 +466,17 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 .development-quote dl {margin:0 0 5px;}
 .development-quote dt {font-size:.79rem;}
 .development-quote dd {margin:0;font-weight:750;}
+
+.artisan-row {
+ display: grid;
+ gap: .4rem;
+ min-width: 0;
+ padding: .65rem .15rem;
+ border-bottom: 1px solid #d8c5a3;
+}
+.artisan-row p, .artisan-row h3 { margin: .35rem 0; }
+.artisan-row small { display: block; }
+.artisan-row progress { accent-color: #55723a; width: min(20rem, 100%); }
+.artisan-row summary { cursor: pointer; }
+.artisan-dialog .sunpatch-scroll { padding: 0 1rem 1rem; }
+.artisan-message:empty { display: none; }

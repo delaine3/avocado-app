@@ -21,6 +21,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
  let workspace,canvas,feedback,visual,preload,help=[],symbols=false,phase="",mode="routine",second="",receipt=null;
+ let handmade=false;
  let tab="press",chosen="",selected=-1,markup="",nextRefresh=0,source="market",target="juice-intake",stockId="",amount=1,pouring=false;
  const managementPointers=new Set();let managementQuietUntil=0;
  panel.addEventListener("pointerdown",event=>{if(tab!=="press"||!workspace)managementPointers.add(event.pointerId);});
@@ -40,7 +41,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const j=farm.juicery,tier=press.tier(farm);
   return `<div class="juice-stats">
     <span>Fruit intake <b>${total(j.intake)} / ${tier.input}</b></span>
-    <span>Bottling rack <b>${total(j.finished)} / ${tier.output}</b></span></div>`;
+    <span>Bottling rack <b>${total(j.finished)+rules.artisan.total(farm,"juice-finished")} / ${tier.output}</b></span></div>`;
  }
  function plans(farm){
   const quote=press.quoteUpgrade(farm);
@@ -122,6 +123,8 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    <section class="juice-card" data-item="bottling-rack"><div class="juice-section-head"><div><h3>Bottling rack</h3><small>Finished juice ready to deliver</small></div></div>
     ${rows(j.finished,true)||"<p>No finished bottles waiting.</p>"}<div class="juice-actions">${button("bulk-send","Send all to Market",!total(j.finished))}${button("bulk-contract","Send contract stock")}${button("commerce","Commercial contracts")}</div></section>
    </div>
+   ${rules.artisan.total(farm,"juice-finished")?`<details class="juice-card" data-item="handcrafted"><summary>Handcrafted juice</summary>
+    ${root.SunpatchArtisanUI.stock(farm,["juice-finished"])}</details>`:""}
    <section class="juice-card" data-item="manual-transfer"><h3>Move a specific product</h3><p>Use farm transport to deliver field crates to Market first.</p>
    <div class="juice-form"><label>From <select data-input="source">${Object.entries(locationNames).map(([id,label])=>`<option value="${id}" ${source===id?"selected":""}>${label}</option>`).join("")}</select></label>
    <label>To <select data-input="target">${routes.map(id=>`<option value="${id}" ${target===id?"selected":""}>${locationNames[id]}</option>`).join("")}</select></label>
@@ -133,11 +136,11 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
 
  }
  function floor(farm){
-  const j=farm.juicery,choices=press.unlocked(farm),q=press.quoteArtisan(farm,chosen,mode,second),recipe=PRODUCTS[chosen];
+  const j=farm.juicery,choices=press.unlocked(farm),q=press.quoteArtisan(farm,chosen,mode,second,handmade),recipe=PRODUCTS[chosen];
   if(receipt)return `<section class="artisan-receipt"><div class="artisan-stars" aria-hidden="true">✦ ✧ ✦</div>
     <h3>${receipt.score>=88&&receipt.grade!=="standard"?"Excellent batch":receipt.id==="mixedJuice"?"Batch recovered":"Bottling complete"}</h3>
     <div class="artisan-bottles">${Array.from({length:5},()=>icon(receipt.id,56)).join("")}</div>
-    ${receipt.results.map(item=>`<p><b>${item.count} ${item.grade} ${PRODUCTS[item.id].name}</b><small>${item.committed} fruit pressed${item.lost?" · "+item.lost+" lost":" · Full yield"} · ${item.score}% efficiency</small></p>`).join("")}
+    ${receipt.results.map(item=>`<p><b>${item.count} ${item.grade} ${PRODUCTS[item.id].name}</b>${item.artisan?`<small>${rules.artisan.DESIGNATIONS[item.artisan.designation].name} · +${item.artisan.xp} XP</small>`:""}<small>${item.committed} fruit pressed${item.lost?" · "+item.lost+" lost":" · Full yield"} · ${item.score}% efficiency</small></p>`).join("")}
     <div class="artisan-options">${button("receipt","Replay")}${button("close","Exit")}</div></section>`;
   return `<section class="artisan-prep"><div class="artisan-welcome"><img src="/games/sunpatch-simple/sprites/estate-icons/strawberryJuice.webp" alt="">
    <div><h3>Make a batch yourself</h3><p>Pick a recipe, sort the bottles by colour and earn finished juice for your estate.</p></div></div>
@@ -149,12 +152,15 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    <div class="artisan-options">${Object.entries(press.modes).filter(([,spec])=>spec.minTier<=j.tier).map(([id,spec])=>
     `<button type="button" data-press="mode:${id}" aria-pressed="${mode===id}">${spec.label}</button>`).join("")}</div>
    ${mode==="rush"&&j.tier===4?`<label>Second stage <select data-input="second">${choices.filter(id=>id!==chosen).map(id=>`<option value="${id}" ${second===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>`:""}
+   ${button("handmade",handmade?"Handcrafted fruit allowed":"Allow handcrafted fruit")}
    ${q.inputs?`<div class="artisan-fruit">${Object.entries(q.inputs).map(([id,count])=>{
     const locations=press.manualAvailability(farm,id);
     const available=locations.reduce((sum,row)=>sum+row.count,0);
-    const missing=available<count;
-    return `<span>${icon(id,33)} <b>${rules.CROPS[id].name} ${available} / ${count}</b>
+    const extras=handmade?press.manualSources(farm).reduce((sum,from)=>sum+rules.artisan.total(farm,from,id),0):0;
+    const missing=available+extras<count;
+    return `<span>${icon(id,33)} <b>${rules.CROPS[id].name} ${available+extras} / ${count}</b>
      ${locations.length?`<small>${locations.map(({from,count})=>(names[from]||(from==="holding"?"Delivery holding":from.startsWith("crate:")?rules.FIELDS[Number(from.slice(6))].shortName+" crate":"Warehouse"))+" "+count).join(" · ")}</small>`:""}
+     ${extras?`<small>${extras} handcrafted in estate stock</small>`:""}
      ${missing?button("find:"+id+":"+count,"Find fruit"):""}</span>`;
    }).join("")}</div>
     <p><b>${q.difficulty}</b> · ${q.committed} bottles maximum · ${coins(q.fee)}<br>
@@ -289,6 +295,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   scroller.scrollTop=0;render(true);
  }
  dialog.addEventListener("close",()=>{managementPointers.clear();managementQuietUntil=0;pouring=false;destroyPlay();panel.replaceChildren();});
+ root.SunpatchArtisanUI.listen(panel,getFarm,result=>{report(result);if(result.ok)render(true);});
  dialog.addEventListener("click",event=>{
   const key=event.target.closest("[data-press]")?.dataset.press;if(!key)return;
   const farm=getFarm(),j=farm.juicery;
@@ -306,7 +313,8 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   if(key==="upgrade"){result=press.upgrade(farm);if(result.ok)tab="press";}
   if(key.startsWith("recipe:")){chosen=key.slice(7);render(true);return;}
   if(key.startsWith("mode:")){mode=key.slice(5);render(true);return;}
-  if(key==="start"){result=press.startArtisan(farm,chosen,mode,second);selected=-1;help=[];}
+  if(key==="handmade"){handmade=!handmade;render(true);return;}
+  if(key==="start"){result=press.startArtisan(farm,chosen,mode,second,handmade);selected=-1;help=[];}
   if(key==="claim")result=press.claimRecovery(farm);
   if(key==="symbols"){symbols=!symbols;syncPlay(farm);return;}
   if(key==="hint"){result=press.recoveryHint(farm);if(result.ok)help=result.move;}

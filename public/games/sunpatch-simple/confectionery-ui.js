@@ -107,9 +107,11 @@ function mount({host,getFarm,onChange}){
   if(!assets)return;
   const farm=getFarm(),state=game.state(farm),b=game.board(farm),id=game.family(farm),count=game.remaining(farm,id);
   const ids=COLLECTIONS[state.selected].ids;
-  const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key)]);
-  const blocker=count?game.ready(farm,id):game.batchBlock(farm,id);
-  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack]);
+  const ordinaryBlock=count?"":game.batchBlock(farm,id);
+  const useHandcrafted=Boolean(!count&&ordinaryBlock&&!game.batchBlock(farm,id,true));
+  const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key,useHandcrafted)]);
+  const blocker=count?game.ready(farm,id):useHandcrafted?"":ordinaryBlock;
+  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack,useHandcrafted]);
   if(key===lastUI)return;
   lastUI=key;redraw=true;
   const focused=document.activeElement?.dataset.recipe;
@@ -136,7 +138,8 @@ function mount({host,getFarm,onChange}){
   }));
   ingredients.hidden=!!count;
   prepare.hidden=!!count;
-  prepare.textContent="Prepare "+BATCH_SIZE+" pieces";
+  prepare.dataset.handcrafted=String(useHandcrafted);
+  prepare.textContent="Prepare "+BATCH_SIZE+" pieces"+(useHandcrafted?" with handcrafted stock":"");
   prepare.disabled=!count&&!!blocker;
   prepare.title=blocker;
   slide.hidden=!count;
@@ -202,7 +205,7 @@ function mount({host,getFarm,onChange}){
     }
    }
    const location=s.deposit.pantry?"Pantry":"Market";
-   const label=s.bonus?`+1 ${location} · +${s.bonus} gold`:s.chain>1?`Chain ×${s.chain} · +1 ${location}`:`+1 ${location}`;
+   const label=s.deposit.artisan?"+ "+s.deposit.artisan.count+" "+rules.artisan.DESIGNATIONS[s.deposit.artisan.designation].name:s.bonus?`+1 ${location} · +${s.bonus} gold`:s.chain>1?`Chain ×${s.chain} · +1 ${location}`:`+1 ${location}`;
    ctx.font="bold 16px system-ui";ctx.textAlign="center";
    const half=ctx.measureText(label).width/2+4,x=Math.min(width-half,Math.max(half,p.x));
    const y=Math.max(22,p.y-20-(motion.matches?0:age*44));
@@ -226,8 +229,8 @@ function mount({host,getFarm,onChange}){
     const {pantry,market,grade}=event.deposit,where=pantry?"Pantry":"Market";
     session.count+=pantry+market;session.pantry+=pantry;session.market+=market;
     showTotals();
-    say(`+1 ${grade==="premium"?"premium ":""}${FAMILIES[event.family].name} → ${where}`+
-     (event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:""));
+    say(`+${pantry+market} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
+     (event.deposit.artisan?" · "+event.deposit.artisan.message:"")+(event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:""));
     dirty=true;
    }
    acc-=1/60;
@@ -257,7 +260,7 @@ function mount({host,getFarm,onChange}){
   if(recipe&&game.selectNext(getFarm(),recipe)){save();refresh();}
  });
  prepare.addEventListener("click",()=>{
-  const result=game.prepare(getFarm());
+  const result=game.prepare(getFarm(),undefined,prepare.dataset.handcrafted==="true");
   if(result.ok){save();refresh();}
   else say(result.message);
  });

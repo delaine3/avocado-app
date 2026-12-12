@@ -41,6 +41,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
         <button type="button" data-kitchen="manage" data-value="staff">Staff</button>
         <button type="button" data-kitchen="manage" data-value="upgrades">Upgrades</button>
         <button type="button" data-kitchen="acceptance">Pause orders</button>
+        <button type="button" data-kitchen="artisan-sale" aria-pressed="false">Serve handcrafted orders</button>
+        <button type="button" data-kitchen="handcrafted" aria-pressed="false">Use handcrafted ingredients</button>
         <button class="kitchen-quality-toggle" type="button" data-kitchen="quality" aria-pressed="false">Standard first</button>
        </div>
       </details>
@@ -125,6 +127,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    finishMix();note("Batter ready · tap an empty oven.");render();
   },MIX_FRAME_MS);
  }
+ let handcrafted=false,artisanSale=false;
  function render(){
   if(!dialog.open)return;
   const farm=getFarm(),state=farm.bakery,tier=bakery.BAKERY_TIERS[state.level];
@@ -165,7 +168,10 @@ function mount({getFarm,onChange,onManage,onRequirement}){
 
 
   customerPortraits(state.orders);
-  const quotes=state.orders.map(order=>bakery.trade.quoteOrder(farm,order));
+  const service=find("[data-kitchen=artisan-sale]");
+  service.setAttribute("aria-pressed",String(artisanSale));
+  service.textContent=artisanSale?"Handcrafted service · On":"Serve handcrafted orders";
+  const quotes=state.orders.map(order=>artisanSale&&bakery.artisanOrder(farm,order)||bakery.trade.quoteOrder(farm,order));
   update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,portraits.get(o.id),quotes[i].count,quotes[i].complete])),()=>state.orders.length?state.orders.map((order,index)=>{
    const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.RECIPES[id].name).join(", ");
    const quote=quotes[index],ready=quote.count>0;
@@ -194,7 +200,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }
 
   const bakeSeconds=recipe?polish.seconds(bakery.bakeDuration(farm,selected)):"";
-  update(prep,[selected,bakeSeconds,state.products[selected]||0].join(":"),()=>{
+  update(prep,[selected,bakeSeconds,(state.products[selected]||0)+rules.artisan.total(farm,"baked",selected)].join(":"),()=>{
    if(!recipe)return [make("span","kitchen-empty","Choose a recipe")];
    const name=make("strong","",recipe.name);
    const details=make("span","kitchen-batch",`×${recipe.yield} · ${bakeSeconds}`);
@@ -204,7 +210,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
    return [name,details,fee,value];
   });
-  const counts=inputs.map(item=>stock(farm,item));
+  const choices=handcrafted?inputs.map(({id,qty})=>rules.artisan.ingredient(farm,id,qty)):[];
+  const handButton=find("[data-kitchen=handcrafted]");
+  handButton.setAttribute("aria-pressed",String(handcrafted));
+  handButton.textContent=handcrafted?"Handcrafted ingredients · On":"Use handcrafted ingredients";
+  const counts=inputs.map((item,index)=>handcrafted?(choices[index]?.count||0):stock(farm,item));
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
   update(ingredients,selected,()=>inputs.map(({id,qty},i)=>{
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
@@ -223,7 +233,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.dataset.missing=String(!available&&!complete);
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
    const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
-   button.title=complete?`${name} in bowl`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
+   button.title=complete?`${name} in bowl`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
    button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
    else delete button.dataset.quality;
@@ -299,10 +309,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    }
   });
 
-  const freshness=Object.keys(state.products).filter(id=>state.products[id]>0&&known(id)).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
+  const handmadeShelf=Object.fromEntries(rules.artisan.lots(farm,"baked").map(lot=>[lot.id,rules.artisan.total(farm,"baked",lot.id)]));
+  const freshness=[...new Set([...Object.keys(state.products),...Object.keys(handmadeShelf)])].filter(id=>known(id)).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
   shelf.parentElement.style.setProperty("--stock-count",String(Math.max(1,freshness.length)));
-  update(shelf,JSON.stringify([state.products,farm.production.lots.baked,freshness]),()=>freshness.map(([id,info])=>{
-   const count=state.products[id];
+  update(shelf,JSON.stringify([state.products,farm.production.lots.baked,handmadeShelf,freshness]),()=>freshness.map(([id,info])=>{
+   const count=(state.products[id]||0)+(handmadeShelf[id]||0);
    const item=touch("stock",id,`${count} ${bakery.RECIPES[id].name} on the rack`,"kitchen-stock kitchen-quantity");
    const aged=info["day-old"]+info["last chance"];
    const stack=make("span","kitchen-rack-goods");
@@ -312,6 +323,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const lots=rules.production.grades(farm,"baked",id);
    const quality=Object.entries(lots).filter(([grade])=>grade!=="standard").map(([grade,qty])=>qty+" "+grade).join(" · ");
    if(quality)item.title+=" · "+quality;
+   if(handmadeShelf[id])item.title+=" · "+handmadeShelf[id]+" handcrafted · sell at Market or enable handcrafted service";
    if(info["day-old"]||info["last chance"])item.title+=" · "+(info["day-old"]+info["last chance"])+" marked down";
    if(info.reserved)item.title+=" · "+info.reserved+" reserved";
    item.setAttribute("aria-label",item.title);
@@ -336,14 +348,16 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(action==="quality"){useBest=!useBest;render();return;}
   if(action==="acceptance"){result=bakery.trade.toggle(farm);find(".kitchen-management").open=false;}
 
+  if(action==="artisan-sale"){artisanSale=!artisanSale;note(artisanSale?"Handcrafted stock will be used for complete orders when eligible.":"Using ordinary stock for orders.");render();return;}
+  if(action==="handcrafted"){handcrafted=!handcrafted;note(handcrafted?"Tap an ingredient to use its handcrafted lot.":"Using regular ingredients.");render();return;}
   if(action==="pour"){
    const input=bakery.recipeInputs(selected)[Number(value)];
-   if(stock(farm,input)<input.qty){
+   if(!handcrafted&&stock(farm,input)<input.qty){
     onRequirement({type:"resource",id:input.id,from:input.from,amount:input.qty},
      {view:"kitchen",id:selected},bakery.RECIPES[selected].name+" · "+(rules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id].name));
     return;
    }
-   result=bakery.prepareIngredient(farm,selected,Number(value),useBest);
+   result=bakery.prepareIngredient(farm,selected,Number(value),useBest,handcrafted);
    if(result.ok)note("");
   }
   if(action==="mix"){
@@ -381,9 +395,10 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(action==="order"){
    const order=state.orders.find(row=>row.id===Number(value));
    if(!order)return;
-   const quote=bakery.trade.quoteOrder(farm,order);
+   const special=artisanSale&&bakery.artisanOrder(farm,order);
+   const quote=special||bakery.trade.quoteOrder(farm,order);
    if(quote.count){
-    result=bakery.serve(farm,order.id);
+    result=bakery.serve(farm,order.id,undefined,"",Boolean(special));
    }else{
     const recipe=Object.keys(order.items).find(id=>(quote.available[id]||0)<order.items[id]);
     if(known(recipe)&&phase==="ingredients")choose(recipe);

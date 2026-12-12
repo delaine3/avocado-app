@@ -128,7 +128,7 @@ function create(rules){
  }
  function room(farm,location){
   const cap=location==="juice-intake"?tier(farm)?.input:tier(farm)?.output;
-  return Math.max(0,(cap||0)-total(location==="juice-intake"?farm.juicery.intake:farm.juicery.finished));
+  return Math.max(0,(cap||0)-total(location==="juice-intake"?farm.juicery.intake:farm.juicery.finished)-rules.artisan.total(farm,location));
  }
  function manualSources(farm){
   const scope=farm.juicery.manualSupply;
@@ -160,7 +160,7 @@ function create(rules){
   return manualSources(farm).map(from=>({from,count:production.sum(availableFruit(farm,from,id))})).filter(row=>row.count);
  }
  function stockPlan(farm,recipe,minimum="standard",manual=false,options={}){
-  const rows=[],grades={},used=options.used||{};
+  const rows=[],grades={},used=options.used||{},usedProtected=options.usedProtected||{};
   const j=farm.juicery;
   const locations=manual&&options.gather?manualSources(farm):["juice-intake",...(!manual&&j.source==="market"?["market"]:[])];
   for(const [id,needed] of Object.entries(recipe.inputs)){
@@ -171,9 +171,19 @@ function create(rules){
     const count=production.sum(lot);
     if(count){rows.push({id,from,count,lot});production.merge(grades,lot);left-=count;}
    }
+   if(left&&manual&&options.handmade)for(const from of locations){
+    for(const candidate of rules.artisan.orderStock(farm,id,Infinity,minimum,from)){
+     const key=from+"|"+candidate.code;
+     const count=Math.min(left,Math.max(0,candidate.count-(usedProtected[key]||0)));
+     if(!count)continue;
+     const lot={[candidate.grade]:count};
+     rows.push({id,from,count,lot,handmade:candidate.code});
+     production.merge(grades,lot);left-=count;usedProtected[key]=(usedProtected[key]||0)+count;
+    }
+   }
    if(left)return {missing:id,amount:needed,short:left};
   }
-  for(const {id,from,lot} of rows)production.merge(used[from+"|"+id]??={},lot);
+  for(const {id,from,lot,handmade} of rows)if(!handmade)production.merge(used[from+"|"+id]??={},lot);
   return {rows,grades};
  }
  function quality(farm,ingredients,score,manual){
@@ -204,7 +214,8 @@ function create(rules){
   return {...recipe,input,reason,best:input.grades?quality(farm,input.grades,100,manual):null,funds};
  }
  function consume(farm,q,manual){
-  for(const {id,from,count,lot} of q.input.rows){
+  for(const {id,from,count,lot,handmade} of q.input.rows){
+   if(handmade){rules.artisan.take(farm,from,handmade,count);continue;}
    production.removeGrades(farm,from,id,lot);
    const stock=production.stock(farm,from);
    stock[id]-=count;if(!stock[id])delete stock[id];
@@ -229,7 +240,7 @@ function create(rules){
   premium:{label:"Premium",fraction:1,minTier:2},
   rush:{label:"Commercial rush",fraction:1,minTier:3}
  };
- function quoteArtisan(farm,id,mode="routine",second=""){
+ function quoteArtisan(farm,id,mode="routine",second="",handmade=false){
   const j=farm.juicery,choice=modes[mode];
   const order=farm.production.commercial.order;
   if(!choice||j.tier<choice.minTier)return {reason:"Upgrade the Juicery to unlock this order type."};
@@ -237,7 +248,7 @@ function create(rules){
   if(mode==="rush"&&j.tier>=4&&(!second||second===id))return {reason:"Choose a different juice for the second stage."};
   const recipes=(mode==="rush"&&j.tier>=4?[id,second]:[id]).map(code=>plan(farm,code,choice.fraction));
   if(recipes.some(recipe=>!recipe))return {reason:"Choose unlocked juice recipes."};
-  const used={},stages=recipes.map(recipe=>({...recipe,input:stockPlan(farm,recipe,"standard",true,{gather:true,used})}));
+  const used={},usedProtected={},stages=recipes.map(recipe=>({...recipe,input:stockPlan(farm,recipe,"standard",true,{gather:true,used,usedProtected,handmade})}));
   const inputs={};
   for(const stage of stages)production.merge(inputs,stage.inputs);
   const fee=recipes.reduce((sum,item)=>sum+item.fee,0),committed=total(inputs),funds=rules.affordability(farm,fee);
@@ -262,8 +273,8 @@ function create(rules){
    capacity:config.capacity,undo:config.undo,hint:config.hint,recover:config.recover,history:[],turns:0,handling:3,penalty:0,
    solution,deadlocked:false};
  }
- function startArtisan(farm,id,mode,second){
-  const q=quoteArtisan(farm,id,mode,second);
+ function startArtisan(farm,id,mode,second,handmade=false){
+  const q=quoteArtisan(farm,id,mode,second,handmade);
   if(q.reason)return fail(q.reason);
   const j=farm.juicery,seed=((j.serial+1)*2654435761+Math.imul(rules.dayNumber(farm.dayClock),15809))>>>0;
   const stages=q.stages.map(stage=>({id:stage.id,committed:stage.committed,grades:stage.input.grades}));
@@ -363,14 +374,15 @@ function create(rules){
   const committed=run.committed+(salvage?(run.queue||[]).reduce((sum,item)=>sum+item.committed,0):0);
   const count=Math.max(1,Math.floor(committed*ratio)),grade=salvage?"standard":quality(farm,run.ingredients,score,true);
   if(room(farm,"juice-finished")<count)return fail("Move finished bottles to Market to clear "+count+" storage places.");
-  const outcome={id,count,grade,lost:committed-count,committed,score};
+  const artisan=!salvage?rules.artisan.finish(farm,"juicery",id,count,grade,"juice-finished",
+   {route:j.destination==="split"?"split":"",advanced:score>=72,bonusRoom:room(farm,"juice-finished")-count}):null;
+  const outcome={id,count:artisan?.count||count,grade:artisan?.grade||grade,lost:committed-count,committed,score,...(artisan&&{artisan})};
   const results=[...(run.results||[]),outcome];
   const next=!salvage&&run.queue?.length?buildStage(farm,run.queue[0],run.mode,(run.seed+2957)>>>0,run.index+1,run.queue.slice(1),results):null;
-  if(!salvage&&j.destination==="split")production.distribute(farm,id,count,qty=>({[grade]:qty}),"juice-finished","split",false);
-  else deposit(farm,id,count,grade);
+  if(salvage)deposit(farm,id,count,grade);
   j.run=next;
   ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier===4?.75:1);
-  return ok((salvage?"Batch salvaged":"Bottled")+" · "+count+" "+grade+" "+PRODUCTS[id].name+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
+  return ok((artisan?PRODUCTS[id].name+" · "+artisan.message:"Batch salvaged · "+count+" "+grade+" "+PRODUCTS[id].name)+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
  }
  function settleSolved(farm){
   const run=farm.juicery.run;

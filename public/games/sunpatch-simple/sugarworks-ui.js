@@ -9,7 +9,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
  host.innerHTML=`<button class="sugar-immersive-toggle" type="button" data-sand="immersive">Full-screen gameplay</button>
   <div class="sugar-workspace"></div>`;
  const content=host.querySelector(".sugar-workspace"),toggle=host.querySelector(".sugar-immersive-toggle");
- let visible=false,previousJob=null,controller=null,last="",message="",immersive=false;
+ let visible=false,previousJob=null,controller=null,last="",message="",immersive=false,handmade=false;
  const jobOf=farm=>farm.bakery.factories.sugarworks.jobs[0];
  function setImmersive(value){
   immersive=value;
@@ -24,9 +24,9 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
  }
  function showBatch(farm,job,progress){
   const quote=bakery.factoryQuote(farm,"sugar"),level=sand.upcoming(progress.completed),destination=progress.destination;
-  const reason=bakery.processingBlock(farm,"sugar",destination);
+  const reason=bakery.processingBlock(farm,"sugar",destination,false,handmade);
   const blocker=reason?.kind==="funds"?reason.reason+" · "+rules.affordability(farm,quote.price).shortfall.toLocaleString()+" gold short":reason?.reason;
-  const signature=JSON.stringify(["start",job?.id,level.id,progress.completed,quote.count,quote.price,blocker,destination,message]);
+  const signature=JSON.stringify(["start",job?.id,level.id,progress.completed,quote.count,quote.price,blocker,destination,message,handmade]);
   if(last===signature)return;
   last=signature;
   const resolution=reason?.requirement?btn("requirement",reason.requirement.type==="condition"?"Service Sugarworks":"Find sugarcane"):
@@ -37,6 +37,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    <img class="sugarworks-preview" src="${artPath(level.id)}" alt="">
    <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
    <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
+   ${!job&&rules.artisan.total(farm,"market","sugarcane")?btn("handmade",handmade?"Handcrafted cane allowed":"Allow handcrafted cane"):""}
    ${job?`<p>Finish or collect the current production batch first.</p>${btn("batch","Manage current batch")}`:btn("start","Play a batch",Boolean(reason))}
    ${!job&&reason?`<p role="status">${blocker}</p>${resolution}`:""}
    ${message?`<p role="status">${message}</p>`:""}</div></section>`;
@@ -62,9 +63,10 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   }
   const delivery=receipt?[receipt.pantry?`${receipt.pantry} to Pantry`:"",receipt.market?`${receipt.market} to Market`:""].filter(Boolean).join(" · "):targetName(job.destination);
   const count=receipt?receipt.pantry+receipt.market:job.count;
+  const handmade=receipt?.designation?rules.artisan.DESIGNATIONS[receipt.designation]:null;
   const blocked=paused?"Sugarworks is paused. Resume it to finish.":broken?"Sugarworks needs service before this batch can finish.":
    job?.ready?blockers[0]||"Ready to deliver.":"The batch is finishing.";
-  content.querySelector(".sugar-completion-result").innerHTML=`<p><strong>${count} ${(receipt?.grade||job?.grade||"standard")} sugar</strong> · ${delivery}</p>
+  content.querySelector(".sugar-completion-result").innerHTML=`<p><strong>${count} ${(receipt?.grade||job?.grade||"standard")} sugar</strong> · ${delivery}${handmade?" · "+handmade.name+" · +"+receipt.xp+" XP":""}</p>
    ${pending?`<p>${blocked||"Waiting for storage."}</p>`:""}
    <div class="sugar-completion-actions">${pending&&(paused||broken||job?.ready)?btn(paused?"manage":broken?"service":"stock",
     paused?"Open Sugarworks management":broken?"Service Sugarworks":"Free up storage"):""}
@@ -114,6 +116,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
  host.addEventListener("click",event=>{
   const button=event.target.closest("[data-sand]");if(!button||button.disabled)return;
   const farm=getFarm(),verb=button.dataset.sand,progress=farm.bakery.sandProgress;
+  if(verb==="handmade"){handmade=!handmade;render();return;}
   if(verb==="immersive"){setImmersive(!immersive);return;}
   if(verb==="next"||verb==="return"){
    delete progress.receipt;onProgress();last="";message="";
@@ -122,11 +125,11 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   }
   if(["batch","stock","service","manage","finance"].includes(verb)){onResolve(verb);return;}
   if(verb==="requirement"){
-   const requirement=bakery.processingBlock(farm,"sugar",progress.destination)?.requirement;
+   const requirement=bakery.processingBlock(farm,"sugar",progress.destination,false,handmade)?.requirement;
    if(requirement)onRequirement(requirement);
    return;
   }
-  const result=verb==="start"?bakery.startSandBatch(farm,progress.destination):
+  const result=verb==="start"?bakery.startSandBatch(farm,progress.destination,handmade):
    verb==="collect"?bakery.collectProcess(farm,"sugarworks"):bakery.sandAction(farm,verb);
   message=result.ok?"":result.message||"";
   if(result.ok)onChange(result);

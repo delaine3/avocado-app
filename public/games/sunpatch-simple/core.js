@@ -4,6 +4,7 @@
 const logisticsModule=root.SunpatchLogistics||require("./logistics-core.js");
 const confectioneryModule=root.SunpatchConfectionery||require("./confectionery-core.js");
 const juiceModule=root.SunpatchJuicery||require("./juicery-core.js");
+const artisanModule=root.SunpatchArtisan||require("./artisan-core.js");
 const productionModule=root.SunpatchProduction||require("./production-core.js");
 const businessModule=root.SunpatchBusiness||require("./business-core.js");
 const neighborhoodModule=root.SunpatchNeighborhood||require("./neighborhood-core.js");
@@ -185,7 +186,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -553,6 +554,7 @@ function normalize(raw,now=Date.now(),onStage){
  neighborhood.normalize(raw.neighborhood,s);
  operations.clearIdentityMigration(s);
  onStage?.("Restore production and crop cycles");
+ s.artisan=artisan.normalize(raw.artisan);
  if(previousVersion>=17)production.normalize(raw.production,s);
  else if(s.market&&s.bakery){
   const currentDay=dayNumber(s.dayClock);
@@ -678,7 +680,7 @@ function pickPlot(s,p,freeSpace,field,now){
  }
  return picked;
 }
-function plotAction(s,i,now=Date.now(),selected="carrot"){
+function plotAction(s,i,now=Date.now(),selected="carrot",player=false){
  if(!Number.isInteger(i)||i<0||i>=s.unlocked)return {ok:false,message:"Unlock this bed first."};
  update(s,now);
  const p=s.plots[i];
@@ -706,6 +708,10 @@ function plotAction(s,i,now=Date.now(),selected="carrot"){
  }
  const grade=harvestGrade(s,p);
  const picked=pickPlot(s,p,freeSpace,plotField(i),now);
+ if(player){
+  const award=artisan.finish(s,Object.hasOwn(juiceModule.FRUIT,id)?"orchard":"field",id,picked,grade,"carried",{bonusRoom:freeSpace-picked});
+  return {ok:true,action:"harvest",crop:id,picked:award.count,carried:carriedCount(s),artisan:award,message:cropCount(id,award.count)+" · "+award.message};
+ }
  s.carriedByCrop=normalizeInventory(s.carriedByCrop,s.carried);
  s.carriedByCrop[id]=(s.carriedByCrop[id]||0)+picked;
  s.carried+=picked;
@@ -725,7 +731,7 @@ function nextIrrigation(s,field){
 }
 function canUpgradeIrrigation(s,field){
  const next=nextIrrigation(s,field);
- return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
+ return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&loadedCount(s)&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
 }
 function upgradeIrrigation(s,field){
  if(!fieldOpened(s,field))return {ok:false,message:"Open this field before upgrading irrigation."};
@@ -1044,7 +1050,7 @@ function tractorLoadingBlocked(s){
 function carrierUsable(s,id){
  if(!ownsCarrier(s,id)){
   const rental=id===TRACTOR&&operations.tractorRental(s);
-  return Boolean(rental&&((rental.remaining&&!operations.tractor(s).unavailable)||s.carrier===id&&s.loaded));
+  return Boolean(rental&&((rental.remaining&&!operations.tractor(s).unavailable)||s.carrier===id&&loadedCount(s)));
  }
  if(id===TRACTOR)return !operations.tractor(s).unavailable;
  if(id===3)return !operations.condition(s,"wheelbarrow").broken;
@@ -1057,7 +1063,7 @@ function syncCarrier(s){
  return true;
 }
 function selectCarrier(s,id){
- if(s.carrier===TRACTOR&&s.loaded&&operations.tractorRental(s)&&id!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
+ if(s.carrier===TRACTOR&&loadedCount(s)&&operations.tractorRental(s)&&id!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
  if(!Number.isInteger(id)||!CARRIERS[id]||!carrierUsable(s,id))return {ok:false,message:"That transport is unavailable."};
  s.ownedCarriers=CARRIERS.map((_,tier)=>tier).filter(tier=>ownsCarrier(s,tier));
  s.carrier=id;
@@ -1083,16 +1089,19 @@ function buyTrailer(s){
 }
 function hasVehicle(s){return CARRIERS[s.carrier].vehicle===true;}
 function carryCapacity(s){return hasVehicle(s)?BASKET_LIMIT:capacity(s);}
-function totalProduce(s){return s.carried+s.loaded;}
-function harvestSpace(s){return Math.max(0,Math.min(carryCapacity(s)-s.carried,capacity(s)-totalProduce(s)));}
-function canLoad(s){return hasVehicle(s)&&s.carried>0&&totalProduce(s)<=capacity(s)&&!tractorLoadingBlocked(s);}
+function carriedCount(s){return s.carried+artisan.total(s,"carried");}
+function loadedCount(s){return s.loaded+artisan.total(s,"loaded");}
+function totalProduce(s){return carriedCount(s)+loadedCount(s);}
+function harvestSpace(s){return Math.max(0,Math.min(carryCapacity(s)-carriedCount(s),capacity(s)-totalProduce(s)));}
+function canLoad(s){return hasVehicle(s)&&carriedCount(s)>0&&totalProduce(s)<=capacity(s)&&!tractorLoadingBlocked(s);}
 function unloadTractor(s){
- const room=carryCapacity(s)-s.carried;
- if(s.carrier!==TRACTOR||!tractorLoadingBlocked(s)||!s.loaded||room<=0)return {ok:false,message:"Make room in your basket first."};
+ const room=carryCapacity(s)-carriedCount(s);
+ if(s.carrier!==TRACTOR||!tractorLoadingBlocked(s)||!loadedCount(s)||room<=0)return {ok:false,message:"Make room in your basket first."};
  const {count,cargo}=transferCrate(s.loadedByCrop,s.carriedByCrop,room);
  production.move(s,"loaded","carried",cargo);
  s.loaded-=count;s.carried+=count;
- return {ok:true,message:"Transferred "+count+" produce into your basket."};
+ const protectedCargo=artisan.move(s,"loaded","carried",room-count);
+ return {ok:true,message:"Transferred "+(count+protectedCargo.count)+" produce into your basket."};
 }
 function loadVehicle(s){
  if(!canLoad(s))return {ok:false,message:hasVehicle(s)?"No produce to load.":"Buy a wheelbarrow or tractor first."};
@@ -1101,8 +1110,10 @@ function loadVehicle(s){
  for(const [id,amount] of Object.entries(cargo))s.loadedByCrop[id]=(s.loadedByCrop[id]||0)+amount;
  s.loaded+=count;s.carried=0;s.carriedByCrop={};
  production.move(s,"carried","loaded",cargo);
- return {ok:true,action:"load",count,loaded:s.loaded,cargo,
-  message:"Loaded "+produceCount(cargo,count)+" onto the "+CARRIERS[s.carrier].name.toLowerCase()};
+ const protectedCargo=artisan.move(s,"carried","loaded");
+ for(const [id,n] of Object.entries(protectedCargo.cargo))cargo[id]=(cargo[id]||0)+n;
+ return {ok:true,action:"load",count:count+protectedCargo.count,loaded:loadedCount(s),cargo,
+  message:"Loaded "+produceCount(cargo,count+protectedCargo.count)+" onto the "+CARRIERS[s.carrier].name.toLowerCase()};
 }
 function cropCount(id,count){return count+" "+CROPS[id][count===1?"singular":"plural"];}
 function produceCount(cargo,count){
@@ -1134,12 +1145,12 @@ function seedReserve(s){
 }
 function canUpgrade(s){
  const next=nextCarrier(s);
- return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
+ return !!next&&!(operations.tractorRental(s)&&s.carrier===TRACTOR&&loadedCount(s)&&CARRIERS.indexOf(next)!==TRACTOR)&&s.coins>=next.price+seedReserve(s);
 }
 function upgrade(s){
  const next=nextCarrier(s);
  if(!next)return {ok:false,message:"All carry upgrades purchased."};
- if(operations.tractorRental(s)&&s.carrier===TRACTOR&&s.loaded&&CARRIERS.indexOf(next)!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
+ if(operations.tractorRental(s)&&s.carrier===TRACTOR&&loadedCount(s)&&CARRIERS.indexOf(next)!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
  if(!canUpgrade(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" gold to upgrade."};
  recordCoins(s,-next.price,"expenses",{label:next.name});s.carrier=CARRIERS.indexOf(next);s.ownedCarriers=[...new Set([...s.ownedCarriers,...CARRIERS.slice(0,s.carrier+1).map((_,id)=>id)])];
  return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,
@@ -1174,9 +1185,13 @@ function unlock(s,index){
  return {ok:true,action:"unlock",message:"New garden bed unlocked"};
 }
 function sellGuide(s){
- const count=sellableCount(s),inventory=hasVehicle(s)||!s.carried?s.loadedByCrop:s.carriedByCrop;
- return {action:"sell",icon:"🏪",index:-1,label:"Sell "+produceCount(normalizeInventory(inventory,count),count),
-  detail:"Earn "+sellableValue(s)+" gold at the market"};
+ const inVehicle=hasVehicle(s)||!carriedCount(s);
+ const location=inVehicle?"loaded":"carried";
+ const inventory=artisan.cargo(s,location,inVehicle?s.loadedByCrop:s.carriedByCrop);
+ const count=Object.values(inventory).reduce((sum,n)=>sum+n,0);
+ const price=sellableValue(s)+artisan.lots(s,location).reduce((sum,lot)=>sum+artisan.price(lot),0);
+ return {action:"sell",icon:"🏪",index:-1,label:"Take "+produceCount(inventory,count)+" to Market",
+  detail:"Listed stock value "+price+" gold"};
 }
 function guide(s,now=Date.now(),selected="carrot"){
  const plants=s.plots.slice(0,s.unlocked);
@@ -1195,10 +1210,10 @@ function guide(s,now=Date.now(),selected="carrot"){
   if(canLoad(s)&&(harvestSpace(s)===0||!farmAction)){
    const gear=CARRIERS[s.carrier];
    return {action:"load",icon:gear.icon,index:-1,label:"Load the "+gear.name.toLowerCase(),
-    detail:"Move "+s.carried+" from basket into "+gear.name.toLowerCase()};
+    detail:"Move "+carriedCount(s)+" from basket into "+gear.name.toLowerCase()};
   }
-  if(s.loaded&&(cargo>=capacity(s)||!farmAction))return sellGuide(s);
- }else if(s.loaded||s.carried&&(s.carried>=capacity(s)||ready<0&&needsWater<0)){
+  if(loadedCount(s)&&(cargo>=capacity(s)||!farmAction))return sellGuide(s);
+ }else if(loadedCount(s)||carriedCount(s)&&(carriedCount(s)>=capacity(s)||ready<0&&needsWater<0)){
   return sellGuide(s);
  }
  if(s.carrier===0&&canUpgrade(s))
@@ -1316,12 +1331,13 @@ const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,c
  canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
  performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
  haulerStatus,canHireHauler,hireHauler,dismissHauler,payHauler,crateLoadAmount,loadCrateIntoVehicle,
- CARRIERS,ownsCarrier,carrierUsable,selectCarrier,syncCarrier,nextCarrier,capacity,hasVehicle,carryCapacity,totalProduce,harvestSpace,tractorLoadingBlocked,canLoad,loadVehicle,unloadTractor,saleValue,sellableCount,
+ CARRIERS,ownsCarrier,carrierUsable,selectCarrier,syncCarrier,nextCarrier,capacity,hasVehicle,carryCapacity,carriedCount,loadedCount,totalProduce,harvestSpace,tractorLoadingBlocked,canLoad,loadVehicle,unloadTractor,saleValue,sellableCount,
  sellableValue,transferCrate,canUpgrade,canUnlock,canExpand,expand,sell,upgrade,initial,normalize,rescue,update,growthDuration,
  plotAction,nextCost,unlock,guide,facing,searchPath,canonicalCrop,normalizeInventory,seedReserve,recordCoins,advanceDay,dayNumber,dayEnd,ledgerDay,ledgerOrder,HOUSE_TIERS,housingCapacity,housingUsed,RELIEF,upgradeHouse,hireRelief,dismissRelief,payRelief,reliefStatus};
 const operations=api.operations=operationsModule.create(api);
 const business=api.business=businessModule.create(api);
 const production=api.production=productionModule.create(api);
+const artisan=api.artisan=artisanModule.create(api);
 const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
 const logistics=api.logistics=logisticsModule.create(api);

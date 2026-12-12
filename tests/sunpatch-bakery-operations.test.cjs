@@ -233,6 +233,10 @@ test("an active player can prepare, sell and recover two overlapping batches at 
    tick(farm,second.job.dueAt-farm.bakery.clock,{manual:true});
    assert.ok(bakery.unloadBake(farm,second.job.id).ok);
   }
-  assert.equal(farm.bakery.products[bakeId],4);
+  assert.equal(rules.artisan.total(farm,"baked",bakeId),4);
+  assert.equal(farm.artisan.xp,200);
+  customer(farm,2);
+  assert.equal(bakery.serve(farm,2).ok,false);
+  assert.equal(bakery.serve(farm,2,undefined,"",true).ok,true);
  }
 });
