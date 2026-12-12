@@ -405,10 +405,38 @@ function migrateDessertIngredients(raw){
  state.recipeRevision=2;
  return copy;
 }
+function migrateGrainEstate(raw){
+ const old=raw.bakery?.factories?.gristmill;
+ if(!old)return raw;
+ const copy=JSON.parse(JSON.stringify(raw)),first=copy.bakery.factories.mill||{};
+ const level=x=>Number.isInteger(x?.tier)?Math.max(0,Math.min(3,x.tier)):0;
+ const investment=(prices,n)=>prices.slice(0,n).reduce((sum,v)=>sum+v,0);
+ if(level(first)&&level(old)){
+  const refund=Math.min(investment([2600,5300,9300],level(first)),investment([3400,6200,11200],level(old)));
+  copy.coins=Math.min(1e8,(Number.isFinite(copy.coins)?copy.coins:0)+refund);
+ }
+ copy.bakery=root.SunpatchBakery?.migrateGrainBakery(copy.bakery)||copy.bakery;
+ const merge=(map,pick)=>{if(!map||!Object.hasOwn(map,"gristmill"))return;map.mill=pick(map.mill,map.gristmill);delete map.gristmill;};
+ const workforce=copy.operations?.workforce;
+ merge(workforce?.hours,(a,b)=>Math.max(a||0,b||0));
+ merge(copy.operations?.equipment,(a,b)=>!a?b:!b?a:(a.wear||0)<=(b.wear||0)?a:b);
+ merge(copy.business?.suspended,(a,b)=>Boolean(a&&b)||!level(first)&&Boolean(b));
+ merge(copy.business?.alerts,(a,b)=>a||b);
+ if(workforce?.managers?.gristmill&&workforce.managers.mill){
+  const m=workforce.managers.gristmill;
+  (workforce.managerHistory??=[]).unshift({...m,site:"mill",endedAt:copy.dayClock||0});
+ }
+ merge(workforce?.managers,(a,b)=>a||b);
+ for(const entry of workforce?.managerHistory||[])if(entry.site==="gristmill")entry.site="mill";
+ for(const report of copy.business?.reports||[])if(report.asset==="gristmill")report.asset="mill";
+ merge(copy.production?.staged,(a,b)=>a||(b===true?"cornmeal":b));
+ merge(copy.production?.delegated,(a,b)=>a||b);
+ return copy;
+}
 function normalize(raw,now=Date.now(),onStage){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
- raw=migrateDessertIngredients(raw);
+ raw=migrateGrainEstate(migrateDessertIngredients(raw));
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
  if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12){
   if(previousVersion<19)raw=migrateDayClock(raw);

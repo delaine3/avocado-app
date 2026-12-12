@@ -13,9 +13,8 @@
  };
  const factories={
   chocolateFactory:confectionery,
-  mill:{field:6,x:4480,y:398,title:"Flour mill",tone:0x9d7442},
+  mill:{field:6,x:4480,y:398,title:"Grain Mill",tone:0x9d7442},
   sugarworks:{field:6,x:4940,y:398,title:"Sugarworks",tone:0x718247},
-  gristmill:{field:6,x:4710,y:398,title:"Gristmill",tone:0xb28438},
   creamery:{field:2,x:2370,y:276,title:"Creamery",tone:0x657e81}
  };
  const anchors=Object.fromEntries(Object.entries(factories).map(([id,{x,y}])=>[id,{x,y}]));
@@ -88,7 +87,7 @@
    this.scene=scene;
    this.visible=false;
    this.layouts=Object.fromEntries(Object.entries(factories).map(([id,point])=>[id,this.build(id,point)]));
-   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['chocolateOperator','amina'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
+   this.staff=Object.fromEntries([['dairy','amina'],['coop','mateo'],['baker','maya'],['processor','hana'],['millOperator','maya'],['millAssistant','hana'],['gristAssistant','amina'],['sugarOperator','hana'],['creamOperator','amina'],['gristOperator','mateo'],['chocolateOperator','amina'],['dairyHand','hana'],['coopHand','maya'],['counter','hana']].map(([id,art])=>{
     const picture=scene.add.image(0,0,"workerArt",art+"-front-idle").setOrigin(.5,.91).setScale(.38).setVisible(false);
     const shadow=scene.add.ellipse(0,0,38,11,0x536546,.22).setVisible(false);
     const carry=scene.add.image(0,0,"estate-resource-wheat").setDisplaySize(23,23).setVisible(false);
@@ -147,7 +146,8 @@
     const animate=!MOTION.matches;
     const elapsed=time-(view.job?.start??-Infinity),moving=elapsed>=0&&elapsed<1300;
     const reach=moving&&animate?Math.sin(Math.PI*elapsed/1300):0;
-    const x=anchor.x+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
+    const grainOffset=target==="mill"?(['millOperator','millAssistant','gristOperator','gristAssistant'].indexOf(id)-1)*24:0;
+    const x=anchor.x+grainOffset+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
     const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
     view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";

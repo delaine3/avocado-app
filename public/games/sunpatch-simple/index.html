@@ -304,13 +304,13 @@
   <script defer src="/games/sunpatch-simple/confectionery-art.js?v=estate-art-1"></script>
   <script defer src="/games/sunpatch-simple/artisan-core.js"></script>
   <script defer src="/games/sunpatch-simple/artisan-ui.js"></script>
-  <script defer src="/games/sunpatch-simple/production-core.js?v=player-mastery-1"></script>
-  <script defer src="/games/sunpatch-simple/business-core.js?v=cacao-chocolate-1"></script>
+  <script defer src="/games/sunpatch-simple/production-core.js?v=grain-mill-1"></script>
+  <script defer src="/games/sunpatch-simple/business-core.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/employee-identities.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-core.js?v=player-mastery-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-core.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/neighborhood-core.js?v=lane-development-1"></script>
   <script defer src="/games/sunpatch-simple/logistics-core.js?v=confectionery-2"></script>
-  <script defer src="/games/sunpatch-simple/core.js?v=player-mastery-1"></script>
+  <script defer src="/games/sunpatch-simple/core.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/market-core.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-trade.js?v=cacao-chocolate-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-puzzle.js?v=crystal-cascade-1"></script>
@@ -318,24 +318,24 @@
   <script defer src="/games/sunpatch-simple/sugarworks-sand/crescent-moon.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/levels.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/session.js?v=2"></script>
-  <script defer src="/games/sunpatch-simple/bakery-core.js?v=player-mastery-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-core.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=market-catalog-hotfix-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-ui.js?v=approved-batch-1"></script>
   <script defer src="/games/sunpatch-simple/expansions-scene.js?v=polish-delegation-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-art.js?v=approved-batch-1"></script>
-  <script defer src="/games/sunpatch-simple/estate-scene.js?v=sugarworks-1"></script>
+  <script defer src="/games/sunpatch-simple/estate-scene.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/expansion-ui.js?v=planter-six-1"></script>
   <script defer src="/games/sunpatch-simple/homestead-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/polish.js?v=viewport-audit-1"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/workplace-navigation.js?v=confectionery-2"></script>
+  <script defer src="/games/sunpatch-simple/workplace-navigation.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/operations-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/confectionery-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/view.js?v=3"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-ui.js?v=player-mastery-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=player-mastery-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/guidance.js?v=farmhouse-bunks-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
@@ -344,7 +344,16 @@
   <script defer src="/games/sunpatch-simple/artisan-press.js?v=matte-1"></script>
   <script defer src="/games/sunpatch-simple/juicery-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/game.js?v=player-mastery-1"></script>
-</head>
+<style>
+.grain-diamond-table{max-width:560px;margin:0 auto;padding:12px;text-align:center}
+.grain-diamond-table .dialog-actions,.grain-palette{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+.grain-palette button{min-height:44px;padding:6px 10px}.grain-palette button[aria-pressed=true]{outline:3px solid #74562f;outline-offset:2px}
+.grain-palette span{display:inline-grid;place-items:center;width:25px;height:25px;background:var(--grain-color);color:#392b19;border:1px solid #876b40;border-radius:4px}
+.grain-board{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;max-width:420px;margin:12px auto;background:#bea77f;padding:8px;border-radius:9px}
+.grain-board button{aspect-ratio:1;min-width:0;padding:0;border:1px solid #bfa680;background:#f9efda;color:#68502e;font-size:clamp(16px,4vw,24px);border-radius:3px;display:grid;place-items:center}
+.grain-board button.filled{opacity:1;background:var(--grain-color);color:transparent;position:relative}
+.grain-board button.filled:after{content:"";position:absolute;inset:16%;background:var(--grain-color);border:1px solid #fff7d5aa;transform:rotate(45deg);box-shadow:inset 1px 1px 2px #fff8,1px 1px 2px #59421d44}
+</style></head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
   <div id="loading" role="status"><span aria-hidden="true" style="font-size:48px">🌻</span><p>Loading Sunpatch Farm…</p></div>
@@ -420,7 +429,7 @@
       <button type="button" id="openBakeryBtn">Bakery plans</button>
     </section>
     <section class="farm-upgrade-row">
-      <div><h3>Workshop district</h3><p>Mill, sugarworks, gristmill, creamery and chocolate factory</p></div>
+      <div><h3>Workshop district</h3><p>Grain Mill, sugarworks, creamery and confectionery</p></div>
       <button type="button" id="openFactoriesBtn">Workshops</button>
     </section>
     <p id="farmUpgradeMessage" role="status" hidden></p>

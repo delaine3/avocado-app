@@ -9,8 +9,7 @@ const PROFESSIONS={
  orchard:{name:"Orchard & vine production",xp:5,topic:"crops"},
  dairy:{name:"Dairy",xp:10,topic:"animals"},
  coop:{name:"Poultry",xp:10,topic:"animals"},
- mill:{name:"Flour milling",xp:30,topic:"equipment"},
- gristmill:{name:"Gristmilling",xp:30,topic:"equipment"},
+ mill:{name:"Grain Milling",xp:30,topic:"equipment"},
  creamery:{name:"Creamery",xp:30,topic:"equipment"},
  chocolateFactory:{name:"Chocolate making",xp:30,topic:"equipment"},
  juicery:{name:"Juicery",xp:75,topic:"equipment"},
@@ -43,7 +42,9 @@ function create(rules){
    if(parts.length===3&&valid(...parts)&&amount(count))(state.lots[location]??={})[code]=count;
   }
   for(const id of ["dairy","coop"]){if(raw?.animal?.[id]===true)state.animal[id]=true;}
-  const lesson=raw?.mentoring;
+  const legacy=raw?.professions?.gristmill;
+  if(legacy){const row=state.professions.mill??=record();for(const key of ["xp","batches","products","remainder"])row[key]+=amount(legacy[key]);row.level=Math.max(row.level,Math.min(MASTER_COMPETENCY,amount(legacy.level)));}
+  const lesson=raw?.mentoring?.id==="gristmill"?{...raw.mentoring,id:"mill"}:raw?.mentoring;
   if(lesson&&own(PROFESSIONS,lesson.id)&&typeof lesson.key==="string"&&typeof lesson.identity==="string"){
    const level=amount(lesson.level);
    if(level>0&&level<=MASTER_COMPETENCY&&level===(state.professions[lesson.id]?.level||0)+1)
