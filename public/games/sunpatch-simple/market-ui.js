@@ -32,6 +32,16 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
  contracts.type="button";contracts.hidden=true;
  contracts.addEventListener("click",()=>{dialog.close();onContracts();});
  message.before(contracts);
+ const handcrafted=make("details","artisan-row"),handmadeContent=make("div");
+ handcrafted.append(make("summary",null,"Handcrafted stock"),handmadeContent);
+ stockRows.closest("table").before(handcrafted);
+ let handmadeKey="";
+ window.SunpatchArtisanUI.listen(handmadeContent,getFarm,result=>run(()=>result));
+ handcrafted.addEventListener("toggle",()=>{if(handcrafted.open)render();});
+ const handmadeLink=make("button","secondary","Handcrafted stock");
+ handmadeLink.type="button";handmadeLink.hidden=true;
+ handmadeLink.addEventListener("click",()=>{handcrafted.open=true;selectTab("stock");});
+ queue.before(handmadeLink);
  const takeover=make("button","secondary","Work counter yourself");
  takeover.type="button";
  takeover.addEventListener("click",()=>{manualCounter=!manualCounter;render();});
@@ -56,6 +66,11 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
  function showMessage(value){
   message.hidden=!value;
   text(message,value||"");
+ }
+ function artisanStock(farm,locations){
+  const wrap=make("div");
+  wrap.innerHTML=window.SunpatchArtisanUI.stock(farm,locations);
+  return wrap;
  }
  function run(action,staffAction=false){
   if(!(counter||staffAccess&&staffAction)||!dialog.open)return;
@@ -107,6 +122,10 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
   serve.dataset.marketAction="serve";
   serve.addEventListener("click",()=>run(farm=>market.serve(farm,order.id)));
   actions.append(serve);
+  const special=make("button","secondary");
+  special.type="button";special.hidden=true;
+  special.addEventListener("click",()=>run(farm=>market.serve(farm,order.id,"",true)));
+  actions.append(special);
   const incentives={};
   for(const [id,details] of Object.entries(market.INCENTIVES)){
    const button=make("button","secondary",`${details.label} · ${details.price} gold`);
@@ -119,7 +138,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
   }
   card.append(header,request,availability,actions);
   queue.append(card);
-  const view={card,avatar,name,kind,clock,request,availability,actions,serve,incentives};
+  const view={card,avatar,name,kind,clock,request,availability,actions,serve,special,incentives};
   cards.set(order.id,view);
   return view;
  }
@@ -165,6 +184,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
    const payout=market.orderReward(farm,order),reward=counter?"":` · ${payout} gold`;
    const receipt=incentive?` · ${incentive.receipt}`:"";
    text(view.availability,(summary?`Needs ${summary}`:"Ready to serve")+reward+receipt);
+   const special=market.artisanOrder(farm,order);
+   view.special.hidden=!special;
+   if(special)text(view.special,"Serve with handcrafted stock · "+special.earned.toLocaleString()+" gold");
    view.actions.hidden=!counter;
    view.serve.disabled=!counter||!market.canServe(farm,order.id);
    text(view.serve,`Serve · ${payout} gold`);
@@ -269,7 +291,7 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
    schedule=document.createElement("p");schedule.className="market-schedule";
    dialog.querySelector(".market-tabs")?.after(schedule);
   }
-  const hours=rules.operations.opening(farm,"market"),waiting=Object.values(farm.production.holding).reduce((a,b)=>a+b,0);
+  const hours=rules.operations.opening(farm,"market"),waiting=Object.values(farm.production.holding).reduce((a,b)=>a+b,0)+rules.artisan.total(farm,"holding");
   text(schedule,`${hours.shift.text} · ${hours.label} · ${market.openForTrade(farm)?"Open":"Closed · opens at 09:00"}${waiting?" · Delivery bay "+waiting+" waiting":""}`);
   contracts.hidden=farm.unlocked<24;
   const count=farm.market.orders.length;
@@ -283,8 +305,17 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
    rules.operations.employeeName(farm,"market",market.MARKET_WORKER.name,true)+" · "+(action.reason||action.state):"At the counter"):"Market forecast"}`);
 
   $("marketGo").hidden=counter||!rules.totalProduce(farm);
+  handmadeLink.hidden=!rules.artisan.total(farm,"market");
   if(tab==="orders")renderOrders(farm);
-  if(tab==="stock")renderStock(farm,demand);
+  if(tab==="stock"){
+   renderStock(farm,demand);
+   const locations=["market","pantry","reserve","baked","juice-finished"];
+   const key=JSON.stringify(locations.map(id=>farm.artisan.lots[id]))+market.openForTrade(farm);
+   if(handcrafted.open&&key!==handmadeKey){
+    handmadeKey=key;
+    window.SunpatchPolish.syncControls(handmadeContent,artisanStock(farm,locations));
+   }
+  }
   if(tab==="staff")renderStaff(farm,now);
   const update=events.findLast?.(event=>event.type==="expired"||event.type==="served");
   if(update?.message)showMessage(update.message);

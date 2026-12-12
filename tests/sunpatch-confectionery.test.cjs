@@ -29,7 +29,9 @@ for(const id of spec.IDS)test(id+" can merge, produce stock, and reload",()=>{
  assert.equal(game.remaining(t,id),6);
  assert.equal(game.board(t).pieces.length,1);
  assert.equal(game.board(t).pieces[0].level,1);
- assert.equal((t.market.stock[id]||0)+(t.bakery.pantry[id]||0),1);
+ assert.equal((t.market.stock[id]||0)+(t.bakery.pantry[id]||0),0);
+ assert.equal(rules.artisan.total(t,"market",id)+rules.artisan.total(t,"pantry",id),1);
+ assert.equal(t.artisan.xp,0,"a single intermediate merge is not a completed tasting order");
  assert.ok(market.goods.includes(id));
  assert.ok(bakery.factoryQuote(s,id).count>0);
 });

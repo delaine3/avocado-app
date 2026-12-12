@@ -80,11 +80,12 @@ test("clean completion keeps the existing premium reward and collects exactly on
  assert.equal(jobOf(restored),undefined);
  assert.equal(restored.bakery.sandProgress.completed,1);
  const receipt=restored.bakery.sandProgress.receipt;
- assert.deepEqual(receipt,{art:"crescent-moon",pantry:restored.bakery.pantry.sugar,
-  market:restored.market.stock.sugar,grade:"premium"});
+ assert.deepEqual(receipt,{art:"crescent-moon",pantry:rules.artisan.total(restored,"pantry","sugar"),
+  market:rules.artisan.total(restored,"market","sugar"),grade:"premium",designation:"signature",xp:100});
  assert.ok(receipt.pantry>0&&receipt.market>0);
  assert.equal(receipt.pantry+receipt.market,job.count);
- assert.equal(rules.production.grades(restored,"market","sugar").premium,receipt.market);
+ assert.equal(rules.artisan.lots(restored,"market","sugar")[0].grade,"premium");
+ assert.equal(restored.artisan.xp,100);
  assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
  bakery.tick(restored,1000,Date.now(),false,"sugarworks");
  assert.equal(restored.bakery.sandProgress.completed,1);
@@ -164,8 +165,9 @@ test("completed artwork waits for room and awards once after storage is freed",(
  restored.bakery.pantry.sugar-=job.count;
  const prior=restored.bakery.pantry.sugar;
  bakery.tick(restored,1000,Date.now(),false,"sugarworks");
- assert.equal(restored.bakery.pantry.sugar,prior+job.count);
- assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",pantry:job.count,market:0,grade:"premium"});
+ assert.equal(restored.bakery.pantry.sugar,prior);
+ assert.equal(rules.artisan.total(restored,"pantry","sugar"),job.count);
+ assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",pantry:job.count,market:0,grade:"premium",designation:"signature",xp:100});
  assert.equal(restored.bakery.sandProgress.destination,"pantry");
  assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
 });

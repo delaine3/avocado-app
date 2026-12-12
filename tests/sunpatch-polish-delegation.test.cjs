@@ -24,7 +24,8 @@ test("the final pour settles once and a saved completed board pays once",()=>{
  assert.equal(result.count,run.committed);
  assert.equal(farm.coins,gold);
  assert.equal(farm.market.stock.carrot,stock);
- assert.equal(farm.juicery.finished.carrotJuice,result.count);
+ assert.equal(rules.artisan.total(farm,"juice-finished","carrotJuice"),result.count);
+ assert.equal(restore(farm).artisan.xp,75);
  assert.equal(press.settleSolved(restore(farm)),null);
 });
 test("fertilizer staff treat working fields once, stop on cash shortages and resume",()=>{

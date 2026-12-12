@@ -89,12 +89,14 @@ test("nine cows with no milk produce usable milk through the manual cycle and pr
  assert.equal(farm.bakery.livestock.dairy.stored,0);
  bakery.tick(farm,1,farm.dayClock,false,"dairy");
  const quantity=bakery.livestockCycle(farm,"dairy").quantity;
- assert.equal(farm.bakery.livestock.dairy.stored,quantity);
+ assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),quantity);
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).count,quantity);
- assert.equal(farm.bakery.pantry.milk,quantity);
+ assert.equal(rules.artisan.total(farm,"pantry","milk"),quantity);
+ assert.equal(farm.artisan.xp,10);
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).ok,false);
- assert.equal(production.transferLivestock(farm,"milk","pantry","reserve",3,true).count,3);
- assert.equal(production.inventory(farm,"milk","reserve").count,3);
+ const lot=rules.artisan.lots(farm,"pantry","milk")[0];
+ assert.equal(rules.artisan.transfer(farm,"pantry",lot.code,"reserve",3).count,3);
+ assert.equal(rules.artisan.total(farm,"reserve","milk"),3);
 });
 
 test("manual milking explains feeding, broken equipment and destination limits",()=>{

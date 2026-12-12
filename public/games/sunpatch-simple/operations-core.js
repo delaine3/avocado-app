@@ -583,14 +583,15 @@ function create(rules){
   return {level,limit,current,next,qualification,cross,foundation,supervision,measuredBenefit,price:Math.round((650+row.spec.dailyWage*3)*(1+level*.7)),duration,study,
    blockers:[level>=limit?"Fully trained":"",...trainingBlockers(farm,key,duration,shift)].filter(Boolean)};
  }
- function trainTopic(farm,key,topic,shift){
+ function trainTopic(farm,key,topic,shift,{mentored=false}={}){
   const quote=topicQuote(farm,key,topic,shift);
   if(!quote)return failure("Choose an employee and a skill available to their role.");
-  const blocked=costFailure(farm,quote.price,quote.blockers);
+  const price=mentored?rules.artisan.tuition(quote):quote.price;
+  const blocked=costFailure(farm,price,quote.blockers);
   if(blocked)return blocked;
   const record=shift===undefined?(farm.operations.workforce.people[key]??={}):farm.operations.workforce.extra[key][shift];
   record.skill=topic;record.skillUntil=Math.floor(farm.dayClock)+quote.duration;
-  spend(farm,quote.price,{category:"training",label:SKILLS[topic]});
+  spend(farm,price,{category:"training",label:SKILLS[topic]+(mentored?" · Player mentorship":"")});
   return success(SKILLS[topic]+" training started.");
  }
  function activeTraining(farm,key,shift){
@@ -1573,7 +1574,7 @@ function create(rules){
   const rental=farm.operations.rental;
   if(!rental||rules.ownsCarrier(farm,4))return null;
   const remaining=Math.max(0,rental.until-farm.dayClock);
-  return {...rental,remaining,expired:remaining===0,returning:!remaining&&farm.carrier===4&&farm.loaded>0};
+  return {...rental,remaining,expired:remaining===0,returning:!remaining&&farm.carrier===4&&rules.loadedCount(farm)>0};
  }
  function rentalQuote(farm,hours){
   if(!RENTAL_HOURS.includes(hours))return null;

@@ -247,9 +247,9 @@ function create(rules){
  }
  function outputRooms(farm,id,storage="pantry",reserveJobs=true){
   let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity(farm):(specs()?.pantryCapacity(farm)||0))-
-   (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0));
+   (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0)-rules.artisan.total(farm,storage,id));
   let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
-   (specs()?.heldIngredient(farm,"market",id)||0));
+   (specs()?.heldIngredient(farm,"market",id)||0)-rules.artisan.total(farm,"market",id));
   let next=farm.production.splitNext[id]===true,queuedStorage=0;
   const facility=reserveJobs&&storage==="pantry"&&specs()?.PROCESSING[id]?.facility;
   if(facility)for(const job of farm.bakery.factories[facility].jobs){
@@ -462,7 +462,25 @@ function create(rules){
   const line=contractLine(farm,order,id);
   return line.missing?transferLivestock(farm,id,from,"market",line.missing,false,line.minimum):fail("The market already has enough qualifying stock.");
  }
+ function handcraftedContract(farm,report){
+  let supplement=0;
+  const picks=[],ordinary={};
+  for(const [id,count] of Object.entries(report.items)){
+   const minimum=contractGrades(report,id);
+   const normal=allocate(grades(farm,"market",id),count,minimum);
+   const missing=count-sum(normal);
+   ordinary[id]=sum(normal);
+   if(!missing)continue;
+   const lots=rules.artisan.orderStock(farm,id,missing,minimum);
+   if(lots.reduce((n,lot)=>n+lot.count,0)!==missing)return null;
+   for(const lot of lots)supplement+=lot.earned-proceeds(id,{[lot.grade]:lot.count});
+   picks.push(...lots);
+  }
+  return picks.length?{supplement,picks,ordinary}:null;
+ }
  function contract(farm,action,key){
+  const handcrafted=action==="handcrafted";
+  if(handcrafted)action="fulfil";
   const offers=contractOffers(farm),report=key===undefined?offers[0]:offers.find(offer=>offer.key===key),state=farm.production.commercial;
   if(!report)return fail("No commercial order is available.");
   if(["accept","fulfil"].includes(action)&&!(root.SunpatchMarket?.openForTrade(farm)??opts().opening(farm,"market").open))return fail("Market closed · opens at 09:00. Stock can wait in the delivery bay.");
@@ -470,11 +488,17 @@ function create(rules){
   if(!report.accepted||!["fulfil","cancel"].includes(action))return fail("Accept the commercial order first.");
   if(action==="fulfil"){
    if(report.due<=day(farm))return fail("The order deadline passed.");
-   if(Object.keys(report.items).some(id=>contractLine(farm,report,id).missing))
+   const requested=handcrafted?handcraftedContract(farm,report):null;
+   if(handcrafted?!requested:Object.keys(report.items).some(id=>contractLine(farm,report,id).missing))
     return fail("The market needs more stock at the requested grade.");
-   for(const [id,count] of Object.entries(report.items)){
+   for(const [id,count] of Object.entries(requested?.ordinary||report.items)){
+    if(!count)continue;
     take(farm,"market",id,count,undefined,contractGrades(report,id));
     farm.market.stock[id]-=count;if(!farm.market.stock[id])delete farm.market.stock[id];
+   }
+   if(requested){
+    rules.artisan.orderRevenue(farm,requested.picks,requested.supplement);
+    rules.recordCoins(farm,requested.supplement,"revenue",{category:"commercial",label:report.name+" · handcrafted premium"});
    }
    state.done++;
    rules.business.recordEstateRisk(farm,"commercial",{value:report.reward,asset:"market"});
@@ -547,7 +571,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;

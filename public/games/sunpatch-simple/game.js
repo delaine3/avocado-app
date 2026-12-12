@@ -231,7 +231,15 @@ function navigateWorkplace(id,action="work",back,product,directed){
  }
  return true;
 }
+const artisanUI=window.SunpatchArtisanUI.mount({
+ getFarm:()=>state,resetInput,onChange(){save();renderHUD();},
+ onEmployee(key,profession){
+  returnFromStaff=()=>artisanUI.open(profession);
+  operationsUI.open("training",key,true);
+ }
+});
 const operationsUI=window.SunpatchOperationsUI.mount({
+ onArtisan:(id,origin,target)=>artisanUI.open(id,()=>operationsUI.open(origin,target)),
  onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  getManual:()=>marketUI.atCounter()?"market":kitchen.isOpen()?"bakery":productionRoom.active()||homestead.department(),
@@ -295,6 +303,7 @@ const expansionUI=window.SunpatchExpansionUI.mount({
  onChange(){save();scene?.drawBeds();renderHUD();}
 });
 const homestead=window.SunpatchHomesteadUI.mount({
+ artisan:()=>artisanUI.open("",()=>homestead.open()),
  onRequirement:(...args)=>guided.begin(...args),
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,resetInput,
  workers:()=>navigateWorkplace("field:"+(scene?.fieldPage??0),"staffing",()=>homestead.open("house")),
@@ -391,7 +400,7 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen();}
+function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -617,10 +626,10 @@ function updateHUD(){
  const broken=state.carrier===4&&ops.tractor(state).unavailable;
  const unloadOnly=broken||state.carrier===4&&ops.tractorRental(state)?.expired;
  setText("beds",`Beds ${state.unlocked} / ${rules.TOTAL}`);
- setText("carry",`${state.carrier?"Basket":"Produce"} ${state.carried} / ${rules.carryCapacity(state)}`);
+ setText("carry",`${state.carrier?"Basket":"Produce"} ${rules.carriedCount(state)} / ${rules.carryCapacity(state)}`);
  const equipment=rules.CARRIERS[state.carrier];
- $("vehicleLoad").hidden=!hasVehicle&&!state.loaded;
- setText("vehicleLoad",hasVehicle?`${equipment.name} ${state.loaded} / ${rules.capacity(state)}`:`Transport cargo ${state.loaded} · take to market`);
+ $("vehicleLoad").hidden=!hasVehicle&&!rules.loadedCount(state);
+ setText("vehicleLoad",hasVehicle?`${equipment.name} ${rules.loadedCount(state)} / ${rules.capacity(state)}`:`Transport cargo ${rules.loadedCount(state)} · take to market`);
  rules.FIELDS.forEach((field,index)=>{
   const id=fieldButtons[index],button=$(id),owned=state.unlocked>field.start;
   button.hidden=index===0?state.unlocked<rules.STARTER_TOTAL:state.unlocked<field.start;
@@ -653,7 +662,7 @@ function updateHUD(){
  const movingCargo=scene?.vehicleActive||route==="board-vehicle"||route==="load-vehicle"||route==="unload-vehicle";
  const next=rules.nextCarrier(state);
  $("loadBtn").hidden=!hasVehicle;
- $("loadBtn").disabled=!scene||movingCargo||(unloadOnly?!state.loaded||state.carried>=rules.carryCapacity(state):!rules.canLoad(state));
+ $("loadBtn").disabled=!scene||movingCargo||(unloadOnly?!rules.loadedCount(state)||rules.carriedCount(state)>=rules.carryCapacity(state):!rules.canLoad(state));
 
  setText("loadBtn",unloadOnly?"Unload":"Load");
  $("loadBtn").setAttribute("aria-label",unloadOnly?"Unload tractor into basket":`Load ${equipment.name.toLowerCase()}`);
@@ -1827,12 +1836,12 @@ class LittleFarm extends Phaser.Scene{
  }
  goToLoad(resumeBed){
   if(rules.tractorLoadingBlocked(state)){
-   if(state.loaded)this.goToVehicle("unload-vehicle");
+   if(rules.loadedCount(state))this.goToVehicle("unload-vehicle");
    else operationsUI.open("service","tractor");
    return;
   }
   if(!rules.canLoad(state)){
-   feedback(state.loaded>=rules.capacity(state)?"Take the full load to market.":"Pick some produce to load here.");
+   feedback(rules.loadedCount(state)>=rules.capacity(state)?"Take the full load to market.":"Pick some produce to load here.");
    return;
   }
   this.goToVehicle("load-vehicle",resumeBed);
@@ -2078,7 +2087,7 @@ class LittleFarm extends Phaser.Scene{
   const harvests=state.harvests;
   const matured=rules.update(state,now);
   const result=intent.kind==="unlock"?rules.unlock(state,index):
-   rules.plotAction(state,index,now,intent.crop);
+   rules.plotAction(state,index,now,intent.crop,true);
   if(result.action==="unlock")this.keepHeroOnPath();
   if(result.ok||matured){save();this.drawBeds();this.renderHUD();}
   if(!result.ok){feedback(result.message);return;}
@@ -2086,7 +2095,7 @@ class LittleFarm extends Phaser.Scene{
   const full=result.action==="harvest"&&rules.totalProduce(state)>=rules.capacity(state);
   const milestone=newSeedMilestone(harvests);
   if(milestone)announceMilestone(milestone);
-  else feedback(full?result.message+". Ready to sell!":result.message);
+  if(result.artisan||!milestone)feedback(full?result.message+". Ready to take to Market!":result.message);
   const p=S[index];
   if(result.action==="harvest")this.animateProducePickup(p,result.picked,result.crop);
   const marker=result.action==="harvest"?rules.CROPS[result.crop].icon+" +"+result.picked:
@@ -2185,6 +2194,7 @@ class LittleFarm extends Phaser.Scene{
       this.expansions.feed(event.pen,event.crop,t);
       this.estate.staffAction(event.staff,event.crop,t);
      }
+     if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
      if(event.type==="livestock-ready"||event.type==="ingredient")this.buildingEffect(event.pen,"",event.pen==="dairy"?"milk":"eggs");
     }
     if(changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
@@ -2224,8 +2234,8 @@ class LittleFarm extends Phaser.Scene{
   };
  }
  drawVehicleCargo(gear,vehicle,view){
-  this.drawCargo(this.vehicleCargo,this.cargoSpot(gear,vehicle,view),state.loadedByCrop,
-   state.loaded,rules.capacity(state),vehicle.depth+1);
+  this.drawCargo(this.vehicleCargo,this.cargoSpot(gear,vehicle,view),rules.artisan.cargo(state,"loaded",state.loadedByCrop),
+   rules.loadedCount(state),rules.capacity(state),vehicle.depth+1);
  }
  drawCargo(sprites,spot,inventory,quantity,capacity,depth){
   const produce=Object.entries(inventory).filter(([,count])=>count>0)
@@ -2262,8 +2272,8 @@ class LittleFarm extends Phaser.Scene{
    if(this.handBasket.frame.name!==frame)this.handBasket.setFrame(frame);
    this.handBasket.setPosition(x,y-3).setScale(width/this.handBasket.frame.width).setDepth(depth+.1);
   }
-  this.drawCargo(this.handCargo,{x,y,width,height:basket?48:52},state.carriedByCrop,
-   state.carried,rules.carryCapacity(state),depth);
+  this.drawCargo(this.handCargo,{x,y,width,height:basket?48:52},rules.artisan.cargo(state,"carried",state.carriedByCrop),
+   rules.carriedCount(state),rules.carryCapacity(state),depth);
  }
  animateVehicleLoad(count,byCrop){
   if(MOTION.matches)return;
@@ -2303,7 +2313,7 @@ class LittleFarm extends Phaser.Scene{
   this.parkedVehicle.setScale(gear==="tractor"?1+state.operations.cargoBody*.055:1,1).setOrigin(.5,1-CARRY_FRAME_PADDING/height).setPosition(x,y).setDepth(y);
   this.parkedShadow.setPosition(x,y-4).setDepth(y-1)
    .setScale(gear==="tractor"?1.42:.69,1);
-  if(state.loaded>0)this.drawVehicleCargo(gear,this.parkedVehicle,"park");
+  if(rules.loadedCount(state)>0)this.drawVehicleCargo(gear,this.parkedVehicle,"park");
  }
  drawHeroPose(dx=0,dy=0){
   if(Math.abs(dx)+Math.abs(dy)>.05){
@@ -2314,15 +2324,15 @@ class LittleFarm extends Phaser.Scene{
   const watering=this.actionType==="water"&&this.actionPoseUntil>this.time.now&&!this.isWalking;
   const gear=CARRIER_ART[state.carrier];
   const driving=state.carrier>=3&&this.vehicleActive;
-  const carrying=state.carried>0&&!watering;
-  const showHandCargo=carrying&&!driving&&state.carried>(state.carriedByCrop.carrot||0);
-  const partial=state.carried*2<=rules.carryCapacity(state);
-  const showMixedCargo=driving&&state.loaded>0&&Object.entries(state.loadedByCrop||{})
+  const carrying=rules.carriedCount(state)>0&&!watering;
+  const showHandCargo=carrying&&!driving&&rules.carriedCount(state)>(rules.artisan.cargo(state,"carried",state.carriedByCrop).carrot||0);
+  const partial=rules.carriedCount(state)*2<=rules.carryCapacity(state);
+  const showMixedCargo=driving&&rules.loadedCount(state)>0&&Object.entries(rules.artisan.cargo(state,"loaded",state.loadedByCrop))
    .some(([crop,count])=>crop!=="carrot"&&count>0);
   let texture="farmer",frame,flip=this.facing==="side"&&this.sideFlipped;
   if(driving){
    texture="carry";
-   const load=!state.loaded||showMixedCargo?"empty":state.loaded*2<=rules.capacity(state)?"partial":"loaded";
+   const load=!rules.loadedCount(state)||showMixedCargo?"empty":rules.loadedCount(state)*2<=rules.capacity(state)?"partial":"loaded";
    frame=gear+"-"+load+"-"+this.facing;
    if(Math.abs(dx)>.05)this.vehicleFlipped=dx<0;
    flip=this.vehicleFlipped??false;

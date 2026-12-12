@@ -213,9 +213,13 @@ function normalize(raw){
  if(savedSand?.immersive===true)progress.immersive=true;
  const receipt=savedSand?.receipt;
  if(receipt&&sand?.artwork(receipt.art)&&Number.isInteger(receipt.pantry)&&Number.isInteger(receipt.market)&&
-    Math.min(receipt.pantry,receipt.market)>=0&&receipt.pantry+receipt.market>0&&receipt.pantry+receipt.market<=20){
+    Math.min(receipt.pantry,receipt.market)>=0&&receipt.pantry+receipt.market>0&&receipt.pantry+receipt.market<=1000){
   progress.receipt={art:receipt.art,pantry:receipt.pantry,market:receipt.market,
    grade:production.GRADES.includes(receipt.grade)?receipt.grade:"standard"};
+  if(Object.hasOwn(rules.artisan.DESIGNATIONS,receipt.designation)){
+   progress.receipt.designation=receipt.designation;
+   progress.receipt.xp=rules.artisan.PROFESSIONS.sugarworks.xp;
+  }
  }
  state.nextOrderId=integer(raw.nextOrderId,1,limit,1);
  state.nextOrderAt=integer(raw.nextOrderAt,0,limit,state.clock);
@@ -238,6 +242,10 @@ function normalize(raw){
     const gradeLot=production.allocate(Object.fromEntries(production.GRADES.map(grade=>[grade,integer(rawLot[grade],0,inputs[index].qty,0)])),inputs[index].qty);
     if(production.sum(gradeLot)!==inputs[index].qty)continue;
     (state.prep.lots??={})[index]=gradeLot;
+    const handmade=raw.prep.handcrafted?.[index];
+    if(handmade&&["pantry","market","reserve"].includes(handmade.location)&&Object.hasOwn(rules.artisan.DESIGNATIONS,handmade.designation)&&gradeLot[handmade.grade]===inputs[index].qty){
+     (state.prep.handcrafted??={})[index]={location:handmade.location,designation:handmade.designation,grade:handmade.grade};
+    }
     const reserved=raw.prep.reserved?.[index];
     if(/^bakery-\d+$/.test(reserved?.key||"")){
      const held=Object.fromEntries(Object.entries(gradeLot).map(([grade,n])=>[grade,integer(reserved.lot?.[grade],1,n,0)]).filter(([,n])=>n));
@@ -257,6 +265,7 @@ function normalize(raw){
    restored.slot=slot;usedSlots.add(slot);
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
+   if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
    if(job.ready===true&&(restored.manual||restored.operator)&&dueAt<=state.clock)restored.ready=true;
    if(integer(job.hot,1,90000,0))restored.hot=job.hot;
    if(integer(job.ovenLevel,1,state.level,0))restored.ovenLevel=job.ovenLevel;
@@ -293,6 +302,7 @@ function normalize(raw){
    const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
+   if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
    if(factory.parallel&&job.sideLine===true)restored.sideLine=true;
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
    if(id==="sugarworks"&&typeof job.heat==="boolean"){restored.heat=job.heat;if(job.waitingHeat)restored.waitingHeat=true;}
@@ -600,14 +610,15 @@ function operatorWork(farm,id,activeDepartment){
  return blocked||{reason:id==="processor"?"Available for delegated requests":"Choose a product"};
 }
 
-function processingBlock(farm,product,destination="split",automated=false){
+function processingBlock(farm,product,destination="split",automated=false,handmade=false){
  const quote=factoryQuote(farm,product),{tier,building}=factoryInfo(farm,quote.facility);
  if(!tier)return {reason:"Workshop not built"};
  if(farm.business.suspended[quote.facility])return {reason:"Workshop paused",kind:"paused"};
  if(rules.operations.condition(farm,quote.facility).broken)return {reason:"Equipment broken",requirement:{type:"condition",id:quote.facility,amount:1}};
  if(building.jobs.length>=tier.queue)return {reason:"Queue full"};
  for(const [from,items] of [["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve||{}]])for(const [id,amount] of Object.entries(items)){
-  if((production.stock(farm,from)[id]||0)<amount)return {reason:"Need "+(amount-(production.stock(farm,from)[id]||0))+" more "+(rules.CROPS[id]?.name||INGREDIENTS[id].name).toLowerCase(),requirement:{type:"resource",id,from,amount}};
+  const supply=(production.stock(farm,from)[id]||0)+(handmade?rules.artisan.total(farm,from,id):0);
+  if(supply<amount)return {reason:"Need "+(amount-supply)+" more "+(rules.CROPS[id]?.name||INGREDIENTS[id].name).toLowerCase(),requirement:{type:"resource",id,from,amount}};
  }
  if(automated?farm.coins<quote.price:!enoughCoins(farm,quote.price))return {reason:"Insufficient batch funds",kind:"funds"};
  const room=production.outputRooms(farm,product);
@@ -626,13 +637,25 @@ function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bak
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
-function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split"){
+function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false){
  const quote=factoryQuote(farm,product,manual?"":worker);
  if(!quote)return fail("Choose an ingredient to make.");
- const block=processingBlock(farm,product,destination,Boolean(worker));
+ const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker);
  if(block)return fail(block.reason);
  const {building}=factoryInfo(farm,quote.facility);
- const inputs=consumeInputs(farm,quote);
+ const inputs={};
+ if(handmade&&manual&&!worker){
+  for(const [from,items] of [["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]])for(const [id,count] of Object.entries(items)){
+   const available=production.stock(farm,from)[id]||0,needed=Math.max(0,count-available);
+   for(const lot of rules.artisan.orderStock(farm,id,needed,"standard",from)){
+    rules.artisan.take(farm,from,lot.code,lot.count);
+    production.merge(inputs,{[lot.grade]:lot.count});
+    items[id]-=lot.count;
+   }
+   if(!items[id])delete items[id];
+  }
+ }
+ production.merge(inputs,consumeInputs(farm,quote));
  rules.recordCoins(farm,-quote.price,"expenses",{category:"supplies",label:"Workshop batch · "+INGREDIENTS[product].name,product});
  const grade=production.factoryGrade(farm,quote.facility,inputs,worker??(manual?"":operator(farm,quote.facility,product)),product);
  const sideLine=Boolean(worker&&STAFF[worker]?.expansion);
@@ -681,26 +704,29 @@ function delegation(farm,product,amount,commit=false){
  return {ok:true,batches,seconds:Math.ceil((Math.max(0,(building.jobs.at(-1)?.dueAt||farm.bakery.clock)-farm.bakery.clock)+quote.durationMs*(commit?batches-1:batches))/1000),
   price:batches*quote.price,message:"Operator batches scheduled."};
 }
-function stageFactory(farm,building,product=FACILITIES[building]?.products[0],destination="split"){
- if(!FACILITIES[building]?.products.includes(product)||!canStartProcess(farm,product,destination))return fail("Check input stock, workshop condition and queue space.");
+function stageFactory(farm,building,product=FACILITIES[building]?.products[0],destination="split",handmade=false){
+ if(!FACILITIES[building]?.products.includes(product)||processingBlock(farm,product,destination,false,handmade))return fail("Check input stock, workshop condition and queue space.");
  farm.production.staged[building]=product;
  return {ok:true,message:"Hopper loaded."};
 }
-function runFactory(farm,building,interactive=false,destination="split"){
+function runFactory(farm,building,interactive=false,destination="split",handmade=false){
  if(!farm.production.staged[building])return fail("Load the hopper first.");
  const staged=farm.production.staged[building];
- const result=startProcess(farm,staged===true?FACILITIES[building].products[0]:staged,Date.now(),true,undefined,destination);
+ const result=startProcess(farm,staged===true?FACILITIES[building].products[0]:staged,Date.now(),true,undefined,destination,handmade&&interactive);
  if(result.ok){
   delete farm.production.staged[building];
-  if(interactive&&building==="sugarworks")result.job.heat=false;
+  if(interactive){
+   if(building==="sugarworks")result.job.heat=false;
+   else result.job.handcrafted=true;
+  }
  }
  return result;
 }
-function startSandBatch(farm,destination="split"){
+function startSandBatch(farm,destination="split",handmade=false){
  const site=farm.bakery.factories.sugarworks;
  if(site.jobs.length)return fail("Finish or collect the current batch first.");
  if(!sand)return fail("Sand workshop unavailable.");
- const result=startProcess(farm,"sugar",undefined,true,undefined,destination);
+ const result=startProcess(farm,"sugar",undefined,true,undefined,destination,handmade);
  if(!result.ok)return result;
  const job=result.job;
  const progress=farm.bakery.sandProgress;
@@ -731,6 +757,7 @@ function stepSandBatch(farm,job){
  if(puzzle.status!=="running")return false;
  const changed=sand.step(run);
  if(puzzle.status==="won"){
+  job.handcrafted=true;
   if(!run.retries&&(!job.grade||job.grade==="standard"))job.grade="premium";
   job.startedAt=farm.bakery.clock;job.dueAt=job.startedAt+1;
  }
@@ -743,6 +770,7 @@ function heatFactory(farm){
  const job=farm.bakery.factories.sugarworks.jobs[0];
  if(!needsHeat(farm,job)||farm.business.suspended.sugarworks||rules.operations.condition(farm,"sugarworks").broken)return fail("Wait for the juice and a working heater.");
  job.heat=true;
+ if(job.manual&&!job.operator)job.handcrafted=true;
  return {ok:true,message:"Heating the cane juice."};
 }
 function factoryCollectionBlockers(farm,id){
@@ -759,15 +787,18 @@ function collectProcess(farm,id){
  if(blockers.length)return fail(blockers.join(" · "));
  building.jobs.shift();
  const grade=job.grade||"standard";
- const delivery=production.distribute(farm,job.product,job.count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
+ const room=production.outputRooms(farm,job.product,"pantry",false);
+ const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,job.count,grade,"pantry",
+  {route:job.destination||"pantry",bonusRoom:room.storage+room.market-job.count}):null;
+ const delivery=artisan||production.distribute(farm,job.product,job.count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
  if(id==="sugarworks"&&job.sand&&sand){
   const progress=farm.bakery.sandProgress;
   progress.completed++;
   progress.destination=job.destination;
-  progress.receipt={art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade};
+  progress.receipt={art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade:artisan?.grade||grade,...(artisan&&{designation:artisan.designation,xp:artisan.xp})};
  }
- return {ok:true,type:"processed",facility:id,product:job.product,count:job.count,
-  message:`${job.count} ${INGREDIENTS[job.product].name.toLowerCase()} stored.`};
+ return {ok:true,type:"processed",facility:id,product:job.product,count:artisan?.count||job.count,
+  artisan,message:artisan?.message||`${job.count} ${INGREDIENTS[job.product].name.toLowerCase()} stored.`};
 }
 function qualificationName(id){return RECIPES[id]?.name||INGREDIENTS[id]?.name||id;}
 function tickFactories(farm,events,elapsed,activeDepartment){
@@ -828,7 +859,7 @@ function unlockRecipe(farm,id){
 function hasProductSpace(farm,id){
  const state=farm.bakery;
  const waiting=state.jobs.filter(job=>job.recipe===id).length;
- return (state.products[id]||0)+(waiting+1)*RECIPES[id].yield<=finishedCapacity(farm,id);
+ return (state.products[id]||0)+rules.artisan.total(farm,"baked",id)+(waiting+1)*RECIPES[id].yield<=finishedCapacity(farm,id);
 }
 function recipeInputs(id){
  if(!Object.hasOwn(RECIPES,id))return [];
@@ -848,6 +879,8 @@ function cancelPrep(farm){
  const inputs=recipeInputs(prep.recipe);
  for(const index of prep.added){
   const {id,qty,from}=inputs[index],stock=from==="pantry"?farm.bakery.pantry:farm.market.stock;
+  const handcrafted=prep.handcrafted?.[index];
+  if(handcrafted){rules.artisan.put(farm,handcrafted.location,id,handcrafted.designation,handcrafted.grade,qty);continue;}
   const reserved=prep.reserved?.[index],lot={...(prep.lots?.[index]||{standard:qty})};
   let returned=0;
   if(reserved&&trade.restoreHold(farm,reserved.key,prep.recipe,from,id,reserved.lot)){
@@ -869,14 +902,22 @@ function takeRecipeIngredient(farm,recipe,{from,id,qty},best){
 }
 const recipeStock=(farm,recipe,input)=>trade.ingredientAvailable(farm,recipe,input.from,input.id);
 const recipeHasInputs=(farm,recipe)=>recipeInputs(recipe).every(input=>recipeStock(farm,recipe,input)>=input.qty);
-function prepareIngredient(farm,recipe,index,best=false){
+function prepareIngredient(farm,recipe,index,best=false,handmade=false){
  const input=recipeInputs(recipe)[index],prep=farm.bakery.prep;
  if(!input||!farm.bakery.licenses[recipe]||prep&&(prep.recipe!==recipe||prep.added.includes(index)))return fail("Choose an ingredient for this batch.");
- if(recipeStock(farm,recipe,input)<input.qty)return fail("This ingredient is out of stock.");
- const {lot,portion}=takeRecipeIngredient(farm,recipe,input,best);
+ const chosen=handmade?rules.artisan.ingredient(farm,input.id,input.qty):null;
+ if(handmade&&!chosen)return fail("No single handcrafted lot has enough of this ingredient.");
+ if(!chosen&&recipeStock(farm,recipe,input)<input.qty)return fail("This ingredient is out of stock.");
+ let material;
+ if(chosen){
+  if(!rules.artisan.take(farm,chosen.location,chosen.code,input.qty))return fail("This handcrafted lot is no longer available.");
+  material={lot:{[chosen.grade]:input.qty},portion:{}};
+ }else material=takeRecipeIngredient(farm,recipe,input,best);
+ const {lot,portion}=material;
  const draft=farm.bakery.prep??={recipe,added:[],mixed:false,stirs:0};
  draft.added.push(index);
- if(!lot.standard||lot.standard<input.qty||Object.keys(portion).length)(draft.lots??={})[index]=lot;
+ if(chosen)(draft.handcrafted??={})[index]={location:chosen.location,designation:chosen.designation,grade:chosen.grade};
+ if(chosen||!lot.standard||lot.standard<input.qty||Object.keys(portion).length)(draft.lots??={})[index]=lot;
  if(Object.keys(portion).length)(draft.reserved??={})[index]={key:farm.bakery.trade.advance.key,lot:portion};
  return {ok:true,action:"addIngredient"};
 }
@@ -929,6 +970,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  rules.recordCoins(farm,-spec.bakeFee,"expenses",{category:"supplies",label:"Bake · "+spec.name,product:id});
  const job={id:state.nextJobId++,recipe:id,slot,ovenLevel:state.level,startedAt:state.clock,dueAt:state.clock+bakeDuration(farm,id,slot,worker)};
  if(requestedSlot!==undefined)job.manual=true;
+ if(prepared&&!worker)job.handcrafted=true;
  if(worker==="bakery:baker")job.operator={name:staffName(farm,"baker"),inputs:recipeInputs(id).map(input=>input.from+":"+input.id)};
  if(grade!=="standard")job.grade=grade;
  state.jobs.push(job);
@@ -942,6 +984,12 @@ function finishBake(farm,job){
  const state=farm.bakery,recipe=RECIPES[job.recipe],stage=bakeStage(state,job);
  const count=stage.label==="Overbaked"?Math.max(1,Math.floor(recipe.yield*.65)):recipe.yield;
  const grade=stage.label==="Overbaked"?"standard":job.grade||"standard";
+ if(job.handcrafted){
+  const artisan=rules.artisan.finish(farm,"bakery",job.recipe,count,grade,"baked",
+   {advanced:stage.label!=="Overbaked",bonusRoom:finishedCapacity(farm,job.recipe)-(state.products[job.recipe]||0)-rules.artisan.total(farm,"baked",job.recipe)-count});
+  if(count<recipe.yield)trade.record(farm,"waste",{units:recipe.yield-count});
+  return {ok:true,action:"unloadBake",recipe:job.recipe,count:artisan.count,slot:job.slot,artisan,message:recipe.name+" · "+artisan.message};
+ }
  trade.shelf(farm,job.recipe);
  production.add(farm,"baked",job.recipe,{[grade]:count});
  state.products[job.recipe]=(state.products[job.recipe]||0)+count;
@@ -983,18 +1031,30 @@ function canServe(farm,orderId){
  return trade.quoteOrder(farm,selectOrder(farm.bakery,orderId)).count>0;
 }
 function orderReward(farm,order){return trade.quoteOrder(farm,order).earned;}
-function serve(farm,orderId,now=Date.now(),staff=""){
+function artisanOrder(farm,order){
+ if(!order||order.dueAt<=farm.bakery.clock)return null;
+ const picks=[],count=production.sum(order.items);
+ for(const [id,n] of Object.entries(order.items)){
+  const lots=rules.artisan.orderStock(farm,id,n,order.kind==="premium"?"premium":"standard","baked");
+  if(lots.reduce((sum,lot)=>sum+lot.count,0)!==n)return null;
+  picks.push(...lots);
+ }
+ return {picks,count,complete:true,items:order.items,earned:picks.reduce((sum,lot)=>sum+lot.earned,0)};
+}
+function serve(farm,orderId,now=Date.now(),staff="",handcrafted=false){
  const state=farm.bakery,order=selectOrder(state,orderId);
  if(!order||order.dueAt<=state.clock)return fail("This bakery customer has left.");
- const quote=trade.quoteOrder(farm,order);
- if(!quote.count)return fail("This customer needs more eligible baked stock.");
- for(const [id,picks] of Object.entries(quote.picks))trade.remove(farm,id,picks);
+ const selected=handcrafted&&!staff?artisanOrder(farm,order):null;
+ const quote=selected||trade.quoteOrder(farm,order);
+ if(handcrafted&&!selected||!quote.count)return fail("This customer needs more eligible baked stock.");
+ if(selected)rules.artisan.orderRevenue(farm,selected.picks);
+ else for(const [id,picks] of Object.entries(quote.picks))trade.remove(farm,id,picks);
  state.orders=state.orders.filter(candidate=>candidate!==order);
  state.nextOrderAt=Math.min(state.nextOrderAt,state.clock+6000);
  state.sold++;
  const lines=Object.entries(quote.items).map(([id,count])=>count+" × "+RECIPES[id].name);
  const served={...order,items:quote.items};
- rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
+ rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(selected?"Handcrafted bakery order · ":staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
  trade.record(farm,quote.complete?"served":"partial",{gold:quote.earned,units:quote.count,customer:order.customer,
   score:quote.complete?(quote.hasOlder ? .25 : .5):.25});
  return {ok:true,action:"serveBakery",order:served,earned:quote.earned,message:`${quote.complete?"Served":"Part order for"} ${order.name} · ${quote.earned} gold`};
@@ -1094,7 +1154,7 @@ function livestockCycle(farm,id,{assisted=false,level=livestockInfo(farm,id).lev
   (assisted&&pen.equipment?.7:1)*(assisted&&working<required?1.36:1)*
   (assisted?Math.min(rules.operations.trainedRate(farm,"bakery:"+id),rules.operations.trainedRate(farm,"bakery:"+id+"Hand")):1)*
   (equipment.broken?1.65:rules.operations.efficiency(farm,id)));
- return {base:tier.quantity,quantity,storedYield:Math.min(tier.capacity-pen.stored,quantity),interval,
+ return {base:tier.quantity,quantity,storedYield:Math.min(Math.max(0,tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)),quantity),interval,
   pickup:id==="dairy"?level*4+3+farm.bakery.dairyExpansions*4:level*5+6+equipment.grade*3,required,working};
 }
 function feedStock(farm,crop){
@@ -1107,7 +1167,7 @@ function feedingBlockers(farm,id,crop){
   !tier?"Build the animal shelter":"",
   !pen.animals?"Add animals first":"",
   due?"Feeding cycle already in progress":"",
-  tier&&pen.stored>=tier.capacity?"Collect stored products first":"",
+  tier&&pen.stored+rules.artisan.total(farm,"pen:"+id)>=tier.capacity?"Collect stored products first":"",
   !spec.feed.includes(crop)?"Choose a suitable feed crop":lack>0?"Need "+lack+" more "+rules.CROPS[crop].name:""
  ].filter(Boolean);
 }
@@ -1124,7 +1184,7 @@ function feedPlan(farm,id,crop){
  const hasFeed=production.sum(lot)===feedCount;
  return {amounts,minimum,hasFeed,grade:production.feedGrade(farm,id,crop,hasFeed?lot:{standard:feedCount})};
 }
-function feedAnimals(farm,id,crop,assisted=false,interval){
+function feedAnimals(farm,id,crop,assisted=false,interval,handcrafted=false){
  const {spec,feedCount}=livestockInfo(farm,id);
  const blockers=feedingBlockers(farm,id,crop);
  if(blockers.length)return fail(blockers.join(" · "));
@@ -1135,6 +1195,8 @@ function feedAnimals(farm,id,crop,assisted=false,interval){
   takeAmounts(production.stock(farm,location),{[crop]:count});
  }
  farm.production.feed[id]=grade;
+ if(handcrafted&&!assisted)farm.artisan.animal[id]=true;
+ else delete farm.artisan.animal[id];
  farm.bakery[spec.due]=farm.bakery.clock+(interval??livestockCycle(farm,id,{assisted}).interval);
  return {ok:true,action:"feed",pen:id,crop,message:`Fed with ${feedCount} ${rules.CROPS[crop].plural}.`};
 }
@@ -1148,20 +1210,33 @@ function milkingInfo(farm,destination="split"){
   !tier||!pen.animals?"No cows available":"",
   rules.operations.condition(farm,"dairy").broken?"Milking equipment is broken":"",
   due?"Milking already underway":"",
-  pen.stored?"Collect the milk already in the dairy first":"",
+  pen.stored+rules.artisan.total(farm,"pen:dairy")?"Collect the milk already in the dairy first":"",
   !space?"Selected destination is full":"",
   tier&&pen.animals&&!crop?"Feed required · "+feedCount+" wheat, corn or carrots from Market or Reserve":""
  ].filter(Boolean);
- return {blockers,space,crop,feedCount,duration,pickup:Math.min(cycle.pickup,pen.stored,space)};
+ return {blockers,space,crop,feedCount,duration,pickup:Math.min(cycle.pickup,pen.stored+rules.artisan.total(farm,"pen:dairy"),space)};
 }
 function startMilking(farm,destination){
  const quote=milkingInfo(farm,destination);
  if(quote.blockers.length)return fail(quote.blockers.join(" · "));
- const result=feedAnimals(farm,"dairy",quote.crop,false,quote.duration);
+ const result=feedAnimals(farm,"dairy",quote.crop,false,quote.duration,true);
  return result.ok?{...result,message:"Milking started · used "+quote.feedCount+" "+rules.CROPS[quote.crop].plural+"."}:result;
 }
-function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity}={}){
+function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity,player=true}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
+ const lot=player?rules.artisan.lots(farm,"pen:"+id)[0]:null;
+ if(lot){
+  const target=destination==="manual"?"reserve":destination;
+  const room=production.outputRooms(farm,product,target==="reserve"?"reserve":"pantry");
+  let result;
+  if(target==="split"){
+   const wanted=Math.min(limit,lot.count),pantry=rules.artisan.transfer(farm,lot.location,lot.code,"pantry",Math.min(room.storage,Math.ceil(wanted/2)+Math.max(0,Math.floor(wanted/2)-room.market)));
+   const market=rules.artisan.transfer(farm,lot.location,lot.code,"market",wanted-(pantry.count||0));
+   const count=(pantry.count||0)+(market.count||0);
+   result=count?{ok:true,count,message:"Collected "+count+" "+rules.artisan.DESIGNATIONS[lot.designation].name+" "+product+"."}:fail("Pantry and Market are full.");
+  }else result=rules.artisan.transfer(farm,lot.location,lot.code,target,limit);
+  return {...result,action:"collectAnimal",pen:id,product};
+ }
  if(destination==="split"){
   const result=production.distribute(farm,product,Math.min(pen.stored,limit),qty=>{
    const lot=production.take(farm,"pen:"+id,product,qty);
@@ -1193,19 +1268,21 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  if(!tier)return;
  if(due&&due<=state.clock){
   const count=livestockCycle(farm,id).storedYield;
-  pen.stored+=count;
-  production.add(farm,"pen:"+id,spec.product,{[production.finishedGrade(farm,spec.product,farm.production.feed[id])]:count});
+  const grade=production.finishedGrade(farm,spec.product,farm.production.feed[id]);
+  const artisan=farm.artisan.animal[id]?rules.artisan.finish(farm,id,spec.product,count,grade,"pen:"+id,{bonusRoom:tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)-count}):null;
+  if(!artisan){pen.stored+=count;production.add(farm,"pen:"+id,spec.product,{[grade]:count});}
+  delete farm.artisan.animal[id];
   delete farm.production.feed[id];
   state[spec.due]=0;
   rules.operations.use(farm,id,1);
-  events.push({type:"livestock-ready",pen:id,message:`${INGREDIENTS[spec.product].name} ready to collect.`});
+  events.push({type:"livestock-ready",pen:id,artisan,message:artisan?.message||`${INGREDIENTS[spec.product].name} ready to collect.`});
  }
  const staff=staffStatus(farm,id,now)==="working"?id:id+"Hand";
  if(activeDepartment===id||staffStatus(farm,staff,now)!=="working"||rules.operations.condition(farm,id).broken)return;
  const crew=staffing(farm,id),assistant=id+"Hand";
  const noteSupport=()=>{if(staff!==assistant&&staffStatus(farm,assistant,now)==="working")
   rules.operations.noteAction(farm,"bakery:"+assistant,"Supported "+(id==="dairy"?"dairy":"coop")+" care");};
- if(pen.stored&&collectAnimals(farm,id,{destination:"split"}).ok){
+ if(pen.stored&&collectAnimals(farm,id,{destination:"split",player:false}).ok){
   if(id==="coop")rules.business.recordTask(farm,"bakery:"+staff,{asset:id,understaffed:crew.working<crew.required,action:"Collected eggs"});
   else rules.operations.noteAction(farm,"bakery:"+staff,"Collected milk");
   noteSupport();
@@ -1333,7 +1410,7 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  if(finished){
   const result=unloadBake(farm,finished.id);
   if(result.ok){rules.operations.noteAction(farm,"bakery:"+id,"Unloaded "+qualificationName(result.recipe));
-   events.push({type:finished.manual?"staff-unloaded":"baked",staff:id,recipe:result.recipe,count:result.count});return;}
+   events.push({...result,type:finished.manual?"staff-unloaded":"baked",staff:id});return;}
  }
  const readyOrder=staffOrder(farm);
  if(readyOrder){
@@ -1458,7 +1535,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);

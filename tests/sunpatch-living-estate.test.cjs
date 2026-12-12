@@ -87,7 +87,8 @@ test("the tasting press gathers graded field fruit and saves its puzzle alongsid
  assert.ok(press.tick(farm,100000));
  for(const [from,to] of (run.solution||require("../public/games/sunpatch-simple/artisan-puzzle").solve(run).path).slice())assert.ok(press.move(farm,from,to).ok);
  assert.ok(press.settleSolved(farm).ok);
- assert.equal(farm.juicery.finished.carrotJuice,automatic+quote.committed);
+ assert.equal(farm.juicery.finished.carrotJuice,automatic);
+ assert.equal(rules.artisan.total(farm,"juice-finished","carrotJuice"),quote.committed);
  assert.equal(press.settleSolved(farm),null);
 });
 

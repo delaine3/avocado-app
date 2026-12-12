@@ -68,13 +68,14 @@ function normalize(raw){
    const job=saved?.orders?.[id];
    if(job)board.orders[id]={
     count:Math.floor(valid(job.count,0,ORDER_COUNT,0)),best:Math.floor(valid(job.best,0,RADII.length,0)),
-    completed:Math.floor(valid(job.completed,0,1e9,0))
+    completed:Math.floor(valid(job.completed,0,1e9,0)),
+    crafted:Math.floor(valid(job.crafted,0,ORDER_COUNT,0)),craftedBest:Math.floor(valid(job.craftedBest,0,RADII.length,0))
    };
   }
   for(const p of Array.isArray(saved?.pieces)?saved.pieces.slice(0,MAX):[]){
    if(!ids.includes(p?.family)||!Number.isInteger(p.level)||p.level<0||p.level>=RADII.length)continue;
    const r=RADII[p.level];
-   board.pieces.push({id:board.serial++,family:p.family,level:p.level,x:valid(p.x,r,W-r,W/2),y:valid(p.y,r,H-r,H/2),vx:valid(p.vx,-SPEED,SPEED,0),vy:valid(p.vy,-SPEED,SPEED,0)});
+   board.pieces.push({id:board.serial++,family:p.family,level:p.level,...(p.handcrafted===true&&{handcrafted:true}),x:valid(p.x,r,W-r,W/2),y:valid(p.y,r,H-r,H/2),vx:valid(p.vx,-SPEED,SPEED,0),vy:valid(p.vy,-SPEED,SPEED,0)});
   }
   // Older saves used smaller sprites. Separate overlapping pieces without scoring.
   for(let pass=0;raw?.layout!==2&&pass<32;pass++){
@@ -111,25 +112,28 @@ function create(rules){
    return {from,lot};
   });
  }
- function available(farm,id){return ingredientLots(farm,id).reduce((n,source)=>n+prod.sum(source.lot),0);}
- function missing(farm,id){
-  return Object.entries(FAMILIES[id].inputs).flatMap(([key,need])=>{const have=available(farm,key);return have<need?[{id:key,need,have}]:[];});
+ function available(farm,id,handmade=false){
+  const ordinary=ingredientLots(farm,id).reduce((n,source)=>n+prod.sum(source.lot),0);
+  return ordinary+(handmade?sources.reduce((n,from)=>n+rules.artisan.total(farm,from,id),0):0);
+ }
+ function missing(farm,id,handmade=false){
+  return Object.entries(FAMILIES[id].inputs).flatMap(([key,need])=>{const have=available(farm,key,handmade);return have<need?[{id:key,need,have}]:[];});
  }
  function equipmentBlock(farm){
   if(!farm.bakery?.factories.chocolateFactory?.tier)return "Build Confectionery Works first.";
   return farm.business.suspended.chocolateFactory||rules.operations.condition(farm,"chocolateFactory").broken?"Confectionery equipment needs attention.":"";
  }
  const remaining=(farm,id)=>board(farm).prepared[id]||0;
- function batchBlock(farm,id){
+ function batchBlock(farm,id,handmade=false){
   const blocker=equipmentBlock(farm);
   if(blocker)return blocker;
   if(!COLLECTIONS[state(farm).selected].ids.includes(id))return "Choose a recipe on this table.";
   if(remaining(farm,id))return "Play the remaining pieces first.";
-  const short=missing(farm,id);
+  const short=missing(farm,id,handmade);
   return short.length?"Need "+short.map(x=>(x.need-x.have)+" "+(prod.product(x.id)?.name||x.id)).join(" · "):"";
  }
- function prepare(farm,id=family(farm)){
-  const error=batchBlock(farm,id);
+ function prepare(farm,id=family(farm),handmade=false){
+  const error=batchBlock(farm,id,handmade);
   if(error)return {ok:false,message:error};
   const plan=[];
   for(const [key,quantity] of Object.entries(FAMILIES[id].inputs)){
@@ -139,9 +143,15 @@ function create(rules){
     if(count){plan.push({key,from,take,count});left-=count;}
     if(!left)break;
    }
+   if(left&&handmade)for(const from of sources){
+    for(const lot of rules.artisan.orderStock(farm,key,left,"standard",from)){
+     plan.push({key,from,count:lot.count,protectedCode:lot.code});left-=lot.count;
+    }
+   }
    if(left)return {ok:false,message:"The stock has changed. Check the ingredient list."};
   }
-  for(const {key,from,take,count} of plan){
+  for(const {key,from,take,count,protectedCode} of plan){
+   if(protectedCode){rules.artisan.take(farm,from,protectedCode,count);continue;}
    const source=prod.stock(farm,from);
    prod.removeGrades(farm,from,key,take);
    source[key]-=count;
@@ -169,25 +179,34 @@ function create(rules){
   if(b.pieces.length>=MAX)return {ok:false,message:"Table is full. Merge or pack away a piece first."};
   const shot=shotVector(aimX,aimY,startX);
   if(b.pieces.some(p=>Math.hypot(p.x-shot.x,p.y-shot.y)<RADII[p.level]+RADII[0]+2))return {ok:false,message:"Move the launch point to an open spot."};
-  b.pieces.push({id:b.serial++,family:id,level:0,...shot});
+  b.pieces.push({id:b.serial++,family:id,level:0,handcrafted:true,...shot});
   if(!--b.prepared[id]){delete b.prepared[id];advanceNext(farm);}
   b.shots++;
   return {ok:true};
  }
- function receive(farm,id,stage){
+ function receive(farm,id,stage,handcrafted){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
   const grade=stage>=ORDER_STAGE?"premium":"standard";
+  if(handcrafted){
+   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route:"split",bonusRoom:room.storage+room.market-1});
+   return {pantry:artisan.storage,market:artisan.market,grade:artisan.grade,artisan};
+  }
   const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split");
   return deposit.count===1?{pantry:deposit.storage,market:deposit.market,grade}:null;
  }
- function reward(farm,b,id,stage){
+ function reward(farm,b,id,stage,handcrafted){
   const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);
   b.earned++;b.goals[id]=(b.goals[id]||0)+1;
   const bonus=count===ticket.target&&best>=ticket.stage?ticket.reward:0;
-  b.orders[id]=bonus?{count:0,best:0,completed:ticket.completed+1}:{count,best,completed:ticket.completed};
+  const previous=b.orders[id],crafted=Math.min(ticket.target,(previous?.crafted||0)+Number(Boolean(handcrafted)));
+  const craftedBest=Math.max(previous?.craftedBest||0,handcrafted?stage:0);
+  const mastered=crafted===ticket.target&&craftedBest>=ticket.stage;
+  b.orders[id]={count:bonus?0:count,best:bonus?0:best,completed:ticket.completed+Number(Boolean(bonus)),
+   crafted:mastered?0:crafted,craftedBest:mastered?0:craftedBest};
+  const award=mastered?rules.artisan.complete(farm,"confectionery"):null;
   if(bonus)rules.recordCoins(farm,bonus,"revenue",{category:"otherRevenue",label:"Confectionery tasting order · "+FAMILIES[id].name,product:id});
-  return bonus;
+  return {bonus,award};
  }
  function step(farm,seconds){
   const b=board(farm),events=[];
@@ -201,15 +220,17 @@ function create(rules){
      const a=pieces[i],c=pieces[j],hit=contact(a,c);
      if(!hit)continue;
      const stage=a.level+1;
-     const deposit=a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage);
+     const handcrafted=a.handcrafted&&c.handcrafted;
+     const deposit=a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage,handcrafted);
      if(deposit){
-      const x=(a.x+c.x)/2,y=(a.y+c.y)/2,bonus=reward(farm,b,a.family,stage);
+      const x=(a.x+c.x)/2,y=(a.y+c.y)/2,tasting=reward(farm,b,a.family,stage,handcrafted);
+      if(tasting.award&&deposit.artisan)deposit.artisan.message+=" · "+tasting.award.message;
       pieces.splice(j,1);pieces.splice(i,1);
       if(stage<RADII.length){
-       const result={id:b.serial++,family:a.family,level:stage,x,y,vx:(a.vx+c.vx)*.44,vy:(a.vy+c.vy)*.44};
+       const result={id:b.serial++,family:a.family,level:stage,...(handcrafted&&{handcrafted:true}),x,y,vx:(a.vx+c.vx)*.44,vy:(a.vy+c.vy)*.44};
        keepOnTable(result);pieces.push(result);
       }
-      events.push({family:a.family,x,y,level:stage,bonus,deposit});
+      events.push({family:a.family,x,y,level:stage,bonus:tasting.bonus,deposit});
       break outer;
      }
      const {nx,ny}=hit,relative=(c.vx-a.vx)*nx+(c.vy-a.vy)*ny;

@@ -20,7 +20,7 @@ const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;
 function button(action,value,label,disabled=false,style=""){
  return `<button type="button" class="${style}" data-op="${action}" data-value="${safe(value)}" ${disabled?"disabled":""}>${label}</button>`;
 }
-function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onClose,onRequirement,resetInput}){
+function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onArtisan,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
@@ -103,6 +103,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    `<small>${safe(item.detail)}</small>${Number.isFinite(item.cost)?`<small>Estimated cost ${coin(item.cost)}</small>`:""}`,
    button("alert",item.tab+"|"+item.id,safe(item.action)),item.key)).join("");
   return `<h3>Day ${rules.dayNumber(farm.dayClock)} · Daily briefing</h3>
+   ${button("artisan","","Artisan Mastery")}
    <div class="operations-summary"><div>Sales ${coin(revenue)}</div><div>Wages ${coin(wages)}</div>
    <div>Costs ${coin(expenses)}</div><div>Net ${coin(revenue-wages-expenses)}</div></div>
    ${items.length?groups.map((label,rank)=>{const html=list(rank);return html?
@@ -926,6 +927,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${gaps.length?button("alert","gaps|"+site.id,"Review field vacancies ("+gaps.length+")"):""}
    ${lazyDetails(detailKey(site.id,"operations"),"Field operations",()=>shiftHoursCard(farm,site.id)+
     button("go-stock",site.id,`Field crate · ${crate} / ${capacity}`)+
+    button("artisan","field","Field production mastery")+
     button("workplace-link",site.id+"|upgrade","Irrigation, fertilizer & cultivation")+
     button("alert","coverage|"+site.id,"Field coverage")+button("go-station",site.id,"Go to "+safe(site.name)))}
    `;
@@ -944,7 +946,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (factory?(next?priced(farm,"upgrade-factory",site.id,(factory.level?"Upgrade to ":"Build ")+safe(next.name)+" "+coin(next.price),next.price,
     [!farm.bakery.level?"Build the bakery first":"",farm.unlocked<next.beds?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean)):""):
     button("workplace-link",site.id+"|upgrade","Open "+name+" upgrades"))+
-   button("alert","coverage|"+site.id,"7-day coverage")+button("go-stock",site.id,name+" inventory");
+   button("alert","coverage|"+site.id,"7-day coverage")+button("go-stock",site.id,name+" inventory")+
+   (Object.hasOwn(rules.artisan.PROFESSIONS,site.id)?button("artisan",site.id,"Artisan Mastery"):"");
   const gaps=ops.uncovered(farm).filter(entry=>ops.staffingSite(entry.key)===site.id);
   const vacancies=gaps.length?card("Staffing gaps",
    gaps.map(entry=>`<small>${safe(entry.role)} · ${safe(entry.shift.name)} · Day ${entry.day}</small>`).join(""),
@@ -1448,8 +1451,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ${missing?`<small>${missing} more required in Market. ${hint}</small>`+(production.PRODUCTS[id]?.color?button("go-station","juicery|"+id,"Press "+safe(label.toLowerCase())):""):""}</div>`};
    });
    const outstanding=lines.some(line=>line.missing);
+   const handmade=order.accepted&&outstanding?production.handcraftedContract(farm,order):null;
    return card(safe(order.name),`<small>Delivery before dawn Day ${order.due} · ${coin(order.reward)}</small>`+lines.map(line=>line.html).join(""),
-    (order.accepted?button("contract","fulfil","Deliver order",!open||outstanding)+button("contract","cancel","Release order"):
+    (order.accepted?button("contract","fulfil","Deliver order",!open||outstanding)+
+     (handmade?button("contract","handcrafted|"+order.key,"Deliver with handcrafted lots · +"+coin(handmade.supplement),!open):"")+button("contract","cancel","Release order"):
      button("contract","accept|"+order.key,"Accept order",!open))+
     (open?"":"<small>Market closed. The next staffed opening is scheduled from 09:00.</small>"));
   }).join("");
@@ -1770,6 +1775,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(!el||el.disabled)return;
   const {op,value}=el.dataset,farm=getFarm();
   if(op==="close"){dialog.close();return;}
+  if(op==="artisan"){const origin=[tab,target];dialog.close();onArtisan(value,...origin);return;}
   if(op==="tab"){select(value);return;}
   if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
   if(op==="relief-reset"){preferredRelief="";render(true);return;}

@@ -22,6 +22,7 @@ function gradeLine(farm,location,id){
 function mountInventory(host,getFarm,onChange){
  const labels={pantry:"Bakery pantry",market:"Market",reserve:"Reserve storage"};
  host.innerHTML=`<h3 data-inventory-title>Inventory</h3><dl class="inventory-balances"></dl>
+  <details class="artisan-row" data-protected-stock hidden><summary>Handcrafted stock</summary><div></div><small role="status"></small></details>
   <section class="inventory-routing"><h3>Automatic distribution</h3>
    <div class="inventory-split"><span>50% · Bakery pantry</span><span>50% · Market</span></div>
    <small>Overflow goes where there is room. Odd units alternate when both destinations can accept them.</small>
@@ -35,6 +36,13 @@ function mountInventory(host,getFarm,onChange){
    <details><summary>What is reserve storage?</summary>
     <p>Reserve holds stock you set aside. Collect milk or eggs to Reserve at the work station, or move stock here yourself. Livestock staff and factory batches normally send output to the pantry and market.</p>
    </details></form>`;
+ const protectedStock=host.querySelector("[data-protected-stock]");
+ const protectedRows=protectedStock.querySelector("div");
+ let protectedKey="";
+ window.SunpatchArtisanUI.listen(protectedRows,getFarm,result=>{
+  protectedStock.querySelector("[role=status]").textContent=result.message;
+  if(result.ok)onChange(result);
+ });
  const form=host.querySelector("form"),origin=form.elements.origin,destination=form.elements.destination,amount=form.elements.amount;
  const submit=form.querySelector("[type=submit]"),max=form.querySelector("[data-max]"),preview=form.querySelector("[data-preview]");
  let product="",pen="",locations={},available=0,shown=0,isMax=false;
@@ -80,7 +88,16 @@ function mountInventory(host,getFarm,onChange){
    origin.replaceChildren(...Object.entries(locations).map(([key,label])=>new Option(label,key)));
    destinations();destination.value=pen?"pantry":"market";
   }
-  const farm=getFarm(),balances=Object.entries(locations).map(([location,label])=>{
+  const farm=getFarm(),protectedLocations=Object.keys(locations);
+  const key=JSON.stringify(protectedLocations.map(place=>rules.artisan.lots(farm,place,id)))+window.SunpatchMarket.openForTrade(farm);
+  protectedStock.hidden=!protectedLocations.some(place=>rules.artisan.total(farm,place,id));
+  if(!protectedStock.hidden&&key!==protectedKey){
+   protectedKey=key;
+   const next=document.createElement("div");
+   next.innerHTML=window.SunpatchArtisanUI.stock(farm,protectedLocations,id);
+   window.SunpatchPolish.syncControls(protectedRows,next);
+  }
+  const balances=Object.entries(locations).map(([location,label])=>{
    const item=production.inventory(farm,id,location);
    return `<div><dt>${label}</dt><dd>${item.count} / ${item.capacity}</dd></div>`;
   }).join("");
@@ -111,7 +128,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
- let mode="",previous="",destination="split",product="",manual=false,view="work";
+ let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
  const merge=window.SunpatchConfectioneryUI.mount({host:dialog.querySelector(".confectionery-table"),getFarm,onChange});
@@ -136,23 +153,24 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();});
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
+  const handmade=rules.artisan.total(farm,"pen:"+mode),stored=pen.stored+handmade;
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
   const remaining=Math.max(0,due-farm.bakery.clock);
   const chosen=farm.production.staged.dairy===true;
   const milking=dairy&&Boolean(due),milk=dairy?bakery.milkingInfo(farm,destination):null;
-  const nests=Math.min(4,Math.max(2,Math.ceil(pen.stored/Math.max(1,batch))));
-  const ready=`<div class="production-stats">${icon(id,38)} <strong>${pen.stored}/${tier.capacity}</strong>
+  const nests=Math.min(4,Math.max(2,Math.ceil(stored/Math.max(1,batch))));
+  const ready=`<div class="production-stats">${icon(id,38)} <strong>${stored}/${tier.capacity}${handmade?" · "+handmade+" handcrafted":""}</strong>
    <small>${gradeLine(farm,"pen:"+mode,id)}</small></div>`;
   const body=dairy?`<div class="production-bench dairy-bench" data-working="${milking}">
    <div class="milk-equipment">${window.SunpatchBusinessUI.sprite("dairy")}<span class="milk-stream" aria-hidden="true"></span>${icon("milk",55)}</div>
-   ${pen.stored?guarded(farm,"collect","Collect "+milk.pickup+" bottles",milk.space?[]:["Selected destination is full"]):
+   ${stored?guarded(farm,"collect","Collect "+milk.pickup+" bottles",milk.space?[]:["Selected destination is full"]):
     milking?`<small aria-live="polite">Milking · ${seconds(remaining)} remaining</small>`:
     !chosen?guarded(farm,"select","Select cows · herd of "+pen.animals,pen.animals?[]:["No cows available"]):
     guarded(farm,"pump","Start milking",milk.blockers)}
-   ${chosen&&!milking&&!pen.stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
+   ${chosen&&!milking&&!stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
    ${rules.operations.condition(farm,"dairy").broken?`<small>Hand-fed batches take longer while equipment is broken.</small>`+action("repair","Service equipment"):""}</div>`:
    `<div class="production-nests">${Array.from({length:nests},(_,index)=>{
-    const count=Math.max(0,Math.min(batch,pen.stored-index*batch));
+    const count=Math.max(0,Math.min(batch,stored-index*batch));
     return action("nest",`<span class="production-nest">${count?icon("eggs",43):""}</span><span>${count?count+" eggs":"Empty"}</span>`,!count);
    }).join("")}</div>`;
   return ready+body+`<div class="production-stats"><label>Collect to
@@ -180,18 +198,15 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   const phase=job?.ready?"Ready":job?stopped?"Paused":heat?"Juice ready":mode==="sugarworks"?(job.heat?"Boiling":"Crushing"):mode==="creamery"?(job.product==="butter"?"Churning":"Separating"):mode==="chocolateFactory"?(id==="chocolate"?"Roasting & tempering":"Making "+bakery.INGREDIENTS[id].name):"Grinding":"Idle";
   const reasons=[broken?"Equipment broken":farm.business.suspended[mode]?"Workshop paused":"",
    site.jobs.length>=bakery.FACILITIES[mode].tiers[site.tier].queue?"Queue full":"",
-   bakery.processingBlock(farm,id,destination)?.reason].filter(Boolean);
+   bakery.processingBlock(farm,id,destination,false,handmade)?.reason].filter(Boolean);
   const input=Object.keys(quote.crops)[0]||Object.keys(quote.ingredients)[0]||Object.keys(quote.reserve||{})[0];
   const ingredients=[...Object.entries(quote.crops).map(([id,n])=>["market",id,n]),...Object.entries(quote.ingredients).map(([id,n])=>["pantry",id,n]),...Object.entries(quote.reserve||{}).map(([id,n])=>["reserve",id,n])];
-  for(const [from,key,n] of ingredients){
-   const lack=n-(production.stock(farm,from)[key]||0);
-   if(lack>0)reasons.push(`Need ${lack} more ${rules.CROPS[key]?.name||bakery.INGREDIENTS[key].name}`);
-  }
+
   const collection=bakery.factoryCollectionBlockers(farm,mode);
   const station=(name,body,cls)=>`<section class="workshop-station ${cls}"><strong>${name}</strong>${body}</section>`;
   return `<div class="workshop-floor" data-tier="${site.tier}" data-running="${Boolean(job&&!job.ready&&!stopped&&!heat)}">
    ${station(parts[0],ingredients.map(([from,key,n])=>action("input:"+from+":"+key+":"+n,icon(key,49)+
-    `<span>${rules.production.stock(farm,from)[key]||0}/${n}</span>`)).join(""),"production-input")}
+    `<span>${rules.production.stock(farm,from)[key]||0}/${n}${handmade?" · "+rules.artisan.total(farm,from,key)+" handcrafted":""}</span>`)).join(""),"production-input")}
    ${station(parts[1],`<div class="workshop-hopper">${staged?icon(input,37):""}</div>`+
     guarded(farm,"stage",staged?"Loaded":"Load",staged?["Hopper already loaded"]:reasons,staged?0:quote.price),"workshop-feed")}
    ${station(parts[2],`<div class="workshop-wheel" aria-hidden="true">⚙</div><span>${phase}</span>`+
@@ -200,6 +215,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
     (mode==="sugarworks"?action("heat","Heat juice",!heat||stopped):""),"workshop-transfer")}
    ${station(parts[4],icon(job?.product||id,62)+guarded(farm,"collect","Collect",collection),"production-receptacle")}
    </div>
+   <div class="dialog-actions">${action("handmade",handmade?"Handcrafted ingredients allowed":"Allow handcrafted ingredients")}</div>
    ${mode==="creamery"?`<div class="dialog-actions">${["cream","butter"].map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    ${mode==="chocolateFactory"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.FACILITIES[mode].tiers[site.tier].queue}
@@ -281,6 +297,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    return;
   }
   if(verb==="takeover"){manual=true;render();return;}
+  if(verb==="handmade"){handmade=!handmade;render();return;}
   if(!manual)return;
   const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:product;
   if(verb==="repair"){
@@ -290,22 +307,22 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   if(verb.startsWith("product:")){product=verb.slice(8);render();return;}
   if(verb.startsWith("input:")){
    const [,from,key,amount]=verb.split(":");
-   if((production.stock(farm,from)[key]||0)<Number(amount))
+   if((production.stock(farm,from)[key]||0)+(handmade?rules.artisan.total(farm,from,key):0)<Number(amount))
     onRequirement({type:"resource",id:key,from,amount:Number(amount)},{view:"station",id:mode,product},names[mode]+" · "+(rules.CROPS[key]?.name||bakery.INGREDIENTS[key].name));
-   else {const result=bakery.stageFactory(farm,mode,product,destination);notice.textContent=result.message;if(result.ok){onChange(result);animate(key,event.clientX,event.clientY);}}
+   else {const result=bakery.stageFactory(farm,mode,product,destination,handmade);notice.textContent=result.message;if(result.ok){onChange(result);animate(key,event.clientX,event.clientY);}}
    return;
   }
   let result;
-  if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5));
+  if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5),false,undefined,true);
   if(verb==="select"){farm.production.staged.dairy=true;result={ok:true,message:"Cows selected."};}
   if(verb==="pump")result=bakery.startMilking(farm,destination);
-  if(verb==="stage")result=bakery.stageFactory(farm,mode,product,destination);
+  if(verb==="stage")result=bakery.stageFactory(farm,mode,product,destination,handmade);
   if(verb==="heat")result=bakery.heatFactory(farm);
-  if(verb==="run")result=bakery.runFactory(farm,mode,true,destination);
+  if(verb==="run")result=bakery.runFactory(farm,mode,true,destination,handmade);
   if(verb==="collect"||verb==="nest"){
    if(pen){
     const limit=bakery.livestockCycle(farm,mode).pickup;
-    result=bakery.collectAnimals(farm,mode,{destination,limit});
+    result=bakery.collectAnimals(farm,mode,{destination,limit,player:true});
     if(result.ok&&mode==="dairy")delete farm.production.staged.dairy;
    }else result=bakery.collectProcess(farm,mode);
   }
@@ -321,7 +338,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
   view=(id==="chocolateFactory"||id==="sugarworks")&&directed&&pane==="work"?"batch":pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
-  mode=id;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
+  mode=id;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));
