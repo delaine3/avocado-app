@@ -30,14 +30,15 @@ function mount(host, puzzle, {
       </div>
     </section>
     <section class="controls" aria-label="Collection controls">
-      <div class="readout">
-        <p id="status" role="status">Loading board…</p>
-        <span id="slots"></span>
-        <progress id="total" max="100" value="0" aria-label="Sugar collected" hidden></progress>
+      <div class="label">
+        <h2>${puzzle.columns?"Container queue":"Available containers"}</h2>
+        <div class="queue-meta">
+          <span id="slots"></span>
+          <progress id="total" max="100" value="0" aria-label="Sugar collected" hidden></progress>
+        </div>
       </div>
-      <div class="label"><h2>${puzzle.columns?"Container queue":"Available containers"}</h2><span id="remaining"></span></div>
-      ${puzzle.columns?'<p class="queue-guide">Select the front container in a column.</p>':""}
-      <div id="queue" class="queue"></div>
+      <p id="status" role="status" hidden></p>
+      <div id="queue" class="queue" aria-label="${puzzle.columns?"Choose the front container in a column":"Choose a container"}"></div>
       <div id="sand-result" hidden></div>
     </section>
 `;
@@ -45,17 +46,22 @@ function mount(host, puzzle, {
   const byId = id => view.querySelector("#" + id);
   const status = byId("status");
   const canvas = view.querySelector("canvas");
-  // Keep this small pixel buffer CPU-backed to avoid synchronizing GPU uploads each frame.
-  const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-  if (!context) throw new Error("This browser could not start Canvas.");
-  const chute = 12;
+  const chute = 12, rows = height + chute;
   canvas.width = width;
-  canvas.height = height + chute;
-  const aspect = width / canvas.height;
+  canvas.height = rows;
+  const aspect = width / rows;
   canvas.style.setProperty("--board-aspect", aspect);
   view.style.setProperty("--stage-aspect", aspect);
+  // Keep the simulation raster small. Only the visible, nearest-neighbor canvas uses tablet DPR.
+  const raster = document.createElement("canvas");
+  raster.width = width;
+  raster.height = rows;
+  const source = raster.getContext("2d", { alpha: false, willReadFrequently: true });
+  const display = canvas.getContext("2d", { alpha: false });
+  if (!source || !display) throw new Error("This browser could not start Canvas.");
+  display.imageSmoothingEnabled = false;
   const grainShade = Uint8Array.from(puzzle.board, (_, i) => (Math.imul(i ^ (i >>> 4), 1013) >>> 3) & 7);
-  const image = context.createImageData(width, canvas.height);
+  const image = source.createImageData(width, rows);
   const pixels = new Uint32Array(image.data.buffer);
   const colors = new Uint32Array(palette.length * 8);
   const bytes = new Uint8Array(colors.buffer);
@@ -74,7 +80,6 @@ function mount(host, puzzle, {
   const belt = byId("belt");
   const queue = byId("queue");
   const slots = byId("slots");
-  const remaining = byId("remaining");
   const total = byId("total");
   const undo = byId("undo");
   const restart = byId("restart");
@@ -90,7 +95,7 @@ function mount(host, puzzle, {
   }
   restart.disabled = false;
   total.hidden = false;
-  function makeContainer(element, name, swatch) {
+  function makeContainer(element, swatch) {
     element.className = "bin";
     element.style.setProperty("--sand", swatch);
     const sprite = new Image();
@@ -98,8 +103,8 @@ function mount(host, puzzle, {
     const fallback = document.createElement("span");
     fallback.className = "fallback";
     const marker = document.createElement("span");
-    marker.className = "marker";
-    marker.textContent = name;
+    marker.className = "bin-color";
+    marker.setAttribute("aria-hidden","true");
     element.append(sprite, fallback, marker);
     sprite.addEventListener("load", () => {
       delete sprite.dataset.missing;
@@ -118,7 +123,7 @@ function mount(host, puzzle, {
     button.type = "button";
     button.dataset.bin = id;
     button.setAttribute("aria-label", name + " container");
-    makeContainer(button, name, swatch).src = spritePath(name, 0);
+    makeContainer(button, swatch).src = spritePath(name, 0);
     queue.append(button);
     button.addEventListener("click", () => {
       if (decide("activate", id)) wake();
@@ -130,7 +135,7 @@ function mount(host, puzzle, {
     active.setAttribute("role", "progressbar");
     active.setAttribute("aria-label", name + " container fill");
     active.setAttribute("aria-valuemax", "7");
-    const sprite = makeContainer(active, name, swatch);
+    const sprite = makeContainer(active, swatch);
     belt.append(active);
     return { button, active, sprite, name, capacity, position: -1, stage: -1 };
   });
@@ -197,29 +202,55 @@ function mount(host, puzzle, {
     }
     if (reportedActive !== activeCount) {
       reportedActive = activeCount;
-      slots.textContent = activeCount + " / " + puzzle.slots + " active";
+      slots.textContent = "Belt " + activeCount + "/" + puzzle.slots;
+      slots.setAttribute("aria-label", activeCount + " of " + puzzle.slots + " conveyor slots occupied");
     }
-    if (reportedAvailable !== queueCount) {
-      reportedAvailable = queueCount;
-      remaining.textContent = queueCount + " left";
-    }
+    reportedAvailable = queueCount;
     const percent = Math.floor(100 * puzzle.collected / puzzle.total);
     if (total.value !== percent) total.value = percent;
-    let message = messages[puzzle.status];
-    if (puzzle.status === "running" && !puzzle.inFlight) message = "Sugar settling…";
-    if (puzzle.status === "ready" && activeCount) {
-      message = "Choose another container to reach buried colors.";
-    }
-    setText(status, blocker && puzzle.status !== "won" ? blocker : message);
+    const message = puzzle.status === "won" ? level.name + " complete. Every grain collected." :
+      blocker || (puzzle.status === "blocked" ? "Conveyor stuck. Undo or restart." : "");
+    setText(status, message);
+    const hideStatus = !message;
+    if (status.hidden !== hideStatus) status.hidden = hideStatus;
   }
 
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
-  const messages = {
-    won: level.name + " complete. Every grain collected.",
-    blocked: "Conveyor stuck. No matching sand can reach the floor. Undo or restart.",
-    ready: "Choose a container to collect matching grains from the floor.",
-    running: "Collecting through the extraction floor…",
-  };
+
+  function present(top = 0, bottom = rows) {
+    // Use the same pixel grid on every draw, including updates to only part of the board.
+    const scale = canvas.height / rows;
+    if (top === 0 && bottom === rows) {
+      display.drawImage(raster, 0, 0, canvas.width, canvas.height);
+      return;
+    }
+    const first = Math.floor(top * scale), last = Math.ceil(bottom * scale);
+    display.save();
+    display.beginPath();
+    display.rect(0, first, canvas.width, last - first);
+    display.clip();
+    display.drawImage(raster, 0, 0, canvas.width, canvas.height);
+    display.restore();
+  }
+
+  function resizeCanvas({width: cssWidth, height: cssHeight}) {
+    if (!cssWidth || !cssHeight) return;
+    // Cap large displays at the pixel budget of a 2x tablet board.
+    const scale = Math.min(devicePixelRatio || 1, 2, Math.sqrt(2_000_000 / (cssWidth * cssHeight)));
+    const w = Math.round(cssWidth * scale), h = Math.round(cssHeight * scale);
+    if (canvas.width === w && canvas.height === h) return;
+    canvas.width = w;
+    canvas.height = h;
+    display.imageSmoothingEnabled = false;
+    present();
+  }
+  const canvasSize = new ResizeObserver(([entry]) => resizeCanvas(entry.contentRect));
+  canvasSize.observe(canvas);
+
+  function paint(top, bottom) {
+    source.putImageData(image, 0, 0, 0, top, width, bottom - top);
+    present(top, bottom);
+  }
 
   function draw(reset = false) {
     const { board, travel, rate, flightCount, flightX, flightTo, tick } = puzzle;
@@ -233,7 +264,7 @@ function mount(host, puzzle, {
     puzzle.dirtyBottom = -1;
 
     if (!paintChute) {
-      if (top < height) context.putImageData(image, 0, 0, 0, top, width, bottom + 1 - top);
+      if (top < height) paint(top, bottom + 1);
       return;
     }
     previousFlight = puzzle.inFlight;
@@ -251,7 +282,7 @@ function mount(host, puzzle, {
         pixels[y * width + x] = colors[puzzle.containers[id].color * 8 + 6];
       }
     }
-    context.putImageData(image, 0, 0, 0, top, width, canvas.height - top);
+    paint(top, rows);
   }
 
   const targets = new Float32Array(bins.length);
@@ -338,6 +369,7 @@ function mount(host, puzzle, {
     dispose() {
       paused = true;
       stop();
+      canvasSize.disconnect();
       events.abort();
       view.remove();
     },

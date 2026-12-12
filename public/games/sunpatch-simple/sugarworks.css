@@ -54,6 +54,10 @@
  }
 }
 
+/* The immersive dialog is opaque. Keep covered farm layers out of the compositor. */
+body:has(.production-room.sugarworks-immersive[open]) > :is(#stage,#top,#fieldNav,#fieldTools,#footer) {
+ visibility:hidden;
+}
 .production-room.sugarworks-immersive[open] {
  position:fixed;
  inset:var(--sunpatch-view-top,0px) var(--sunpatch-view-right,0px) var(--sunpatch-view-bottom,0px) var(--sunpatch-view-left,0px);
@@ -115,13 +119,24 @@
 .sugarworks-immersive .sugarworks-intro {width:min(100%,570px);}
 .sugarworks-immersive .sugarworks-preview {width:min(100%,500px);height:min(42dvh,335px);max-width:100%;}
 .sugar-complete h3:focus {outline:none;}
+@media (orientation:portrait) {
+ .sugarworks-immersive .sugar-sand {display:flex;flex-direction:column;}
+ .sugarworks-immersive .sugar-sand > header,
+ .sugarworks-immersive .sugar-sand > .controls {flex:none;}
+ .sugarworks-immersive .sugar-sand > .stage {
+  flex:0 1 auto;
+  block-size:calc((var(--sunpatch-view-width,100vw) - 30px - env(safe-area-inset-left) - env(safe-area-inset-right)) / var(--stage-aspect) + 87px);
+  margin-block-start:auto;
+ }
+ .sugarworks-immersive .sugar-sand > .controls {align-self:center;margin-block-end:auto;}
+}
 @media (orientation:landscape) {
  .sugarworks-immersive .sugar-sand {
   grid-template:"header header" auto "stage controls" minmax(0,1fr) /
     minmax(0,1fr) minmax(270px,28vw);
  }
- .sugarworks-immersive .sugar-sand > .controls {align-content:center;}
- .sugarworks-immersive .sugar-sand .queue[data-columns] {--queue-step:clamp(42px,8dvh,68px);}
+ .sugarworks-immersive .sugar-sand > .controls {align-self:center;padding-block-end:clamp(0px,4dvh,28px);}
+ .sugarworks-immersive .sugar-sand .queue[data-columns] {--queue-step:clamp(42px,7dvh,57px);}
 }
 @media (max-width:420px) {
  .sugarworks-playing .sugar-sand > header h1 {font-size:1rem;}

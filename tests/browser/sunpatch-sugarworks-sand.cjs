@@ -27,7 +27,7 @@ async function check() {
     const rest = () => page.waitForFunction(() => document.querySelector(".sugar-sand").dataset.state !== "running");
     const screenshot = name => shots && page.screenshot({ path: shots + "/" + engine + "-" + name + ".png" });
     const fit = async () => assert.deepEqual(await page.evaluate(() => {
-      const selectors = ["canvas", "#belt", "#queue", "#total", "#status", "#undo", "#restart",
+      const selectors = ["canvas", "#belt", "#queue", "#total", "#undo", "#restart",
         ...Array.from(document.querySelectorAll("#queue button:not([hidden])"), button => '[data-bin="' + button.dataset.bin + '"]')];
       const overflow = [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight];
       const clipped = selectors.filter(selector => {

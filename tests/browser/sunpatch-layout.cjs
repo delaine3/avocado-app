@@ -1142,6 +1142,53 @@ async function sugarworksJourney(page,name,width,height){
   },immersive);
   assert.deepEqual(result,{overflow:0,clipped:[]});
  }
+ async function visualPolish(immersive=false){
+  const canvas=board.locator("canvas");
+  await fits(immersive);
+  await canvas.evaluate(node=>new Promise(requestAnimationFrame));
+  const layout=await canvas.evaluate(node=>{
+   const style=getComputedStyle(node),rect=node.getBoundingClientRect();
+   const displayWidth=rect.width-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth);
+   const displayHeight=rect.height-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth);
+   const panel=node.closest(".sugar-sand"),queue=panel.querySelector("#queue");
+   const guide=panel.querySelector("#status");
+   const {width,left,right}=queue.getBoundingClientRect(), enclosing=panel.getBoundingClientRect();
+   const newStrip=panel.querySelector("#slots");
+   const samples=node.getContext("2d").getImageData(0,0,node.width,node.height).data;
+   const colors=new Set(["33,27,48"]);
+   for(const entry of window.SunpatchSandSession.levelFor(window.SunpatchSandSession.create()).palette.slice(1)){
+    const rgb=entry[1].slice(1).match(/../g).map(hex=>parseInt(hex,16));
+    for(let shade=-9;shade<=12;shade+=3)colors.add(rgb.map(value=>Math.max(0,Math.min(255,value+shade))).join(","));
+   }
+   let blended=0,empty=0;
+   const stride=Math.max(1,Math.floor(node.width*node.height/12000));
+   for(let pixel=0;pixel<node.width*node.height;pixel+=stride){
+    const index=pixel*4,value=[samples[index],samples[index+1],samples[index+2]].join(",");
+    if(!colors.has(value))blended++;
+    if(value==="33,27,48")empty++;
+   }
+   return {dpr:devicePixelRatio,scaleX:node.width/displayWidth,scaleY:node.height/displayHeight,
+    smoothing:node.getContext("2d").imageSmoothingEnabled,blended,empty,width,
+    left:left-enclosing.left,right:enclosing.right-right,
+    center:Math.abs((enclosing.left+enclosing.right-left-right)/2),
+    quiet:guide.hidden&&!panel.querySelector(".readout"),
+    slots:newStrip.textContent,labels:Array.from(panel.querySelectorAll(".bin"),bin=>bin.textContent.trim()),
+    color:getComputedStyle(queue.querySelector(".bin-color")).backgroundColor};
+  });
+  assert.equal(layout.dpr,2);
+  assert.ok(layout.scaleX>=1.95&&layout.scaleX<=2.01,JSON.stringify(layout));
+  assert.ok(layout.scaleY>=1.95&&layout.scaleY<=2.01,JSON.stringify(layout));
+  assert.equal(layout.smoothing,false);
+  assert.equal(layout.blended,0);
+  assert.ok(layout.width<=560.5&&layout.left>=16&&layout.right>=16,JSON.stringify(layout));
+  if(!immersive||height>width)assert.ok(layout.center<2,JSON.stringify(layout));
+  assert.ok(layout.quiet);
+  assert.match(layout.slots,/Belt [0-5]\/5/);
+  assert.ok(layout.labels.every(label=>!label));
+  assert.notEqual(layout.color,"rgba(0, 0, 0, 0)");
+  assert.match(await board.locator('[data-bin="1"]').getAttribute("aria-label"),/Yellow container/);
+  return layout.empty;
+ }
  const initial=await read();
  await enterFromMap();
  await room.locator("[data-sand-destination]").selectOption("pantry");
@@ -1150,6 +1197,8 @@ async function sugarworksJourney(page,name,width,height){
  assert.ok(await room.locator("#farmWallet").isVisible());
  assert.ok(await room.locator(".sunpatch-shift-strip").isVisible());
  const normalWidth=(await board.locator("canvas").boundingBox()).width;
+ const initialEmpty=await visualPolish();
+ await screenshot(page,`${name}-sugarworks-sharp-normal-${width}x${height}`);
  await page.evaluate(()=>{window.sugarCanvas=document.querySelector(".production-room .sugar-sand canvas");});
  assert.ok(await board.locator('[data-bin="6"]').isDisabled());
  const started=await read();
@@ -1157,16 +1206,21 @@ async function sugarworksJourney(page,name,width,height){
  assert.equal(started.gold,initial.gold-initial.quote.price);
  await select(0);
  assert.equal(await board.locator('[data-bin="6"]').getAttribute("data-front"),"true");
+ await settled();
+ assert.ok(await visualPolish()>initialEmpty);
+ await screenshot(page,`${name}-sugarworks-sharp-normal-partial-${width}x${height}`);
  await full.tap();
  assert.equal(await page.evaluate(()=>window.sugarCanvas===document.querySelector(".production-room .sugar-sand canvas")),true);
  assert.ok(!await sandTab.isVisible());
+ assert.equal(await page.locator("#stage").evaluate(node=>getComputedStyle(node).visibility),"hidden");
  assert.ok(!await room.locator("#farmWallet").isVisible());
  assert.ok((await board.locator("canvas").boundingBox()).width>normalWidth*1.35);
- await fits(true);
+ await visualPolish(true);
  await screenshot(page,`${name}-sugarworks-immersive-${width}x${height}`);
  await select(2);
  await exit.tap();
  assert.ok(await sandTab.isVisible());
+ assert.equal(await page.locator("#stage").evaluate(node=>getComputedStyle(node).visibility),"visible");
  assert.equal(await page.evaluate(()=>document.fullscreenElement),null);
  const stock=room.getByRole("button",{name:"Stock & transfers"});
  await stock.tap();
@@ -1188,10 +1242,26 @@ async function sugarworksJourney(page,name,width,height){
  assert.equal((await read()).cane,started.cane);
  assert.equal((await read()).gold,started.gold);
  await full.tap();
+ await visualPolish(true);
+ await page.evaluate(()=>{
+  let previous=null,frame;
+  const intervals=[];
+  function measure(now){
+   const active=document.querySelector(".production-room .sugar-sand")?.dataset.state==="running";
+   if(active&&previous!==null)intervals.push(now-previous);
+   previous=active?now:null;
+   frame=requestAnimationFrame(measure);
+  }
+  frame=requestAnimationFrame(measure);
+  window.sugarFrameTimes=()=>{cancelAnimationFrame(frame);return intervals;};
+ });
  for(const id of route){
   await select(id);
   await settled();
  }
+ const intervals=await page.evaluate(()=>window.sugarFrameTimes());
+ const average=1000*intervals.length/intervals.reduce((sum,time)=>sum+time,0);
+ console.log(name,width+"x"+height,"2x board averaged",average.toFixed(1),"FPS across",intervals.length,"active frame intervals");
  const complete=room.locator(".sugar-complete"),next=room.getByRole("button",{name:"Next level"});
  await complete.getByRole("heading",{name:"Crescent Moon complete!"}).waitFor();
  assert.ok(await next.isDisabled());
@@ -1347,7 +1417,7 @@ async function developmentJourney(page,name,width,height){
 }
 
 async function run(browser, name) {
-  const context=await browser.newContext({hasTouch:true,reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
+  const context=await browser.newContext({hasTouch:true,...(process.env.SUNPATCH_SUGARWORKS&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
   const bakeryFault=process.env.SUNPATCH_BAKERY_FALLBACK,missing=new Set();
   if(bakeryFault)await context.route("**/sprites/bakery-approved/**",route=>{
