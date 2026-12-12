@@ -219,7 +219,7 @@ function normalize(raw){
  const progress=state.sandProgress;
  const puzzle=raw.grainPuzzle;
  if(puzzle&&["flour","cornmeal"].includes(puzzle.product)&&Number.isSafeInteger(puzzle.count)&&puzzle.count>0&&puzzle.count<=7&&Number.isSafeInteger(puzzle.seed)&&puzzle.seed>0){
-  state.grainPuzzle={product:puzzle.product,count:puzzle.count,seed:puzzle.seed,destination:puzzle.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(puzzle.grade)?puzzle.grade:"standard",filled:[...new Set((Array.isArray(puzzle.filled)?puzzle.filled:[]).filter(i=>Number.isInteger(i)&&i>=0&&i<36))]};
+  state.grainPuzzle=restoreGrainPuzzle(puzzle);
  }
  progress.completed=integer(savedSand?.completed,0,1e9,0);
  progress.destination=savedSand?.destination==="pantry"?"pantry":"split";
@@ -742,7 +742,7 @@ function runFactory(farm,building,interactive=false,destination="split",handmade
  }
  return result;
 }
-function grainPattern(seed){
+function legacyGrainPattern(seed){
  const patterns=[
   (x,y)=>Math.abs(x-2.5)+Math.abs(y-2.5)<2?3:(x+y)%2?1:0,
   (x,y)=>x===y||x+y===5?3:(x===0||x===5||y===0||y===5)?0:2,
@@ -751,6 +751,44 @@ function grainPattern(seed){
  ];
  return Array.from({length:36},(_,i)=>patterns[seed%patterns.length](i%6,Math.floor(i/6)));
 }
+// Original pixel art; every jewel on the board or shelf corresponds to exactly one target cell.
+const GRAIN_ART=[
+ ["00011000","00122100","01222210","12233221","12233221","01222210","00122100","00011000"],
+ ["00400400","04444440","44455444","44555544","04455440","00444400","00044000","00000000"],
+ ["00044000","00422400","04422440","44233244","44233244","04422440","00422400","00044000"],
+ ["00010000","00121000","01122100","11222210","03343300","33454330","03343300","00030000"],
+ ["00000000","00500500","05555550","55322355","05322350","00555500","00055000","00000000"],
+ ["00011000","00211200","02211220","22233222","02233220","00444400","00455400","00044000"]
+];
+function grainPattern(seed,size=8){
+ if(size===6)return legacyGrainPattern(seed);
+ return GRAIN_ART[seed%GRAIN_ART.length].join("").split("").map(n=>(Number(n)+Math.floor(seed/GRAIN_ART.length))%6);
+}
+function grainTarget(puzzle){return grainPattern(puzzle.seed,puzzle.size||8);}
+function grainShuffle(target,seed,fixed=[]){
+ const board=target.slice(),locked=new Set(fixed),indices=target.map((_,i)=>i).filter(i=>!locked.has(i));
+ let rng=seed>>>0;
+ for(let i=indices.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[indices[i]],board[indices[j]]]=[board[indices[j]],board[indices[i]]];}
+ return board;
+}
+function grainProgress(puzzle){
+ const target=grainTarget(puzzle),colors=[...new Set(target)];
+ const completed=colors.filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c)).length;
+ return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:6+2*completed};
+}
+function restoreGrainPuzzle(raw){
+ const size=raw.size===8?8:6,target=grainPattern(raw.seed,size);
+ const base={product:raw.product,count:raw.count,seed:raw.seed,size,destination:raw.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(raw.grade)?raw.grade:"standard"};
+ const validGem=n=>Number.isInteger(n)&&n>=0&&n<6;
+ if(Array.isArray(raw.board)&&raw.board.length===target.length&&raw.board.every(n=>n===-1||validGem(n))&&Array.isArray(raw.shelf)&&raw.shelf.every(validGem)){
+  const candidate={...base,board:raw.board.slice(),shelf:raw.shelf.slice()};
+  const all=[...candidate.board.filter(n=>n!==-1),...candidate.shelf];
+  if(all.length===target.length&&[0,1,2,3,4,5].every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
+ }
+ // Keep paid legacy batches and their completed cells; convert remaining tiles into movable jewels.
+ const fixed=Array.isArray(raw.filled)?raw.filled.filter(i=>Number.isInteger(i)&&i>=0&&i<target.length):[];
+ return {...base,board:grainShuffle(target,raw.seed,fixed),shelf:[]};
+}
 function startGrainPuzzle(farm,product,destination="split",handmade=false){
  if(farm.bakery.grainPuzzle)return fail("Finish the current grain artwork first.");
  if(!FACILITIES.mill.products.includes(product))return fail("Choose flour or cornmeal.");
@@ -758,21 +796,60 @@ function startGrainPuzzle(farm,product,destination="split",handmade=false){
  if(!result.ok)return result;
  const job=result.job,site=farm.bakery.factories.mill;
  site.jobs=site.jobs.filter(row=>row!==job);
- farm.bakery.grainPuzzle={product,count:job.count,seed:job.id,destination:job.destination,grade:job.grade||"standard",filled:[]};
- return {ok:true,message:"Grain loaded. Match the symbols to mill your batch."};
-}
-function grainCell(farm,index,color){
- const puzzle=farm.bakery.grainPuzzle;
- if(!puzzle||!Number.isInteger(index)||index<0||index>=36)return fail("Choose a grain cell.");
- if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
- if(puzzle.filled.includes(index))return fail("Already filled.");
- if(grainPattern(puzzle.seed)[index]!==color)return fail("Choose the matching grain color.");
- puzzle.filled.push(index);
+ farm.bakery.grainPuzzle=restoreGrainPuzzle({product,count:job.count,seed:job.id,size:8,destination:job.destination,grade:job.grade||"standard"});
  return {ok:true,message:""};
+}
+function grainCluster(puzzle,index,accept){
+ const size=puzzle.size||8,n=size*size;
+ if(!Number.isInteger(index)||index<0||index>=n||!accept(index))return [];
+ const found=[index],seen=new Set(found);
+ for(let k=0;k<found.length;k++){
+  const i=found[k],x=i%size,y=Math.floor(i/size);
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const nx=x+dx,ny=y+dy,j=ny*size+nx;
+   if(nx>=0&&nx<size&&ny>=0&&ny<size&&!seen.has(j)&&accept(j)){seen.add(j);found.push(j);}
+  }
+ }
+ return found;
+}
+function grainSelection(puzzle,source,index,single=false){
+ if(!puzzle||!Number.isInteger(index)||index<0)return null;
+ const target=grainTarget(puzzle);
+ if(source==="board"){
+  const color=puzzle.board[index];
+  if(color===undefined||color===-1||color===target[index])return null;
+  return {source,color,indices:single?[index]:grainCluster(puzzle,index,i=>puzzle.board[i]===color&&target[i]!==color)};
+ }
+ if(source==="shelf"){
+  const color=puzzle.shelf[index];if(color===undefined)return null;
+  return {source,color,indices:single?[index]:puzzle.shelf.map((v,i)=>v===color?i:-1).filter(i=>i!==-1)};
+ }
+ return null;
+}
+function moveGrainJewels(farm,source,index,destination,at,single=false){
+ const puzzle=farm.bakery.grainPuzzle,selection=grainSelection(puzzle,source,index,single);
+ if(!selection)return fail("Select an unsorted jewel.");
+ if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
+ const target=grainTarget(puzzle),{color,indices}=selection;
+ let count=0;
+ if(destination==="shelf"&&source==="board"){
+  count=Math.min(indices.length,grainProgress(puzzle).capacity-puzzle.shelf.length);
+  if(!count)return fail("Shelf full. Place jewels into matching empty cells.");
+  for(const i of indices.slice(0,count)){puzzle.board[i]=-1;puzzle.shelf.push(color);}
+ }else if(destination==="board"){
+  const cells=grainCluster(puzzle,at,i=>puzzle.board[i]===-1&&target[i]===color);
+  count=Math.min(indices.length,cells.length);
+  if(!count)return fail("Find empty spaces of the same color.");
+  const moved=indices.slice(0,count);
+  if(source==="board")for(const i of moved)puzzle.board[i]=-1;
+  else {const remove=new Set(moved);puzzle.shelf=puzzle.shelf.filter((_,i)=>!remove.has(i));}
+  for(const i of cells.slice(0,count))puzzle.board[i]=color;
+ }else return fail("Choose the board or shelf.");
+ return {ok:true,count,message:""};
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
- if(!puzzle||puzzle.filled.length!==36)return fail("Complete the artwork first.");
+ if(!puzzle||grainProgress(puzzle).matched!==grainProgress(puzzle).total||puzzle.shelf.length)return fail("Complete the artwork first.");
  const room=production.outputRooms(farm,puzzle.product,"pantry",false);
  if(room.storage+room.market<puzzle.count)return fail("Make room in the pantry or market before collecting.");
  if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
@@ -1587,7 +1664,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,grainPattern,startGrainPuzzle,grainCell,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,grainPattern,grainTarget,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
