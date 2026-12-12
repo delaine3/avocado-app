@@ -1471,7 +1471,8 @@ function create(rules){
     .slice(-1000).map(entry=>({identity:entry.identity.slice(0,80),subject:entry.subject.slice(0,100),level:bound(entry.level,1000),day:bound(entry.day,1e8)}));
    for(const [key,request] of Object.entries(development.pending||{}))
     if(workerAt(farm,key)?.hired&&["practice","course","topic","product","crossProduct"].includes(request?.kind)&&typeof request.id==="string")
-     state.workforce.development.pending[key]={kind:request.kind,id:request.id.slice(0,40),expires:bound(request.expires,1e8)};
+     state.workforce.development.pending[key]={kind:request.kind,id:request.id.slice(0,40),expires:bound(request.expires,1e8),
+      ...(Number.isInteger(request.level)?{level:bound(request.level,3)}:{}),...(typeof request.identity==="string"?{identity:request.identity.slice(0,80)}:{})};
   }
   const daily=raw?.workforce?.daily;
   const record=(source,valid)=>Object.fromEntries(Object.entries(source||{}).slice(0,200)
@@ -2309,7 +2310,10 @@ function create(rules){
   if(target.startsWith("reserve:")&&schedule(farm,target)==="standard")workforce.people[target].schedule="pool";
   if(!target.startsWith("reserve:")&&workforce.people[target].schedule==="pool")workforce.people[target].schedule="standard";
   delete workforce.people[key];
-  for(const ledger of [workforce.activity,farm.operations.staff,farm.business.courses,farm.business.exposure]){
+  const previousCourse=farm.business.courses[key];
+   if(previousCourse){previousCourse.subject??=rules.business.courseSubject(key);previousCourse.completed=rules.business.coursePortfolio(farm,key);}
+   delete workforce.development.pending[key];
+   for(const ledger of [workforce.activity,farm.operations.staff,farm.business.courses,farm.business.exposure]){
    if(ledger[key]){ledger[target]=ledger[key];delete ledger[key];}
   }
   for(const report of farm.business.reports)if(report.worker===key)report.worker=target;
@@ -2414,7 +2418,16 @@ function create(rules){
   spend(farm,quote.price,{category:"training",label:root.SunpatchBakery.qualificationName(id)+" cross-training"});
   return success("Cross-training started.");
  }
- function progressDevelopment(farm,rows=roster(farm)){
+ function matchingRequestOption(farm,row,request,includeScheduled=false){
+   if(!row?.worker.hired||request.identity&&request.identity!==person(farm,row.key).identity)return null;
+   return developmentOptions(farm,row,includeScheduled).find(option=>option.kind===request.kind&&option.id===request.id&&(request.level===undefined||request.level===option.level));
+  }
+  function requestAlreadyStudying(farm,key,request){
+   const record=person(farm,key),stats=farm.operations.staff[key],course=farm.business.courses[key];
+   return request.kind==="practice"?stats?.trainingUntil>farm.dayClock:request.kind==="course"?course?.until>farm.dayClock:
+    record.skill===request.id&&record.skillUntil>farm.dayClock;
+  }
+  function progressDevelopment(farm,rows=roster(farm)){
   const store=farm.operations.workforce.development,day=rules.dayNumber(farm.dayClock);
   const newDay=store.checked!==day;
   if(newDay){
@@ -2437,8 +2450,17 @@ function create(rules){
   store.history??=[];
   const attempt=Math.floor(farm.dayClock*24/rules.WORKER_DAY_MS);
   const today=store.history.filter(entry=>entry.day===day);
-  if(today.length>=10||store.attempt===attempt)return newDay;
-  store.attempt=attempt;
+  if(store.attempt===attempt)return newDay;
+   store.attempt=attempt;
+   let cleaned=false;
+   const byKey=new Map(rows.map(row=>[row.key,row]));
+   for(const [key,request] of Object.entries(store.pending)){
+    const row=byKey.get(key);
+    if(request.expires<day||requestAlreadyStudying(farm,key,request)||!matchingRequestOption(farm,row,request,true)){
+     delete store.pending[key];cleaned=true;
+    }
+   }
+   if(today.length>=10)return newDay||cleaned;
   store.history=store.history.filter(entry=>entry.day>=day-29);
   const recent=new Set(store.history.map(entry=>JSON.stringify([entry.identity,entry.subject,entry.level])));
   const subjects=new Set(today.map(entry=>entry.subject));
@@ -2466,7 +2488,7 @@ function create(rules){
    if(index<0)index=0;
    const {row,identity,options}=pool.splice(index,1)[0];
    const pick=options.find(option=>!subjects.has(option.name))||options[0];
-   store.pending[row.key]={kind:pick.kind,id:pick.id,expires:day+9};
+   store.pending[row.key]={kind:pick.kind,id:pick.id,level:pick.level,identity:person(farm,row.key).identity,expires:day+9};
    store.history.push({identity,subject:pick.name,level:pick.level,day});
    subjects.add(pick.name);
    added++;store.next=day+1;
@@ -2496,7 +2518,7 @@ function create(rules){
    }
    const develop=farm.operations.workforce.development.pending[key];
    if(develop?.expires>=day){
-    const option=developmentOptions(farm,row).find(item=>item.kind===develop.kind&&item.id===develop.id);
+    const option=matchingRequestOption(farm,row,develop);
     if(option)push("develop","Training request",option.name+" L"+option.level+" → L"+(option.level+1)+". "+option.impact,option);
    }
    const business=department(key),load=stats.busyDay===day?stats.busyToday||0:0;
@@ -2650,7 +2672,9 @@ function create(rules){
   delete farm.operations.staff[key];
   rules.neighborhood.unenroll(farm,person(farm,key).identity);
   delete farm.operations.workforce.people[key];
-  for(const cover of Object.values(farm.operations.workforce.extra[key]||{}))rules.neighborhood.unenroll(farm,cover.identity);
+   delete farm.operations.workforce.development.pending[key];
+   delete farm.operations.workforce.development.transfers[key];
+   for(const cover of Object.values(farm.operations.workforce.extra[key]||{}))rules.neighborhood.unenroll(farm,cover.identity);
   delete farm.operations.workforce.extra[key];
   delete farm.operations.workforce.personal[key];
   delete farm.operations.workforce.activity[key];
@@ -2757,7 +2781,9 @@ function create(rules){
    stats.trained=stats.trainingTarget;stats.trainingUntil=0;delete stats.trainingTarget;changed=true;
   }
   for(const course of Object.values(farm.business.courses))if(course.target&&course.until<=now){
-   course.level=course.target;course.until=0;delete course.target;changed=true;
+   course.level=course.target;course.until=0;
+    if(course.subject)(course.completed??={})[course.subject]=course.level;
+    delete course.target;changed=true;
   }
   return changed;
  }

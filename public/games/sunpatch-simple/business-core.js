@@ -72,7 +72,11 @@ function create(rules){
    if(course){
     const until=number(course.until,1e12),level=number(course.level,2),target=number(course.target,2)||level;
     const pending=until>farm.dayClock&&target>0;
-    state.courses[key]={level:pending?Math.min(level,target-1):target,until:pending?until:0,...(pending?{target}:{})};
+    const subject=typeof course.subject==="string"&&course.subject.length<=80?course.subject:courseSubject(key);
+     const completed=Object.fromEntries(Object.entries(course.completed||{}).filter(([name,value])=>Object.hasOwn(courseCatalogue(),name)&&Number.isInteger(value)&&value>0&&value<=2));
+     const earned=pending?Math.min(level,target-1):target;
+     if(earned)completed[subject]=Math.max(completed[subject]||0,earned);
+     state.courses[key]={subject,completed,level:earned,until:pending?until:0,...(pending?{target}:{})};
    }
   }
   for(const key of [...workers,"driver"]){
@@ -360,13 +364,22 @@ function create(rules){
   if(group==="bakery")return role.endsWith("Operator")?"processor":{baker:"baker",counter:"counter",processor:"processor",dairy:"dairy",dairyHand:"dairy",coop:"coop",coopHand:"coop"}[role];
   return group==="relief"?"field":group;
  }
+ function courseSubject(key){return TYPES[profile(key)]?.course||"Equipment handling";}
+ function courseCatalogue(){return Object.fromEntries([...new Set(Object.values(TYPES).map(type=>type.course))].map(name=>[name,true]));}
+ function coursePortfolio(farm,key){
+  const course=farm.business.courses[key];
+  if(!course)return {};
+  const subject=course.subject||courseSubject(key);
+  return {...course.completed,...(course.level?{[subject]:Math.max(course.completed?.[subject]||0,course.level)}:{})};
+ }
  function metrics(farm,key,extra=0,practice=0,ownPromotion,preview){
   const own=ownPromotion!==undefined||Boolean(preview);
   const cover=own?null:ops().extraStaff(farm,key),borrowed=own?null:ops().coverIdentity(farm,key);
   const identity=borrowed||key,person=preview?.record||ops().person(farm,identity);
   const relief=cover&&!borrowed||preview?.shift!==undefined;
   const type=profile(key),course=relief?null:farm.business.courses[identity],staff=relief?null:farm.operations.staff[identity];
-  const level=Math.min(2,(course?.level||0)+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(relief?0:person.experience||0)>=12;
+  const subject=courseSubject(key),earned=course?(coursePortfolio(farm,identity)[subject]||0):0;
+   const level=Math.min(2,earned+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(relief?0:person.experience||0)>=12;
   const promotion=ownPromotion??(relief?0:person.promotion||0);
   const wellbeing=relief?{speed:1,risk:0}:ops().wellbeing(farm,identity);
   const prof=topic=>(own?person.levels?.[topic]||0:ops().proficiency(farm,key,topic))+Number(preview?.topic===topic);
@@ -400,7 +413,7 @@ function create(rules){
   const info=courseInfo(farm,key,row.spec.dailyWage);
   const blocked=ops().costFailure(farm,info.cost,courseBlockers(farm,row,info));
   if(blocked)return blocked;
-  farm.business.courses[key]={level:info.current.level,target:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
+  farm.business.courses[key]={subject:courseSubject(key),completed:coursePortfolio(farm,key),level:info.current.level,target:info.next.level,until:Math.floor(farm.dayClock)+info.duration};
   expense(farm,info.cost,"training",info.next.course);
   return ok(info.next.course+" training started.");
  }
@@ -534,7 +547,7 @@ function create(rules){
   return ok("Claim paid.");
  }
  return {normalize,score,overdue,premium,alertInfo,nextAlert,acknowledge,canSuspend,suspend,purchase,supplierQuote,collateral,financeQuote,borrow,payLoan,restructure,
-  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,policyPayout,accidentExposure,recordEstateRisk,tickDay,metrics,courseInfo,courseBlockers,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
+  saleQuote,sellAsset,enroll,cancelPolicy,covered,policyBlockers,policyCost,policyPayout,accidentExposure,recordEstateRisk,tickDay,metrics,courseSubject,coursePortfolio,courseInfo,courseBlockers,train,recordTask,incidentQuote,nextIncident,seeIncident,resolve,claim,
   version,POLICIES,role:profile};
 }
 const api={create,initial,version};

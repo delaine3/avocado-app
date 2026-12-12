@@ -67,7 +67,7 @@ test("training requests can ask for practice, professional, or role development 
   if(request.value.cross.some(role=>role.key==="market"))kinds.add("cross");
   assert.ok(ops.decideRequest(farm,request.code,"decline").ok);
   assert.ok(!ops.requests(farm).some(item=>item.code===request.code));
-  assert.ok(farm.operations.workforce.inbox[request.code]>date+10);
+  assert.equal(farm.operations.workforce.inbox[request.code],date+2);
  }
  // Fill the available Market post to verify that requests choose broader skills and courses as well.
  const farm=estate();assert.ok(market.hire(farm).ok);assert.ok(bakery.hireStaff(farm,"counter").ok);
@@ -309,3 +309,22 @@ test("household service and occupancy reads refresh after a resident moves",()=>
  assert.equal(read().used,before.used+1);
  assert.equal(lane.vacancies(farm,"cottage"),0);
 });
+
+ test("Academy request is retired when the same qualification is started directly",()=>{
+  let farm=estate();const key="bakery:counter";
+  assert.ok(bakery.hireStaff(farm,"counter").ok);
+  farm.operations.staff[key].shifts=10;
+  const store=farm.operations.workforce.development;
+  store.pending[key]={kind:"topic",id:"customers",level:0,identity:ops.person(farm,key).identity,expires:9};
+  assert.ok(ops.startDevelopment(farm,key,"topic","customers").ok);
+  ops.progressDevelopment(farm);
+  assert.equal(store.pending[key],undefined);
+ });
+ test("Professional course portfolio survives a save and does not grant unrelated course credit",()=>{
+  let farm=estate();const key="bakery:counter";
+  assert.ok(bakery.hireStaff(farm,"counter").ok);
+  farm.business.courses[key]={subject:"Crop handling",completed:{"Crop handling":2},level:2,until:0};
+  farm=reload(farm);
+  assert.equal(business.coursePortfolio(farm,key)["Crop handling"],2);
+  assert.equal(business.metrics(farm,key).level,0);
+ });
