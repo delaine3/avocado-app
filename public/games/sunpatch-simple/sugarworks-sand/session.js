@@ -3,21 +3,37 @@
 const common = typeof module === "object" && module.exports;
 const { SandPuzzle } = common ? require("./sand.js") : root.SunpatchSandPhysics;
 const source = common ? require("./crescent-moon.js") : root.SunpatchCrescentMoon;
-const cells = new Uint8Array(source.width * source.height);
-let offset = 0;
-for (const run of source.runs.split(".")) {
-  const count = parseInt(run.slice(0, -1), 36);
-  cells.fill(Number(run.at(-1)), offset, offset + count);
-  offset += count;
-}
-if (offset !== cells.length) throw new Error("Artwork data is incomplete.");
-const level = { ...source, cells };
-const FORMAT = "crescent-falling-1";
-const MAX_TICK = cells.length * 2;
-const active = new WeakMap();
+const catalog = common ? require("./levels.js") : root.SunpatchSandLevels;
+const LEGACY = "crescent-falling-1";
+const FORMAT = "sugar-falling-2";
+const active = new WeakMap(), decoded = new Map();
+const first = catalog[0].id;
+const records = new Map(catalog.map(item => [item.id, item]));
+const artwork = id => records.get(id);
+const upcoming = completed => catalog[completed % catalog.length];
 
-function create(retries = 0) {
-  return { format: FORMAT, tick: 0, moves: [], retries };
+function levelFor(run) {
+  const legacy = run.format === LEGACY;
+  const key = legacy ? LEGACY : run.level;
+  if (decoded.has(key)) return decoded.get(key);
+  const item = legacy ? { ...source, id: first, name: catalog[0].name } : records.get(key);
+  if (!item) return null;
+  const data = item.id === first ? { ...source, ...item } : item;
+  const cells = new Uint8Array(data.width * data.height);
+  let offset = 0;
+  for (const run of data.runs.split(".")) {
+    const count = parseInt(run.slice(0, -1), 36);
+    cells.fill(Number(run.at(-1)), offset, offset + count);
+    offset += count;
+  }
+  if (offset !== cells.length) throw new Error("Artwork data is incomplete.");
+  const level = { ...data, cells };
+  decoded.set(key, level);
+  return level;
+}
+
+function create(retries = 0, level = first) {
+  return { format: FORMAT, level, tick: 0, moves: [], retries };
 }
 
 function advanceTo(puzzle, tick) {
@@ -26,7 +42,7 @@ function advanceTo(puzzle, tick) {
 }
 
 function replay(run) {
-  const puzzle = new SandPuzzle(level);
+  const puzzle = new SandPuzzle(levelFor(run));
   for (const [id, tick] of run.moves) {
     if (!advanceTo(puzzle, tick) || !puzzle.activate(id)) return null;
   }
@@ -34,7 +50,9 @@ function replay(run) {
 }
 
 function normalize(raw) {
-  if (raw?.format !== FORMAT || !Number.isInteger(raw.tick) || raw.tick < 0 || raw.tick > MAX_TICK ||
+  if (!raw || (raw.format !== FORMAT && raw.format !== LEGACY)) return null;
+  const level = levelFor(raw);
+  if (!level || !Number.isInteger(raw.tick) || raw.tick < 0 || raw.tick > level.cells.length * 2 ||
       !Array.isArray(raw.moves) || raw.moves.length > level.containers.length) return null;
   const moves = [];
   let previous = 0;
@@ -46,7 +64,9 @@ function normalize(raw) {
     moves.push([id, tick]);
     previous = tick;
   }
-  const run = { ...create(Number.isSafeInteger(raw.retries) ? Math.max(0, raw.retries) : 0), tick: raw.tick, moves };
+  const retries = Number.isSafeInteger(raw.retries) ? Math.max(0, raw.retries) : 0;
+  const run = raw.format === LEGACY ? { format: LEGACY, tick: raw.tick, moves, retries } :
+    { ...create(retries, raw.level), tick: raw.tick, moves };
   const puzzle = replay(run);
   if (!puzzle) return null;
   active.set(run, puzzle);
@@ -88,7 +108,7 @@ function step(run) {
   return changed;
 }
 
-const api = { FORMAT, level, create, normalize, engine, decide, step };
+const api = { FORMAT, LEGACY, catalog, artwork, upcoming, levelFor, create, normalize, engine, decide, step };
 if (common) module.exports = api;
 else root.SunpatchSandSession = api;
 })(globalThis);

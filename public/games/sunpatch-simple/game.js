@@ -284,6 +284,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
+ onFinance:()=>operationsUI.open("finance"),
  onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
 });
 const notices=window.SunpatchBusinessUI.mount({

@@ -30,3 +30,103 @@
  .sugarworks-playing .sugar-sand {--sand-chrome:80px;}
  .sugarworks-intro {gap:4px;padding:7px;}
 }
+
+.sugarworks-table {position:relative;}
+.sugar-immersive-toggle {
+ position:absolute;z-index:3;inset-block-start:6px;inset-inline-end:8px;
+ min-height:44px;padding-inline:12px;
+}
+.sugar-sand .sugar-immersive-toggle {position:static;}
+.sugarworks-playing .sugar-immersive-toggle[aria-pressed="false"] {background:#446028;color:#fff8e6;}
+.sugarworks-playing .sugar-sand > header p {display:none;}
+.sugarworks-playing .sugarworks-welcome {padding-block-start:56px;}
+.sugar-completion-result,.sugar-completion-actions {display:grid;gap:7px;justify-items:center;}
+.sugar-completion-actions {grid-auto-flow:column;align-items:center;display:flex;flex-wrap:wrap;justify-content:center;}
+.sugar-completion-actions [data-sand=next]:not(:disabled) {
+ background:#446028;color:#fff8e6;border-color:#31481d;
+}
+.sugar-complete .sugarworks-preview {height:min(32dvh,250px);object-fit:contain;background:#93613b;}
+@media(prefers-reduced-motion:no-preference) {
+ .sugar-complete .sugarworks-preview {animation:sugar-art-complete 450ms ease-out both;}
+ @keyframes sugar-art-complete {
+  from {opacity:.45;transform:translateY(7px) scale(.97);}
+  to {opacity:1;transform:translateY(0) scale(1);}
+ }
+}
+
+.production-room.sugarworks-immersive[open] {
+ position:fixed;
+ inset:var(--sunpatch-view-top,0px) var(--sunpatch-view-right,0px) var(--sunpatch-view-bottom,0px) var(--sunpatch-view-left,0px);
+ margin:0;border:0;border-radius:0;
+ inline-size:var(--sunpatch-view-width,100vw);
+ block-size:var(--sunpatch-view-height,100dvh);
+ max-inline-size:none;max-block-size:none;
+}
+.production-room.sugarworks-immersive > header,
+.sugarworks-immersive .bakery-notice,
+.sugarworks-immersive #sand-result {display:none!important;}
+.production-room.sugarworks-immersive .inventory-scroll {
+ display:flex;flex:1;min-height:0;overflow:clip;
+ padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+}
+.sugarworks-immersive .sugarworks-table,
+.sugarworks-immersive .sugar-workspace {height:100%;min-height:0;}
+.sugarworks-immersive .sugar-sand {
+ width:100%;height:100%;max-width:none;padding:5px 8px 6px;
+ grid-template:"header" auto "stage" minmax(0,1fr) "controls" auto / minmax(0,1fr);
+ gap:4px;
+}
+.sugarworks-immersive .sugar-sand > header {grid-area:header;min-height:46px;}
+.sugarworks-immersive .sugar-sand > header h1 {font-size:clamp(1rem,2.9vw,1.65rem);}
+.sugarworks-immersive .sugar-sand > .controls {grid-area:controls;}
+.sugarworks-immersive .sugar-sand > .stage {
+ grid-area:stage;container-type:size;
+ width:100%;height:auto;min-height:0;
+}
+.sugarworks-immersive .sugar-sand .workshop {
+ --belt-height:clamp(48px,12cqh,83px);
+ --canvas-width:min(calc(100cqw - 12px),calc((100cqh - var(--belt-height) - 4px) * var(--stage-aspect)));
+ position:relative;inset:auto;width:100%;height:100%;transform:none;
+ display:grid;grid-template-rows:calc(var(--canvas-width) / var(--stage-aspect)) var(--belt-height);
+ justify-items:center;align-content:center;
+}
+.sugarworks-immersive .sugar-sand .room-art {
+ inset:50% 0 auto;
+ height:calc(var(--canvas-width) / var(--stage-aspect));
+ transform:translateY(calc(-50% - var(--belt-height) / 2));
+ clip-path:none;
+ background-size:calc(var(--canvas-width) * 3.05) auto;
+ background-position:center calc(var(--canvas-width) * -.28);
+}
+.sugarworks-immersive .sugar-sand .chamber {
+ position:relative;inset:auto;min-height:0;
+ width:var(--canvas-width);height:100%;
+}
+.sugarworks-immersive .sugar-sand .chamber canvas {
+ border:3px solid #9e6737;box-shadow:0 0 0 1px #5a311f;
+}
+.sugarworks-immersive .sugar-sand .conveyor {
+ position:relative;inset:auto;width:var(--canvas-width);height:100%;
+ background-size:100% 100%;
+}
+.sugarworks-immersive .sugar-sand .belt {inset:0 9% 15%;}
+.sugarworks-immersive .sugar-sand .belt .bin img {max-width:105px;}
+.sugarworks-immersive .sugarworks-welcome {min-height:100%;}
+.sugarworks-immersive .sugarworks-intro {width:min(100%,570px);}
+.sugarworks-immersive .sugarworks-preview {width:min(100%,500px);height:min(42dvh,335px);max-width:100%;}
+.sugar-complete h3:focus {outline:none;}
+@media (orientation:landscape) {
+ .sugarworks-immersive .sugar-sand {
+  grid-template:"header header" auto "stage controls" minmax(0,1fr) /
+    minmax(0,1fr) minmax(270px,28vw);
+ }
+ .sugarworks-immersive .sugar-sand > .controls {align-content:center;}
+ .sugarworks-immersive .sugar-sand .queue[data-columns] {--queue-step:clamp(42px,8dvh,68px);}
+}
+@media (max-width:420px) {
+ .sugarworks-playing .sugar-sand > header h1 {font-size:1rem;}
+ .sugarworks-playing .sugar-sand > header .actions {gap:2px;}
+ .sugarworks-playing .sugar-sand > header .actions button {padding-inline:4px;font-size:.76rem;}
+ .sugar-immersive-toggle {font-size:.78rem;padding-inline:6px;}
+
+}
