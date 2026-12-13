@@ -236,9 +236,9 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    const gem=target.cloneNode(true);gem.classList.add("grain-flight");
    Object.assign(gem.style,{position:"fixed",left:from.left+"px",top:from.top+"px",width:from.width+"px",height:from.height+"px"});
    dialog.append(gem);target.style.opacity="0";
-   const delay=Math.min(300,k*12),dx=to.left-from.left,dy=to.top-from.top;
-   const anim=gem.animate([{transform:"translate(0,0) scale(1.08)"},{transform:"translate("+dx*.48+"px,"+(dy*.48-12)+"px) scale(1.12)",offset:.48},{transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+")"}],{duration:240,delay,easing:"cubic-bezier(.25,.7,.35,1)",fill:"both"});
-   anim.finished.catch(()=>{}).finally(()=>{gem.remove();target.style.opacity="";if(target.isConnected)target.animate([{transform:"scale(.82)"},{transform:"scale(1.08)"},{transform:"scale(1)"}],{duration:140,easing:"ease-out"});});
+   const delay=Math.min(520,k*18),dx=to.left-from.left,dy=to.top-from.top;
+   const anim=gem.animate([{transform:"translate(0,0) scale(1.08)"},{transform:"translate("+dx*.48+"px,"+(dy*.48-12)+"px) scale(1.12)",offset:.48},{transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+")"}],{duration:420,delay,easing:"cubic-bezier(.2,.65,.3,1)",fill:"both"});
+   anim.finished.catch(()=>{}).finally(()=>{gem.remove();target.style.opacity="";if(target.isConnected)target.animate([{transform:"scale(.82)"},{transform:"scale(1.08)"},{transform:"scale(1)"}],{duration:240,easing:"ease-out"});});
   }
  }
  function renderGrain(farm){
@@ -272,7 +272,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
     return '<button type="button" class="'+(chosen?'selected ': '')+(color===undefined?'empty':'occupied')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
    }).join("")+'</div>'+
    '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"All matching jewels ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
-   (progress.matched===progress.total?'<div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Tap any misplaced jewel to select its entire color, then a matching socket.')+'</small>')+'</div></div>';
+   (progress.matched===progress.total?'<div class="grain-celebration" role="dialog" aria-label="Artwork complete"><div class="grain-fireworks" aria-hidden="true">'+Array.from({length:48},(_,i)=>'<i style="--angle:'+(i%16*22.5)+'deg;--burst:'+Math.floor(i/16)+';--spark:'+palette[i%palette.length]+'"></i>').join('')+'</div><div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span><span>Super batch: '+(puzzle.count*3)+' Master’s Edition units</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div></div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Tap any misplaced jewel to select its entire color, then a matching socket.')+'</small>')+'</div></div>';
   }
   html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
   if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}
