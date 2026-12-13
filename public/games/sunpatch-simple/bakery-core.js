@@ -790,9 +790,10 @@ function grainShuffle(target,seed,fixed=[]){
  for(let i=indices.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[indices[i]],board[indices[j]]]=[board[indices[j]],board[indices[i]]];}
  return board;
 }
+function grainCompletedColors(puzzle){const target=grainTarget(puzzle);return [...new Set(target)].filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c));}
 function grainProgress(puzzle){
  const target=grainTarget(puzzle),colors=[...new Set(target)];
- const completed=colors.filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c)).length;
+ const completed=grainCompletedColors(puzzle).length;
  return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:(puzzle.size===24?36:6)+2*completed};
 }
 function restoreGrainPuzzle(raw){
@@ -801,12 +802,13 @@ function restoreGrainPuzzle(raw){
  const validGem=n=>Number.isInteger(n)&&n>=0&&n<(size===24?12:6);
  if(Array.isArray(raw.board)&&raw.board.length===target.length&&raw.board.every(n=>n===-1||validGem(n))&&Array.isArray(raw.shelf)&&raw.shelf.every(validGem)){
   const candidate={...base,board:raw.board.slice(),shelf:raw.shelf.slice()};
+  candidate.rewardedColors=Array.isArray(raw.rewardedColors)?[...new Set(raw.rewardedColors.filter(validGem))]:grainCompletedColors(candidate);
   const all=[...candidate.board.filter(n=>n!==-1),...candidate.shelf];
   if(all.length===target.length&&Array.from({length:size===24?12:6},(_,i)=>i).every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
  }
  // Keep paid legacy batches and their completed cells; convert remaining tiles into movable jewels.
  const fixed=Array.isArray(raw.filled)?raw.filled.filter(i=>Number.isInteger(i)&&i>=0&&i<target.length):[];
- return {...base,board:grainShuffle(target,raw.seed,fixed),shelf:[]};
+ const restored={...base,board:grainShuffle(target,raw.seed,fixed),shelf:[]};restored.rewardedColors=grainCompletedColors(restored);return restored;
 }
 function startGrainPuzzle(farm,product,destination="split",handmade=false,art=grainNext(farm)){
  if(!grainUnlocked(farm,art))return fail("Complete the previous artwork to unlock this one.");
@@ -846,6 +848,15 @@ function grainSelection(puzzle,source,index,single=false){
  }
  return null;
 }
+function grainDispatch(farm,puzzle,count,designation){
+ const room=production.outputRooms(farm,puzzle.product,"pantry",false),market=Math.min(count,room.market);
+ const grade=puzzle.grade==="standard"?"premium":puzzle.grade;
+ rules.artisan.put(farm,"market",puzzle.product,designation,grade,market);
+ rules.artisan.put(farm,"holding",puzzle.product,designation,grade,count-market);
+ const award=rules.artisan.complete(farm,"mill");
+ farm.artisan.professions.mill.products+=count;
+ return {count,market,holding:count-market,grade,designation,xp:award.xp};
+}
 function moveGrainJewels(farm,source,index,destination,at,single=false){
  const puzzle=farm.bakery.grainPuzzle,selection=grainSelection(puzzle,source,index,single);
  if(!selection)return fail("Select an unsorted jewel.");
@@ -865,16 +876,19 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
   else {const remove=new Set(moved);puzzle.shelf=puzzle.shelf.filter((_,i)=>!remove.has(i));}
   arrivals=cells.slice(0,count);for(const i of arrivals)puzzle.board[i]=color;
  }else return fail("Choose the board or shelf.");
- return {ok:true,count,message:"",grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals}};
+ const paid=puzzle.rewardedColors??=[],rewards=[];
+ for(const c of grainCompletedColors(puzzle))if(!paid.includes(c)){
+  paid.push(c);rewards.push(grainDispatch(farm,puzzle,puzzle.count,"signature"));
+ }
+ const message=rewards.length?"Color complete! "+rewards.reduce((n,r)=>n+r.market,0)+" premium units sent to market"+(rewards.some(r=>r.holding)?" · Overflow in delivery bay":"")+" · +"+rewards.reduce((n,r)=>n+r.xp,0)+" XP":"";
+ return {ok:true,count,message,rewards,grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals}};
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
  if(!puzzle||grainProgress(puzzle).matched!==grainProgress(puzzle).total||puzzle.shelf.length)return fail("Complete the artwork first.");
- const room=production.outputRooms(farm,puzzle.product,"pantry",false);
- if(room.storage+room.market<puzzle.count)return fail("Make room in the pantry or market before collecting.");
  if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
- const grade=puzzle.grade==="standard"?"premium":puzzle.grade;
- const artisan=rules.artisan.finish(farm,"mill",puzzle.product,puzzle.count,grade,"pantry",{route:puzzle.destination,bonusRoom:room.storage+room.market-puzzle.count});
+ const artisan=grainDispatch(farm,puzzle,puzzle.count*3,"master");
+ artisan.message="Super batch: "+artisan.count+" Master’s Edition units · +"+artisan.xp+" XP"+(artisan.holding?" · Overflow in delivery bay":"");
  const completed=farm.bakery.grainGallery??=[];
  const unlocked=puzzle.size===24&&!completed.includes(puzzle.art)&&puzzle.art===completed.length;
  if(unlocked)completed.push(puzzle.art);
