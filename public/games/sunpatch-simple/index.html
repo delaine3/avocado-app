@@ -318,7 +318,7 @@
   <script defer src="/games/sunpatch-simple/sugarworks-sand/crescent-moon.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/levels.js?v=1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/session.js?v=2"></script>
-  <script defer src="/games/sunpatch-simple/bakery-core.js?v=mill-fast-1"></script>
+  <script defer src="/games/sunpatch-simple/bakery-core.js?v=fairy-mosaic-1"></script>
   <script defer src="/games/sunpatch-simple/workers.js?v=global-identities-1"></script>
   <script defer src="/games/sunpatch-simple/market-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/market-scene.js?v=market-catalog-hotfix-1"></script>
@@ -335,7 +335,7 @@
   <script defer src="/games/sunpatch-simple/confectionery-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/view.js?v=3"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-ui.js?v=player-mastery-1"></script>
-  <script defer src="/games/sunpatch-simple/production-ui.js?v=mill-celebrate-1"></script>
+  <script defer src="/games/sunpatch-simple/production-ui.js?v=fairy-mosaic-1"></script>
   <script defer src="/games/sunpatch-simple/kitchen.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/guidance.js?v=farmhouse-bunks-1"></script>
   <script async src="/games/sunpatch-simple/neighborhood-scene.js?v=global-identities-1"></script>
@@ -425,6 +425,7 @@
 @keyframes grainCelebrate{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){.grain-fireworks i,.grain-celebration{animation:none}}
 @media(max-width:600px){.grain-active .grain-shelf{grid-template-columns:repeat(18,minmax(0,1fr))}.grain-active .grain-board{width:min(100%,calc(100cqh - 155px))}}
+.grain-active .grain-board{background:#f3e5c8;gap:0;padding:3px}.grain-active .grain-board button{border-radius:50%!important;min-width:0;min-height:0}.grain-active .grain-board button.correct{background:transparent}.grain-active .grain-board button.empty{border:1px solid #b77a50;background:color-mix(in srgb,var(--target) 85%,#f3e5c8)}.grain-active .grain-board button.misplaced{border:1px solid #b77a50}.grain-active .grain-gem{clip-path:none;border-radius:50%;background:radial-gradient(circle at 30% 24%,#fff 0 5%,color-mix(in srgb,var(--gem) 45%,white) 13%,var(--gem) 43%,color-mix(in srgb,var(--gem) 78%,#26344e) 92%);box-shadow:none}.grain-active .grain-board button.correct .grain-gem{width:100%;height:100%}.grain-active .grain-shelf{grid-template-columns:repeat(36,minmax(0,1fr))}.grain-active .grain-board{width:min(100%,calc(100cqh - 170px))}
 </style></head>
 <body>
   <div id="stage" role="group" aria-label="Farm map" tabindex="0"></div>
