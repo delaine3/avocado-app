@@ -229,14 +229,14 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
 
  function animateGrainMove(move,origins){
   if(motion.matches||!move||!origins)return;
-  for(const [k,index] of move.arrivals.slice(0,24).entries()){
+  for(const [k,index] of move.arrivals.entries()){
    const from=origins.get(move.departures[k]),target=grainHost.querySelector('[data-production="grain-'+move.destination+':'+index+'"] .grain-gem');
    if(!from||!target||!target.animate)continue;
    const to=target.getBoundingClientRect();if(!to.width)continue;
    const gem=target.cloneNode(true);gem.classList.add("grain-flight");
    Object.assign(gem.style,{position:"fixed",left:from.left+"px",top:from.top+"px",width:from.width+"px",height:from.height+"px"});
    dialog.append(gem);target.style.opacity="0";
-   const delay=Math.min(120,k*9),dx=to.left-from.left,dy=to.top-from.top;
+   const delay=Math.min(300,k*12),dx=to.left-from.left,dy=to.top-from.top;
    const anim=gem.animate([{transform:"translate(0,0) scale(1.08)"},{transform:"translate("+dx*.48+"px,"+(dy*.48-12)+"px) scale(1.12)",offset:.48},{transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+")"}],{duration:240,delay,easing:"cubic-bezier(.25,.7,.35,1)",fill:"both"});
    anim.finished.catch(()=>{}).finally(()=>{gem.remove();target.style.opacity="";if(target.isConnected)target.animate([{transform:"scale(.82)"},{transform:"scale(1.08)"},{transform:"scale(1)"}],{duration:140,easing:"ease-out"});});
   }
@@ -261,6 +261,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    const target=bakery.grainTarget(puzzle),progress=bakery.grainProgress(puzzle),sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
    const gem=(color)=>'<i class="grain-gem" style="--gem:'+palette[color]+'"></i>';
    html+='<div class="grain-progress"><strong>'+progress.matched+' / '+progress.total+'</strong><progress max="'+progress.total+'" value="'+progress.matched+'"></progress><span>'+progress.completed+'/'+progress.colors+' colors</span></div>'+
+   '<div class="grain-color-checklist" aria-label="Remaining colors">'+palette.map((c,i)=>{const left=target.reduce((n,v,j)=>n+Number(v===i&&puzzle.board[j]!==i),0);return left?'<span style="--swatch:'+c+'"><i></i>'+left+'</span>':'';}).join('')+'<strong>'+(progress.total-progress.matched)+' left</strong></div>'+
    '<div class="grain-play-layout"><div class="grain-board" style="--size:'+puzzle.size+'" role="group" aria-label="Jewel sorting board">'+target.map((color,i)=>{
     const value=puzzle.board[i],correct=value===color,chosen=sel?.source==="board"&&sel.indices.includes(i),hint=sel&&value===-1&&sel.color===color;
     return '<button type="button" data-production="grain-board:'+i+'" class="'+(correct?'correct ':value===-1?'empty ':'misplaced ')+(chosen?'selected ':'')+(hint?'hint':'')+(sel&&value===-1&&!hint?' dimmed':'')+'" style="--target:'+palette[color]+'" aria-label="'+(value===-1?'Empty '+labels[color]:labels[value]+' jewel'+(correct?', matched':''))+'" '+(correct?'disabled':'')+'>'+ (value===-1?'':gem(value))+'</button>';
@@ -270,8 +271,8 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
     const color=puzzle.shelf[i],chosen=sel?.source==="shelf"&&sel.indices.includes(i);
     return '<button type="button" class="'+(chosen?'selected ': '')+(color===undefined?'empty':'occupied')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
    }).join("")+'</div>'+
-   '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"Group move ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
-   (progress.matched===progress.total?'<div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Select a raised, misplaced jewel or a jewel in the tray.')+'</small>')+'</div></div>';
+   '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"All matching jewels ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
+   (progress.matched===progress.total?'<div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Tap any misplaced jewel to select its entire color, then a matching socket.')+'</small>')+'</div></div>';
   }
   html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
   if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}

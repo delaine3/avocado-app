@@ -840,7 +840,7 @@ function grainSelection(puzzle,source,index,single=false){
  if(source==="board"){
   const color=puzzle.board[index];
   if(color===undefined||color===-1||color===target[index])return null;
-  return {source,color,indices:single?[index]:grainCluster(puzzle,index,i=>puzzle.board[i]===color&&target[i]!==color)};
+  return {source,color,indices:single?[index]:puzzle.board.map((v,i)=>v===color&&target[i]!==color?i:-1).filter(i=>i!==-1)};
  }
  if(source==="shelf"){
   const color=puzzle.shelf[index];if(color===undefined)return null;
@@ -868,7 +868,8 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
   if(!count)return fail("Shelf full. Place jewels into matching empty cells.");
   for(const i of indices.slice(0,count)){puzzle.board[i]=-1;arrivals.push(puzzle.shelf.length);puzzle.shelf.push(color);}
  }else if(destination==="board"){
-  const cells=grainCluster(puzzle,at,i=>puzzle.board[i]===-1&&target[i]===color);
+  if(puzzle.board[at]!==-1||target[at]!==color)return fail("Tap a matching empty socket.");
+  const cells=single?[at]:[at,...target.map((v,i)=>i!==at&&v===color&&puzzle.board[i]===-1?i:-1).filter(i=>i!==-1)];
   count=Math.min(indices.length,cells.length);
   if(!count)return fail("Find empty spaces of the same color.");
   const moved=indices.slice(0,count);
