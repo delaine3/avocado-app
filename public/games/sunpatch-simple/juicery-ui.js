@@ -181,7 +181,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   dialog.style.setProperty("--artisan-workshop-image",`url("${workshopBackground}")`);
   panel.innerHTML=`<section class="artisan-workshop">
    <div class="artisan-game-head"></div>
-   <div class="artisan-glasses"></div>
+   <div class="artisan-glasses"></div><section class="juice-blend-station" hidden aria-label="Measured blending station"></section>
    <footer class="artisan-workshop-footer"><div class="artisan-game-actions"></div>
    <p class="artisan-toast" role="status" aria-live="polite"></p></footer></section>`;
   workspace=panel.querySelector(".artisan-workshop");
@@ -193,8 +193,16 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   ensurePlay();
   const run=farm.juicery.run,state=press.status(run),need=state==="solved"&&press.blendNeeded(run),count=puzzle.finished(run);
   const grade=press.efficiency(run),total=run.marks.length;
+  const station=workspace.querySelector(".juice-blend-station");
+  station.hidden=!need;visual.hidden=Boolean(need);
+  if(need){
+   const ingredients=Object.keys(catalog.RECIPES[run.id].inputs),done=run.blend||[];
+   const index=run.tanks.findIndex(tank=>tank.length&&run.marks[tank[0]]===need);
+   const blendMarkup=`<h3>✓ Sorting complete!</h3><p>Make ${html(PRODUCTS[run.id].name.toLowerCase())}</p><div class="juice-blend-recipe">${ingredients.map(id=>`<span class="${done.includes(id)?"done":id===need?"next":""}">${icon(id,44)}<b>${html(rules.CROPS[id].name)}</b><small>${done.includes(id)?"✓ Added":id===need?"Add next":"Waiting"}</small></span>`).join("")}</div><div class="juice-mixing-jug" aria-hidden="true"><i style="height:${done.length/ingredients.length*80}%"></i><b>${done.length}/${ingredients.length}</b></div>${button("tank:"+index,icon(need,32)+" Pour "+html(rules.CROPS[need].name)+" into jug",index<0||pouring)}`;
+   if(station.dataset.markup!==blendMarkup){station.innerHTML=blendMarkup;station.dataset.markup=blendMarkup;}
+  }
   const label=grade>=88?"Excellent":grade>=72?"Good":grade>=48?"Rough":"Salvage";
-  const head=`<span>${icon(run.id,38)} <b>${PRODUCTS[run.id].name}</b>${run.queue?.length||run.index?"<small>Stage "+(run.index+1)+"/2</small>":""}</span>
+  const head=`<span>${icon(run.id,38)} <b>${PRODUCTS[run.id].name}</b>${need?"<small>Blend ingredients</small>":run.queue?.length||run.index?"<small>Batch "+(run.index+1)+"/2 · Sort</small>":"<small>Sort bottles</small>"}</span>
    <span aria-label="${count} of ${total} lots finished"><b>${count}/${total}</b><small>sealed</small></span>
    <span><b>${label}</b><small>${run.turns}${run.target?"/"+run.target:""} pours</small></span>`;
   const h=workspace.querySelector(".artisan-game-head");
@@ -216,13 +224,13 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    tile.setAttribute("aria-pressed",String(selected===i));
    tile.disabled=pouring||Boolean(locked)||!need&&(state!=="sorting"||seal);
   });
-  canvas.update(run,selected,symbols,help);
+  if(!need)canvas.update(run,selected,symbols,help);
   const row=workspace.querySelector(".artisan-game-actions"),stock=press.room(farm,"juice-finished");
   const totalFruit=run.committed+(run.queue||[]).reduce((sum,item)=>sum+item.committed,0);
   const recovery=Math.max(1,Math.floor(totalFruit*.58)),result=Math.max(1,Math.floor(run.committed*(grade>=88?1:grade>=72?.92:.77)));
-  const controls=`${button("undo","↶ "+run.undo,!run.undo||!run.history.length||pouring)}
-   ${run.artisan?button("hint","✧ Hint",!run.hint||state!=="sorting"||pouring):""}
-   ${button("symbols",symbols?"Hide symbols":"Show symbols",pouring)}
+  const controls=`${need?"":button("undo","↶ "+run.undo,!run.undo||!run.history.length||pouring)}
+   ${!need&&run.artisan?button("hint","✧ Hint",!run.hint||state!=="sorting"||pouring):""}
+   ${need?"":button("symbols",symbols?"Hide symbols":"Show symbols",pouring)}
    <details><summary>Batch options</summary><div class="artisan-batch-actions">${button("staff","Staff & shifts",pouring)} ${button("tab:plans","Building upgrades",pouring)} ${run.recover?button("recover:buffer","Add buffer · 120 gold",pouring)+button("recover:restart","Restart batch · 75 gold",pouring):""}
    ${button("salvage","Salvage "+recovery+" · lose "+(totalFruit-recovery),stock<recovery||pouring)}
    ${stock<result?button("stock","Clear rack space",pouring):""}</div></details>`;
@@ -232,7 +240,8 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
    if(expanded)row.querySelector("details").open=true;
   }
   workspace.dataset.frozen=String(pouring);
-  if(!feedback.textContent)feedback.textContent=need?"Blend valve · Choose "+rules.CROPS[need].name.toLowerCase():
+  if(need)feedback.textContent="Tap the highlighted ingredient to add it.";
+  else if(!feedback.textContent)feedback.textContent=
    state==="failed"?"Deadlock · Undo, recover or salvage":state==="solved"?"Bottling your batch…":count?"":"Pick a bottle, then pour.";
  }
  function completeBatch(farm){
@@ -339,7 +348,12 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   }
   if(key.startsWith("tank:")&&j.run){
    const to=Number(key.slice(5)),top=j.run.tanks[to].at(-1);
-   if(press.status(j.run)==="solved"&&press.blendNeeded(j.run))result=press.blendLot(farm,to);
+   if(press.status(j.run)==="solved"&&press.blendNeeded(j.run)){
+    result=press.blendLot(farm,to);
+    if(result.ok){report(result);pouring=true;const active=workspace;const jug=workspace.querySelector(".juice-mixing-jug");
+     const animation=!reduced.matches&&jug.animate?jug.animate([{transform:"scale(1)"},{transform:"scale(1.08)",filter:"brightness(1.2)"},{transform:"scale(1)"}],{duration:420}):null;
+     Promise.resolve(animation?.finished).catch(()=>{}).then(()=>{if(active!==workspace)return;pouring=false;if(feedback)feedback.textContent="";render(true);});return;}
+   }
    else if(selected===-1||selected===to){
     selected=selected===to||top===undefined?-1:to;
     syncPlay(farm);if(selected>=0)void canvas.select();return;
