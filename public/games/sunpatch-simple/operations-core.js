@@ -1115,6 +1115,7 @@ function create(rules){
    const crew=rows.filter(row=>department(row.key)===id&&(row.worker.hired||extraStaff(farm,row.key)));
    const finding=workplaceBlock(farm,id,crew,manual);
    if(!finding||!open&&finding.kind!=="equipment")continue;
+    if(["storage","shortage"].includes(finding.kind)&&rules.logistics.canResolve(farm,id,finding))continue;
    if(!profile&&!["equipment","shortage","qualification","orders","storage","inactivity","commute"].includes(finding.kind)&&
      !(finding.kind==="staff"&&crew.length))continue;
    if(finding){finding.manager=profile?.name||(manager?managerProfile(farm,id)?.name+" · Farm monitoring while manager is off duty":"Farm monitoring");
@@ -1956,7 +1957,7 @@ function create(rules){
   function logisticsPosition(farm,key){
   const id=key.slice(7),slot=root.SunpatchLogistics.STAFF.indexOf(id);
   const office=rules.logistics.tier(farm);
-  if(id==="ingredientRunner"||id==="storageKeeper")return farm.logistics.tier>=3;
+  if(id==="ingredientRunner"||id==="storageKeeper")return Boolean(office);
   return !!office&&(Object.values(root.SunpatchLogistics.DELEGATES).includes(id)||slot>=0&&slot<office.staff);
  }
  function assignBackup(farm,key,target){

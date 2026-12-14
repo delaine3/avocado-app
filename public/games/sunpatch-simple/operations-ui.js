@@ -691,7 +691,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (current?`<small>${current.capacity-logistics.room(farm)} / ${current.capacity} stored · Up to ${current.work} units per trained round before bonuses</small>`:""),
    (offer?priced(farm,"logistics-upgrade","","Build "+offer.next.name+" · "+coin(offer.next.price),offer.next.price,offer.blockers)+
     `<small>Storage ${current?.capacity||0} → ${offer.next.capacity} · Units per employee ${current?.work||0} → ${offer.next.work} · Paid dispatch positions ${current?.staff||0} → ${offer.next.staff}</small>`+
-     (offer.next.staff===3?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
+     (offer.next.staff===1?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
    (current?button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
   const reserveNext=production.reserveQuote(farm),reserveCap=production.reserveCapacity(farm);
   const reserveCard=card("Managed reserve",`<small>${reserveCap} units per product · ${Object.values(farm.production.reserve).reduce((a,b)=>a+b,0)} total stored</small>

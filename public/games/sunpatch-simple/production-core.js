@@ -300,7 +300,7 @@ function create(rules){
   if((origin.startsWith("juice-")||destination.startsWith("juice-"))&&[origin,destination].includes("pantry"))
    return {max:0,count:0,reason:"Use Market, Reserve, or the Juicery."};
   if(destination==="juice-finished")return {max:0,count:0,reason:"Only the bottling line fills finished storage."};
-  if(!product(id)||!(locations.includes(origin)||pen&&origin===pen)||!locations.includes(destination)||origin===destination||
+  if(!product(id)||!(locations.includes(origin)||origin==="holding"||pen&&origin===pen)||!locations.includes(destination)||origin===destination||
    rules.CROPS[id]&&id!=="wheat"&&(origin==="pantry"||destination==="pantry"))return {max:0,count:0,reason:"Choose two different stock locations."};
   const source=inventory(farm,id,origin),target=inventory(farm,id,destination);
   const qualified=sum(allocate(grades(farm,origin,id),Infinity,minimum));
