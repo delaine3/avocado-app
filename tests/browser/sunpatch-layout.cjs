@@ -1535,11 +1535,13 @@ async function grainJourney(page,name,width,height){
   });
   console.log(name,width+"x"+height,"Grain Mill baseline",JSON.stringify(stats));return;
  }
- const board=room.locator(".grain-board"),canvas=room.locator(".grain-canvas");
+ const board=room.locator(".grain-board"),canvas=room.locator(".grain-mosaic");
  await canvas.waitFor();
- await page.waitForFunction(()=>document.querySelector(".grain-canvas").width>100);
+ await page.waitForFunction(()=>document.querySelector(".grain-mosaic").width>100);
  const initial=await read();
  assert.equal(initial.target.length,2304);
+ assert.ok(await room.locator(".inventory-scroll").evaluate(node=>node.scrollHeight<=node.clientHeight+1));
+ assert.ok(await room.locator(".grain-shelf").evaluate(node=>getComputedStyle(node).borderTopLeftRadius==="80px"));
  assert.equal(initial.mapVisible,false);
  const largest=await page.evaluate(()=>{
   const {p,target}=window.layoutAudit.grain(),colors=new Map();
@@ -1552,8 +1554,8 @@ async function grainJourney(page,name,width,height){
  });
  const coords=(source,index)=>page.evaluate(([source,index])=>{
   const node=document.querySelector(".grain-"+source),r=node.getBoundingClientRect();
-  const cols=source==="board"?window.layoutAudit.grain().p.size:36,inset=source==="board"?4:3;
-  const step=(r.width-2*inset)/cols;
+  const cols=window.layoutAudit.grain().p.size,inset=node.clientLeft;
+  const step=node.clientWidth/cols;
   return {x:r.left+inset+(index%cols+.5)*step,y:r.top+inset+(Math.floor(index/cols)+.5)*step};
  },[source,index]);
  const touch=async(source,index)=>{const {x,y}=await coords(source,index);await page.touchscreen.tap(x,y);};
@@ -1562,18 +1564,28 @@ async function grainJourney(page,name,width,height){
  assert.equal(await park.isEnabled(),true);
  await page.waitForTimeout(180);
  await screenshot(page,`${name}-grain-lifted-${width}x${height}`);
- await park.tap();
+ const belt=await room.locator(".grain-shelf").boundingBox();
+ await page.touchscreen.tap(belt.x+belt.width/2,belt.y+belt.height/2);
  const parked=await read();
  assert.equal(parked.p.shelf.length,Math.min(largest.count,initial.progress.capacity));
  assert.ok(parked.p.shelf.length>=70);
  console.log(name,"parked",parked.p.shelf.length,"jewels, reloading");
+ const parcel=room.locator(".grain-parcel").first();
+ await parcel.waitFor();
+ assert.ok(await room.locator(".grain-parcel").count()>1);
+ assert.equal(await room.locator(".grain-parcel b").evaluateAll(nodes=>nodes.reduce((sum,node)=>sum+Number(node.textContent),0)),parked.p.shelf.length);
+ assert.equal(await room.locator(".grain-shelf-head strong").textContent(),parked.p.shelf.length+" / "+parked.progress.capacity);
+ const firstBox=await parcel.boundingBox();
  await page.waitForTimeout(550);
+ const secondBox=await parcel.boundingBox();
+ if(process.env.SUNPATCH_ANIMATIONS)assert.ok(Math.hypot(secondBox.x-firstBox.x,secondBox.y-firstBox.y)>1);
+ await screenshot(page,`${name}-grain-conveyor-${width}x${height}`);
  await page.reload();
  await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
  await page.evaluate(()=>window.layoutAudit.pause());
  await open();
  assert.deepEqual((await read()).p,parked.p);
- await page.waitForFunction(()=>document.querySelector(".grain-canvas")?.width>100);
+ await page.waitForFunction(()=>document.querySelector(".grain-mosaic")?.width>100);
  await board.focus();
  await page.keyboard.press("Enter");
  assert.equal(await park.isEnabled(),true);
@@ -1583,8 +1595,8 @@ async function grainJourney(page,name,width,height){
  const stats=await page.evaluate(async()=>{
   const layout=document.querySelector(".grain-play-layout"),canvas=layout.querySelector("canvas");
   const {p,target}=window.layoutAudit.grain(),i=p.board.findIndex((color,index)=>color>=0&&color!==target[index]);
-  const board=layout.querySelector(".grain-board"),r=board.getBoundingClientRect(),step=(r.width-8)/p.size;
-  const click=()=>board.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:r.left+4+(i%p.size+.5)*step,clientY:r.top+4+(Math.floor(i/p.size)+.5)*step}));
+  const board=layout.querySelector(".grain-board"),r=board.getBoundingClientRect(),step=board.clientWidth/p.size;
+  const click=()=>board.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:r.left+board.clientLeft+(i%p.size+.5)*step,clientY:r.top+board.clientTop+(Math.floor(i/p.size)+.5)*step}));
   const records=new MutationObserver(()=>{});records.observe(layout,{childList:true,subtree:true});
   let writes=0;
   const set=Storage.prototype.setItem;
@@ -1624,8 +1636,9 @@ async function grainJourney(page,name,width,height){
  if(await clear.isEnabled())await clear.tap();
  const solve=await page.evaluate(async()=>{
   const tap=(source,index)=>{
-   const node=document.querySelector(".grain-"+source),r=node.getBoundingClientRect();
-   const cols=source==="board"?48:36,inset=source==="board"?4:3,step=(r.width-2*inset)/cols;
+   if(source==="shelf"){document.querySelector('.grain-parcel[data-slot="'+index+'"]').click();return;}
+   const node=document.querySelector(".grain-board"),r=node.getBoundingClientRect();
+   const cols=48,inset=node.clientLeft,step=node.clientWidth/cols;
    node.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,
     clientX:r.left+inset+(index%cols+.5)*step,clientY:r.top+inset+(Math.floor(index/cols)+.5)*step}));
   };
@@ -1656,7 +1669,8 @@ async function grainJourney(page,name,width,height){
    const after=window.layoutAudit.grain();
    if(after.progress.matched<=progress.matched&&after.p.shelf.length<=beforeShelf)
     throw Error("No progress on group move "+JSON.stringify({moves,shelf,from,goal,notice:document.querySelector(".grain-notice").textContent}));
-   await new Promise(requestAnimationFrame);
+   if(document.querySelectorAll(".grain-flight i").length>20)throw Error("Unbounded transfer effects");
+   if(moves%4===3)await new Promise(requestAnimationFrame);
   }
   throw Error("Group solver exceeded expected move count");
  });
@@ -1676,7 +1690,7 @@ async function grainJourney(page,name,width,height){
  const marketCount=(state,code)=>(state.stock.market?.[code]||0)+(state.stock.holding?.[code]||0);
  const code="flour:master:premium";
  assert.equal(marketCount(completed,code)-marketCount(solved,code),solved.p.count*3);
- assert.equal(await room.locator(".grain-canvas").count(),0);
+ assert.equal(await room.locator(".grain-mosaic").count(),0);
  await page.reload();
  await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
  assert.deepEqual((await read()).gallery,completed.gallery);

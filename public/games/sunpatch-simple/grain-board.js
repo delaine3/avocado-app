@@ -1,211 +1,353 @@
-/* One visible surface for the jewels and shelf. The save model stays in bakery-core. */
+/* Canvas owns the mosaic. Only the selected group, belt parcels and sampled transfers move. */
 (function(root){
 "use strict";
-const COLS=36, STAMP=40, BOARD=4096;
-const clamp=n=>Math.max(0,Math.min(1,n));
-const ease=n=>1-(1-n)**3;
-const liftHeight=size=>Math.min(9,size*.39);
-
-function surface(){
- const canvas=document.createElement("canvas");
- return {canvas,ctx:canvas.getContext("2d")};
+const STAMP=40, ROWS=5, FLIGHT_LIMIT=20, BELT_PERIOD=24000, BELT_INSET=18, BELT_IDLE=6000;
+const fairyColors=["#a868e1","#21c7e2","#5374dc","#6639b4","#ec5ba9","#f79a32",
+ "#ffe179","#19b98d","#087d76","#98cf37","#d23973","#354ea1"];
+const colorsFor=palette=>palette.length===fairyColors.length?fairyColors:palette;
+const polygon=(ctx,points)=>{
+ ctx.beginPath();
+ ctx.moveTo(...points[0]);
+ for(const point of points.slice(1))ctx.lineTo(...point);
+ ctx.closePath();
+};
+function roundedOctagon(ctx,left,top,right,bottom,corner){
+ const k=corner,r=k*.37;
+ ctx.beginPath();
+ ctx.moveTo(left+k+r,top);ctx.lineTo(right-k-r,top);
+ ctx.quadraticCurveTo(right-k,top,right-k+r,top+r);
+ ctx.lineTo(right-r,top+k-r);ctx.quadraticCurveTo(right,top+k,right,top+k+r);
+ ctx.lineTo(right,bottom-k-r);ctx.quadraticCurveTo(right,bottom-k,right-r,bottom-k+r);
+ ctx.lineTo(right-k+r,bottom-r);ctx.quadraticCurveTo(right-k,bottom,right-k-r,bottom);
+ ctx.lineTo(left+k+r,bottom);ctx.quadraticCurveTo(left+k,bottom,left+k-r,bottom-r);
+ ctx.lineTo(left+r,bottom-k+r);ctx.quadraticCurveTo(left,bottom-k,left,bottom-k-r);
+ ctx.lineTo(left,top+k+r);ctx.quadraticCurveTo(left,top+k,left+r,top+k-r);
+ ctx.lineTo(left+k-r,top+r);ctx.quadraticCurveTo(left+k,top,left+k+r,top);
+ ctx.closePath();
 }
-
-function stamps(palette){
- const {canvas,ctx}=surface();
- canvas.width=STAMP*palette.length;canvas.height=STAMP*5;
+function facet(ctx,points,color){polygon(ctx,points);ctx.fillStyle=color;ctx.fill();}
+function makeAtlas(palette){
+ const sheet=document.createElement("canvas");
+ sheet.width=STAMP*palette.length;sheet.height=STAMP*ROWS;
+ const ctx=sheet.getContext("2d");
  palette.forEach((color,index)=>{
-  const x=index*STAMP+STAMP/2;
-  for(let kind=0;kind<3;kind++){
-   const y=kind*STAMP+STAMP/2;
-   circle(ctx,x,y,18,kind===2?"#fff8c6":"#b77a50");
-   circle(ctx,x,y,kind===2?15:16,color);
-   circle(ctx,x,y,kind===2?15:16,["#f3e5c846","#3220164d","#fff5bd66"][kind]);
-   ctx.strokeStyle=kind===2?"#fffce4":"#44231555";ctx.lineWidth=kind===2?2:1.8;
-   ctx.beginPath();ctx.arc(x,y,14,Math.PI,Math.PI*2);ctx.stroke();
+  ctx.save();ctx.translate(index*STAMP,0);
+  for(let style=0;style<ROWS;style++){
+   ctx.save();ctx.translate(0,style*STAMP);
+   if(style<3){
+    roundedOctagon(ctx,4,4,36,36,8);
+    ctx.fillStyle=color;ctx.fill();
+    ctx.fillStyle=style===0?"#fff2cb14":style===1?"#22183750":"#fff6b6a0";ctx.fill();
+    if(style){
+     ctx.save();ctx.clip();
+     const shade=ctx.createLinearGradient(0,5,0,34);
+     shade.addColorStop(0,style===2?"#fff7a6":"#25243665");
+     shade.addColorStop(.35,"transparent");
+     shade.addColorStop(1,"#fffcdfad");
+     ctx.fillStyle=shade;ctx.fillRect(4,4,32,32);ctx.restore();
+     if(style===2){ctx.strokeStyle="#fff7b2";ctx.lineWidth=2.6;ctx.stroke();}
+    }
+   }else{
+    if(style===4){
+     ctx.beginPath();ctx.ellipse(20,34,15,4,0,0,Math.PI*2);
+     ctx.fillStyle="#34203b56";ctx.fill();
+    }
+    roundedOctagon(ctx,3,2,37,36,9);
+    ctx.fillStyle=color;ctx.fill();ctx.save();ctx.clip();
+    const rim=ctx.createLinearGradient(6,4,31,34);
+    rim.addColorStop(0,"#fffaf898");rim.addColorStop(.44,"#ffffff18");rim.addColorStop(1,"#170b3c91");
+    ctx.fillStyle=rim;ctx.fillRect(3,2,34,34);
+    facet(ctx,[[3,11],[12,2],[15,9],[9,15],[3,16]],"#fffbe294");
+    facet(ctx,[[37,11],[36,27],[27,36],[12,36],[15,29],[27,28],[31,21]],"#29123a40");
+    facet(ctx,[[12,9],[27,7],[31,12],[31,22],[25,28],[14,28],[9,22],[9,15]],color);
+    const glow=ctx.createRadialGradient(15,12,1,19,16,16);
+    glow.addColorStop(0,"#fff8e482");glow.addColorStop(1,"transparent");
+    ctx.fillStyle=glow;ctx.fill();
+    ctx.restore();
+   }
+   ctx.restore();
   }
-  for(let kind=3;kind<5;kind++){
-   const y=kind*STAMP+17;
-   ctx.fillStyle=kind===4?"#3f281356":"#48291342";
-   ctx.beginPath();ctx.ellipse(x+1,y+(kind===4?9:11),kind===4?15:14,kind===4?8:5,0,0,Math.PI*2);ctx.fill();
-   const glass=ctx.createRadialGradient(x-6,y-7,0,x,y,16);
-   glass.addColorStop(0,"#fffef7");glass.addColorStop(.21,"#fffbe5");glass.addColorStop(.48,color);glass.addColorStop(.88,color);glass.addColorStop(1,"#332019cc");
-   circle(ctx,x,y,15,glass);
-  }
+  ctx.restore();
  });
- return canvas;
+ return sheet;
 }
 
-function circle(ctx,x,y,r,color){
- ctx.fillStyle=color;
- ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+function layer(host,name,opaque=false){
+ const canvas=document.createElement("canvas");
+ canvas.className=name;canvas.setAttribute("aria-hidden","true");host.append(canvas);
+ return {canvas,ctx:canvas.getContext("2d",{alpha:!opaque})};
+}
+
+function beltTrack(width,height){
+ const radius=Math.max(1,height/2-BELT_INSET),left=BELT_INSET+radius,right=width-left;
+ const points=[[right,BELT_INSET],[left,BELT_INSET]];
+ for(let i=1;i<=12;i++){
+  const angle=(-.5-i/12)*Math.PI;
+  points.push([left+Math.cos(angle)*radius,height/2+Math.sin(angle)*radius]);
+ }
+ points.push([right,height-BELT_INSET]);
+ for(let i=1;i<=12;i++){
+  const angle=(.5-i/12)*Math.PI;
+  points.push([right+Math.cos(angle)*radius,height/2+Math.sin(angle)*radius]);
+ }
+ let distance=0;
+ const distances=points.map(([x,y],i)=>{
+  if(i)distance+=Math.hypot(x-points[i-1][0],y-points[i-1][1]);
+  return distance;
+ });
+ return points.map(([x,y],i)=>({offset:distances[i]/distance,transform:`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`}));
 }
 
 function mount({host,board,shelf,activate,onIdle}){
- const live=surface(),base=surface();
- base.canvas.className="grain-base";
- live.canvas.className="grain-canvas";
- for(const {canvas} of [base,live])canvas.setAttribute("aria-hidden","true");
- host.prepend(base.canvas,live.canvas);
+ const base=layer(board,"grain-mosaic",true),lift=layer(board,"grain-lift");
+ const cargo=shelf.querySelector(".grain-cargo");
  const motion=matchMedia("(prefers-reduced-motion: reduce)");
- let puzzle,target,atlas,layout,paintedBoard,paintedShelf,frame=0,visible=false,capacity=0,dirty=true;
- let selection=null,lifts=new Map(),flight=null;
- const cursors={board:0,shelf:0};
- const panes={board,shelf},points=[];
-
+ const tokens=new Map(),beltAnimations=new Map();
+ let puzzle,target,palette,atlas,atlasURL,step=0,size=0,dpr=1,painted,frame=0;
+ let selection=null,raised=null,liftAnimation,flight=null,cursor=0,boardDirty=true,rail="",track=[],beltTimer;
  const observer=new ResizeObserver(resize);
- function show(){
-  if(visible)return;
-  visible=true;
-  observer.observe(host);observer.observe(board);observer.observe(shelf);
-  resize();
- }
- function hide(){
-  visible=false;observer.disconnect();cancelAnimationFrame(frame);frame=0;
-  layout=null;points.length=0;flight=null;lifts.clear();selection=null;
-  for(const {canvas} of [live,base]){canvas.width=1;canvas.height=1;}
- }
  function resize(){
-  if(!visible||!puzzle)return;
-  const bounds=host.getBoundingClientRect();
-  if(!bounds.width||!bounds.height)return;
-  const pane=(node,cols)=>{
-   const rect=node.getBoundingClientRect(),inset=node===board?4:3;
-   return {x:rect.left-bounds.left+inset,y:rect.top-bounds.top+inset,step:(rect.width-inset*2)/cols,rows:node===board?puzzle.size:Math.ceil(capacity/COLS),cols};
-  };
-  const next={w:bounds.width,h:bounds.height,dpr:Math.min(2,window.devicePixelRatio||1),board:pane(board,puzzle.size),shelf:pane(shelf,COLS)};
-  if(layout&&["w","h","dpr"].every(k=>layout[k]===next[k])&&Object.keys(next.board).every(k=>layout.board[k]===next.board[k]&&layout.shelf[k]===next.shelf[k]))return;
-  layout=next;points.length=0;
-  for(const {canvas,ctx} of [live,base]){
-   canvas.width=Math.ceil(next.w*next.dpr);canvas.height=Math.ceil(next.h*next.dpr);
-   ctx.setTransform(next.dpr,0,0,next.dpr,0,0);
+  const w=board.clientWidth,h=shelf.clientHeight,trackWidth=shelf.clientWidth;
+  if(!puzzle||!w||!h||!trackWidth)return;
+  const geometry=trackWidth+"x"+h;
+  if(rail!==geometry){
+   rail=geometry;track=beltTrack(trackWidth,h);
+   for(const [node,entry] of beltAnimations)circulate(node,entry.phase);
+   if(flight){stopFlight();onIdle();}
   }
-  paintedBoard=new Int16Array(target.length).fill(-1);
-  paintedShelf=new Int16Array(capacity).fill(-1);
-  base.ctx.fillStyle="#f3e5c8";
-  base.ctx.fillRect(next.board.x,next.board.y,next.board.step*next.board.cols,next.board.step*next.board.rows);
-  base.ctx.fillStyle="#865b39";
-  base.ctx.fillRect(next.shelf.x,next.shelf.y,next.shelf.step*COLS,next.shelf.step*next.shelf.rows);
-  dirty=true;schedule();
+  const resolution=Math.min(devicePixelRatio||1,2);
+  if(w!==size||dpr!==resolution){
+   size=w;dpr=resolution;step=size/puzzle.size;
+   for(const {canvas,ctx} of [base,lift]){
+    canvas.width=canvas.height=Math.ceil(size*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+   }
+   painted=new Int16Array(target.length).fill(-1);
+   raised=null;boardDirty=true;
+  }
+  schedule();
  }
- function point(id){
-  const onBoard=id<BOARD,pane=onBoard?layout.board:layout.shelf,i=onBoard?id:id-BOARD;
-  return points[id]??={x:pane.x+(i%pane.cols+.5)*pane.step,y:pane.y+(Math.floor(i/pane.cols)+.5)*pane.step,size:pane.step};
+ function stamp(ctx,color,kind,x,y,width){
+  ctx.drawImage(atlas,color*STAMP,kind*STAMP,STAMP,STAMP,x-width*.5,y-width*.5,width,width);
  }
- function stamp(ctx,color,kind,x,y,size){
-  ctx.drawImage(atlas,color*STAMP,kind*STAMP,STAMP,STAMP,x-size*.5,y-size*.5,size,size);
+ function point(index){
+  return {x:(index%puzzle.size+.5)*step,y:(Math.floor(index/puzzle.size)+.5)*step};
  }
- function paint(){
-  if(!layout)return;
-  if(paintedShelf.length!==capacity)paintedShelf=new Int16Array(capacity).fill(-1);
+ function paintBoard(){
   const ctx=base.ctx;
-  for(const [cells,values,offset] of [[paintedBoard,puzzle.board,0],[paintedShelf,puzzle.shelf,BOARD]]){
-   for(let i=0;i<cells.length;i++){
-    const id=i+offset,gem=values[i]??-1,goal=offset?-1:target[i];
-    const kind=goal<0?0:gem===goal?0:gem<0?selection?.color===goal?2:1:0;
-    const hide=lifts.has(id)||flight?.hidden.has(id);
-    const code=(gem+1)*8+kind+(hide?4:0);
-    if(cells[i]===code)continue;
-    cells[i]=code;
-    const {x,y,size}=point(id);
-    ctx.fillStyle=offset?"#865b39":"#f3e5c8";
-    ctx.fillRect(x-size*.5,y-size*.5,size+.02,size+.02);
-    if(goal>=0&&(gem!==goal||hide))stamp(ctx,goal,kind,x,y,size);
-    if(offset&&gem<0)circle(ctx,x,y,size*.39,"#bd956c");
-    if(gem>=0&&!hide)stamp(ctx,gem,3,x,y,size*(offset||gem!==goal ? .91 : 1.21));
-   }
+  for(let i=0;i<target.length;i++){
+   const goal=target[i],gem=puzzle.board[i],hidden=raised?.indices.has(i)||flight?.hidden.has(i);
+   const socket=gem<0||hidden,kind=socket?(selection?.color===goal&&gem<0?2:1):0;
+   const state=(gem+1)*8+kind+(hidden?4:0);
+   if(painted[i]===state)continue;
+   painted[i]=state;
+   const {x,y}=point(i);
+   // Flush target-color tiles give the painting its silhouette without individual grid borders.
+   const col=i%puzzle.size,row=Math.floor(i/puzzle.size);
+   const x0=Math.round(col*step*dpr)/dpr,y0=Math.round(row*step*dpr)/dpr;
+   const x1=Math.round((col+1)*step*dpr)/dpr,y1=Math.round((row+1)*step*dpr)/dpr;
+   ctx.fillStyle="#f5e8c6";ctx.fillRect(x0,y0,x1-x0,y1-y0);
+   ctx.globalAlpha=socket ? .33 : .6;ctx.fillStyle=palette[goal];ctx.fillRect(x0,y0,x1-x0,y1-y0);ctx.globalAlpha=1;
+   if(socket||gem!==goal)stamp(ctx,goal,kind,x,y,step);
+   if(gem>=0&&!hidden)stamp(ctx,gem,3,x,y,step*(gem===goal?1.05:.98));
   }
  }
- function schedule(){if(visible&&layout&&!frame)frame=requestAnimationFrame(draw);}
- function draw(now){
+ function schedule(){if(!frame&&size)frame=requestAnimationFrame(render);}
+ function render(){
   frame=0;
-  if(!visible||!layout)return;
-  const {ctx,canvas}=live,{dpr}=layout;
-  let animating=false,changed=false;
-  for(const [id,pose] of lifts)if(pose.to===0&&now-pose.start>=150){lifts.delete(id);changed=true;}
-  if(flight&&now-flight.start>=flight.duration){flight=null;changed=true;}
-  if(changed||dirty){dirty=false;paint();}
-  ctx.clearRect(0,0,canvas.width/dpr,canvas.height/dpr);
-  for(const [id,pose] of lifts){
-   const current=liftAt(pose,now),{x,y,size}=point(id);
-   stamp(ctx,pose.color,4,x,y-liftHeight(size)*current,size*(.91+.25*current));
-   animating||=now-pose.start<150;
-  }
-  if(flight){
-   for(let i=0;i<flight.arrivals.length;i++){
-    const a=point(flight.departures[i]),b=point(flight.arrivals[i]);
-    const t=clamp((now-flight.start-Math.min(150,i*3))/370),p=ease(t),settled=t>.8;
-    const arc=Math.min(27,7+Math.hypot(a.x-b.x,a.y-b.y)*.065)*Math.sin(Math.PI*p);
-    const size=a.size+(b.size-a.size)*p;
-    stamp(ctx,flight.color,4,a.x+(b.x-a.x)*p,a.y+(b.y-a.y)*p-arc-liftHeight(a.size)*(1-p),size*(settled?1+Math.sin((t-.8)*5*Math.PI)*.12:1.1));
+  const group=selection?.source==="board"?selection:null;
+  const key=group?group.color+":"+group.indices.length+":"+group.indices[0]:null;
+  if((raised?.key??null)!==key){
+   liftAnimation?.cancel();
+   if(group){
+    lift.ctx.clearRect(0,0,size,size);
+    for(const i of group.indices){
+     const {x,y}=point(i);stamp(lift.ctx,group.color,4,x,y,step*1.2);
+    }
+    raised={key,indices:new Set(group.indices)};
+    lift.canvas.style.transform="translateY(-"+Math.min(step*.42,9)+"px)";
+    if(!motion.matches)liftAnimation=lift.canvas.animate(
+     [{transform:"translateY(0)"},{transform:lift.canvas.style.transform}],{duration:150,easing:"ease-out"});
+   }else if(raised){
+    const previous=raised;
+    const lower=()=>{
+     if(raised!==previous)return;
+     raised=null;lift.ctx.clearRect(0,0,size,size);boardDirty=true;schedule();
+    };
+    if(flight||motion.matches)lower();
+    else{
+     liftAnimation=lift.canvas.animate(
+      [{transform:lift.canvas.style.transform},{transform:"translateY(0)"}],{duration:140,easing:"ease-in",fill:"forwards"});
+     liftAnimation.onfinish=lower;
+    }
    }
-   animating=true;
+   boardDirty=true;
   }
-  for(const source of Object.keys(panes))if(document.activeElement===panes[source]){
-   const {x,y,size}=point(cursors[source]+(source==="shelf"?BOARD:0));
-   ctx.lineWidth=2;ctx.strokeStyle="#fff8d1";ctx.strokeRect(x-size*.48,y-size*.48,size*.96,size*.96);
-  }
-  if(animating)schedule();
-  else if(changed)onIdle();
+  if(boardDirty){boardDirty=false;paintBoard();}
  }
- function liftAt(pose,now){return pose.from+(pose.to-pose.from)*ease(clamp((now-pose.start)/150));}
- function update(p,nextTarget,nextPalette,sel,nextCapacity,move){
-  if(puzzle!==p){
-   puzzle=p;target=nextTarget;atlas=stamps(nextPalette);layout=null;lifts.clear();flight=null;
-   cursors.board=Math.max(0,p.board.findIndex((color,i)=>color>=0&&color!==target[i]));cursors.shelf=0;
-  }
-  capacity=nextCapacity;selection=sel;
-  const now=performance.now();
-  const desired=new Set(sel?.indices.map(i=>i+(sel.source==="shelf"?BOARD:0)));
-  if(!motion.matches&&!move){
-   for(const [id,pose] of lifts)if(!desired.has(id)&&pose.to)lifts.set(id,{...pose,from:liftAt(pose,now),to:0,start:now});
-  }else lifts.clear();
-  for(const id of desired){
-   const previous=lifts.get(id);
-   if(previous?.to===1)continue;
-   lifts.set(id,{color:sel.color,from:motion.matches?1:previous?liftAt(previous,now):0,to:1,start:motion.matches?now-150:now});
-  }
-  if(move){
-   const departures=move.departures.map(i=>i+(move.source==="shelf"?BOARD:0));
-   const arrivals=move.arrivals.map(i=>i+(move.destination==="shelf"?BOARD:0));
-   flight=motion.matches?null:{color:move.color,departures,arrivals,hidden:new Set(arrivals),start:now,duration:370+Math.min(150,(arrivals.length-1)*3)};
-  }
-  if(!layout)resize();
-  dirty=true;schedule();
+ function styleSprite(node,color){
+  node.style.backgroundImage=atlasURL;
+  node.style.backgroundSize=(palette.length*100)+"% "+(ROWS*100)+"%";
+  node.style.backgroundPosition=(100*color/(palette.length-1))+"% 75%";
  }
- function select(source,index){
-  cursors[source]=index;
-  activate(source,index);
+ function circulate(node,phase){
+  beltAnimations.get(node)?.animation?.cancel();
+  const animation=track.length?node.animate(track,{duration:BELT_PERIOD,iterations:Infinity,delay:phase}):null;
+  if(animation&&(!beltTimer||motion.matches||node.matches(":focus-visible"))){animation.currentTime=0;animation.pause();}
+  beltAnimations.set(node,{phase,animation});
  }
- function describe(source){
-  const index=cursors[source],value=source==="board"?puzzle.board[index]:puzzle.shelf[index];
-  const label=source==="shelf"?"Shelf slot "+(index+1):"Board row "+(Math.floor(index/puzzle.size)+1)+", column "+(index%puzzle.size+1);
-  panes[source].setAttribute("aria-label",label+(value===undefined?", empty":value<0?", empty socket for color "+(target[index]+1):", color "+(value+1)));
+ function setMotion(){
+  for(const [node,{animation}] of beltAnimations){
+   if(!animation)continue;
+   if(!beltTimer||motion.matches||node.matches(":focus-visible"))animation.pause();
+   else animation.play();
+  }
  }
- for(const [source,node] of Object.entries(panes)){
-  node.addEventListener("click",event=>{
-   if(!puzzle||!layout)return;
-   if(event.detail===0){select(source,cursors[source]);describe(source);return;}
-   const rect=node.getBoundingClientRect(),cols=source==="board"?puzzle.size:COLS,inset=source==="board"?4:3;
-   const step=(rect.width-inset*2)/cols;
-   const x=Math.floor((event.clientX-rect.left-inset)/step),y=Math.floor((event.clientY-rect.top-inset)/step);
-   const i=y*cols+x;
-   if(x>=0&&x<cols&&y>=0&&i<(source==="board"?target.length:capacity))select(source,i);
+ function runBelt(){
+  if(!puzzle.shelf.length)return;
+  clearTimeout(beltTimer);
+  beltTimer=setTimeout(()=>{beltTimer=undefined;setMotion();},BELT_IDLE);
+  setMotion();
+ }
+ motion.addEventListener("change",setMotion);
+ function groups(){
+  const byColor=new Map(),next=new Map();
+  puzzle.shelf.forEach((color,index)=>{
+   if(!byColor.has(color))byColor.set(color,[]);
+   byColor.get(color).push(index);
   });
-  node.addEventListener("keydown",event=>{
-   if(!puzzle||!layout)return;
-   const cols=layout[source].cols,count=source==="board"?target.length:capacity;
-   const offset={ArrowUp:-cols,ArrowDown:cols,ArrowLeft:-1,ArrowRight:1}[event.key];
-   if(event.key===" "||event.key==="Enter"){event.preventDefault();select(source,cursors[source]);describe(source);return;}
-   if(offset===undefined)return;
-   event.preventDefault();
-   cursors[source]=Math.max(0,Math.min(count-1,cursors[source]+offset));
-   describe(source);schedule();
-  });
-  node.addEventListener("focus",()=>{if(puzzle)describe(source);schedule();});
-  node.addEventListener("blur",()=>{schedule();});
+  const spare=Math.max(0,Math.min(16,Math.ceil(puzzle.shelf.length/8))-byColor.size);
+  for(const [color,indices] of byColor){
+   // Stack larger loads across several physical parcels. Every parcel represents actual saved jewels.
+   const parcels=1+Math.floor(indices.length*spare/puzzle.shelf.length);
+   for(let i=0;i<parcels;i++){
+    const from=Math.floor(i*indices.length/parcels),to=Math.floor((i+1)*indices.length/parcels);
+    next.set(color+":"+i,{color,index:indices[from],count:to-from,first:i===0});
+   }
+  }
+  for(const [key,node] of tokens)if(!next.has(key)){
+   beltAnimations.get(node)?.animation?.cancel();beltAnimations.delete(node);
+   node.remove();tokens.delete(key);
+  }
+  let slot=0;
+  for(const [key,{color,index,count,first}] of next){
+   let node=tokens.get(key);
+   if(!node){
+    node=document.createElement("button");node.type="button";node.className="grain-parcel";
+    node.dataset.color=color;node.tabIndex=first?0:-1;
+    node.append(document.createElement("i"),document.createElement("b"));
+    node.addEventListener("click",()=>activate("shelf",Number(node.dataset.slot)));
+    node.addEventListener("focus",setMotion);node.addEventListener("blur",setMotion);
+    styleSprite(node.firstElementChild,color);cargo.append(node);tokens.set(key,node);
+   }
+   const phase=-BELT_PERIOD*slot++/next.size;
+   if(beltAnimations.get(node)?.phase!==phase)circulate(node,phase);
+   if(node.dataset.slot!==String(index))node.dataset.slot=index;
+   const label="Color "+(color+1)+" · "+count+" jewels on conveyor";
+   if(node.getAttribute("aria-label")!==label)node.setAttribute("aria-label",label);
+   const pressed=String(selection?.source==="shelf"&&selection.color===color);
+   if(node.getAttribute("aria-pressed")!==pressed)node.setAttribute("aria-pressed",pressed);
+   if(node.lastElementChild.textContent!==String(count))node.lastElementChild.textContent=count;
+  }
  }
- return {show,hide,update,busy:()=>Boolean(flight),dispose(){hide();base.canvas.remove();live.canvas.remove();}};
+ function beltPoints(color){
+  const bounds=host.getBoundingClientRect();
+  const points=[...tokens.values()].filter(node=>Number(node.dataset.color)===color).map(node=>{
+   const rect=node.getBoundingClientRect();
+   return {index:Number(node.dataset.slot),x:rect.left-bounds.left+rect.width/2,y:rect.top-bounds.top+rect.height/2,size:rect.width};
+  });
+  if(points.length)return points;
+  const rect=shelf.getBoundingClientRect();
+  return [{index:0,x:rect.left-bounds.left+rect.width/2,y:rect.top-bounds.top+rect.height/2,size:32}];
+ }
+ function port(points,index){
+  return points.findLast(point=>point.index<=index)||points[0];
+ }
+ function boardPoint(index){
+  const {x,y}=point(index),rect=board.getBoundingClientRect(),bounds=host.getBoundingClientRect();
+  return {x:x+rect.left-bounds.left+board.clientLeft,y:y+rect.top-bounds.top+board.clientTop,size:step};
+ }
+ function stopFlight(){
+  if(!flight)return;
+  clearTimeout(flight.timer);
+  for(const animation of flight.node.getAnimations({subtree:true}))animation.cancel();
+  flight.node.remove();flight=null;boardDirty=true;
+ }
+ function transfer(move,origin){
+  if(!move||motion.matches||!size)return;
+  const node=document.createElement("div");node.className="grain-flight";node.setAttribute("aria-hidden","true");
+  host.append(node);
+  const arriving=move.destination==="shelf"?beltPoints(move.color):null;
+  const n=Math.min(FLIGHT_LIMIT,move.arrivals.length);
+  for(let sample=0;sample<n;sample++){
+   const i=Math.floor(sample*move.arrivals.length/n);
+   const a=origin?port(origin,move.departures[i]):boardPoint(move.departures[i]);
+   const b=arriving?port(arriving,move.arrivals[i]):boardPoint(move.arrivals[i]);
+   const jewel=document.createElement("i");styleSprite(jewel,move.color);
+   jewel.style.cssText+=`left:${a.x}px;top:${a.y}px;width:${a.size}px;height:${a.size}px`;
+   node.append(jewel);
+   const x=b.x-a.x,y=b.y-a.y,scale=b.size/a.size;
+   jewel.animate([
+    {transform:"translate(-50%,-65%) scale(1.15)"},
+    {transform:`translate(calc(-50% + ${x*.64}px),calc(-50% + ${y*.58-22}px)) scale(${1+(scale-1)*.65})`,offset:.61},
+    {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale*1.13})`,offset:.9},
+    {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale})`}
+   ],{duration:350,delay:sample*6,fill:"both",easing:"ease-out"});
+  }
+  flight={node,hidden:new Set(move.destination==="board"?move.arrivals:[]),timer:setTimeout(()=>{
+   stopFlight();schedule();onIdle();
+  },365+n*6)};
+ }
+ function update(next,nextTarget,nextPalette,selected,move){
+  if(puzzle!==next){
+   puzzle=next;target=nextTarget;palette=colorsFor(nextPalette);atlas=makeAtlas(palette);
+   atlasURL='url("'+atlas.toDataURL()+'")';
+   cursor=Math.max(0,puzzle.board.findIndex((color,i)=>color>=0&&color!==target[i]));
+   size=0;
+  }
+  selection=selected;
+  const origin=move?.source==="shelf"?beltPoints(move.color):null;
+  if(move){stopFlight();liftAnimation?.cancel();}
+  groups();
+  if(move&&(move.source==="shelf"||move.destination==="shelf"))runBelt();
+  transfer(move,origin);
+  boardDirty=true;schedule();
+ }
+ shelf.addEventListener("click",event=>{
+  if(selection?.source==="board"&&!event.target.closest(".grain-parcel"))activate("shelf",-1);
+ });
+ board.addEventListener("click",event=>{
+  if(!size)return;
+  const rect=board.getBoundingClientRect(),cell=board.clientWidth/puzzle.size;
+  const x=Math.floor((event.clientX-rect.left-board.clientLeft)/cell);
+  const y=Math.floor((event.clientY-rect.top-board.clientTop)/cell);
+  if(event.detail===0)activate("board",cursor);
+  else if(x>=0&&y>=0&&x<puzzle.size&&y<puzzle.size){
+   cursor=y*puzzle.size+x;activate("board",cursor);
+  }
+ });
+ const focus=document.createElement("i");focus.className="grain-cursor";board.append(focus);
+ function describe(){
+  if(!size)return;
+  const position=point(cursor);
+  focus.style.cssText=`left:${position.x-step/2}px;top:${position.y-step/2}px;width:${step}px;height:${step}px`;
+  const color=puzzle.board[cursor];
+  board.setAttribute("aria-label",`Jewel board · Row ${Math.floor(cursor/puzzle.size)+1}, column ${cursor%puzzle.size+1} · ${color<0?"Empty socket for color "+(target[cursor]+1):"Color "+(color+1)}`);
+ }
+ board.addEventListener("focus",describe);
+ board.addEventListener("keydown",event=>{
+  if(!size)return;
+  const move={ArrowUp:-puzzle.size,ArrowDown:puzzle.size,ArrowLeft:-1,ArrowRight:1}[event.key];
+  if(event.key==="Enter"||event.key===" "){event.preventDefault();activate("board",cursor);describe();}
+  else if(move!==undefined){event.preventDefault();cursor=Math.max(0,Math.min(target.length-1,cursor+move));describe();}
+ });
+ return {show(){observer.observe(board);observer.observe(shelf);resize();},update,busy:()=>Boolean(flight),
+  dispose(){
+   observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();clearTimeout(beltTimer);
+   motion.removeEventListener("change",setMotion);
+   for(const {animation} of beltAnimations.values())animation?.cancel();
+   beltAnimations.clear();base.canvas.width=lift.canvas.width=1;
+  }};
 }
-root.SunpatchGrainBoard={mount};
+root.SunpatchGrainBoard={mount,colorsFor};
 })(window);
