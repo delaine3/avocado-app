@@ -223,6 +223,11 @@ function create(rules){
   {name:"Estate reserve",capacity:2400,price:65000,beds:42},
   {name:"Estate cold reserve",capacity:4800,price:125000,beds:48}
  ];
+ // Preserve original tier indexes; further purchases expand storage, not production speed.
+ while (RESERVE_TIERS.at(-1).capacity<1e9) {
+  const previous=RESERVE_TIERS.at(-1),level=RESERVE_TIERS.length;
+  RESERVE_TIERS.push({...previous,name:"Reserve warehouse expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+75000});
+ }
  function reserveCapacity(farm){return (RESERVE_TIERS[farm.production.reserveLevel]||RESERVE_TIERS[0]).capacity;}
  function reserveQuote(farm){
   const next=RESERVE_TIERS[(farm.production.reserveLevel||0)+1];
@@ -520,9 +525,9 @@ function create(rules){
   const state=farm.production;
   state.reserveLevel=integer(raw.reserveLevel,RESERVE_TIERS.length-1);
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)]){
-   const count=integer(raw.reserve?.[id],Math.max(reserveCapacity(farm),integer(raw.reserve?.[id],4800)));
+   const count=integer(raw.reserve?.[id],Math.max(reserveCapacity(farm),integer(raw.reserve?.[id],1e9)));
    if(count)state.reserve[id]=count;
-   const holding=integer(raw.holding?.[id],1000000);
+   const holding=integer(raw.holding?.[id],1e9);
    if(holding)state.holding[id]=holding;
   }
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)])

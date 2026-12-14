@@ -111,6 +111,11 @@ const CRATE_TIERS=[
  {capacity:520,price:82000,beds:48,name:"Produce store"},
  {capacity:820,price:158000,beds:48,name:"Cold collection depot"}
 ];
+// Preserve original tier indexes; further purchases expand storage, not production speed.
+while (CRATE_TIERS.at(-1).capacity<1e9) {
+ const previous=CRATE_TIERS.at(-1),level=CRATE_TIERS.length;
+ CRATE_TIERS.push({...previous,name:"Collection depot expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+85000});
+}
 const CROP_IDS=Object.keys(CROPS);
 const CULTIVATION=[
  {name:"Standard cultivation",price:0,beds:0,irrigation:0,yield:0,doses:0,handling:1},

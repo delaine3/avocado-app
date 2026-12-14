@@ -5,7 +5,7 @@ const rules=typeof module==="object"&&module.exports?require("./core.js"):root.S
 const production=rules.production;
 const cropIds=Object.keys(rules.CROPS),goods=[...cropIds,...Object.keys(production.PRODUCTS),...Object.keys(production.MARKET_INGREDIENTS)];
 // Keep existing stock valid while reserving a single capacity rule for future market tiers.
-const MAX_STOCK=1000000;
+const MAX_STOCK=1e9;
 function stockCapacity(farm){return MARKET_TIERS[farm?.market?.tier||0].storage;}
 function stockRoom(farm,id){return production.outputRooms(farm,id).market;}
 const MARKET_TIERS=[
@@ -13,6 +13,11 @@ const MARKET_TIERS=[
  {name:"Covered market",price:2750,beds:12,orders:4,storage:420,service:.85,arrival:.92,bulk:18,livestockEvery:3},
  {name:"Market hall",price:6500,beds:18,orders:5,storage:900,service:.65,arrival:.78,bulk:28,livestockEvery:2}
 ];
+// Preserve original tier indexes; further purchases expand storage, not production speed.
+while (MARKET_TIERS.at(-1).storage<1e9) {
+ const previous=MARKET_TIERS.at(-1),level=MARKET_TIERS.length;
+ MARKET_TIERS.push({...previous,name:"Market storage expansion "+level,storage:Math.min(1e9,Math.ceil(previous.storage*1.5/10)*10),price:previous.price+25000});
+}
 const MAX_ORDERS=MARKET_TIERS.at(-1).orders;
 const ARRIVAL_MS=14000;
 const SERVICE_MS=rules.operations.WORK_DELAYS.market;
@@ -64,7 +69,7 @@ function normalize(raw){
  market.nextOrderId=number(raw.nextOrderId,2,Number.MAX_SAFE_INTEGER,2);
  market.nextArrivalAt=number(raw.nextArrivalAt,0,Number.MAX_SAFE_INTEGER,market.clock);
  market.nextServiceAt=number(raw.nextServiceAt,0,Number.MAX_SAFE_INTEGER,market.clock);
- market.secondCounter=market.tier===2&&raw.secondCounter===true;
+ market.secondCounter=market.tier>=2&&raw.secondCounter===true;
  market.nextCounterAt=number(raw.nextCounterAt,0,Number.MAX_SAFE_INTEGER,market.clock);
  market.served=number(raw.served,0,Number.MAX_SAFE_INTEGER,0);
  market.missed=number(raw.missed,0,Number.MAX_SAFE_INTEGER,0);
@@ -96,7 +101,7 @@ function nextCustomer(farm,id,orders){
  const start=(id-1)%CUSTOMERS.length;
  for(let offset=0;offset<CUSTOMERS.length;offset++){
   const index=(start+offset)%CUSTOMERS.length;
-  if(!found.includes(index)&&(CUSTOMERS[index].kind==="premium"?farm.market.tier===2:bulkEligible||CUSTOMERS[index].kind==="household"))return index;
+  if(!found.includes(index)&&(CUSTOMERS[index].kind==="premium"?farm.market.tier>=2:bulkEligible||CUSTOMERS[index].kind==="household"))return index;
  }
  return 0;
 }

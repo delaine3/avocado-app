@@ -57,7 +57,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   <div><dt>Automatic pressing loss</dt><dd>${format(current&&Math.round(current.loss*100),Math.round(next.loss*100))}%</dd></div>
   <div><dt>Manual lots</dt><dd>${format(current?.lanes,next.lanes)}</dd></div>
   <div><dt>Undo moves</dt><dd>${format(current?.undo,next.undo)}</dd></div></dl>
-  <p>${next===TIERS[1]?"Single-fruit recipes. Fruit licences open new juices.":next===TIERS[2]?"Four-layer tanks and a faster press.":next===TIERS[3]?"Berry, Tropical and Orchard blends, hidden layers and hotel orders.":"Green juice and more hidden layers. Manual Premium can qualify at 58% press condition instead of 72%."}</p>
+  <p>${farm.juicery.tier>=4?"Storage expansion only. Existing pressing equipment and recipes are retained.":next===TIERS[1]?"Single-fruit recipes. Fruit licences open new juices.":next===TIERS[2]?"Four-layer tanks and a faster press.":next===TIERS[3]?"Berry, Tropical and Orchard blends, hidden layers and hotel orders.":"Green juice and more hidden layers. Manual Premium can qualify at 58% press condition instead of 72%."}</p>
   ${quote.ok?"":`<p class="juice-blocker">${html([...quote.blockers,quote.shortfall?coins(quote.shortfall)+" short":""].filter(Boolean).join(" · "))}</p>`}
   ${button("upgrade",(current?"Upgrade to ":"Construct ")+next.name+" · "+coins(next.price),!quote.ok)}</div></div>`;
  }
@@ -151,7 +151,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
     `<button type="button" data-press="recipe:${id}" aria-pressed="${id===chosen}">${icon(id,34)}<span>${PRODUCTS[id].name}</span></button>`).join("")}</div>
    <div class="artisan-options">${Object.entries(press.modes).filter(([,spec])=>spec.minTier<=j.tier).map(([id,spec])=>
     `<button type="button" data-press="mode:${id}" aria-pressed="${mode===id}">${spec.label}</button>`).join("")}</div>
-   ${mode==="rush"&&j.tier===4?`<label>Second stage <select data-input="second">${choices.filter(id=>id!==chosen).map(id=>`<option value="${id}" ${second===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>`:""}
+   ${mode==="rush"&&j.tier>=4?`<label>Second stage <select data-input="second">${choices.filter(id=>id!==chosen).map(id=>`<option value="${id}" ${second===id?"selected":""}>${PRODUCTS[id].name}</option>`).join("")}</select></label>`:""}
    ${button("handmade",handmade?"Handcrafted fruit allowed":"Allow handcrafted fruit")}
    ${q.inputs?`<div class="artisan-fruit">${Object.entries(q.inputs).map(([id,count])=>{
     const locations=press.manualAvailability(farm,id);

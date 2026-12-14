@@ -7,13 +7,22 @@ const TIERS=[null,
  {name:"Dispatch office",price:21000,capacity:240,work:22,interval:9000,staff:1},
  {name:"Handling warehouse",price:73000,capacity:650,work:44,interval:6600,staff:2},
  {name:"Estate cold warehouse",price:162000,capacity:1400,work:82,interval:4700,staff:3}];
+// Preserve original tier indexes; further purchases expand storage, not production speed.
+while (TIERS.at(-1).capacity<1e9) {
+ const previous=TIERS.at(-1),level=TIERS.length;
+ TIERS.push({...previous,name:"Dispatch warehouse expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+85000});
+}
 const STAPLES={chocolate:24,flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
 const AUTO_TRACTOR_BODIES=[
  {name:"Standard automatic tractor bed",capacity:18,price:0,beds:0},
  {name:"Extended automatic tractor bed",capacity:36,price:6500,beds:18},
  {name:"High-sided automatic tractor bed",capacity:72,price:14500,beds:30},
  {name:"Estate automatic tractor body",capacity:120,price:29000,beds:42},
- {name:"High-capacity automatic tractor body",capacity:180,price:52000,beds:48}
+ {name:"High-capacity automatic tractor body",capacity:180,price:52000,beds:48},
+ {name:"256-unit automatic tractor body",capacity:256,price:75000,beds:48},
+ {name:"512-unit automatic tractor body",capacity:512,price:125000,beds:48},
+ {name:"1,024-unit automatic tractor body",capacity:1024,price:200000,beds:48},
+ {name:"2,048-unit automatic tractor body",capacity:2048,price:320000,beds:48}
 ];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
 const initial=()=>({tier:0,autoTractor:0,collections:[],collectionDays:{},warehouse:{},policy:{...STAPLES},reserves:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
@@ -26,7 +35,7 @@ function create(rules){
  function restore(raw){
   if(!raw||typeof raw!=="object")return initial();
   const state=initial();state.tier=valid(raw.tier,TIERS.length-1);state.autoTractor=valid(raw.autoTractor,AUTO_TRACTOR_BODIES.length-1);
-  for(const [id,count] of Object.entries(raw.warehouse||{}))if(production.product(id)&&valid(count,1000000))state.warehouse[id]=valid(count,1000000);
+  for(const [id,count] of Object.entries(raw.warehouse||{}))if(production.product(id)&&valid(count,1e9))state.warehouse[id]=valid(count,1e9);
   for(const [id,amount] of Object.entries(raw.policy||{}))if(Object.hasOwn(STAPLES,id))state.policy[id]=valid(amount,250);
   for(const key of Object.keys(DELEGATES))state.delegation[key]=raw.delegation?.[key]!==false;
   for(const key of ["fields","spentFertilizer","spentFreight","delivered"])state.delegation[key]=valid(raw.delegation?.[key],1e12);

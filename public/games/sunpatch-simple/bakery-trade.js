@@ -7,7 +7,7 @@ function create(rules,api){
  const state=farm=>farm.bakery.trade??=define();
  const bound=(n,min,max,fallback)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:fallback;
  const dayOf=farm=>rules.dayNumber(farm.dayClock);
- const life=(level,recipe)=>Math.round(day*([.85,1.25,1.85][level]||.85)*(api().RECIPES[recipe]?.ingredients.cream ? .82 : 1));
+ const life=(level,recipe)=>Math.round(day*([.85,1.25,1.85][Math.min(level,2)]||.85)*(api().RECIPES[recipe]?.ingredients.cream ? .82 : 1));
  function shelfStage(farm,id,lot){
   const age=state(farm).clock-lot.at,duration=life(farm.bakery.pantryLevel,id);
   return age<duration?"fresh":age<duration*1.7?"day-old":age<duration*2.5?"last chance":"expired";

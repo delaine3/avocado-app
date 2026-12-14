@@ -79,6 +79,11 @@ const PANTRY_TIERS=[
  {name:"Cool room",price:4600,capacity:220,bakeryLevel:3,chilled:.88,handling:.9},
  {name:"Estate larder",price:10700,capacity:360,bakeryLevel:5,chilled:.76,handling:.72}
 ];
+// Preserve original tier indexes; further purchases expand storage, not production speed.
+while (PANTRY_TIERS.at(-1).capacity<1e9) {
+ const previous=PANTRY_TIERS.at(-1),level=PANTRY_TIERS.length;
+ PANTRY_TIERS.push({...previous,name:"Larder expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+15000});
+}
 const STAFF={
  chocolateOperator:{name:"Amara",role:"Confectioner",workplace:"Confectionery Works",facility:"chocolateFactory",icon:"🍬",purpose:"Makes dark chocolate and trained confectionery products for the bakery and market.",hirePrice:4400,dailyWage:285},
  marketAssistant:{name:"Muna",role:"Second market attendant",workplace:"Market",facility:"market",expansion:true,icon:"🧺",
@@ -143,7 +148,7 @@ const CUSTOMERS=[
 const INGREDIENT_IDS=Object.keys(INGREDIENTS),RECIPE_IDS=Object.keys(RECIPES);
 // Existing per-product ceiling stays in place until storage tiers have a save-safe rollout.
 const PRODUCT_LIMIT=100000;
-function finishedCapacity(){return PRODUCT_LIMIT;}
+function finishedCapacity(farm){return Math.min(1e9,Math.max(PRODUCT_LIMIT,Math.ceil(PRODUCT_LIMIT*pantryCapacity(farm)/360)));}
 const STAFF_INTERVAL_MS=rules.operations.WORK_DELAYS.baker,LEGACY_MIX_TAPS=5;
 const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0});
 const emptyFactory=()=>({tier:0,jobs:[]});
@@ -242,7 +247,7 @@ function normalize(raw){
  state.missed=integer(raw.missed,0,limit,0);
  const licensed=RECIPE_IDS.filter(id=>raw.licenses?.[id]===true&&RECIPES[id].level<=state.level);
  state.licenses=Object.fromEntries(licensed.map(id=>[id,true]));
- state.products=inventory(raw.products,licensed,PRODUCT_LIMIT);
+ state.products=inventory(raw.products,licensed,Math.min(1e9,Math.max(PRODUCT_LIMIT,Math.ceil(PRODUCT_LIMIT*PANTRY_TIERS[state.pantryLevel].capacity/360))));
  state.trade=trade.restore(raw.trade,state);
  if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)&&(raw.recipeRevision>=2||!["cornCustard","pineappleTart"].includes(raw.prep.recipe))){
   const recipe=raw.prep.recipe,inputs=recipeInputs(recipe);

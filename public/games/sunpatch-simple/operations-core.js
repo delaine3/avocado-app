@@ -17,7 +17,10 @@ const CARGO_BODIES=[
  {name:"Estate cargo body",capacity:96,price:31000,loading:.72,beds:48},
  {name:"High-capacity harvest body",capacity:146,price:71000,loading:.81,wear:1.10,beds:48},
  {name:"Heavy produce rig",capacity:216,price:145000,loading:.92,wear:1.23,beds:48},
- {name:"Estate freight body",capacity:300,price:258000,loading:1.04,wear:1.38,beds:48}
+ {name:"Estate freight body",capacity:300,price:258000,loading:1.04,wear:1.38,beds:48},
+ {name:"512-unit freight rig",capacity:512,price:385000,loading:1.04,wear:1.38,beds:48},
+ {name:"1,024-unit freight rig",capacity:1024,price:610000,loading:1.04,wear:1.38,beds:48},
+ {name:"2,048-unit freight rig",capacity:2048,price:965000,loading:1.04,wear:1.38,beds:48}
 ];
 const FERTILIZERS={
  standard:{name:"Standard fertilizer",price:1,rate:.8,yield:1,premium:true,beds:3},
