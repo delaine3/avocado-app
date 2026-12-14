@@ -186,10 +186,11 @@ function mount({host,board,shelf,activate,onIdle}){
   node.addEventListener("click",event=>{
    if(!puzzle||!layout)return;
    if(event.detail===0){select(source,cursors[source]);describe(source);return;}
-   const rect=host.getBoundingClientRect(),region=layout[source];
-   const x=Math.floor((event.clientX-rect.left-region.x)/region.step),y=Math.floor((event.clientY-rect.top-region.y)/region.step);
-   const i=y*region.cols+x;
-   if(x>=0&&x<region.cols&&y>=0&&i<(source==="board"?target.length:capacity))select(source,i);
+   const rect=node.getBoundingClientRect(),cols=source==="board"?puzzle.size:COLS,inset=source==="board"?4:3;
+   const step=(rect.width-inset*2)/cols;
+   const x=Math.floor((event.clientX-rect.left-inset)/step),y=Math.floor((event.clientY-rect.top-inset)/step);
+   const i=y*cols+x;
+   if(x>=0&&x<cols&&y>=0&&i<(source==="board"?target.length:capacity))select(source,i);
   });
   node.addEventListener("keydown",event=>{
    if(!puzzle||!layout)return;

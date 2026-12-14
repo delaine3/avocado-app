@@ -112,7 +112,7 @@ async function routeAssets(context) {
       grain(){
        const p=state.bakery.grainPuzzle;
        return {p,target:p&&bakeryRules.grainTarget(p),progress:p&&bakeryRules.grainProgress(p),
-        gallery:state.bakery.grainGallery,stock:state.artisan.lots,coins:state.coins};
+        gallery:state.bakery.grainGallery,stock:state.artisan.lots,coins:state.coins,dayClock:state.dayClock,mapVisible:scene.sys.isVisible()};
       },
       grainRefresh(){productionRoom.render();},
       field(index){scene.travelToField(index,true);},
@@ -1540,6 +1540,7 @@ async function grainJourney(page,name,width,height){
  await page.waitForFunction(()=>document.querySelector(".grain-canvas").width>100);
  const initial=await read();
  assert.equal(initial.target.length,2304);
+ assert.equal(initial.mapVisible,false);
  const largest=await page.evaluate(()=>{
   const {p,target}=window.layoutAudit.grain(),colors=new Map();
   p.board.forEach((color,i)=>{
@@ -1595,7 +1596,7 @@ async function grainJourney(page,name,width,height){
   const clock=performance.now();for(let n=0;n<40;n++)window.layoutAudit.grainRefresh();
   const fortyRefreshMs=performance.now()-clock;
   Storage.prototype.setItem=set;
-  window.testGrainCanvas=canvas;
+  const before=window.layoutAudit.grain().dayClock;
   window.layoutAudit.resume();
   // Exercise repeated interrupted lift/lower animations while ordinary farm updates run.
   const intervals=[];
@@ -1607,7 +1608,7 @@ async function grainJourney(page,name,width,height){
    if(frame%4===0)click();
   }
   return {jewelNodes:layout.querySelectorAll(".grain-gem").length,replacements,selectionMs,fortyRefreshMs,
-   sameCanvas:layout.querySelector("canvas")===canvas,backingWidth:canvas.width,backingHeight:canvas.height,idleWrites:writes,
+   sameCanvas:layout.querySelector("canvas")===canvas,backingWidth:canvas.width,backingHeight:canvas.height,idleWrites:writes,farmClockAdvance:window.layoutAudit.grain().dayClock-before,
    sampledFrames:intervals.length,p95FrameMs:intervals.sort((a,b)=>a-b)[Math.floor(intervals.length*.95)]};
  });
  console.log(name,"Grain Mill sustained selection",JSON.stringify(stats));
@@ -1615,6 +1616,7 @@ async function grainJourney(page,name,width,height){
  assert.equal(stats.replacements,0);
  assert.equal(stats.sameCanvas,true);
  assert.equal(stats.idleWrites,0);
+ assert.ok(stats.farmClockAdvance>0);
  assert.ok(stats.backingWidth<=width*2);
  assert.equal(await room.locator(".grain-flight").count(),0);
  await page.evaluate(()=>window.layoutAudit.pause());
@@ -1633,7 +1635,19 @@ async function grainJourney(page,name,width,height){
    const beforeShelf=p.shelf.length;
    const empty=target.map((color,i)=>p.board[i]===-1?color:-1);
    const shelf=p.shelf.findIndex(color=>empty.includes(color));
-   const from=shelf<0?p.board.findIndex((color,i)=>color>=0&&color!==target[i]&&empty.includes(color)):-1;
+   const gaps=empty.reduce((counts,color)=>{if(color>=0)counts[color]=(counts[color]||0)+1;return counts;},{});
+   let best=0,from=-1;
+   if(shelf<0){
+    const sources=new Map();
+    p.board.forEach((color,i)=>{
+     if(color<0||color===target[i])return;
+     const list=sources.get(color)||[];list.push(i);sources.set(color,list);
+    });
+    for(const [color,list] of sources){
+     const move=Math.min(gaps[color]||0,list.length);
+     if(move>best){best=move;from=list[0];}
+    }
+   }
    const goal=shelf>=0?empty.indexOf(p.shelf[shelf]):from>=0?empty.indexOf(p.board[from]):-1;
    if(shelf>=0)tap("shelf",shelf);
    else if(from>=0)tap("board",from);
@@ -1658,6 +1672,7 @@ async function grainJourney(page,name,width,height){
  const completed=await read();
  assert.equal(completed.p,undefined);
  assert.deepEqual(completed.gallery,[0]);
+ assert.equal(completed.mapVisible,true);
  const marketCount=(state,code)=>(state.stock.market?.[code]||0)+(state.stock.holding?.[code]||0);
  const code="flour:master:premium";
  assert.equal(marketCount(completed,code)-marketCount(solved,code),solved.p.count*3);

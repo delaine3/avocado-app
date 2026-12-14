@@ -109,7 +109,7 @@ function mountInventory(host,getFarm,onChange){
   update();
  };
 }
-function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,resetInput}){
+function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequirement,onFinance,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog production-room";
  dialog.setAttribute("aria-labelledby","productionTitle");
@@ -229,7 +229,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  }
 
  function hideGrain(){
-  if(grainView){grainView.dispose();grainHost.replaceChildren();}
+  if(grainView){grainView.dispose();grainHost.replaceChildren();onGrainActive(false);}
   grainView=null;grainPuzzle=null;grainPrevious="";grainPick=null;
  }
  function renderGrain(farm){
@@ -255,6 +255,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    grainStat=null;
    updateGrain(farm);
    grainView.show();
+   onGrainActive(true);
    showGrainCompletion();
    return;
   }
@@ -475,7 +476,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
   resetInput();dialog.showModal();render();
   return true;
  }
- return {open,render,isOpen:()=>dialog.open,active:()=>dialog.open&&(mode==="sugarworks"&&view==="work"||manual&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();if(dialog.open)dialog.close();}};
+ return {open,render,grainPlaying:()=>dialog.open&&Boolean(grainView),isOpen:()=>dialog.open,active:()=>dialog.open&&(mode==="sugarworks"&&view==="work"||manual&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();if(dialog.open)dialog.close();}};
 }
 window.SunpatchProductionUI={mount,mountInventory};
 })();
