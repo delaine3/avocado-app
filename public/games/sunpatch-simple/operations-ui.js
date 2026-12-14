@@ -185,12 +185,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const available=entry.state==="uncovered"?ops.gapOptions(farm,entry,false).filter(o=>o.qualified&&!o.assigned&&!o.blockers.length):[];
   const assignments=available.map(o=>button("book-gap",value+"|"+o.row.key,"Assign "+safe(ops.employeeName(farm,o.row.key)))).join("");
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
-   const actions=assignments+recruit;
+  const agency=entry.current&&entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
+  const primaryAgency=agency?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
+  const actions=assignments+recruit;
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
    ${entry.state==="uncovered"?`<small>${available.length?available.length+" available employee"+(available.length===1?"":"s"):"No qualified staff available"}</small>`:""}
-   <div class="operations-actions">${actions}</div>
-   ${lazyDetails("quick-gap-details:"+value,"Review relief, training & backup options",()=>renderShiftPanel(farm,value,false,true),entry.state==="uncovered"&&!available.length&&!recruit)}
+   ${primaryAgency}<div class="operations-actions">${actions}</div>
+   ${lazyDetails("quick-gap-details:"+value,"Review relief, training & backup options",()=>renderShiftPanel(farm,value,false,true,Boolean(agency)),entry.state==="uncovered"&&!available.length&&!recruit&&!agency)}
    </div></article>`;
  }
  function renderGap(farm){
@@ -203,23 +205,25 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }).sort((a,b)=>Number(!a.course)-Number(!b.course)||
    a.blockers.filter(b=>!b.startsWith("Qualification missing")).length-b.blockers.filter(b=>!b.startsWith("Qualification missing")).length);
  }
- function renderShiftPanel(farm,value,inline=false,embedded=false){
+ function renderShiftPanel(farm,value,inline=false,embedded=false,agencyShown=false){
   const [key,date,shift]=value.split("|"),day=Number(date),index=Number(shift);
   const slot=ops.staffingSlot(farm,key,day,index);
   if(!slot)return "<p>This position is no longer available.</p>";
   const {row}=slot,canBook=slot.state==="uncovered"||!!slot.relief;
   const options=canBook?ops.gapOptions(farm,slot,false):[];
-  const available=options.filter(o=>o.qualified&&!o.blockers.length).sort((a,b)=>Number(b.row.key===preferredRelief)-Number(a.row.key===preferredRelief));
+  const available=options.filter(o=>o.qualified&&!o.assigned&&!o.blockers.length).sort((a,b)=>Number(b.row.key===preferredRelief)-Number(a.row.key===preferredRelief));
   const untrained=gapTrainingPlan(farm,slot,options),ready=untrained.filter(o=>o.course),
    unavailable=options.filter(o=>o.qualified&&o.blockers.length),total=ready.reduce((sum,o)=>sum+o.course.price,0);
   const label=slot.state==="uncovered"?slot.reason:slot.name?slot.name+" · "+(slot.state==="regular"?"Regular assignment":"Covered"):slot.reason;
   const bookings=slot.relief||slot.booked;
   const agency=slot.state==="uncovered"?ops.tempQuote(farm,key,index,row,slot):null;
+  const primaryAgency=Boolean(slot.current&&agency&&!available.length);
   return `<section class="shift-resolution" data-item="shift:${safe(value)}" ${embedded?`aria-label="${safe(slot.workplace+" · "+slot.role)}"`:'aria-labelledby="staffingShiftTitle"'}>
    <header><div><h3 ${embedded?"":'id="staffingShiftTitle"'} tabindex="-1">${safe(slot.workplace+" · "+slot.role)}</h3>
    <small>Day ${day} · ${safe(slot.shift.name)} · ${slot.shift.label}</small></div>
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
+   ${primaryAgency&&!agencyShown?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
    ${bookings?button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Available for this shift · ${available.length}</h4>
     ${available.length?`<ul class="shift-candidates">${available.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
@@ -232,9 +236,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${slot.state==="uncovered"?`<div class="shift-alternatives">${index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):""}
      ${lazyDetails("alternatives:"+value,"Other staffing options",()=>vacancyOptions(farm,slot,row,true,true))}
      </div>`:""}
-    ${slot.state==="uncovered"?`<details class="agency-fallback" data-detail-key="agency:${safe(value)}"><summary>Emergency &amp; agency cover</summary>
+    ${slot.state==="uncovered"?`<details class="agency-fallback" data-detail-key="agency:${safe(value)}"><summary>${primaryAgency?"Emergency options":"Emergency &amp; agency cover"}</summary>
      <div class="shift-alternatives">${emergencyCover(farm,slot,true)}
-     ${agency?priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers):""}</div></details>`:""}
+     ${agency&&!primaryAgency?priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers):""}</div></details>`:""}
     ${!inline&&!embedded?button("alert","coverage|"+key,"Open seven-day schedule",false,"secondary"):""}
    </section>`;
  }
