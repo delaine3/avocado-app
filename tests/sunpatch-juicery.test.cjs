@@ -273,3 +273,37 @@ test("manager shortage guidance points to intake and follows Market transfers wi
  assert.deepEqual(guide.route(restore(farm),alert.requirement),{view:"retrieve",id:"carrot",from:"market",to:"juice-intake"});
  assert.equal(farm.market.stock.carrot,24);
 });
+
+test("managed Juicery operator draws estate stock and sends finished juice without a delivery screen",()=>{
+ let farm=estate(3);
+ const id="carrotJuice",q=press.plan(farm,id);
+ assert.ok(bakery.hireStaff(farm,catalog.OPERATOR).ok);
+ assert.equal(press.enableManagedLogistics(farm),true);
+ farm.production.reserve.carrot=q.committed;
+ farm=restore(farm);
+ assert.equal(farm.juicery.managedLogistics,true);
+ assert.equal(press.enableManagedLogistics(farm),false);
+ assert.ok(press.tick(farm,250));
+ assert.equal(farm.production.reserve.carrot,undefined);
+ assert.ok(press.tick(farm,90000));
+ assert.equal(farm.juicery.finished[id],q.quantity);
+ assert.ok(press.configure(farm,id,"intake",false).ok);
+ assert.ok(press.tick(farm,250));
+ assert.equal(farm.juicery.finished[id],undefined);
+ assert.equal(farm.market.stock[id],q.quantity);
+ assert.equal(production.grades(farm,"market",id).standard,q.quantity);
+ assert.equal(press.tick(farm,250),false);
+});
+
+test("commercial rush identifies contract juice and permits one batch without an unrelated second recipe",()=>{
+ const farm=estate(4);
+ farm.market.stock.carrot=120;
+ farm.production.commercial.order={key:"hotel",accepted:true,due:3,items:{carrotJuice:30},grade:"premium"};
+ assert.deepEqual(press.rushRecipes(farm),["carrotJuice"]);
+ const quote=press.quoteArtisan(farm,"carrotJuice","rush","");
+ assert.equal(quote.reason,"");
+ assert.equal(quote.stages.length,1);
+ assert.ok(press.startArtisan(farm,"carrotJuice","rush","").ok);
+ assert.equal(farm.juicery.run.queue.length,0);
+ assert.equal(restore(farm).juicery.run.committed,quote.committed);
+});
