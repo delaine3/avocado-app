@@ -15,7 +15,11 @@ const BAKERY_TIERS=[null,
  {name:"Stone Oven Bakery",price:3800,beds:16,harvests:36,slots:2,bakeMultiplier:.8,orderLimit:3},
  {name:"Grand Bakehouse",price:7600,beds:22,harvests:56,slots:3,bakeMultiplier:.64,orderLimit:4},
  {name:"Orchard Patisserie",price:15200,beds:28,harvests:86,slots:4,bakeMultiplier:.53,orderLimit:5},
- {name:"Sunpatch Confectionery",price:28500,beds:40,harvests:130,slots:6,bakeMultiplier:.42,orderLimit:6}
+ {name:"Sunpatch Confectionery",price:28500,beds:40,harvests:130,slots:6,bakeMultiplier:.42,orderLimit:6},
+ {name:"Sunpatch Confectionery · 8 ovens",price:36000,beds:40,harvests:130,slots:8,bakeMultiplier:.42,orderLimit:6},
+ {name:"Sunpatch Confectionery · 10 ovens",price:45000,beds:40,harvests:130,slots:10,bakeMultiplier:.42,orderLimit:6},
+ {name:"Sunpatch Confectionery · 12 ovens",price:55000,beds:40,harvests:130,slots:12,bakeMultiplier:.42,orderLimit:6},
+ {name:"Sunpatch Confectionery · 14 ovens",price:65000,beds:40,harvests:130,slots:14,bakeMultiplier:.42,orderLimit:6}
 ];
 const DAIRY_TIERS=[null,
  {name:"Dairy paddock",price:1350,quantity:2,intervalMs:26000,capacity:12},
@@ -1202,7 +1206,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
 }
 function placeBake(farm,id,slot){return bake(farm,id,Date.now(),slot);}
 function ovenWindow(state,job){
- return OVEN_WINDOWS[job?.ovenLevel||state.level]||OVEN_WINDOWS[1];
+ return OVEN_WINDOWS[Math.min(job?.ovenLevel||state.level,OVEN_WINDOWS.length-1)]||OVEN_WINDOWS[1];
 }
 function finishBake(farm,job){
  const state=farm.bakery,recipe=RECIPES[job.recipe],stage=bakeStage(state,job);
