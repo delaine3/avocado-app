@@ -330,10 +330,7 @@ function create(rules){
   if(!run||status(run)!=="solved"||!blendNeeded(run))return fail("First separate all the lots.");
   const tank=run.tanks[index],crop=run.marks[tank?.[0]],required=blendNeeded(run);
   if(!tank?.length)return fail("Choose a full tank.");
-  if(crop!==required){
-   if(run.artisan)run.penalty+=4;else run.freshness-=run.handling;
-   return {...fail("Wrong lot for the measured blend. Next: "+rules.CROPS[required].name+"."),changed:true};
-  }
+  if(crop!==required)return fail("Add "+rules.CROPS[required].name+" next.");
   (run.blend??=[]).push(crop);
   return ok("Routed "+rules.CROPS[crop].name+" through the blend valve.");
  }
