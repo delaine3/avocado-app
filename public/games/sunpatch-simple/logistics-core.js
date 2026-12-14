@@ -116,7 +116,7 @@ function create(rules){
   const order=farm.production.commercial.order;
   if(order?.accepted&&order.due>rules.dayNumber(farm.dayClock)&&order.items[id]&&kind!=="contract"){
    const minimum=production.contractGrades(order,id),market=production.contractLine(farm,order,id).market.qualified;
-   const keep=from==="market"?order.items[id]:Math.max(0,order.items[id]-market);
+   const keep=from==="market"||kind==="retail"?order.items[id]:Math.max(0,order.items[id]-market);
    for(const [grade,n] of Object.entries(production.allocate(lots,keep,minimum)))lots[grade]-=n;
   }
   if(kind!=="contract"&&kind!=="retail"&&!(from==="holding"&&["reserve","logistics-warehouse"].includes(to))&&!farm.logistics.rare)for(const high of ["premium","certified","organic"])delete lots[high];

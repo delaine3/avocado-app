@@ -366,7 +366,7 @@ function create(rules){
  }
  function contractEligibility(farm){
   const {done,nextDay}=farm.production.commercial,window=tradingWindow(farm);
-  const reputation=rules.business.score(farm),requiredReputation=farm.market.tier===2?56:60,today=day(farm);
+  const reputation=rules.business.score(farm),requiredReputation=farm.market.tier>=2?56:60,today=day(farm);
   const ready=farm.unlocked>=TRADING.beds&&today>=nextDay&&reputation>=requiredReputation&&(done>0||window.pressure==="thriving");
   return {...window,ready,done,nextDay,today,reputation,requiredReputation,departments:activeDepartments(farm),thresholds:TRADING};
  }
@@ -434,8 +434,8 @@ function create(rules){
    const juiceOffers=rules.juicery.unlocked(farm).map(id=>({id,available:contractCapacity(farm,id)})).filter(row=>row.available>=12);
    const pick=juiceOffers[(date+done)%juiceOffers.length];
    if(pick){
-    const minimum=done>=3&&opts().condition(farm,"juicery").condition>=(farm.juicery.tier===4?58:72)?"premium":"standard";
-    const count=Math.min(farm.juicery.tier===4?95:60,Math.max(12,Math.floor(pick.available*.6)));
+    const minimum=done>=3&&opts().condition(farm,"juicery").condition>=(farm.juicery.tier>=4?58:72)?"premium":"standard";
+    const count=Math.min(farm.juicery.tier>=4?95:60,Math.max(12,Math.floor(pick.available*.6)));
     offers.push({key:"juice",name:"Hotel juice order",items:{[pick.id]:count},grade:minimum,grades:{},
      reward:Math.ceil(unit(pick.id)*count*PREMIUM[minimum]*1.8),due:date+2,accepted:false});
    }

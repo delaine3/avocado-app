@@ -140,7 +140,7 @@ function create(scene){
   yard.fillStyle(0xe7daba).fillRoundedRect(DOOR.x-15,y+1,32,26,4);
   yard.fillStyle(0xbb9b71).fillRoundedRect(LOADING.x-21,LOADING.y-10,42,21,5);
   yard.fillStyle(0xb49f76).fillRoundedRect(CREW.x-18,CREW.y-10,35,20,4);
-  if(level>=3)yard.fillStyle(0xceba91).fillRoundedRect(x+80,y-14,level===4?140:115,50,8);
+  if(level>=3)yard.fillStyle(0xceba91).fillRoundedRect(x+80,y-14,level>=4?140:115,50,8);
   if(level>=2)yard.fillStyle(0xe8d1a0).fillRoundedRect(x+42,y+34,91,8,4);
   if(level>=3){
    for(let i=0;i<level;i++){
@@ -151,7 +151,7 @@ function create(scene){
   building.setVisible(Boolean(level));
   if(level){const scale=width/building.width;building.setScale(scale,scale);}
   annex.setVisible(annexArt&&level>=3);
-  if(level>=3){const scale=(level===4?180:148)/annex.width;annex.setScale(scale,scale);}
+  if(level>=3){const scale=(level>=4?180:148)/annex.width;annex.setScale(scale,scale);}
   title.setText(level?["","Juice Shed","Sunpatch Juicery","Bottling Hall","Cold Press Works"][level]:"Juicery site");
  }
  return {
@@ -179,7 +179,7 @@ function create(scene){
   blocked(farm,x,y){
    const width=WIDTHS[farm.juicery.tier];
    const main=width>0&&Math.abs(x-SITE.x)<width*.47&&y>SITE.y-41&&y<SITE.y-2;
-   const wing=farm.juicery.tier>=3&&x>SITE.x+ANNEX_OFFSET-22&&x<SITE.x+(farm.juicery.tier===4?212:194)&&y>SITE.y-44&&y<SITE.y-12;
+   const wing=farm.juicery.tier>=3&&x>SITE.x+ANNEX_OFFSET-22&&x<SITE.x+(farm.juicery.tier>=4?212:194)&&y>SITE.y-44&&y<SITE.y-12;
    return main||wing;
   }
  };
