@@ -79,7 +79,9 @@ function normalizeUnsafe(raw) {
 function engine(run) {
   let puzzle = active.get(run);
   if (!puzzle) {
-    try { puzzle = replay(run); } catch { return null; }
+    const valid = normalize(run);
+    if (!valid) return null;
+    puzzle = active.get(valid);
     if (puzzle) active.set(run, puzzle);
   }
   return puzzle;

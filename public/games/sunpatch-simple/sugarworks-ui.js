@@ -38,7 +38,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
    <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
    ${!job&&rules.artisan.total(farm,"market","sugarcane")?btn("handmade",handmade?"Handcrafted cane allowed":"Allow handcrafted cane"):""}
-   ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options"):btn("recover","Resume paid batch")}${btn("batch","Normal production details")}`:btn("start","Play a batch",Boolean(reason))}
+   ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options")+(job.sand?btn("recover","Recover paid batch"):""):btn("recover","Resume paid batch")}${btn("batch","Normal production details")}`:btn("start","Play a batch",Boolean(reason))}
    ${!job&&reason?`<p role="status">${blocker}</p>${resolution}`:""}
    ${message?`<p role="status">${message}</p>`:""}</div></section>`;
  }

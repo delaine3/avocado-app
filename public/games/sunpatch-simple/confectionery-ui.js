@@ -16,11 +16,11 @@ function icon(assets,id,level=0){
 function mount({host,getFarm,onChange}){
  host.innerHTML=`
   <div class="confection-workbench">
-   <div class="confection-play">
+   <div class="confection-play-slot"><div class="confection-play">
     <img class="confection-board-art" alt="" draggable="false">
     <canvas aria-label="Sliding merge table. Tap to aim. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
     <button type="button" data-retry hidden>Retry artwork</button>
-   </div>
+   </div></div>
    <div class="confection-tray">
     <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
     <div class="confection-recipes" role="group" aria-label="Recipes"></div>

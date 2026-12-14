@@ -148,7 +148,7 @@ const CUSTOMERS=[
 const INGREDIENT_IDS=Object.keys(INGREDIENTS),RECIPE_IDS=Object.keys(RECIPES);
 // Existing per-product ceiling stays in place until storage tiers have a save-safe rollout.
 const PRODUCT_LIMIT=100000;
-function finishedCapacity(farm){return Math.min(1e9,Math.max(PRODUCT_LIMIT,Math.ceil(PRODUCT_LIMIT*pantryCapacity(farm)/360)));}
+function finishedCapacity(farm){if(!farm?.bakery)return PRODUCT_LIMIT;return Math.min(1e9,Math.max(PRODUCT_LIMIT,Math.ceil(PRODUCT_LIMIT*pantryCapacity(farm)/360)));}
 const STAFF_INTERVAL_MS=rules.operations.WORK_DELAYS.baker,LEGACY_MIX_TAPS=5;
 const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0});
 const emptyFactory=()=>({tier:0,jobs:[]});
