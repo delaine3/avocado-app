@@ -770,7 +770,12 @@ function grainPattern(seed,size=8,art=0){
  if(size===6)return legacyGrainPattern(seed);
  return GRAIN_ART[seed%GRAIN_ART.length].join("").split("").map(n=>(Number(n)+Math.floor(seed/GRAIN_ART.length))%6);
 }
-function grainTarget(puzzle){return grainPattern(puzzle.seed,puzzle.size||8,puzzle.art||0);}
+const grainTargets=new WeakMap();
+function grainTarget(puzzle){
+ let target=grainTargets.get(puzzle);
+ if(!target){target=Object.freeze(grainPattern(puzzle.seed,puzzle.size||8,puzzle.art||0));grainTargets.set(puzzle,target);}
+ return target;
+}
 function grainPalette(puzzle){return puzzle?.size===48?FAIRY_GALLERY[puzzle.art].palette:puzzle?.size===24?GRAIN_GALLERY[puzzle.art].palette:["#2563eb","#ee295f","#14b878","#9a45e4","#ffc529","#06c9de"];}
 function grainUnlocked(farm,id){return Number.isInteger(id)&&id>=0&&id<GRAIN_GALLERY.length&&id<=(farm.bakery.grainGallery||[]).length;}
 function grainNext(farm){return Math.min((farm.bakery.grainGallery||[]).length,GRAIN_GALLERY.length-1);}
@@ -796,12 +801,18 @@ function grainShuffle(target,seed,fixed=[]){
  for(let i=indices.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[indices[i]],board[indices[j]]]=[board[indices[j]],board[indices[i]]];}
  return board;
 }
-function grainCompletedColors(puzzle){const target=grainTarget(puzzle);return [...new Set(target)].filter(c=>target.every((v,i)=>v!==c||puzzle.board[i]===c));}
 function grainProgress(puzzle){
- const target=grainTarget(puzzle),colors=[...new Set(target)];
- const completed=grainCompletedColors(puzzle).length;
- return {matched:target.filter((v,i)=>puzzle.board[i]===v).length,total:target.length,completed,colors:colors.length,capacity:(puzzle.size===48?120:puzzle.size===24?36:6)+2*completed};
+ const target=grainTarget(puzzle),remaining=Array(grainPalette(puzzle).length).fill(0),colors=new Set(target);
+ let matched=0;
+ for(let i=0;i<target.length;i++){
+  if(puzzle.board[i]===target[i])matched++;
+  else remaining[target[i]]++;
+ }
+ const completedColors=[...colors].filter(color=>remaining[color]===0),completed=completedColors.length;
+ return {matched,total:target.length,completed,completedColors,remaining,colors:colors.size,
+  capacity:(puzzle.size===48?120:puzzle.size===24?36:6)+2*completed};
 }
+function grainCompletedColors(puzzle){return grainProgress(puzzle).completedColors;}
 function restoreGrainPuzzle(raw){
  const size=raw.size===48?48:raw.size===24?24:raw.size===8?8:6,art=integer(raw.art,0,GRAIN_GALLERY.length-1,0),target=grainPattern(raw.seed,size,art);
  const base={product:raw.product,count:raw.count,seed:raw.seed,size,...(size>=24?{art}:{}),destination:raw.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(raw.grade)?raw.grade:"standard"};
@@ -892,7 +903,7 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
- if(!puzzle||grainProgress(puzzle).matched!==grainProgress(puzzle).total||puzzle.shelf.length)return fail("Complete the artwork first.");
+ if(!puzzle||grainProgress(puzzle).matched!==puzzle.board.length||puzzle.shelf.length)return fail("Complete the artwork first.");
  if(farm.business.suspended.mill||rules.operations.condition(farm,"mill").broken)return fail("Resume or service the Grain Mill first.");
  const artisan=grainDispatch(farm,puzzle,puzzle.count*3,"master");
  artisan.message="Super batch: "+artisan.count+" Master’s Edition units · +"+artisan.xp+" XP"+(artisan.holding?" · Overflow in delivery bay":"");

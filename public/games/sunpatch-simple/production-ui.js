@@ -129,7 +129,8 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
- let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="",grainArt=null;
+ let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="",grainArt=null,grainPuzzle=null,grainView=null,grainStat=null;
+ const grainThumbs=new Map();
  const grainHost=dialog.querySelector(".grain-diamond-table");
  const stockChoice=dialog.querySelector("[data-confection-product]");
  for(const id of bakery.FACILITIES.chocolateFactory.products){const option=document.createElement("option");option.value=id;option.textContent=bakery.INGREDIENTS[id].name;stockChoice.append(option);}
@@ -152,7 +153,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
  function closeOptions(){
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
  }
- dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();});
+ dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();hideGrain();});
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const handmade=rules.artisan.total(farm,"pen:"+mode),stored=pen.stored+handmade;
@@ -227,61 +228,130 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    ${job?`<progress max="${job.dueAt-job.startedAt}" aria-label="Batch progress"></progress>`:""}`;
  }
 
- function animateGrainMove(move,origins){
-  if(motion.matches||!move||!origins)return;
-  for(const [k,index] of move.arrivals.slice(0,100).entries()){
-   const from=origins.get(move.departures[k]),target=grainHost.querySelector('[data-production="grain-'+move.destination+':'+index+'"] .grain-gem');
-   if(!from||!target||!target.animate)continue;
-   const to=target.getBoundingClientRect();if(!to.width)continue;
-   const gem=target.cloneNode(true);gem.classList.add("grain-flight");
-   Object.assign(gem.style,{position:"fixed",left:from.left+"px",top:from.top+"px",width:from.width+"px",height:from.height+"px"});
-   dialog.append(gem);target.style.opacity="0";
-   const delay=Math.min(520,k*18),dx=to.left-from.left,dy=to.top-from.top;
-   const anim=gem.animate([{transform:"translate(0,0) scale(1.08)"},{transform:"translate("+dx*.48+"px,"+(dy*.48-12)+"px) scale(1.12)",offset:.48},{transform:"translate("+dx+"px,"+dy+"px) scale("+to.width/from.width+")"}],{duration:420,delay,easing:"cubic-bezier(.2,.65,.3,1)",fill:"both"});
-   anim.finished.catch(()=>{}).finally(()=>{gem.remove();target.style.opacity="";if(target.isConnected)target.animate([{transform:"scale(.82)"},{transform:"scale(1.08)"},{transform:"scale(1)"}],{duration:240,easing:"ease-out"});});
-  }
+ function hideGrain(){
+  if(grainView){grainView.dispose();grainHost.replaceChildren();}
+  grainView=null;grainPuzzle=null;grainPrevious="";grainPick=null;
  }
  function renderGrain(farm){
-  const puzzle=farm.bakery.grainPuzzle,selected=puzzle?.product||product;
-  const palette=bakery.grainPalette(puzzle),labels=palette.map((_,i)=>"Color "+(i+1));
+  const puzzle=farm.bakery.grainPuzzle;
+  if(puzzle){
+   if(grainPuzzle===puzzle&&grainView)return;
+   hideGrain();grainPuzzle=puzzle;
+   grainHost.innerHTML=`<h3>${puzzle.size>=24?"Artwork "+(puzzle.art+1):"Classic artwork"}</h3>
+    <div class="grain-progress"><strong></strong><progress aria-label="Artwork progress"></progress><span></span></div>
+    <div class="grain-color-checklist" aria-label="Remaining colors"></div>
+    <div class="grain-play-layout">
+     <div class="grain-board" tabindex="0" role="group" aria-label="Jewel sorting board" aria-describedby="grainHelp"></div>
+     <div class="grain-shelf-head"><strong>Jewel shelf</strong><span></span></div>
+     <div class="grain-shelf" tabindex="0" role="group" aria-label="Temporary jewel shelf" aria-describedby="grainHelp"></div>
+    </div>
+    <div class="grain-tools">${action("grain-park","Move selection to shelf",true)}
+     ${action("grain-single","All matching jewels ✓")}${action("grain-clear","Clear selection",true)}</div>
+    <small id="grainHelp">Select a misplaced jewel, then a matching empty socket. Use arrow keys and Enter with a keyboard.</small>
+    <p class="grain-notice" role="status"></p>`;
+   grainView=window.SunpatchGrainBoard.mount({host:grainHost.querySelector(".grain-play-layout"),
+    board:grainHost.querySelector(".grain-board"),shelf:grainHost.querySelector(".grain-shelf"),
+    activate:(source,index)=>handleGrain("grain-"+source+":"+index),onIdle:showGrainCompletion});
+   grainStat=null;
+   updateGrain(farm);
+   grainView.show();
+   showGrainCompletion();
+   return;
+  }
+  if(grainView)hideGrain();
+  const selected=product;
   const quote=bakery.factoryQuote(farm,selected),block=bakery.processingBlock(farm,selected,destination,false,handmade,true);
-  let html='<h3>'+(puzzle?'Artwork '+(puzzle.size>=24?puzzle.art+1:'· Classic'):'Artwork collection')+'</h3>';
-  if(!puzzle){
+  let html='<h3>Artwork collection</h3>';
+  {
    const done=farm.bakery.grainGallery||[],art=grainArt??bakery.grainNext(farm);
    html+='<div class="grain-gallery">'+bakery.FAIRY_GALLERY.map((item,i)=>{
     const complete=done.includes(i),available=bakery.grainUnlocked(farm,i);
-    const thumb=complete?'<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+item.palette.map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>':'<span class="grain-mystery">'+(available?'?':'🔒')+'</span>';
+    let thumb=grainThumbs.get(i);
+    if(complete&&!thumb){thumb='<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+item.palette.map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>';grainThumbs.set(i,thumb);}
+    if(!complete)thumb='<span class="grain-mystery">'+(available?'?':'🔒')+'</span>';
     return '<button type="button" data-production="grain-art:'+i+'" aria-pressed="'+(art===i)+'" '+(available?'':'disabled')+'>'+thumb+'<span>'+(complete?item.name:'Artwork '+(i+1))+'</span><small>'+(complete?'Completed':available?'Ready':'Locked')+'</small></button>';
    }).join('')+'</div>';
    html+='<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,id===selected)).join("")+'</div>'+
    '<p>'+coin(quote.price)+' · '+quote.count+' handcrafted units'+(block?' · '+block.reason:'')+'</p>'+
    Object.entries({...quote.crops,...quote.ingredients,...quote.reserve}).map(([id,n])=>'<small>'+icon(id,24)+' '+n+' '+(rules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)+'</small>').join(" ")+
    guarded(farm,"grain-start",done.includes(art)?"Replay artwork":"Start artwork "+(art+1),block?[block.reason]:[],quote.price);
-  }else{
-   const target=bakery.grainTarget(puzzle),progress=bakery.grainProgress(puzzle),sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
-   const gem=(color)=>'<i class="grain-gem" style="--gem:'+palette[color]+'"></i>';
-   html+='<div class="grain-progress"><strong>'+progress.matched+' / '+progress.total+'</strong><progress max="'+progress.total+'" value="'+progress.matched+'"></progress><span>'+progress.completed+'/'+progress.colors+' colors</span></div>'+
-   '<div class="grain-color-checklist" aria-label="Remaining colors">'+palette.map((c,i)=>{const left=target.reduce((n,v,j)=>n+Number(v===i&&puzzle.board[j]!==i),0);return left?'<span style="--swatch:'+c+'"><i></i>'+left+'</span>':'';}).join('')+'<strong>'+(progress.total-progress.matched)+' left</strong></div>'+
-   '<div class="grain-play-layout"><div class="grain-board" style="--size:'+puzzle.size+'" role="group" aria-label="Jewel sorting board">'+target.map((color,i)=>{
-    const value=puzzle.board[i],correct=value===color,chosen=sel?.source==="board"&&sel.indices.includes(i),hint=sel&&value===-1&&sel.color===color;
-    return '<button type="button" data-production="grain-board:'+i+'" class="'+(correct?'correct ':value===-1?'empty ':'misplaced ')+(chosen?'selected ':'')+(hint?'hint':'')+(sel&&value===-1&&!hint?' dimmed':'')+'" style="--target:'+palette[color]+'" aria-label="'+(value===-1?'Empty '+labels[color]:labels[value]+' jewel'+(correct?', matched':''))+'" '+(correct?'disabled':'')+'>'+ (value===-1?'':gem(value))+'</button>';
-   }).join("")+'</div>'+
-   '<div class="grain-side"><div class="grain-shelf-head"><strong>Jewel shelf</strong><span>'+puzzle.shelf.length+' / '+progress.capacity+'</span></div>'+
-   '<div class="grain-shelf" role="group" aria-label="Temporary jewel shelf">'+Array.from({length:progress.capacity},(_,i)=>{
-    const color=puzzle.shelf[i],chosen=sel?.source==="shelf"&&sel.indices.includes(i);
-    return '<button type="button" class="'+(chosen?'selected ': '')+(color===undefined?'empty':'occupied')+'" data-production="grain-shelf:'+i+'" aria-label="'+(color===undefined?'Empty shelf slot':labels[color]+' jewel on shelf')+'">'+(color===undefined?'':gem(color))+'</button>';
-   }).join("")+'</div>'+
-   '<div class="grain-tools">'+action("grain-park","Move selection to shelf",!sel||sel.source!=="board"||puzzle.shelf.length>=progress.capacity)+action("grain-single",grainSingle?"Single jewel ✓":"All matching jewels ✓")+(sel?action("grain-clear","Clear selection"):"")+'</div>'+
-   (progress.matched===progress.total?'<div class="grain-celebration" role="dialog" aria-label="Artwork complete"><div class="grain-fireworks" aria-hidden="true">'+Array.from({length:48},(_,i)=>'<i style="--angle:'+(i%16*22.5)+'deg;--burst:'+Math.floor(i/16)+';--spark:'+palette[i%palette.length]+'"></i>').join('')+'</div><div class="grain-complete"><strong>Congratulations!</strong><span>'+(puzzle.size===48?bakery.FAIRY_GALLERY[puzzle.art].name:puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic")+' is complete.</span><span>Super batch: '+(puzzle.count*3)+' Master’s Edition units</span>'+action("grain-finish","Collect super batch & unlock next artwork")+'</div></div>':'<small>'+(sel?(sel.source==='board'?'Tap a highlighted socket or the tray.':'Tap a highlighted socket.'):'Tap any misplaced jewel to select its entire color, then a matching socket.')+'</small>')+'</div></div>';
   }
-  html+='<p class="grain-notice" role="status">'+grainNotice+'</p>';
-  if(html!==grainPrevious){grainPrevious=html;grainHost.innerHTML=html;}
+  if(html!==grainPrevious){
+   grainPrevious=html;
+   grainHost.innerHTML=html+'<p class="grain-notice" role="status"></p>';
+  }
+  grainHost.querySelector(".grain-notice").textContent=grainNotice;
+ }
+ function updateGrain(farm,move){
+  const puzzle=farm.bakery.grainPuzzle;
+  if(!grainStat||move){
+   grainStat=bakery.grainProgress(puzzle);
+   const {matched,total,completed,colors,capacity,remaining}=grainStat;
+   const progress=grainHost.querySelector(".grain-progress");
+   progress.firstElementChild.textContent=matched+" / "+total;
+   const meter=progress.querySelector("progress");meter.max=total;meter.value=matched;
+   progress.lastElementChild.textContent=completed+"/"+colors+" colors";
+   grainHost.querySelector(".grain-color-checklist").innerHTML=bakery.grainPalette(puzzle).map((color,i)=>
+    remaining[i]?'<span style="--swatch:'+color+'"><i></i>'+remaining[i]+'</span>':"").join("")+"<strong>"+(total-matched)+" left</strong>";
+   grainHost.querySelector(".grain-shelf-head span").textContent=puzzle.shelf.length+" / "+capacity;
+  }
+  const sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
+  grainHost.querySelector("[data-production=grain-park]").disabled=sel?.source!=="board"||puzzle.shelf.length>=grainStat.capacity;
+  grainHost.querySelector("[data-production=grain-clear]").disabled=!sel;
+  grainHost.querySelector("[data-production=grain-single]").textContent=grainSingle?"Single jewel ✓":"All matching jewels ✓";
+  grainHost.querySelector(".grain-notice").textContent=grainNotice;
+  grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,grainStat.capacity,move);
+  showGrainCompletion();
+ }
+ function showGrainCompletion(){
+  if(!grainView||grainView.busy()||grainStat.matched!==grainStat.total||grainHost.querySelector(".grain-celebration"))return;
+  const puzzle=grainPuzzle,palette=bakery.grainPalette(puzzle);
+  const title=puzzle.size===48?bakery.FAIRY_GALLERY[puzzle.art].name:puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic";
+  grainHost.insertAdjacentHTML("beforeend",`<div class="grain-celebration" role="dialog" aria-label="Artwork complete">
+   <div class="grain-fireworks" aria-hidden="true">${Array.from({length:48},(_,i)=>'<i style="--angle:'+(i%16*22.5)+'deg;--burst:'+Math.floor(i/16)+';--spark:'+palette[i%palette.length]+'"></i>').join("")}</div>
+   <div class="grain-complete"><strong>Congratulations!</strong><span>${title} is complete.</span>
+    <span>Super batch: ${puzzle.count*3} Master’s Edition units</span>${action("grain-finish","Collect super batch & unlock next artwork")}</div></div>`);
+  grainHost.querySelector("[data-production=grain-finish]").focus({preventScroll:true});
+ }
+ function handleGrain(verb){
+  const farm=getFarm();
+  let result;
+  if(verb.startsWith("grain-product:")){product=verb.slice(14);grainNotice="";render();return;}
+  if(verb.startsWith("grain-art:")){grainArt=Number(verb.slice(10));grainNotice="";render();return;}
+  if(verb==="grain-start"){
+   result=bakery.startGrainPuzzle(farm,product,destination,handmade,grainArt??bakery.grainNext(farm));
+  }else if(verb==="grain-finish"){
+   result=bakery.finishGrainPuzzle(farm);
+   if(result.ok)grainArt=null;
+  }else if(grainPuzzle&&grainView){
+   if(verb==="grain-single")grainSingle=!grainSingle;
+   else if(verb==="grain-clear")grainPick=null;
+   else {
+    const source=verb.startsWith("grain-board:")?"board":"shelf",index=verb==="grain-park"?-1:Number(verb.split(":")[1]);
+    const occupied=source==="board"?grainPuzzle.board[index]>=0:grainPuzzle.shelf[index]!==undefined;
+    if(occupied&&verb!=="grain-park"){
+     if(grainPick?.source===source&&grainPick.index===index)grainPick=null;
+     else if(bakery.grainSelection(grainPuzzle,source,index,grainSingle))grainPick={source,index};
+     else return;
+    }else if(grainPick){
+     result=bakery.moveGrainJewels(farm,grainPick.source,grainPick.index,source,index,grainSingle);
+     if(result.ok)grainPick=null;
+    }
+   }
+  }
+  grainNotice=result?.message||"";
+  if(grainPuzzle&&farm.bakery.grainPuzzle===grainPuzzle)updateGrain(farm,result?.grainMove);
+  else render();
+  if(result?.ok){
+   if(result.grainMove&&!result.rewards.length)onProgress();
+   else onChange(result);
+  }
  }
  function render(){
   if(!dialog.open)return;
   const farm=getFarm();
   const confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
-  grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);
+  grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);else if(grainView)hideGrain();
   dialog.querySelector("[data-production=batch-view]").hidden=!confection&&!sweet&&!grain;
   dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":sweet?"Sand puzzle":grain?"Jewel coloring":"Work station";
   dialog.querySelector("[data-production=takeover]").hidden=playing||sugarPlaying||grainPlaying||manual||view==="stock";
@@ -350,31 +420,7 @@ function mount({getFarm,onChange,onProgress,onNavigate,onRequirement,onFinance,r
    return;
   }
   if(verb==="takeover"){manual=true;render();return;}
-  if(mode==="mill"&&verb.startsWith("grain-")){
-   let result,origins;
-   if(verb.startsWith("grain-product:")){product=verb.slice(14);grainNotice="";render();return;}
-   if(verb==="grain-single"){grainSingle=!grainSingle;render();return;}
-   if(verb==="grain-clear"){grainPick=null;grainNotice="";render();return;}
-   if(verb.startsWith("grain-art:")){grainArt=Number(verb.slice(10));grainNotice="";render();return;}
-   if(verb==="grain-start"){grainPick=null;result=bakery.startGrainPuzzle(farm,product,destination,handmade,grainArt??bakery.grainNext(farm));}
-   const puzzle=farm.bakery.grainPuzzle;
-   if(puzzle&&(verb.startsWith("grain-board:")||verb.startsWith("grain-shelf:")||verb==="grain-park")){
-    const source=verb.startsWith("grain-board:")?"board":"shelf",index=verb==="grain-park"?-1:Number(verb.split(":")[1]);
-    const occupied=source==="board"?puzzle.board[index]>=0:puzzle.shelf[index]!==undefined;
-    if(occupied&&verb!=="grain-park"){
-     if(grainPick?.source===source&&grainPick.index===index)grainPick=null;
-     else if(bakery.grainSelection(puzzle,source,index,grainSingle))grainPick={source,index};
-     grainNotice="";render();return;
-    }
-    if(grainPick){
-     const selection=bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);origins=new Map();
-     for(const i of selection?.indices||[]){const gem=grainHost.querySelector('[data-production="grain-'+grainPick.source+':'+i+'"] .grain-gem');if(gem)origins.set(i,gem.getBoundingClientRect());}
-     result=bakery.moveGrainJewels(farm,grainPick.source,grainPick.index,source,index,grainSingle);if(result.ok)grainPick=null;
-    }
-   }
-   if(verb==="grain-finish"){result=bakery.finishGrainPuzzle(farm);if(result.ok){grainPick=null;grainArt=null;}}
-   if(result){grainNotice=result.message||"";if(result.ok)onChange(result);render();if(result.ok&&result.grainMove)animateGrainMove(result.grainMove,origins);}return;
-  }
+  if(mode==="mill"&&verb.startsWith("grain-")){handleGrain(verb);return;}
   if(verb==="handmade"){handmade=!handmade;render();return;}
   if(!manual)return;
   const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:product;
