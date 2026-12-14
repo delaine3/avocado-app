@@ -285,7 +285,7 @@ function normalize(raw){
    restored.slot=slot;usedSlots.add(slot);
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
-   if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
+   if(job.handcrafted===true&&(!restored.operator||id==="sugarworks"&&job.sand))restored.handcrafted=true;
    if(job.ready===true&&(restored.manual||restored.operator)&&dueAt<=state.clock)restored.ready=true;
    if(integer(job.hot,1,90000,0))restored.hot=job.hot;
    if(integer(job.ovenLevel,1,state.level,0))restored.ovenLevel=job.ovenLevel;
@@ -332,9 +332,12 @@ function normalize(raw){
     const old=legacySand?.normalize(job.sand);
     // A completed old puzzle is already a paid finished batch. Leave its job and grade intact.
     if(!old||!legacySand.state(old).won){
-     restored.sand=sand.normalize(job.sand)||sand.create(old?.retries,sand.upcoming(progress.completed).id);
-     restored.manual=true;restored.heat=true;delete restored.waitingHeat;
-     if(sand.engine(restored.sand).status!=="won")delete restored.ready;
+     const validRun=sand.normalize(job.sand);
+      if(validRun||!restored.ready){
+       restored.sand=validRun||sand.create(old?.retries,sand.upcoming(progress.completed).id);
+       restored.manual=true;restored.heat=true;delete restored.waitingHeat;
+       if(sand.engine(restored.sand)?.status!=="won")delete restored.ready;
+      }
     }
    }
    factory.jobs.push(restored);
@@ -934,13 +937,32 @@ function startSandBatch(farm,destination="split",handmade=false){
  job.heat=true;delete farm.production.staged.sugarworks;
  return {...result,message:"Refining batch started."};
 }
+function recoverSandBatch(farm){
+ const job=farm.bakery.factories.sugarworks.jobs[0];
+ if(!job||!sand)return fail("No paid Sugarworks batch to recover.");
+ if(job.sand&&sand.engine(job.sand))return {ok:true,action:"sand-resume"};
+ if(job.ready||job.handcrafted&&job.dueAt<=farm.bakery.clock){
+  // A finished batch is never rerolled; its output and original grade remain collectible.
+  delete job.sand;
+  return {ok:true,action:"sand-recover-finished",message:"Finished batch retained. Collect it normally."};
+ }
+ if(sandWorkBlocked(farm))return fail("Resume or service the Sugarworks first.");
+ const progress=farm.bakery.sandProgress;
+ job.sand=sand.create(0,sand.upcoming(progress.completed).id);
+ job.manual=true;job.heat=true;
+ delete job.waitingHeat;delete progress.receipt;
+ progress.destination=job.destination;
+ return {ok:true,action:"sand-recover",message:"Paid batch resumed at the sand table. No additional ingredients or gold used."};
+}
 function sandWorkBlocked(farm){
  return farm.business.suspended.sugarworks||rules.operations.condition(farm,"sugarworks").broken;
 }
 function sandAction(farm,verb,id){
  const job=farm.bakery.factories.sugarworks.jobs[0];
  if(!job?.sand||!sand)return fail("Start a sand batch first.");
- if(sand.engine(job.sand).status==="won")return fail("This artwork is already complete.");
+ const puzzle=sand.engine(job.sand);
+ if(!puzzle)return recoverSandBatch(farm);
+ if(puzzle.status==="won")return fail("This artwork is already complete.");
  if(verb==="normal"){
   delete job.sand;
   return {ok:true,message:"Batch transferred to the normal production line."};
@@ -952,7 +974,7 @@ function sandAction(farm,verb,id){
 function stepSandBatch(farm,job){
  if(farm.bakery.factories.sugarworks.jobs[0]!==job||!job.sand||sandWorkBlocked(farm))return false;
  const run=job.sand,puzzle=sand.engine(run);
- if(puzzle.status!=="running")return false;
+ if(!puzzle||puzzle.status!=="running")return false;
  const changed=sand.step(run);
  if(puzzle.status==="won"){
   job.handcrafted=true;
@@ -974,7 +996,7 @@ function heatFactory(farm){
 function factoryCollectionBlockers(farm,id){
  const job=farm.bakery.factories[id]?.jobs[0];
  if(!job)return ["No batch queued"];
- if(job.sand&&sand&&sand.engine(job.sand).status!=="won")return ["Finish the sand puzzle first"];
+ if(job.sand&&sand&&sand.engine(job.sand)?.status!=="won")return ["Finish the sand puzzle first"];
  if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
  const room=production.outputRooms(farm,job.product,"pantry",false),free=room.storage+room.market;
  return free<job.count?["Pantry and market need "+(job.count-free)+" more spaces"]: [];
@@ -1006,7 +1028,7 @@ function tickFactories(farm,events,elapsed,activeDepartment){
    continue;
   }
   const front=building.jobs[0];
-  if(id==="sugarworks"&&front?.sand&&sand&&sand.engine(front.sand).status!=="won"){
+  if(id==="sugarworks"&&front?.sand&&sand&&sand.engine(front.sand)?.status!=="won"){
    for(const job of building.jobs){job.startedAt+=elapsed;job.dueAt+=elapsed;}
    continue;
   }
@@ -1726,7 +1748,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,

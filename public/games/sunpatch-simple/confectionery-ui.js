@@ -189,7 +189,10 @@ function mount({host,getFarm,onChange}){
    const r=RADII[p.level],animation=sparks.find(e=>e.family===p.family&&e.level===p.level&&Math.hypot(e.x-p.x,e.y-p.y)<r);
    const pop=animation&&!motion.matches ? .24*Math.sin(Math.min(1,(1-animation.life)*3)*Math.PI) : 0;
    const contact=screen(p.x,p.y+r*.37),size=screen(p.x+r,p.y).x-screen(p.x,p.y).x;
-   ctx.fillStyle="#683e272b";ctx.beginPath();ctx.ellipse(contact.x,contact.y,size*.85,size*.18,0,0,Math.PI*2);ctx.fill();
+   ctx.save();ctx.translate(contact.x,contact.y);ctx.scale(1,.24);
+    const shadow=ctx.createRadialGradient(0,0,0,0,0,Math.max(1,size));
+    shadow.addColorStop(0,"#48271380");shadow.addColorStop(.55,"#48271348");shadow.addColorStop(1,"#48271300");
+    ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,Math.max(1,size),0,Math.PI*2);ctx.fill();ctx.restore();
    sprite(p.family,p.level,p.x,p.y,r,pop);
   }
   if(game.remaining(farm,id)&&!pack)sprite(id,0,startX,LAUNCH,RADII[0]);
