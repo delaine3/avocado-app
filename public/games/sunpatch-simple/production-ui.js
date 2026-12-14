@@ -242,12 +242,15 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     <div class="grain-color-checklist" aria-label="Remaining colors"></div>
     <div class="grain-play-layout">
      <div class="grain-board" tabindex="0" role="group" aria-label="Jewel sorting board" aria-describedby="grainHelp"></div>
-     <div class="grain-shelf-head"><strong>Jewel shelf</strong><span></span></div>
-     <div class="grain-shelf" tabindex="0" role="group" aria-label="Temporary jewel shelf" aria-describedby="grainHelp"></div>
+     <div class="grain-shelf" role="group" aria-label="Collection conveyor" aria-describedby="grainHelp">
+      <div class="grain-rail" aria-hidden="true"></div>
+      <div class="grain-shelf-head"><small>Collection conveyor</small><strong aria-live="polite"></strong></div>
+      <div class="grain-cargo"></div>
+     </div>
     </div>
-    <div class="grain-tools">${action("grain-park","Move selection to shelf",true)}
+    <div class="grain-tools">${action("grain-park","Load conveyor",true)}
      ${action("grain-single","All matching jewels ✓")}${action("grain-clear","Clear selection",true)}</div>
-    <small id="grainHelp">Select a misplaced jewel, then a matching empty socket. Use arrow keys and Enter with a keyboard.</small>
+    <small id="grainHelp">Select a misplaced jewel, then a matching empty socket or Load conveyor. Select a parcel to move its jewels back. Use arrow keys and Enter on the board.</small>
     <p class="grain-notice" role="status"></p>`;
    grainView=window.SunpatchGrainBoard.mount({host:grainHost.querySelector(".grain-play-layout"),
     board:grainHost.querySelector(".grain-board"),shelf:grainHost.querySelector(".grain-shelf"),
@@ -268,7 +271,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    html+='<div class="grain-gallery">'+bakery.FAIRY_GALLERY.map((item,i)=>{
     const complete=done.includes(i),available=bakery.grainUnlocked(farm,i);
     let thumb=grainThumbs.get(i);
-    if(complete&&!thumb){thumb='<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+item.palette.map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>';grainThumbs.set(i,thumb);}
+    if(complete&&!thumb){thumb='<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+window.SunpatchGrainBoard.colorsFor(item.palette).map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>';grainThumbs.set(i,thumb);}
     if(!complete)thumb='<span class="grain-mystery">'+(available?'?':'🔒')+'</span>';
     return '<button type="button" data-production="grain-art:'+i+'" aria-pressed="'+(art===i)+'" '+(available?'':'disabled')+'>'+thumb+'<span>'+(complete?item.name:'Artwork '+(i+1))+'</span><small>'+(complete?'Completed':available?'Ready':'Locked')+'</small></button>';
    }).join('')+'</div>';
@@ -292,16 +295,16 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    progress.firstElementChild.textContent=matched+" / "+total;
    const meter=progress.querySelector("progress");meter.max=total;meter.value=matched;
    progress.lastElementChild.textContent=completed+"/"+colors+" colors";
-   grainHost.querySelector(".grain-color-checklist").innerHTML=bakery.grainPalette(puzzle).map((color,i)=>
+   grainHost.querySelector(".grain-color-checklist").innerHTML=window.SunpatchGrainBoard.colorsFor(bakery.grainPalette(puzzle)).map((color,i)=>
     remaining[i]?'<span style="--swatch:'+color+'"><i></i>'+remaining[i]+'</span>':"").join("")+"<strong>"+(total-matched)+" left</strong>";
-   grainHost.querySelector(".grain-shelf-head span").textContent=puzzle.shelf.length+" / "+capacity;
+   grainHost.querySelector(".grain-shelf-head strong").textContent=puzzle.shelf.length+" / "+capacity;
   }
   const sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
   grainHost.querySelector("[data-production=grain-park]").disabled=sel?.source!=="board"||puzzle.shelf.length>=grainStat.capacity;
   grainHost.querySelector("[data-production=grain-clear]").disabled=!sel;
   grainHost.querySelector("[data-production=grain-single]").textContent=grainSingle?"Single jewel ✓":"All matching jewels ✓";
   grainHost.querySelector(".grain-notice").textContent=grainNotice;
-  grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,grainStat.capacity,move);
+  grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,move);
   showGrainCompletion();
  }
  function showGrainCompletion(){
@@ -340,7 +343,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     }
    }
   }
-  grainNotice=result?.message||"";
+  grainNotice=(result?.message||"").replace("Shelf full","Conveyor full");
   if(grainPuzzle&&farm.bakery.grainPuzzle===grainPuzzle)updateGrain(farm,result?.grainMove);
   else render();
   if(result?.ok){
