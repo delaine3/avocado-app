@@ -114,7 +114,9 @@ test("market capacity protects legacy stock and deposits available portions with
  assert.equal(market.deposit(farm).count,4);
  assert.ok(market.upgradeMarket(farm).ok);
  assert.equal(market.stockCapacity(farm),900);
- assert.deepEqual(market.MARKET_TIERS.map(tier=>tier.orders),[3,4,5]);
+ assert.deepEqual(market.MARKET_TIERS.slice(0,3).map(tier=>tier.orders),[3,4,5]);
+ assert.ok(market.MARKET_TIERS.slice(3).every(tier=>tier.orders===5));
+ assert.ok(market.MARKET_TIERS.slice(3).every((tier,i)=>tier.storage>market.MARKET_TIERS[i+2].storage));
  farm.market.orders=[];farm.market.nextOrderId=7;
  market.tick(farm,15000);
  assert.ok(farm.market.orders.some(order=>order.kind==="premium"));

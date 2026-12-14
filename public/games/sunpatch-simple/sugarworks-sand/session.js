@@ -50,6 +50,9 @@ function replay(run) {
 }
 
 function normalize(raw) {
+  try { return normalizeUnsafe(raw); } catch { return null; }
+}
+function normalizeUnsafe(raw) {
   if (!raw || (raw.format !== FORMAT && raw.format !== LEGACY)) return null;
   const level = levelFor(raw);
   if (!level || !Number.isInteger(raw.tick) || raw.tick < 0 || raw.tick > level.cells.length * 2 ||
@@ -76,7 +79,9 @@ function normalize(raw) {
 function engine(run) {
   let puzzle = active.get(run);
   if (!puzzle) {
-    puzzle = replay(run);
+    const valid = normalize(run);
+    if (!valid) return null;
+    puzzle = active.get(valid);
     if (puzzle) active.set(run, puzzle);
   }
   return puzzle;
@@ -103,6 +108,7 @@ function decide(run, verb, id, allowCompleted = false) {
 
 function step(run) {
   const puzzle = engine(run);
+  if(!puzzle)return false;
   const changed = puzzle.step();
   run.tick = puzzle.tick;
   return changed;

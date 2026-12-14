@@ -21,11 +21,13 @@
    shortcuts.append(shortcut);
   }
   const late=document.createElement("section");
+  let juiceryPlans;
   late.className="dialog-actions";
   for(const [label,open] of [["Juicery plans",openJuicery],["Orchard fruit licences",openSeeds]]){
    const action=document.createElement("button");
    action.type="button";action.textContent=label;
    action.addEventListener("click",()=>{upgrades.close();open();});
+   if(label==="Juicery plans")juiceryPlans=action;
    late.append(action);
   }
   upgrades.querySelector("#farmUpgradeMessage").before(late,shortcuts);
@@ -41,6 +43,8 @@
 
   function renderUpgrades(farm){
    late.hidden=farm.unlocked<30;
+   juiceryPlans.hidden=Boolean(farm.juicery.tier);
+   $("openBakeryBtn").closest(".farm-upgrade-row").hidden=Boolean(farm.bakery.level);
    const andField=rules.FIELDS[field],irrigation=rules.irrigationTier(farm,field);
    const nextIrrigation=rules.nextIrrigation(farm,field);
    const broken=Boolean(farm.irrigation[field]&&rules.operations.condition(farm,"irrigation:"+field).broken);

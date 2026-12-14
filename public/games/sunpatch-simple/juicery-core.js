@@ -34,6 +34,12 @@ const TIERS=[null,
  {name:"Bottling Hall",price:290000,input:640,output:480,batch:42,time:13800,loss:.08,lanes:5,volume:4,buffers:2,undo:2},
  {name:"Cold Press Works",price:500000,input:1200,output:850,batch:60,time:11200,loss:.04,lanes:6,volume:4,buffers:2,undo:3}
 ];
+// Additional storage annexes do not change press mechanics.
+while(TIERS.at(-1).input<1e9||TIERS.at(-1).output<1e9){
+ const previous=TIERS.at(-1);
+ TIERS.push({...previous,name:"Cold Press storage annex "+(TIERS.length-4),price:previous.price+100000,
+  input:Math.min(1e9,Math.ceil(previous.input*1.5/10)*10),output:Math.min(1e9,Math.ceil(previous.output*1.5/10)*10)});
+}
 const CROP_MARKS=Object.fromEntries(SINGLE.map(([crop,, ,color,mark])=>[crop,{color,mark}]));
 const OPERATOR="juiceOperator", KEY="bakery:"+OPERATOR;
 const ok=(message,extra)=>({ok:true,message,...extra});
@@ -187,7 +193,7 @@ function create(rules){
   return {rows,grades};
  }
  function quality(farm,ingredients,score,manual){
-  const condition=ops.condition(farm,"juicery").condition,min=farm.juicery.tier===4?58:72;
+  const condition=ops.condition(farm,"juicery").condition,min=farm.juicery.tier>=4?58:72;
   const amount=production.sum(ingredients);
   if(score>=72&&condition>=min&&ingredients.organic===amount&&production.certification(farm,"organic").active)return "organic";
   const good=amount-(ingredients.standard||0),proficiency=ops.proficiency(farm,KEY,"equipment");
@@ -381,7 +387,7 @@ function create(rules){
   const next=!salvage&&run.queue?.length?buildStage(farm,run.queue[0],run.mode,(run.seed+2957)>>>0,run.index+1,run.queue.slice(1),results):null;
   if(salvage)deposit(farm,id,count,grade);
   j.run=next;
-  ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier===4?.75:1);
+  ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier>=4?.75:1);
   return ok((artisan?PRODUCTS[id].name+" · "+artisan.message:"Batch salvaged · "+count+" "+grade+" "+PRODUCTS[id].name)+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
  }
  function settleSolved(farm){
@@ -428,7 +434,7 @@ function create(rules){
    const final=production.finishedGrade(farm,id,grade);
    if(j.job.destination==="split")production.distribute(farm,id,count,qty=>({[final]:qty}),"juice-finished","split",false,manualOutputReserved(farm));
    else deposit(farm,id,count,final);
-   j.job=null;ops.use(farm,"juicery",2,j.tier===4?.75:1);
+   j.job=null;ops.use(farm,"juicery",2,j.tier>=4?.75:1);
    ops.noteAction(farm,KEY,"Bottled "+count+" "+PRODUCTS[id].name);
    return true;
   }

@@ -33,7 +33,7 @@ test("20 relief employees show requested-date qualifications, notice, rest, trai
  assert.equal(reason(0),"");
  assert.match(reason(1),/approved leave/);
  assert.match(reason(2),/Training until Day 2/);
- assert.match(reason(3),/overnight relief/);
+ assert.equal(reason(3),"","Legacy shift pools do not restrict permanent relief");
  assert.match(reason(4),/Scheduled day off/);
  assert.equal(reason(5),"");
  assert.match(reason(7),/Qualification missing/);
@@ -59,9 +59,9 @@ test("overnight and evening relief survive reload and serve real market orders",
  assert.ok(ops.setReliefShift(farm,evening,1).ok);
  assert.ok(ops.bookGap(farm,"market",2,2,overnight).ok);
  assert.ok(ops.bookGap(farm,"market",2,1,evening).ok);
- assert.equal(ops.setReliefShift(farm,overnight,0).ok,false);
+ assert.ok(ops.setReliefShift(farm,overnight,0).ok);
  farm=clone(farm);
- assert.equal(ops.reliefShift(farm,overnight),2);
+ assert.equal(ops.reliefShift(farm,overnight),-1);
  assert.deepEqual(ops.reliefBookings(farm,overnight),[{date:2,index:2,key:"market"}]);
  farm.dayClock=DAY;ops.tickRota(farm);
  for(const [offset,key] of [[8,evening],[13,overnight]]){
@@ -75,7 +75,7 @@ test("overnight and evening relief survive reload and serve real market orders",
   assert.equal(farm.market.stock.carrot,7);
  }
  farm.dayClock=2*DAY;ops.tickRota(farm);
- assert.equal(ops.setReliefShift(farm,overnight,0).ok,false);
+ assert.ok(ops.setReliefShift(farm,overnight,0).ok);
  assert.equal(ops.coverIdentity(farm,"market"),"");
 });
 

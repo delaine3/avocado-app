@@ -223,6 +223,11 @@ function create(rules){
   {name:"Estate reserve",capacity:2400,price:65000,beds:42},
   {name:"Estate cold reserve",capacity:4800,price:125000,beds:48}
  ];
+ // Preserve original tier indexes; further purchases expand storage, not production speed.
+ while (RESERVE_TIERS.at(-1).capacity<1e9) {
+  const previous=RESERVE_TIERS.at(-1),level=RESERVE_TIERS.length;
+  RESERVE_TIERS.push({...previous,name:"Reserve warehouse expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+75000});
+ }
  function reserveCapacity(farm){return (RESERVE_TIERS[farm.production.reserveLevel]||RESERVE_TIERS[0]).capacity;}
  function reserveQuote(farm){
   const next=RESERVE_TIERS[(farm.production.reserveLevel||0)+1];
@@ -295,7 +300,7 @@ function create(rules){
   if((origin.startsWith("juice-")||destination.startsWith("juice-"))&&[origin,destination].includes("pantry"))
    return {max:0,count:0,reason:"Use Market, Reserve, or the Juicery."};
   if(destination==="juice-finished")return {max:0,count:0,reason:"Only the bottling line fills finished storage."};
-  if(!product(id)||!(locations.includes(origin)||pen&&origin===pen)||!locations.includes(destination)||origin===destination||
+  if(!product(id)||!(locations.includes(origin)||origin==="holding"||pen&&origin===pen)||!locations.includes(destination)||origin===destination||
    rules.CROPS[id]&&id!=="wheat"&&(origin==="pantry"||destination==="pantry"))return {max:0,count:0,reason:"Choose two different stock locations."};
   const source=inventory(farm,id,origin),target=inventory(farm,id,destination);
   const qualified=sum(allocate(grades(farm,origin,id),Infinity,minimum));
@@ -361,7 +366,7 @@ function create(rules){
  }
  function contractEligibility(farm){
   const {done,nextDay}=farm.production.commercial,window=tradingWindow(farm);
-  const reputation=rules.business.score(farm),requiredReputation=farm.market.tier===2?56:60,today=day(farm);
+  const reputation=rules.business.score(farm),requiredReputation=farm.market.tier>=2?56:60,today=day(farm);
   const ready=farm.unlocked>=TRADING.beds&&today>=nextDay&&reputation>=requiredReputation&&(done>0||window.pressure==="thriving");
   return {...window,ready,done,nextDay,today,reputation,requiredReputation,departments:activeDepartments(farm),thresholds:TRADING};
  }
@@ -429,8 +434,8 @@ function create(rules){
    const juiceOffers=rules.juicery.unlocked(farm).map(id=>({id,available:contractCapacity(farm,id)})).filter(row=>row.available>=12);
    const pick=juiceOffers[(date+done)%juiceOffers.length];
    if(pick){
-    const minimum=done>=3&&opts().condition(farm,"juicery").condition>=(farm.juicery.tier===4?58:72)?"premium":"standard";
-    const count=Math.min(farm.juicery.tier===4?95:60,Math.max(12,Math.floor(pick.available*.6)));
+    const minimum=done>=3&&opts().condition(farm,"juicery").condition>=(farm.juicery.tier>=4?58:72)?"premium":"standard";
+    const count=Math.min(farm.juicery.tier>=4?95:60,Math.max(12,Math.floor(pick.available*.6)));
     offers.push({key:"juice",name:"Hotel juice order",items:{[pick.id]:count},grade:minimum,grades:{},
      reward:Math.ceil(unit(pick.id)*count*PREMIUM[minimum]*1.8),due:date+2,accepted:false});
    }
@@ -520,9 +525,9 @@ function create(rules){
   const state=farm.production;
   state.reserveLevel=integer(raw.reserveLevel,RESERVE_TIERS.length-1);
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)]){
-   const count=integer(raw.reserve?.[id],Math.max(reserveCapacity(farm),integer(raw.reserve?.[id],4800)));
+   const count=integer(raw.reserve?.[id],Math.max(reserveCapacity(farm),integer(raw.reserve?.[id],1e9)));
    if(count)state.reserve[id]=count;
-   const holding=integer(raw.holding?.[id],1000000);
+   const holding=integer(raw.holding?.[id],1e9);
    if(holding)state.holding[id]=holding;
   }
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)])

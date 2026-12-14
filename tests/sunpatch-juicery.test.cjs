@@ -48,6 +48,8 @@ test("orchard categories rotate through six crops with exclusions and preserve l
  assert.ok(rules.specialize(farm,0,"orchard").ok);
  assert.ok(rules.hirePlanter(farm,0).ok);
  const fruit=Object.keys(catalog.FRUIT);
+ while(rules.planterCapacity(farm,0)<6)assert.ok(rules.buyPlanterSlot(farm,0).ok);
+ assert.ok(rules.assignPlanter(farm,0,fruit.slice(0,6)).ok);
  for(let i=0;i<6;i++){
   const target=rules.planterTarget(farm,0,2000);
   assert.equal(target.crop,fruit[i]);

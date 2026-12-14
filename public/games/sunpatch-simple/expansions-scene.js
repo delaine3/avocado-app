@@ -319,7 +319,7 @@
     sprite.setVisible(districtVisible&&farm.bakery.livestock.dairy.animals>index);
     shadow.setVisible(sprite.visible);
    });
-   setBuilding(this.market,marketTier&&(marketTier===1?"market-awning":"market-grand"),marketTier===2?442:390);
+   setBuilding(this.market,marketTier&&(marketTier===1?"market-awning":"market-grand"),marketTier>=2?442:390);
    this.scene.marketImage?.setVisible(!marketTier);
   }
 

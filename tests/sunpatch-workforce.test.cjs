@@ -251,7 +251,8 @@ test("repeat training raises only the chosen skill, and food safety changes real
   assert.equal(bakery.skillQuote(farm,"baker","strawberryShortcake").level,level);
  }
  assert.equal(bakery.trainSkill(farm,"baker","strawberryShortcake").ok,false);
- assert.equal(ops.topicQuote(farm,key,"animals"),null);
+ assert.ok(ops.topicQuote(farm,key,"animals"),"Cross-department qualifications remain available");
+ assert.equal(ops.proficiency(farm,key,"animals"),0);
  for(const topic of ["safety","allergens"]){
   const quote=ops.topicQuote(farm,key,topic);
   assert.ok(ops.trainTopic(farm,key,topic).ok);

@@ -63,7 +63,8 @@ function normalize(raw){
   board.shots=Math.floor(valid(saved?.shots,0,1e9,0));
   board.earned=Math.floor(valid(saved?.earned,0,1e9,0));
   for(const id of ids){
-   board.goals[id]=Math.floor(valid(saved?.goals?.[id],0,1e9,0));
+   const goal=Math.floor(valid(saved?.goals?.[id],0,1e9,0));
+   if(goal)board.goals[id]=goal;
    if(saved?.prepared?.[id])board.prepared[id]=Math.floor(valid(saved.prepared[id],0,BATCH_SIZE,0));
    const job=saved?.orders?.[id];
    if(job)board.orders[id]={

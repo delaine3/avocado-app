@@ -94,9 +94,10 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
   doses+=before-bit();
   if(freight){
    const before=state.operations.driver.trips;
-   ops.tickDriver(state,(farm,field,limit)=>{
-    const count=market.deliverCrate(farm,field,limit);marketIntake+=count;return count;
-   });
+   const received=()=>[state.market.stock,state.production.reserve,state.production.holding].reduce((n,stock)=>n+rules.production.sum(stock),0);
+   const stockBefore=received();
+   ops.tickDriver(state,market.deliverCrate);
+   marketIntake+=received()-stockBefore;
    trips+=state.operations.driver.trips-before;
   }else if(time%5000===0){
    for(let field=0;field<fields;field++){
@@ -117,7 +118,8 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
    record.time[active]++;
   }
  }
- assert.equal(output,marketIntake+stats.reduce((sum,_,field)=>sum+rules.crateCount(state,field),0));
+ const inTransit=(state.operations.driver.loads||[]).reduce((sum,load)=>sum+Object.values(load.lots).reduce((n,lot)=>n+rules.production.sum(lot),0),0);
+ assert.equal(output,marketIntake+inTransit+stats.reduce((sum,_,field)=>sum+rules.crateCount(state,field),0));
  assert.equal(state.harvests,stats.flatMap(s=>s.harvested).reduce((sum,n)=>sum+n,0));
  const planted=stats.reduce((sum,row)=>sum+row.order.length,0);
  assert.equal(seedExpense,stats.flatMap(s=>s.order).reduce((sum,id)=>sum+rules.CROPS[id].seedCost,0));

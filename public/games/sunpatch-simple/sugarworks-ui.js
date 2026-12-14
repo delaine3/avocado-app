@@ -9,7 +9,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
  host.innerHTML=`<button class="sugar-immersive-toggle" type="button" data-sand="immersive">Full-screen gameplay</button>
   <div class="sugar-workspace"></div>`;
  const content=host.querySelector(".sugar-workspace"),toggle=host.querySelector(".sugar-immersive-toggle");
- let visible=false,previousJob=null,controller=null,last="",message="",immersive=false,handmade=false;
+ let visible=false,previousJob=null,previousRun=null,controller=null,last="",message="",immersive=false,handmade=false;
  const jobOf=farm=>farm.bakery.factories.sugarworks.jobs[0];
  function setImmersive(value){
   immersive=value;
@@ -26,7 +26,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   const quote=bakery.factoryQuote(farm,"sugar"),level=sand.upcoming(progress.completed),destination=progress.destination;
   const reason=bakery.processingBlock(farm,"sugar",destination,false,handmade);
   const blocker=reason?.kind==="funds"?reason.reason+" · "+rules.affordability(farm,quote.price).shortfall.toLocaleString()+" gold short":reason?.reason;
-  const signature=JSON.stringify(["start",job?.id,level.id,progress.completed,quote.count,quote.price,blocker,destination,message,handmade]);
+  const signature=JSON.stringify(["start",job?.id,job?.ready,job?.ready?bakery.factoryCollectionBlockers(farm,"sugarworks"):null,level.id,progress.completed,quote.count,quote.price,blocker,destination,message,handmade]);
   if(last===signature)return;
   last=signature;
   const resolution=reason?.requirement?btn("requirement",reason.requirement.type==="condition"?"Service Sugarworks":"Find sugarcane"):
@@ -38,7 +38,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
    <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
    ${!job&&rules.artisan.total(farm,"market","sugarcane")?btn("handmade",handmade?"Handcrafted cane allowed":"Allow handcrafted cane"):""}
-   ${job?`<p>Finish or collect the current production batch first.</p>${btn("batch","Manage current batch")}`:btn("start","Play a batch",Boolean(reason))}
+   ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options")+(job.sand?btn("recover","Recover paid batch"):""):btn("recover","Resume paid batch")}${btn("batch","Normal production details")}`:btn("start","Play a batch",Boolean(reason))}
    ${!job&&reason?`<p role="status">${blocker}</p>${resolution}`:""}
    ${message?`<p role="status">${message}</p>`:""}</div></section>`;
  }
@@ -76,19 +76,19 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
  function render(){
   if(!visible)return;
   const farm=getFarm(),job=jobOf(farm),run=job?.sand,progress=farm.bakery.sandProgress;
-  const won=run&&sand.engine(run).status==="won";
-  if(previousJob!==job||controller&&(!run||won)){
+  const engine=run&&sand.engine(run),won=engine?.status==="won";
+  if(previousJob!==job||previousRun!==run||controller&&(!engine||won)){
    if(controller)host.prepend(toggle);
-   controller?.dispose();controller=null;previousJob=job;last="";
+   controller?.dispose();controller=null;previousJob=job;previousRun=run;last="";
   }
   if(won||!run&&progress.receipt){
    showCompletion(farm,won?job:null,won?null:progress.receipt);
    return;
   }
-  if(!run){showBatch(farm,job,progress);return;}
+  if(!engine){showBatch(farm,job,progress);return;}
   if(!controller){
    content.replaceChildren();
-   controller=window.SunpatchSandView.mount(content,sand.engine(run),{
+   controller=window.SunpatchSandView.mount(content,engine,{
     level:sand.levelFor(run),
     decide(verb,id){
      const result=bakery.sandAction(getFarm(),verb,id);
@@ -130,7 +130,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    return;
   }
   const result=verb==="start"?bakery.startSandBatch(farm,progress.destination,handmade):
-   verb==="collect"?bakery.collectProcess(farm,"sugarworks"):bakery.sandAction(farm,verb);
+   verb==="collect"?bakery.collectProcess(farm,"sugarworks"):verb==="recover"?bakery.recoverSandBatch(farm):bakery.sandAction(farm,verb);
   message=result.ok?"":result.message||"";
   if(result.ok)onChange(result);
   render();

@@ -197,6 +197,7 @@ test("late bakery tiers unlock pineapple recipes and optional oven tending survi
 test("premium bakery customers buy licensed estate goods at a higher price",()=>{
  const farm=estate(4);
  assert.ok(bakery.unlockRecipe(farm,"pineappleTart").ok);
+ farm.bakery.pantry.chocolate=4; // Brownies require chocolate before customers can order.
  farm.bakery.nextOrderId=7;
  const order=bakery.tick(farm,100,NOW).events.find(event=>event.type==="arrival").order;
  assert.equal(order.kind,"premium");
