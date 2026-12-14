@@ -388,3 +388,20 @@
  #kitchenRoom .kitchen-ovens[data-count="2"], #kitchenRoom .kitchen-ovens[data-count="3"] { --oven-rows:1; }
  #kitchenRoom .kitchen-ovens[data-count="4"], #kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:2; }
 }
+
+/* Expanded oven banks keep every slot usable, including on small touch screens. */
+#kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
+ grid-template-columns:repeat(3,minmax(0,1fr));
+ grid-template-rows:none;grid-auto-rows:minmax(62px,1fr);
+ overflow-y:auto;overscroll-behavior:contain;align-content:start;
+}
+@container bakery (min-width:700px) {
+ #kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
+  grid-template-columns:repeat(4,minmax(0,1fr));
+ }
+}
+@container bakery (max-width:400px) {
+ #kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+}
