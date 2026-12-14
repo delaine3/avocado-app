@@ -14,13 +14,13 @@ function solve(farm){
  }
  assert.equal(bakery.grainProgress(p).matched,target.length);
 }
-test("both jewel artworks conserve gems, restore shelf and award once",()=>{
+test("both Grain Mill products conserve gems, restore shelf and award once",()=>{
  let farm=estate();
  for(const product of ["flour","cornmeal"]){
   assert.ok(bakery.startGrainPuzzle(farm,product).ok);
   assert.equal(farm.bakery.factories.mill.jobs.length,0);
   const p=farm.bakery.grainPuzzle,target=bakery.grainTarget(p);
-  assert.equal(target.length,576);
+  assert.equal(target.length,2304);
   const i=p.board.findIndex((v,i)=>v!==target[i]);
   assert.ok(bakery.moveGrainJewels(farm,"board",i,"shelf",0,true).ok);
   assert.equal(bakery.finishGrainPuzzle(farm).ok,false);
@@ -28,10 +28,10 @@ test("both jewel artworks conserve gems, restore shelf and award once",()=>{
   assert.deepEqual(farm.bakery.grainPuzzle.board,p.board);
   solve(farm);
   const result=bakery.finishGrainPuzzle(farm);assert.ok(result.ok);
-  assert.equal(result.artisan.xp,30);assert.equal(result.artisan.designation,"signature");
+  assert.equal(result.artisan.xp,30);assert.equal(result.artisan.designation,"master");
   assert.equal(bakery.finishGrainPuzzle(farm).ok,false);
  }
- assert.equal(farm.artisan.professions.mill.xp,60);
+ assert.ok(farm.artisan.professions.mill.xp>60,"Color completion XP is separate from each super batch");
 });
 test("legacy paid artwork keeps its completed cells",()=>{
  let farm=estate();assert.ok(bakery.startGrainPuzzle(farm,"flour").ok);

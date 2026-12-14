@@ -292,6 +292,11 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
+ // The mill covers the map. Leave the farm simulation running without drawing the covered scene.
+ onGrainActive(active){
+  scene?.sys.setVisible(!active);
+  if(!active)queueMicrotask(renderHUD);
+ },
  onFinance:()=>operationsUI.open("finance"),
  onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
 });
@@ -615,6 +620,11 @@ function renderHaulerDialog(now=state.dayClock){
  $("dismissHaulerBtn").hidden=!hired;
 }
 function renderHUD(){
+ if(productionRoom.grainPlaying()){
+  polish.wallet(state.coins);
+  polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
+  return;
+ }
  return ops.withRoster(state,updateHUD);
 }
 function updateHUD(){

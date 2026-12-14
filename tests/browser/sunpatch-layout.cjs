@@ -109,6 +109,12 @@ async function routeAssets(context) {
         case "kitchen":kitchen.open(id||"carrotCake");break;
        }
       },
+      grain(){
+       const p=state.bakery.grainPuzzle;
+       return {p,target:p&&bakeryRules.grainTarget(p),progress:p&&bakeryRules.grainProgress(p),
+        gallery:state.bakery.grainGallery,stock:state.artisan.lots,coins:state.coins,dayClock:state.dayClock,mapVisible:scene.sys.isVisible()};
+      },
+      grainRefresh(){productionRoom.render();},
       field(index){scene.travelToField(index,true);},
       plan:index=>rules.fieldPlan(state,index),
       sugarworksMapPoint(){
@@ -1509,8 +1515,179 @@ async function developmentJourney(page,name,width,height){
  console.log(name,width+"x"+height,"84 properties, filtered percentages, gold shortfall, budget, bedroom expansion, one transaction and reload");
 }
 
+async function grainJourney(page,name,width,height){
+ const open=()=>page.evaluate(()=>window.layoutAudit.open("station","mill"));
+ const read=()=>page.evaluate(()=>window.layoutAudit.grain());
+ const room=page.locator(".production-room[open]");
+ await open();
+ await room.locator('[data-production="grain-start"]').tap();
+ if(process.env.SUNPATCH_GRAIN==="baseline"){
+  const stats=await page.evaluate(()=>{
+   const host=document.querySelector(".grain-diamond-table"),{p,target}=window.layoutAudit.grain();
+   const records=new MutationObserver(()=>{});records.observe(host,{childList:true,subtree:true});
+   const index=p.board.findIndex((color,i)=>color!==target[i]);
+   const start=performance.now();
+   for(let i=0;i<24;i++)host.querySelector('[data-production="grain-board:'+index+'"]').click();
+   const selectionMs=performance.now()-start;
+   const replacements=records.takeRecords().length;
+   const clock=performance.now();for(let i=0;i<40;i++)window.layoutAudit.grainRefresh();
+   return {jewelNodes:host.querySelectorAll(".grain-gem").length,selectionMs,replacements,fortyRefreshMs:performance.now()-clock};
+  });
+  console.log(name,width+"x"+height,"Grain Mill baseline",JSON.stringify(stats));return;
+ }
+ const board=room.locator(".grain-board"),canvas=room.locator(".grain-canvas");
+ await canvas.waitFor();
+ await page.waitForFunction(()=>document.querySelector(".grain-canvas").width>100);
+ const initial=await read();
+ assert.equal(initial.target.length,2304);
+ assert.equal(initial.mapVisible,false);
+ const largest=await page.evaluate(()=>{
+  const {p,target}=window.layoutAudit.grain(),colors=new Map();
+  p.board.forEach((color,i)=>{
+   if(color===target[i])return;
+   const current=colors.get(color)||{index:i,count:0};
+   current.count++;colors.set(color,current);
+  });
+  return [...colors.values()].sort((a,b)=>b.count-a.count)[0];
+ });
+ const coords=(source,index)=>page.evaluate(([source,index])=>{
+  const node=document.querySelector(".grain-"+source),r=node.getBoundingClientRect();
+  const cols=source==="board"?window.layoutAudit.grain().p.size:36,inset=source==="board"?4:3;
+  const step=(r.width-2*inset)/cols;
+  return {x:r.left+inset+(index%cols+.5)*step,y:r.top+inset+(Math.floor(index/cols)+.5)*step};
+ },[source,index]);
+ const touch=async(source,index)=>{const {x,y}=await coords(source,index);await page.touchscreen.tap(x,y);};
+ const park=room.locator('[data-production="grain-park"]');
+ await touch("board",largest.index);
+ assert.equal(await park.isEnabled(),true);
+ await page.waitForTimeout(180);
+ await screenshot(page,`${name}-grain-lifted-${width}x${height}`);
+ await park.tap();
+ const parked=await read();
+ assert.equal(parked.p.shelf.length,Math.min(largest.count,initial.progress.capacity));
+ assert.ok(parked.p.shelf.length>=70);
+ console.log(name,"parked",parked.p.shelf.length,"jewels, reloading");
+ await page.waitForTimeout(550);
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ await page.evaluate(()=>window.layoutAudit.pause());
+ await open();
+ assert.deepEqual((await read()).p,parked.p);
+ await page.waitForFunction(()=>document.querySelector(".grain-canvas")?.width>100);
+ await board.focus();
+ await page.keyboard.press("Enter");
+ assert.equal(await park.isEnabled(),true);
+ await page.keyboard.press("Enter");
+ assert.equal(await park.isEnabled(),false);
+
+ const stats=await page.evaluate(async()=>{
+  const layout=document.querySelector(".grain-play-layout"),canvas=layout.querySelector("canvas");
+  const {p,target}=window.layoutAudit.grain(),i=p.board.findIndex((color,index)=>color>=0&&color!==target[index]);
+  const board=layout.querySelector(".grain-board"),r=board.getBoundingClientRect(),step=(r.width-8)/p.size;
+  const click=()=>board.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:r.left+4+(i%p.size+.5)*step,clientY:r.top+4+(Math.floor(i/p.size)+.5)*step}));
+  const records=new MutationObserver(()=>{});records.observe(layout,{childList:true,subtree:true});
+  let writes=0;
+  const set=Storage.prototype.setItem;
+  Storage.prototype.setItem=function(...args){writes++;return set.apply(this,args);};
+  const start=performance.now();
+  for(let n=0;n<24;n++)click();
+  const selectionMs=performance.now()-start;
+  const replacements=records.takeRecords().length;
+  const clock=performance.now();for(let n=0;n<40;n++)window.layoutAudit.grainRefresh();
+  const fortyRefreshMs=performance.now()-clock;
+  Storage.prototype.setItem=set;
+  const before=window.layoutAudit.grain().dayClock;
+  window.layoutAudit.resume();
+  // Exercise repeated interrupted lift/lower animations while ordinary farm updates run.
+  const intervals=[];
+  let previous=performance.now();
+  const until=performance.now()+9000;
+  for(let frame=0;performance.now()<until;frame++){
+   const now=await new Promise(requestAnimationFrame);
+   intervals.push(now-previous);previous=now;
+   if(frame%4===0)click();
+  }
+  return {jewelNodes:layout.querySelectorAll(".grain-gem").length,replacements,selectionMs,fortyRefreshMs,
+   sameCanvas:layout.querySelector("canvas")===canvas,backingWidth:canvas.width,backingHeight:canvas.height,idleWrites:writes,farmClockAdvance:window.layoutAudit.grain().dayClock-before,
+   sampledFrames:intervals.length,p95FrameMs:intervals.sort((a,b)=>a-b)[Math.floor(intervals.length*.95)]};
+ });
+ console.log(name,"Grain Mill sustained selection",JSON.stringify(stats));
+ assert.equal(stats.jewelNodes,0);
+ assert.equal(stats.replacements,0);
+ assert.equal(stats.sameCanvas,true);
+ assert.equal(stats.idleWrites,0);
+ assert.ok(stats.farmClockAdvance>0);
+ assert.ok(stats.backingWidth<=width*2);
+ assert.equal(await room.locator(".grain-flight").count(),0);
+ await page.evaluate(()=>window.layoutAudit.pause());
+ const clear=room.locator('[data-production="grain-clear"]');
+ if(await clear.isEnabled())await clear.tap();
+ const solve=await page.evaluate(async()=>{
+  const tap=(source,index)=>{
+   const node=document.querySelector(".grain-"+source),r=node.getBoundingClientRect();
+   const cols=source==="board"?48:36,inset=source==="board"?4:3,step=(r.width-2*inset)/cols;
+   node.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,
+    clientX:r.left+inset+(index%cols+.5)*step,clientY:r.top+inset+(Math.floor(index/cols)+.5)*step}));
+  };
+  for(let moves=0;moves<250;moves++){
+   const {p,target,progress}=window.layoutAudit.grain();
+   if(progress.matched===progress.total)return moves;
+   const beforeShelf=p.shelf.length;
+   const empty=target.map((color,i)=>p.board[i]===-1?color:-1);
+   const shelf=p.shelf.findIndex(color=>empty.includes(color));
+   const gaps=empty.reduce((counts,color)=>{if(color>=0)counts[color]=(counts[color]||0)+1;return counts;},{});
+   let best=0,from=-1;
+   if(shelf<0){
+    const sources=new Map();
+    p.board.forEach((color,i)=>{
+     if(color<0||color===target[i])return;
+     const list=sources.get(color)||[];list.push(i);sources.set(color,list);
+    });
+    for(const [color,list] of sources){
+     const move=Math.min(gaps[color]||0,list.length);
+     if(move>best){best=move;from=list[0];}
+    }
+   }
+   const goal=shelf>=0?empty.indexOf(p.shelf[shelf]):from>=0?empty.indexOf(p.board[from]):-1;
+   if(shelf>=0)tap("shelf",shelf);
+   else if(from>=0)tap("board",from);
+   else tap("board",p.board.findIndex((color,i)=>color>=0&&color!==target[i]));
+   if(goal>=0)tap("board",goal);else document.querySelector('[data-production="grain-park"]').click();
+   const after=window.layoutAudit.grain();
+   if(after.progress.matched<=progress.matched&&after.p.shelf.length<=beforeShelf)
+    throw Error("No progress on group move "+JSON.stringify({moves,shelf,from,goal,notice:document.querySelector(".grain-notice").textContent}));
+   await new Promise(requestAnimationFrame);
+  }
+  throw Error("Group solver exceeded expected move count");
+ });
+ console.log(name,"solved after",solve,"group moves");
+ assert.ok(solve>10);
+ const finish=room.locator('[data-production="grain-finish"]');
+ await finish.waitFor();
+ assert.equal(await room.locator(".grain-fireworks i").count(),48);
+ const solved=await read();
+ assert.ok(solved.p.rewardedColors.length>parked.p.rewardedColors.length);
+ await screenshot(page,`${name}-grain-complete-${width}x${height}`);
+ await finish.tap();
+ const completed=await read();
+ assert.equal(completed.p,undefined);
+ assert.deepEqual(completed.gallery,[0]);
+ assert.equal(completed.mapVisible,true);
+ const marketCount=(state,code)=>(state.stock.market?.[code]||0)+(state.stock.holding?.[code]||0);
+ const code="flour:master:premium";
+ assert.equal(marketCount(completed,code)-marketCount(solved,code),solved.p.count*3);
+ assert.equal(await room.locator(".grain-canvas").count(),0);
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ assert.deepEqual((await read()).gallery,completed.gallery);
+ assert.equal(marketCount(await read(),code),marketCount(completed,code));
+ await open();
+ assert.equal(await room.locator('[data-production="grain-art:1"]').isEnabled(),true);
+ console.log(name,width+"x"+height,"Grain Mill",JSON.stringify({...stats,largest:largest.count,parked:parked.p.shelf.length,matched:solved.progress.matched}));
+}
+
 async function run(browser, name) {
-  const context=await browser.newContext({hasTouch:true,...(process.env.SUNPATCH_SUGARWORKS&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
+  const context=await browser.newContext({hasTouch:true,...((process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_GRAIN)&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
   const bakeryFault=process.env.SUNPATCH_BAKERY_FALLBACK,missing=new Set();
   if(bakeryFault)await context.route("**/sprites/bakery-approved/**",route=>{
@@ -1553,6 +1730,7 @@ async function run(browser, name) {
         assert.deepEqual([...missing].sort(),["carrot-02.webp","cooling-rack.webp"]);
         break;
       }
+      if(process.env.SUNPATCH_GRAIN){await grainJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_ARTISAN){await artisanJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_BAKERY_MIX){
         assert.deepEqual(earlyBakery,[],"No approved bakery artwork loads before entering");
