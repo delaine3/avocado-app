@@ -25,7 +25,7 @@ const AUTO_TRACTOR_BODIES=[
  {name:"2,048-unit automatic tractor body",capacity:2048,price:320000,beds:48}
 ];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,autoTractor:0,collections:[],collectionDays:{},warehouse:{},policy:{...STAPLES},reserves:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
+const initial=()=>({tier:0,autoTractor:0,collections:[],collectionDays:{},warehouse:{},policy:{...STAPLES},reserves:true,reservePolicySet:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){

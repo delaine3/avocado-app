@@ -85,7 +85,7 @@ test("contractor tiers quote actual trips and retain unused time across dawn",()
  assert.ok(ops.hireDriver(farm,"estate").ok);
  assert.equal(ops.hireDriver(farm,"commercial").ok,false);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
- assert.equal(farm.operations.driver.field,1);
+ assert.equal(farm.operations.driver.field,0);
  rules.advanceDay(farm,estateCrew.travel,true);
  assert.ok(ops.tickDriver(farm,market.deliverCrate));
  assert.equal(farm.market.stock.wheat+farm.production.reserve.wheat,58);

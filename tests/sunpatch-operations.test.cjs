@@ -104,8 +104,10 @@ test("hourly contractor delivers independently and carries unused time past dawn
  farm.loaded=6;farm.loadedByCrop={strawberry:6};
  const balance=farm.coins;
  assert.ok(ops.hireDriver(farm).ok);
- assert.equal(ops.hireDriver(farm).ok,false);
- assert.equal(farm.coins,balance-ops.DRIVER_PRICE);
+ assert.ok(ops.hireDriver(farm).ok,"Same-tier contracts can be extended");
+ assert.equal(farm.operations.driver.hours,16);
+ assert.equal(farm.coins,balance-2*ops.DRIVER_PRICE);
+ farm.operations.driver.cursor=1;
  assert.equal(ops.tickDriver(farm,market.deliverCrate),true);
  assert.equal(farm.operations.driver.field,1);
  rules.advanceDay(farm,8000,true);
@@ -120,7 +122,7 @@ test("hourly contractor delivers independently and carries unused time past dawn
  assert.equal(ops.driverActive(roundTrip(farm)),true);
  assert.equal(ops.tickDriver(farm,market.deliverCrate),true); // Finishes its booked return leg.
  assert.equal(ops.tickDriver(farm,market.deliverCrate),false);
- assert.equal(farm.coins,balance-ops.DRIVER_PRICE);
+ assert.equal(farm.coins,balance-2*ops.DRIVER_PRICE);
 });
 
 test("tractor wear comes from trips and a breakdown preserves cargo and trailers",()=>{

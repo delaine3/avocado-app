@@ -568,8 +568,13 @@ test("crate upgrades are limited to their field and preserve stock, tiers and se
  assert.equal(farm.crateCapacity(s,1),farm.CRATE_TIERS[1].capacity);
  assert.equal(farm.crateCount(s,0),0);
  assert.equal(farm.crateCount(s,1),3);
- s.coins=400000;s.unlocked=48;
- for(const tier of farm.CRATE_TIERS.slice(2))assert.equal(farm.upgradeCrate(s,1).capacity,tier.capacity);
+ s.unlocked=48;
+ for(const tier of farm.CRATE_TIERS.slice(2)){
+  s.coins=tier.price+farm.seedReserve(s);
+  assert.equal(farm.upgradeCrate(s,1).capacity,tier.capacity);
+  assert.equal(farm.crateCount(s,1),3);
+  assert.equal(s.coins,farm.seedReserve(s));
+ }
  assert.equal(farm.upgradeCrate(s,1).ok,false);
  assert.deepEqual(farm.normalize(s),s);
 });
