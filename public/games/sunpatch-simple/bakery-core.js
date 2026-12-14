@@ -615,15 +615,17 @@ function operatorWork(farm,id,activeDepartment){
  const worker=workingEmployee(farm,id),state=farm.bakery;
  const shift=staffStatus(farm,id);
  if(shift!=="working")return {reason:({training:"In training",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
- const assigned=assignedProducts(worker).filter(skill=>!STAFF[id].facility||PROCESSING[skill]?.facility===STAFF[id].facility),offset=worker.rotation||0;
+ const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
  const products=assigned.slice(offset).concat(assigned.slice(0,offset));
- const requests=Object.values(farm.production.delegated).filter(job=>operator(farm,PROCESSING[job.product].facility,job.product,true)===id);
+ const requests=Object.values(farm.production.delegated).filter(job=>job&&Object.hasOwn(PROCESSING,job.product)&&operator(farm,PROCESSING[job.product].facility,job.product,true)===id);
  const candidates=[...requests.map(delegated=>({product:delegated.product,delegated})),
   ...products.map(product=>({product})),...(id==="processor"?operatorIds().filter(role=>role!==id&&state.staff[role].hired)
-   .flatMap(role=>assignedProducts(state.staff[role]).map(product=>({product}))):[])];
+   .flatMap(role=>assignedProducts(state.staff[role]).filter(product=>Object.hasOwn(PROCESSING,product)).map(product=>({product}))):[])];
  let blocked;
  for(const {product,delegated} of candidates){
-  const quote=factoryQuote(farm,product,id),facility=quote.facility;
+  const quote=factoryQuote(farm,product,id);
+   if(!quote)continue; // Cross-trained employees may have non-factory qualifications.
+   const facility=quote.facility;
   const work={product,quote,facility,delegated};
   let block;
   if(facility===activeDepartment)block={reason:"Player operating this line"};
@@ -639,7 +641,9 @@ function operatorWork(farm,id,activeDepartment){
 }
 
 function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false){
- const quote=factoryQuote(farm,product),{tier,building}=factoryInfo(farm,quote.facility);
+ const quote=factoryQuote(farm,product);
+ if(!quote)return {reason:"Not a factory product"};
+ const {tier,building}=factoryInfo(farm,quote.facility);
  if(!tier)return {reason:"Workshop not built"};
  if(farm.business.suspended[quote.facility])return {reason:"Workshop paused",kind:"paused"};
  if(rules.operations.condition(farm,quote.facility).broken)return {reason:"Equipment broken",requirement:{type:"condition",id:quote.facility,amount:1}};
