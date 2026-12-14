@@ -246,11 +246,17 @@ function create(rules){
    issues.push({kind:"blocked",id:"freight",message:"Field "+(field+1)+" needs collection. Book a contractor or deliver its crate with your tractor."});
   const rank=task=>{
    if(task.kind==="contract")return 0;
-    if(task.spaceFor||task.from==="holding"&&task.kind==="output")return 1;
+    if(task.kind==="input"&&task.from==="holding")return 1;
+   if(task.spaceFor||task.from==="holding"&&task.kind==="output")return 2;
    if(task.kind==="output"&&(task.from==="juice-finished"&&issues.some(x=>x.id==="juicery")||
     task.from==="pantry"&&farm.bakery.pantry[task.id]>=root.SunpatchBakery.pantryCapacity(farm)*.90))return 1;
    return task.kind==="input"?2:task.kind==="output"?3:4;
   };
+  // A stock target demanded by an active production line overrides surplus clearing.
+  for(const task of tasks)if(task.kind==="output"||task.kind==="surplus"){
+   const required=tasks.filter(t=>t.kind==="input"&&t.id===task.id&&t.to===task.from).reduce((n,t)=>Math.max(n,t.target||0),0);
+   task.floor=Math.max(task.floor||0,required);
+  }
   tasks.sort((a,b)=>rank(a)-rank(b));
   return {tasks,field,issues};
  }

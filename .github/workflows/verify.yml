@@ -45,6 +45,8 @@ jobs:
           src/lib/plant-filters.ts
       - name: Unit tests
         run: node --experimental-strip-types --test tests/*.test.mjs
+      - name: Sunpatch regression suite
+        run: node --test tests/sunpatch-*.test.cjs
       - name: Production build
         run: npm run build
         env:
