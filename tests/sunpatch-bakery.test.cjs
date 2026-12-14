@@ -329,3 +329,20 @@ test("the shared bake estimate matches the occupied oven's timer with equipment 
  assert.ok(result.ok);
  assert.equal(result.job.dueAt-result.job.startedAt,worn);
 });
+
+test("cross-trained workshop floater ignores bakery recipes and still produces valid factory goods",()=>{
+ const state=farm({unlocked:48,farmhouse:6,coins:200000});
+ state.bakery.level=5;
+ state.bakery.factories.mill.tier=1;
+ assert.ok(bakery.hireStaff(state,"processor").ok);
+ const worker=state.bakery.staff.processor;
+ worker.skills=["celebrationCake","carrotCake","flour"];
+ state.market.stock.wheat=50;
+ state.bakery.pantry.wheat=50;
+ const work=bakery.operatorWork(state,"processor");
+ assert.equal(work.product,"flour");
+ assert.equal(work.ready,true);
+ assert.doesNotThrow(()=>bakery.tick(state,250,state.dayClock));
+ assert.ok(state.bakery.factories.mill.jobs.some(job=>job.product==="flour"));
+ assert.equal(bakery.processingBlock(state,"celebrationCake").reason,"Not a factory product");
+});
