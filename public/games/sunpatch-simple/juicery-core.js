@@ -137,7 +137,7 @@ function create(rules){
   return Math.max(0,(cap||0)-total(location==="juice-intake"?farm.juicery.intake:farm.juicery.finished)-rules.artisan.total(farm,location));
  }
  function manualSources(farm){
-  const scope=farm.juicery.manualSupply;
+  const scope=farm.juicery.managedLogistics?"estate":farm.juicery.manualSupply;
   return ["juice-intake",...(scope==="intake"?[]:["market"]),
    ...(scope==="estate"||scope==="warehouse"?["logistics-warehouse"]:[]),
    ...(scope==="estate"||scope==="reserve"?["reserve"]:[]),
@@ -168,7 +168,7 @@ function create(rules){
  function stockPlan(farm,recipe,minimum="standard",manual=false,options={}){
   const rows=[],grades={},used=options.used||{},usedProtected=options.usedProtected||{};
   const j=farm.juicery;
-  const locations=manual&&options.gather?manualSources(farm):["juice-intake",...(!manual&&j.source==="market"?["market"]:[])];
+  const locations=manual&&options.gather?manualSources(farm):!manual&&j.managedLogistics?["juice-intake","holding","reserve",...(farm.logistics.tier?["logistics-warehouse"]:[]),"market"]:["juice-intake",...(!manual&&j.source==="market"?["market"]:[])];
   for(const [id,needed] of Object.entries(recipe.inputs)){
    let left=needed;
    for(const from of locations){
@@ -246,13 +246,17 @@ function create(rules){
   premium:{label:"Premium",fraction:1,minTier:2},
   rush:{label:"Commercial rush",fraction:1,minTier:3}
  };
+ function rushRecipes(farm){
+  const order=farm.production.commercial.order;
+  return order?.accepted&&order.due>rules.dayNumber(farm.dayClock)?unlocked(farm).filter(id=>order.items[id]&&production.contractLine(farm,order,id).missing>0):[];
+ }
  function quoteArtisan(farm,id,mode="routine",second="",handmade=false){
   const j=farm.juicery,choice=modes[mode];
   const order=farm.production.commercial.order;
   if(!choice||j.tier<choice.minTier)return {reason:"Upgrade the Juicery to unlock this order type."};
   if(mode==="rush"&&(!order?.accepted||order.due<=rules.dayNumber(farm.dayClock)||!order.items[id]||!PRODUCTS[id]))return {reason:"Accept a commercial order for this juice first."};
-  if(mode==="rush"&&j.tier>=4&&(!second||second===id))return {reason:"Choose a different juice for the second stage."};
-  const recipes=(mode==="rush"&&j.tier>=4?[id,second]:[id]).map(code=>plan(farm,code,choice.fraction));
+  if(mode==="rush"&&second&&second===id)return {reason:"Choose a different juice for the second batch."};
+  const recipes=(mode==="rush"&&j.tier>=4&&second?[id,second]:[id]).map(code=>plan(farm,code,choice.fraction));
   if(recipes.some(recipe=>!recipe))return {reason:"Choose unlocked juice recipes."};
   const used={},usedProtected={},stages=recipes.map(recipe=>({...recipe,input:stockPlan(farm,recipe,"standard",true,{gather:true,used,usedProtected,handmade})}));
   const inputs={};
@@ -262,12 +266,12 @@ function create(rules){
   const reason=j.run?"Resume the batch already on the tasting press":farm.business.suspended.juicery?"Production is paused":
    ops.condition(farm,"juicery").broken?"Juicery equipment needs repair":missing?
    "Need "+missing.short+" more "+rules.CROPS[missing.missing].name.toLowerCase():
-   room(farm,"juice-finished")-automaticRackReserved(farm)<committed?"The bottling rack needs "+committed+" free places":
+   room(farm,"juice-finished")-automaticRackReserved(farm)<committed?j.managedLogistics?"Finished juice needs collection before another batch. Check staffing or expand storage.":"The bottling rack needs "+committed+" free places":
    funds.shortfall?funds.shortfall.toLocaleString()+" gold short including seed reserve":"";
   const minimum=mode==="rush"?production.contractGrades(order,id):"standard";
   const grades=stages.map(stage=>stage.input.grades?quality(farm,stage.input.grades,100,true):null);
   return {stages,inputs,fee,committed,missing,reason,funds,grades,mode,minimum,
-   difficulty:mode==="rush"&&j.tier>=4?"Expert · two dependent stages":mode==="rush"||mode==="premium"&&j.tier>=3?"Advanced":mode==="premium"?"Intermediate":"Routine"};
+   difficulty:mode==="rush"&&recipes.length>1?"Expert · two batches":mode==="rush"||mode==="premium"&&j.tier>=3?"Advanced":mode==="premium"?"Intermediate":"Routine"};
  }
  function buildStage(farm,stage,mode,seed,index,queue=[],results=[]){
   const config=puzzle.profile(farm.juicery.tier,mode,index);
@@ -376,7 +380,7 @@ function create(rules){
   const id=salvage?"mixedJuice":run.id,ratio=salvage?.58:score>=88?1:score>=72?.92:.77;
   const committed=run.committed+(salvage?(run.queue||[]).reduce((sum,item)=>sum+item.committed,0):0);
   const count=Math.max(1,Math.floor(committed*ratio)),grade=salvage?"standard":quality(farm,run.ingredients,score,true);
-  if(room(farm,"juice-finished")<count)return fail("Move finished bottles to Market to clear "+count+" storage places.");
+  if(room(farm,"juice-finished")<count)return fail(j.managedLogistics?"Waiting for staff to deliver finished juice. Check staffing or available storage.":"Move finished bottles to Market to clear "+count+" storage places.");
   const artisan=!salvage?rules.artisan.finish(farm,"juicery",id,count,grade,"juice-finished",
    {route:j.destination==="split"?"split":"",advanced:score>=72,bonusRoom:room(farm,"juice-finished")-count}):null;
   const outcome={id,count:artisan?.count||count,grade:artisan?.grade||grade,lost:committed-count,committed,score,...(artisan&&{artisan})};
@@ -419,14 +423,33 @@ function create(rules){
   const quotes=choices.map(id=>quote(farm,id,false));
   return quotes.find(q=>!q.reason)||quotes[0]||{reason:"No enabled recipe is below its stock target.",waiting:true};
  }
+ function enableManagedLogistics(farm){
+  const j=farm.juicery;if(j.managedLogistics)return false;
+  j.managedLogistics=true;return true;
+ }
+ function deliverFinished(farm){
+  let moved=0;
+  const destinations=["market","reserve",...(farm.logistics.tier?["logistics-warehouse"]:[])];
+  for(const id of Object.keys(farm.juicery.finished))for(const to of destinations){
+   const n=production.transferQuote(farm,id,"juice-finished",to,Infinity).count;
+   if(n)moved+=production.transferLivestock(farm,id,"juice-finished",to,n,true).count||0;
+  }
+  for(const lot of rules.artisan.lots(farm,"juice-finished"))for(const to of ["market","reserve"]){
+   const result=rules.artisan.transfer(farm,"juice-finished",lot.code,to,Infinity);
+   if(result.ok)moved+=result.count;
+  }
+  if(moved)ops.noteAction(farm,KEY,"Delivered "+moved+" finished bottles");
+  return moved;
+ }
  function tick(farm,elapsed,hold=false){
   const j=farm.juicery;
   if(!j.tier||farm.business.suspended.juicery||ops.condition(farm,"juicery").broken)return false;
   const active=ops.opening(farm,"juicery").open&&(farm.bakery.staff[OPERATOR]?.hired||ops.extraStaff(farm,KEY))&&root.SunpatchBakery.staffStatus(farm,OPERATOR)==="working";
+  const delivered=active&&j.managedLogistics?deliverFinished(farm):0;
   if(j.job){
    // The closed press can finish running, but requires a present operator to unload.
    j.job.remaining=Math.max(0,j.job.remaining-elapsed);
-   if(j.job.remaining||!active||outputRoom(farm,j.job.id,j.job.destination)-manualOutputReserved(farm)<j.job.count)return false;
+   if(j.job.remaining||!active||outputRoom(farm,j.job.id,j.job.destination)-manualOutputReserved(farm)<j.job.count)return Boolean(delivered);
    const {id,count,grade}=j.job;
    const final=production.finishedGrade(farm,id,grade);
    if(j.job.destination==="split")production.distribute(farm,id,count,qty=>({[final]:qty}),"juice-finished","split",false,manualOutputReserved(farm));
@@ -435,8 +458,8 @@ function create(rules){
    ops.noteAction(farm,KEY,"Bottled "+count+" "+PRODUCTS[id].name);
    return true;
   }
-  if(!j.auto||!active||hold)return false;
-  const q=automaticQuote(farm);if(q.reason)return false;
+  if(!j.auto||!active||hold)return Boolean(delivered);
+  const q=automaticQuote(farm);if(q.reason)return Boolean(delivered);
   consume(farm,q,false);
   j.rotation=(unlocked(farm).filter(id=>!j.excluded?.includes(id)).indexOf(q.id)+1)%Object.keys(RECIPES).length;
   const pace=ops.trainedRate(farm,KEY)*ops.efficiency(farm,"juicery");
@@ -449,7 +472,7 @@ function create(rules){
  function duty(farm){
   const j=farm.juicery;
   if(j.job)return !j.job.remaining&&outputRoom(farm,j.job.id,j.job.destination)-manualOutputReserved(farm)<j.job.count?
-   {kind:"storage",message:"Move finished juice to Market to free the bottling line."}:
+   {kind:"storage",message:j.managedLogistics?"Finished juice awaiting delivery; receiving storage may be full.":"Move finished juice to Market to free the bottling line."}:
    {kind:"working",message:j.job.remaining?"Press is running.":"Waiting for an operator to unload."};
   if(!j.auto)return {kind:"manual",message:"Automatic batches are switched off."};
   const q=automaticQuote(farm);
@@ -465,6 +488,7 @@ function create(rules){
   state.finished=readStock(raw.finished,Object.keys(PRODUCTS),config.output);
   state.serial=cleanCount(raw.serial,Number.MAX_SAFE_INTEGER-1);
   state.assignment=Object.hasOwn(RECIPES,raw.assignment)?raw.assignment:state.assignment;
+  if(raw.managedLogistics===true)state.managedLogistics=true;
   state.auto=raw.auto!==false;state.source=raw.source==="market"?"market":"intake";
   state.destination=raw.destination==="split"?"split":"rack";
   state.strategy=["specific","rotate","any","contracts","target"].includes(raw.strategy)?raw.strategy:"specific";
@@ -536,11 +560,11 @@ function create(rules){
  function claimRecovery(farm){
   const j=farm.juicery,claim=j.recovery;
   if(!claim)return fail("There is no recovery pending.");
-  if(room(farm,"juice-finished")<claim.count)return fail("Clear space on the bottling rack.");
+  if(room(farm,"juice-finished")<claim.count)return fail(j.managedLogistics?"Waiting for staff to deliver finished juice.":"Clear space on the bottling rack.");
   deposit(farm,claim.id,claim.count,"standard");delete j.recovery;
   return ok("Recovered "+claim.count+" Mixed Juice bottles from the earlier batch.");
  }
- return {tier,room,plan,manualSources,manualAvailability,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,settleSolved,status,blendNeeded,blendLot,configure,tick,duty,restore};
+ return {tier,room,plan,enableManagedLogistics,rushRecipes,manualSources,manualAvailability,modes,quoteArtisan,startArtisan,efficiency,recoveryHint,recover,claimRecovery,automaticChoices,quote,unlocked,quoteUpgrade,upgrade,start,move,rewind,finish,settleSolved,status,blendNeeded,blendLot,configure,tick,duty,restore};
 }
 const api={FRUIT,TIERS,RECIPES,PRODUCTS,CROP_MARKS,OPERATOR,KEY,initial,create,board,pourSize,complete};
 if(typeof module==="object"&&module.exports)module.exports=api;
