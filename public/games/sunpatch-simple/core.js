@@ -1,6 +1,7 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const restaurantModule=root.SunpatchRestaurant||require("./restaurant-core.js");
 const logisticsModule=root.SunpatchLogistics||require("./logistics-core.js");
 const confectioneryModule=root.SunpatchConfectionery||require("./confectionery-core.js");
 const juiceModule=root.SunpatchJuicery||require("./juicery-core.js");
@@ -191,7 +192,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -579,6 +580,7 @@ function normalize(raw,now=Date.now(),onStage){
  }
  onStage?.("Restore Willow Lane layout and workforce");
  neighborhood.restoreLayout(raw.neighborhood,s);
+ s.restaurant=restaurant.normalize(raw.restaurant);
  s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  onStage?.("Restore finances and employee households");
@@ -1375,6 +1377,7 @@ const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
 const logistics=api.logistics=logisticsModule.create(api);
 api.confectionery=confectioneryModule.create(api);
+const restaurant=api.restaurant=restaurantModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);

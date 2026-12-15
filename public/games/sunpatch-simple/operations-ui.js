@@ -945,6 +945,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const site=nav.workplace(target);
   if(!site)return "<p>This workplace is unavailable.</p>";
   if(site.id.startsWith("field:"))return fieldManagement(farm,site);
+  if(site.id==="restaurant")return card(site.name,farm.restaurant.built?`<small>${safe(hoursSummary(farm,site.id))}</small>`:"<small>Two tables and a starter kitchen.</small>",
+   button("go-station",site.id,farm.restaurant.built?"Open dining room":"Restaurant plans")+
+   (farm.restaurant.built?button("workplace-link","restaurant|staffing","Restaurant staff"):""));
   const factory=bakery.FACILITIES[site.id]?bakery.factoryInfo(farm,site.id):null;
   const next=factory?.spec.tiers[factory.level+1];
   const condition=site.service&&ops.serviceInfo(farm,site.service[2]);
@@ -1531,7 +1534,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    },
    workshops:farm=>Object.entries(nav.groups).map(([group,sites])=>`<h3>${group}</h3>`+sites.map(id=>{
     const site=nav.workplace(id),line=bakery.lineQuote(farm,id);
-    const built=!bakery.FACILITIES[id]||farm.bakery.factories[id].tier>0;
+    const built=id==="restaurant"?farm.restaurant.built:!bakery.FACILITIES[id]||farm.bakery.factories[id].tier>0;
     return card(site.name,`<small>${built?safe(hoursSummary(farm,id)):"Available to build"}</small>`,
      (built?button("go-station",id,id==="logistics"?"Open Dispatch & Storage":"Open "+site.name):"")+
      button("department-staff",id,"Manage "+site.name)+
