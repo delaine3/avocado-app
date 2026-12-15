@@ -57,7 +57,7 @@ if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionS
 const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,FARM_HEIGHT=1440,H=1630,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
 const RESTAURANT={
- x:736,y:404,approach:{x:733,y:432},alternate:{x:810,y:432},
+ x:736,y:404,approach:{x:733,y:432},
  hit:{left:637,right:836,top:286,bottom:409}
 };
 const MARKET={
@@ -297,6 +297,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const restaurantUI=window.SunpatchRestaurantUI.mount({
  getFarm:()=>state,resetInput,onSave:save,
+ onVisibility(active){scene?.sys.setVisible(!active);},
  onChange(){save();renderHUD();},
  onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
 });
@@ -1711,7 +1712,7 @@ class LittleFarm extends Phaser.Scene{
   }
   const door=RESTAURANT.hit;
   if(state.restaurant.built&&x>=door.left&&x<=door.right&&y>=door.top&&y<=door.bottom){
-   this.goToStation("restaurant",RESTAURANT);return;
+   restaurantUI.open();return;
   }
   const juiceStation=this.juicery?.hit(state,x,y);
   if(juiceStation){
@@ -2098,7 +2099,6 @@ class LittleFarm extends Phaser.Scene{
    if(!productionRoom.open("chocolateFactory"))openBakery("factories","chocolateFactory");
    return;
   }
-  if(intent.kind==="restaurant"){restaurantUI.open();return;}
   if(intent.kind==="cover-market"){marketUI.open();return;}
   if(intent.kind==="market"){
    this.arriveAtMarket();

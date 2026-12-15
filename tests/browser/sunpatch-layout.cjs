@@ -114,7 +114,7 @@ async function routeAssets(context) {
        return {x:box.x+camera.width/2+(RESTAURANT.x-camera.midPoint.x)*camera.zoom,
         y:box.y+camera.height/2+(RESTAURANT.y-36-camera.midPoint.y)*camera.zoom,
         blocked:scene.blocked(RESTAURANT.approach.x,RESTAURANT.approach.y),
-        route:scene.safePath(RESTAURANT.approach)?.length,hero:[scene.heroX,scene.heroY],intent:scene.destination?.kind,
+        hero:[scene.heroX,scene.heroY],
         feedback:$("feedback").textContent};
       },
       restaurantState(){return {room:state.restaurant,coins:state.coins,stock:state.market.stock,pantry:state.bakery.pantry,
@@ -1716,7 +1716,7 @@ async function restaurantJourney(page,name,width,height){
  const button=label=>room.getByRole("button",{name:label,exact:true});
  const task=action=>room.locator('[data-party="1"] [data-task="1:'+action+'"]');
  const tap=async locator=>{await locator.waitFor({timeout:20000});await locator.tap({timeout:20000});};
- const phase=phase=>page.waitForFunction(expected=>window.layoutAudit.restaurantState().room.parties[0]?.phase===expected,phase);
+ const phase=phase=>page.waitForFunction(expected=>window.layoutAudit.restaurantState().room.parties[0]?.phase===expected,phase,{timeout:30000});
  await page.evaluate(()=>{window.layoutAudit.field(0);window.layoutAudit.dismissEstateBriefing();});
  await tap(page.getByRole("button",{name:"Build and upgrade your farm"}));
  await tap(page.getByRole("button",{name:"Restaurant plans"}));
@@ -1726,11 +1726,10 @@ async function restaurantJourney(page,name,width,height){
  const mapPoint=await page.evaluate(()=>window.layoutAudit.restaurantMapPoint());
  assert.equal(mapPoint.blocked,false,"Entrance is walkable");
  assert.ok(mapPoint.x>0&&mapPoint.x<width&&mapPoint.y>0&&mapPoint.y<height,JSON.stringify(mapPoint));
- const target=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.outerHTML.slice(0,150),mapPoint);
  await page.touchscreen.tap(mapPoint.x,mapPoint.y);
  await room.locator(".restaurant-room").waitFor({timeout:8000}).catch(async error=>{
   await screenshot(page,name+"-restaurant-map-failure");
-  throw Error(JSON.stringify({mapPoint,target,after:await page.evaluate(()=>window.layoutAudit.restaurantMapPoint()),
+  throw Error(JSON.stringify({mapPoint,after:await page.evaluate(()=>window.layoutAudit.restaurantMapPoint()),
    dialogs:await page.locator("dialog[open]").evaluateAll(nodes=>nodes.map(node=>node.id||node.className))}),{cause:error});
  });
  const dimensions=await room.evaluate(node=>{
