@@ -31,6 +31,8 @@ dialog.restaurant-dialog.sunpatch-frame[open],dialog.restaurant-dialog[open] {
 }
 .restaurant-fixture[data-fixture^="table-"] .restaurant-surface {top:23%;width:41%;}
 .restaurant-fixture[data-fixture="pass-1"] .restaurant-surface {top:51%;}
+.restaurant-fixture[data-two-dishes] .restaurant-surface {left:35%;width:31%;}
+.restaurant-fixture[data-two-dishes] .restaurant-extra-dish {left:65%;}
 .restaurant-fixture[data-fixture="stove-1"] .restaurant-surface {top:58%;}
 .restaurant-fixture .restaurant-effect {top:39%;width:25%;animation:restaurant-effect .7s ease-in-out infinite alternate;}
 .restaurant-fixture[data-fixture="stove-1"] .restaurant-effect {top:59%;width:17%;}

@@ -1801,6 +1801,12 @@ async function restaurantJourney(page,name,width,height){
  assert.equal((await read()).room.parties[0].order,undefined);
  await tap(task("plate"));await phase("ready");
  await tap(task("serve"));await phase("eating");
+ assert.equal(await room.locator('[data-fixture="table-1"] .restaurant-surface:visible').count(),2);
+ const depth=await room.evaluate(node=>({
+  guest:Number(getComputedStyle(node.querySelector('[data-role="guest"][data-activity="eating"]')).zIndex),
+  chair:Number(getComputedStyle(node.querySelector(".restaurant-chair")).zIndex)
+ }));
+ assert.ok(depth.guest>depth.chair,"Seats render behind diners");
  await screenshot(page,name+"-restaurant-dining-"+width+"x"+height);await phase("payment");
  await tap(task("collectPayment"));await phase("dirty");
  const served=await read();

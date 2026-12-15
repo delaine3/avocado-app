@@ -104,6 +104,9 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    button.style.setProperty("--sprite-width",scale+"%");
    sprite(button,file);
    const dish=element("img","restaurant-surface",button);dish.alt="";dish.hidden=true;dish.draggable=false;
+   if(table||fixture.id==="pass-1"){
+    const extra=element("img","restaurant-surface restaurant-extra-dish",button);extra.alt="";extra.hidden=true;extra.draggable=false;
+   }
    const fx=element("img","restaurant-effect",button);fx.alt="";fx.hidden=true;fx.draggable=false;
    position(button,[fixture.x+(fixture.w-1)/2,fixture.y+(table?.75:fixture.h-.27)]);
    scenery.set(fixture.id,button);
@@ -111,6 +114,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    for(const [index,seat] of (fixture.seats||[]).entries()){
     const chair=element("span","restaurant-chair",board);
     sprite(chair,"chair");chair.dataset.facing=index?"left":"right";position(chair,[seat[0],seat[1]+.12]);
+    chair.style.zIndex=String(Math.round(seat[1]*10)-1);
    }
   }
  }
@@ -157,6 +161,11 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
     (id==="pass-1"&&pass?menuArt[pass.recipe]:id==="sink-1"&&state.parties.some(entry=>entry.phase==="cleared")?"dirty-dish":
      party?.phase==="eating"?menuArt[party.recipe]:["payment","dirty","departing"].includes(party?.phase)?"dirty-dish":"");
    changeSprite(node.querySelector(".restaurant-surface"),file);
+   const extra=node.querySelector(".restaurant-extra-dish");
+   if(extra){
+    const double=Boolean(file&&(party?.size===2||id==="pass-1"&&pass?.size===2));
+    node.toggleAttribute("data-two-dishes",double);changeSprite(extra,double?file:"");
+   }
    changeSprite(node.querySelector(".restaurant-effect"),action==="cook"?(id==="stove-1"?"flame":"steam"):action==="wash"?"wash":"");
   }
   changeSprite(seasonal,simulation.seasonalTheme(farm));
