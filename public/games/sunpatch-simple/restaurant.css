@@ -3,16 +3,21 @@
  max-width:none;max-height:none;padding:0;border:2px solid #a7865c;border-radius:14px;
  color:#35291f;background:#fff4de;overflow:hidden;box-sizing:border-box;
 }
-.restaurant-dialog[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;}
+dialog.restaurant-dialog[open],dialog.restaurant-dialog.sunpatch-frame[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto;}
 .restaurant-dialog::backdrop {background:#2b241ab8;}
 .restaurant-dialog [hidden] {display:none!important;}
 .restaurant-header {
- display:flex;align-items:center;gap:clamp(5px,1vw,14px);padding:6px 12px;
+ padding:6px 12px;
  border-bottom:1px solid #a7865c;background:#fff8e9;
 }
-.restaurant-header h2 {font-size:clamp(.92rem,2.5vw,1.65rem);margin:0 auto 0 0;line-height:1.06;}
-.restaurant-header time,.restaurant-header output {font-size:clamp(.72rem,1.8vw,1rem);white-space:nowrap;}
-.restaurant-header output {font-weight:700;color:#315029;}
+.restaurant-header .sunpatch-dialog-bar {display:flex;align-items:center;gap:clamp(5px,1vw,14px);}
+.restaurant-header .sunpatch-shift-strip {display:none;}
+.restaurant-header #farmWallet {order:2;color:#315029;}
+.restaurant-header [data-clock] {order:3;}
+.restaurant-header [data-staff] {order:4;}
+.restaurant-header #walletDelta {position:absolute;right:10%;bottom:-12px;}
+.restaurant-header .sunpatch-dialog-bar h2 {min-width:0;margin:0 auto 0 0;font-size:clamp(.92rem,2.5vw,1.65rem);margin:0 auto 0 0;line-height:1.06;}
+.restaurant-header time,.restaurant-header #farmWallet {font-size:clamp(.72rem,1.8vw,1rem);white-space:nowrap;}
 .restaurant-dialog button {min-height:44px;cursor:pointer;border:1px solid #806744;border-radius:8px;background:#f5e5c9;color:#35291f;font-weight:700;padding:4px 9px;}
 .restaurant-dialog button:focus-visible {outline:3px solid #216b6a;outline-offset:2px;}
 .restaurant-dialog button:disabled {cursor:default;background:#e9e0d0;color:#62594d;}

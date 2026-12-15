@@ -31,15 +31,15 @@ const element=(tag,className,parent)=>{
  const node=document.createElement(tag);node.className=className;parent.append(node);return node;
 };
 
-function mount({getFarm,resetInput,onSave,onChange,onStaff}){
+function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  const dialog=element("dialog","restaurant-dialog",document.body);
  dialog.setAttribute("aria-labelledby","restaurant-title");
- dialog.innerHTML=`<header class="restaurant-header">
-  <button type="button" data-exit aria-label="Back to farm" autofocus>Back</button>
+ dialog.innerHTML=`<header class="restaurant-header" data-dialog-chrome><div class="sunpatch-dialog-bar">
+  <button type="button" data-exit data-dialog-exit aria-label="Back to farm" autofocus>Back</button>
   <h2 id="restaurant-title">Sunpatch Restaurant</h2>
-  <output data-wallet aria-label="Wallet"></output><time data-clock></time>
+  <time data-clock></time>
   <button type="button" data-staff>Staff</button>
- </header>
+ </div></header>
  <div class="restaurant-layout" hidden>
   <div class="restaurant-room" role="group" aria-label="Dining room. Tap the floor to walk."></div>
   <aside class="restaurant-orders" aria-label="Restaurant tasks">
@@ -187,8 +187,6 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff}){
   const farm=getFarm(),state=farm.restaurant;
   const clock=rules.operations.clock(farm).text+" · Day "+rules.dayNumber(farm.dayClock);
   if($("[data-clock]").textContent!==clock)$("[data-clock]").textContent=clock;
-  const wallet=cash(farm.coins);
-  if($("[data-wallet]").textContent!==wallet)$("[data-wallet]").textContent=wallet;
   $("[data-staff]").hidden=!state.built;
   $("[data-staff]").textContent=view==="staff"?"Dining room":"Staff";
   layout.hidden=!state.built||view==="staff"||!map;panel.hidden=!layout.hidden;
@@ -224,7 +222,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff}){
  }
  function open(next=""){
   resetInput();view=next;taskKey=staffKey="";status.textContent="";
-  if(!dialog.open)dialog.showModal();
+  if(!dialog.open){dialog.showModal();onVisibility(true);}
   render();
   if(getFarm().restaurant.built&&!map)load().then(render);
  }
@@ -272,7 +270,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff}){
    if(simulation.move(farm,map,[x,y])){onSave();render();}
   }
  });
- dialog.addEventListener("close",()=>{onSave();resetInput();});
+ dialog.addEventListener("close",()=>{if(!dialog.open)onVisibility(false);onSave();resetInput();});
  function tick(ms){
   if(!dialog.open)return;
   const farm=getFarm(),state=farm.restaurant;
