@@ -56,6 +56,10 @@ if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionS
 }
 const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,FARM_HEIGHT=1440,H=1630,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
+const RESTAURANT={
+ x:736,y:404,approach:{x:733,y:432},
+ hit:{left:637,right:836,top:286,bottom:409}
+};
 const MARKET={
  x:1172,y:493,approach:{x:1088,y:550},alternate:{x:1118,y:556},
  hit:{left:1045,right:1320,top:244,bottom:574}
@@ -212,6 +216,7 @@ function navigateWorkplace(id,action="work",back,product,directed){
   case "bakery-factory":openBakery("factories",view);break;
   case "bakery":openBakery(view);break;
   case "juice":juiceryUI.open(view,product);break;
+  case "restaurant":restaurantUI.open(view);break;
   case "homestead":homestead.open(view);break;
   case "market-upgrade":
    expansionUI.openUpgrades(scene?.fieldPage??0);
@@ -290,6 +295,14 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
  onCommerce:()=>operationsUI.open("contracts"),
  onFind(id,need,product){guided.begin({type:"resource",id,from:"juice-intake",amount:need},{view:"juicery",id:product},"Juicery intake");}
 });
+const restaurantUI=window.SunpatchRestaurantUI.mount({
+ getFarm:()=>state,resetInput,onSave:save,
+ onVisibility(active){scene?.sys.setVisible(!active);},
+ onChange(){save();renderHUD();},
+ onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
+});
+$("restaurantBtn").addEventListener("click",()=>restaurantUI.open());
+$("restaurantPlans").addEventListener("click",()=>{$("farmUpgrades").close();restaurantUI.open();});
 const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
  // The mill covers the map. Leave the farm simulation running without drawing the covered scene.
@@ -405,7 +418,7 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-function modalOpen(){return Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
+function modalOpen(){return restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -628,6 +641,9 @@ function renderHUD(){
  return ops.withRoster(state,updateHUD);
 }
 function updateHUD(){
+ $("restaurantBtn").hidden=!state.restaurant.built;
+ $("restaurantPlans").hidden=state.restaurant.built;
+ scene?.restaurantBuilding?.setVisible(state.restaurant.built);
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
  scene?.lightBuildings(windows);
@@ -1007,6 +1023,15 @@ class LittleFarm extends Phaser.Scene{
   this.daySavedAt=state.dayClock;
   stage("Build farmhouses and production buildings");
   this.buildStations();
+  this.restaurantBuilding=this.add.container(RESTAURANT.x,RESTAURANT.y,[
+   this.add.ellipse(0,0,212,36,0x4a4129,.22),
+   this.add.rectangle(0,-39,184,78,0xf3dbaf).setStrokeStyle(5,0x795338),
+   this.add.triangle(0,-89,0,38,102,0,204,38,0x925544).setStrokeStyle(4,0x795338),
+   this.add.rectangle(-54,-43,37,31,0x96c4c8).setStrokeStyle(4,0x795338),
+   this.add.rectangle(54,-43,37,31,0x96c4c8).setStrokeStyle(4,0x795338),
+   this.add.rectangle(0,-22,32,44,0x74583d),
+   this.add.text(0,-66,"Restaurant",{fontFamily:LABEL_FONT,fontSize:"18px",fontStyle:"bold",color:"#493424"}).setOrigin(.5)
+  ]).setDepth(RESTAURANT.y).setVisible(state.restaurant.built);
   this.expansions=new expansionScene.ExpansionScenery(this);
   this.estate=estateArt.create(this);
   this.juicery=window.SunpatchJuiceryScene.create(this);
@@ -1576,6 +1601,7 @@ class LittleFarm extends Phaser.Scene{
   const shopGround=rules.fieldOpened(state,shopField)&&Math.abs(x-shopX)<=320;
   if(x<35||x>frontier.offsetX+1365||y<90||y>(shopGround?H-28:south?FARM_HEIGHT-28:1052))return true;
   if(frontier.offsetX>0&&!frontier.offsetY&&x>=frontier.offsetX+100&&y>1032)return true;
+  if(state.restaurant.built&&x>644&&x<828&&y>325&&y<409)return true;
   // Only the occupied footprint of decorative art blocks passage.
 
   if(x>1030&&x<1315&&y>405&&y<493)return true; // market counter
@@ -1683,6 +1709,10 @@ class LittleFarm extends Phaser.Scene{
    const site=this.neighborhood.hit(x,y);
    if(site){this.goToNeighborhoodSite(site);return;}
    this.goToGround(x,y);return;
+  }
+  const door=RESTAURANT.hit;
+  if(state.restaurant.built&&x>=door.left&&x<=door.right&&y>=door.top&&y<=door.bottom){
+   restaurantUI.open();return;
   }
   const juiceStation=this.juicery?.hit(state,x,y);
   if(juiceStation){
@@ -2438,6 +2468,7 @@ class LittleFarm extends Phaser.Scene{
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
   const dawn=rules.advanceDay(state,dt,focused);
+  if(focused)restaurantUI.tick(dt);
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
   this.drawContract();
   const crewActive=focused;
@@ -2465,9 +2496,9 @@ class LittleFarm extends Phaser.Scene{
    const haulerPaid=rules.payHauler(state);
    const plantersPaid=rules.payPlanters(state);
    const reliefPaid=rules.payRelief(state);
-   const marketPaid=marketRules.payWorker(state),bakeryPaid=bakeryRules.tickPayroll(state);
+   const marketPaid=marketRules.payWorker(state),bakeryPaid=bakeryRules.tickPayroll(state),restaurantPaid=rules.restaurant.payroll(state);
    const laneChanged=state.neighborhood.open&&rules.neighborhood.tick(state);
-   if(dawn||accountsChanged||laneChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid){
+   if(dawn||accountsChanged||laneChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
     if(dawn&&!accountsChanged&&(state.ledger[rules.ledgerDay(state)]?.wages||0)>0)feedback("Wages · "+state.ledger[rules.ledgerDay(state)].wages+" gold");
     save();renderHUD();
    }else if(state.dayClock-this.daySavedAt>=5000)save();

@@ -307,10 +307,13 @@
   <script defer src="/games/sunpatch-simple/production-core.js?v=estate-logistics-2"></script>
   <script defer src="/games/sunpatch-simple/business-core.js?v=grain-mill-1"></script>
   <script defer src="/games/sunpatch-simple/employee-identities.js?v=global-identities-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-core.js?v=estate-logistics-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-core.js?v=restaurant-phase-1"></script>
   <script defer src="/games/sunpatch-simple/neighborhood-core.js?v=lane-development-1"></script>
   <script defer src="/games/sunpatch-simple/logistics-core.js?v=estate-logistics-2"></script>
-  <script defer src="/games/sunpatch-simple/core.js?v=estate-logistics-1"></script>
+  <link rel="stylesheet" href="/games/sunpatch-simple/restaurant.css">
+  <script defer src="/games/sunpatch-simple/restaurant-catalog.js"></script>
+  <script defer src="/games/sunpatch-simple/restaurant-core.js"></script>
+  <script defer src="/games/sunpatch-simple/core.js?v=restaurant-phase-1"></script>
   <script defer src="/games/sunpatch-simple/market-core.js?v=estate-logistics-1"></script>
   <script defer src="/games/sunpatch-simple/bakery-trade.js?v=estate-logistics-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-puzzle.js?v=crystal-cascade-1"></script>
@@ -330,8 +333,8 @@
   <script defer src="/games/sunpatch-simple/homestead-ui.js?v=player-mastery-1"></script>
   <script defer src="/games/sunpatch-simple/polish.js?v=viewport-audit-1"></script>
   <script defer src="/games/sunpatch-simple/business-ui.js?v=management-1"></script>
-  <script defer src="/games/sunpatch-simple/workplace-navigation.js?v=grain-mill-1"></script>
-  <script defer src="/games/sunpatch-simple/operations-ui.js?v=agency-all-shifts-1"></script>
+  <script defer src="/games/sunpatch-simple/workplace-navigation.js?v=restaurant-phase-1"></script>
+  <script defer src="/games/sunpatch-simple/operations-ui.js?v=restaurant-phase-1"></script>
   <script defer src="/games/sunpatch-simple/confectionery-ui.js?v=estate-logistics-1"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-sand/view.js?v=3"></script>
   <script defer src="/games/sunpatch-simple/sugarworks-ui.js?v=estate-logistics-1"></script>
@@ -345,7 +348,8 @@
   <script defer src="/games/sunpatch-simple/juicery-scene.js?v=estate-logistics-2"></script>
   <script defer src="/games/sunpatch-simple/artisan-press.js?v=matte-1"></script>
   <script defer src="/games/sunpatch-simple/juicery-ui.js?v=managed-juicery-1"></script>
-  <script defer src="/games/sunpatch-simple/game.js?v=grain-canvas-1"></script>
+  <script defer src="/games/sunpatch-simple/restaurant-ui.js"></script>
+  <script defer src="/games/sunpatch-simple/game.js?v=restaurant-phase-1"></script>
 <style>
 </style></head>
 <body>
@@ -383,6 +387,7 @@
     <button type="button" id="fieldCrateBtn" aria-haspopup="dialog">📦 Crate</button>
     <button type="button" id="seedLicensesBtn" aria-haspopup="dialog" hidden>🌱 Unlock seeds</button>
     <button type="button" id="bakeryBtn" aria-haspopup="dialog" hidden>🥧 Bakery</button>
+    <button type="button" id="restaurantBtn" aria-haspopup="dialog" hidden>Restaurant</button>
     <button type="button" id="marketDemand" aria-label="Market demand" aria-haspopup="dialog" disabled>Market demand</button>
     <button type="button" id="neighborhoodBtn" hidden>Willow Lane</button>
     <span id="marketSignal" role="status"></span>
@@ -426,6 +431,7 @@
       <div><h3>Workshop district</h3><p>Grain Mill, sugarworks, creamery and confectionery</p></div>
       <button type="button" id="openFactoriesBtn">Workshops</button>
     </section>
+    <button type="button" id="restaurantPlans">Restaurant plans</button>
     <p id="farmUpgradeMessage" role="status" hidden></p>
     <button type="button" id="closeFarmUpgrades" data-dialog-exit class="secondary" autofocus>Back</button>
   </dialog>

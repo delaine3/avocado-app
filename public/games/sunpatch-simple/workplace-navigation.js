@@ -5,7 +5,7 @@ const processing={chocolateFactory:"Confectionery Works",mill:"Grain Mill",sugar
 const groups={
  "Processing workshops":Object.keys(processing),
  "Livestock":["dairy","coop"],
- "Food businesses":["bakery","juicery"],
+ "Food businesses":["bakery","juicery","restaurant"],
  "Logistics":["logistics"]
 };
 const office=(view,id)=>["office",view,id];
@@ -24,6 +24,8 @@ function workplace(id){
   name="Bakery";work=["bakery"];stock=["bakery","supplies"];upgrade=["bakery","upgrades"];
  }else if(id==="juicery"){
   name="Juicery";work=["juice","press"];stock=["juice","stock"];upgrade=["juice","plans"];
+ }else if(id==="restaurant"){
+  return {id,name:"Sunpatch Restaurant",work:["restaurant"],manage:["restaurant","staff"],staffing:["restaurant","staff"],upgrade:["restaurant"],stock:null,service:null};
  }else if(id==="logistics"){
   name="Dispatch office";work=stock=upgrade=office("logistics");service=null;
  }else if(id==="hauler"){

@@ -109,6 +109,16 @@ async function routeAssets(context) {
         case "kitchen":kitchen.open(id||"carrotCake");break;
        }
       },
+      restaurantMapPoint(){
+       const camera=scene.cameras.main,box=scene.game.canvas.getBoundingClientRect();
+       return {x:box.x+camera.width/2+(RESTAURANT.x-camera.midPoint.x)*camera.zoom,
+        y:box.y+camera.height/2+(RESTAURANT.y-36-camera.midPoint.y)*camera.zoom,
+        blocked:scene.blocked(RESTAURANT.approach.x,RESTAURANT.approach.y),
+        hero:[scene.heroX,scene.heroY],
+        feedback:$("feedback").textContent};
+      },
+      restaurantState(){return {room:state.restaurant,coins:state.coins,stock:state.market.stock,pantry:state.bakery.pantry,
+       beds:state.unlocked,identities:state.operations.workforce.people};},
       grain(){
        const p=state.bakery.grainPuzzle;
        return {p,target:p&&bakeryRules.grainTarget(p),progress:p&&bakeryRules.grainProgress(p),
@@ -1700,6 +1710,91 @@ async function grainJourney(page,name,width,height){
  console.log(name,width+"x"+height,"Grain Mill",JSON.stringify({...stats,largest:largest.count,parked:parked.p.shelf.length,matched:solved.progress.matched}));
 }
 
+async function restaurantJourney(page,name,width,height){
+ const read=()=>page.evaluate(()=>window.layoutAudit.restaurantState());
+ const room=page.locator(".restaurant-dialog");
+ const button=label=>room.getByRole("button",{name:label,exact:true});
+ const task=action=>room.locator('[data-party="1"] [data-task="1:'+action+'"]');
+ const tap=async locator=>{await locator.waitFor({timeout:20000});await locator.tap({timeout:20000});};
+ const phase=phase=>page.waitForFunction(expected=>window.layoutAudit.restaurantState().room.parties[0]?.phase===expected,phase,{timeout:30000});
+ await page.evaluate(()=>{window.layoutAudit.field(0);window.layoutAudit.dismissEstateBriefing();});
+ await tap(page.getByRole("button",{name:"Build and upgrade your farm"}));
+ await tap(page.getByRole("button",{name:"Restaurant plans"}));
+ await tap(button("Build restaurant · 8,500 gold"));
+ await tap(button("Back to farm"));
+ const mapPoint=await page.evaluate(()=>window.layoutAudit.restaurantMapPoint());
+ assert.equal(mapPoint.blocked,false,"Entrance is walkable");
+ assert.ok(mapPoint.x>0&&mapPoint.x<width&&mapPoint.y>0&&mapPoint.y<height,JSON.stringify(mapPoint));
+ await page.touchscreen.tap(mapPoint.x,mapPoint.y);
+ await room.locator(".restaurant-room").waitFor({timeout:8000}).catch(async error=>{
+  await screenshot(page,name+"-restaurant-map-failure");
+  throw Error(JSON.stringify({mapPoint,after:await page.evaluate(()=>window.layoutAudit.restaurantMapPoint()),
+   dialogs:await page.locator("dialog[open]").evaluateAll(nodes=>nodes.map(node=>node.id||node.className))}),{cause:error});
+ });
+ const dimensions=await room.evaluate(node=>{
+  const box=node.getBoundingClientRect();
+  return {fits:box.left>=0&&box.top>=0&&box.right<=visualViewport.width&&box.bottom<=visualViewport.height,
+   board:node.querySelector(".restaurant-room").getBoundingClientRect().height,
+   overflow:node.scrollWidth>node.clientWidth};
+ });
+ assert.ok(dimensions.fits&&dimensions.board>180&&!dimensions.overflow,JSON.stringify(dimensions));
+ await phase("waiting");
+ const player=room.locator('[data-role="player"]');
+ const cell=await player.getAttribute("data-cell");
+ const floor=await room.locator(".restaurant-room").boundingBox();
+ await page.touchscreen.tap(floor.x+floor.width*.53,floor.y+floor.height*.50);
+ await page.waitForFunction(old=>document.querySelector('.restaurant-room [data-role="player"]').dataset.cell!==old,cell);
+ await tap(task("seat"));
+ await phase("seated");
+ await tap(task("takeOrder"));
+ await phase("ordered");
+ const reserved=(await read()).room.parties[0].order;
+ assert.deepEqual(Object.fromEntries(reserved.map(({id,lot})=>[id,rules.production.sum(lot)])),{carrot:4,milk:2});
+ await tap(task("cook"));
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.claims.player?.state==="working");
+ await screenshot(page,name+"-restaurant-"+width+"x"+height);
+ await tap(button("Back to farm"));
+ const closed=await read();
+ await page.waitForTimeout(400);
+ assert.equal((await read()).room.clock,closed.room.clock,"Simulation pauses outside the dining room");
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ await page.evaluate(()=>window.layoutAudit.dismissEstateBriefing());
+ await tap(page.getByRole("button",{name:"Restaurant",exact:true}));
+ await phase("cooked");
+ assert.equal((await read()).room.parties[0].order,undefined);
+ await tap(task("plate"));await phase("ready");
+ await tap(task("serve"));await phase("payment");
+ await tap(task("collectPayment"));await phase("dirty");
+ const served=await read();
+ assert.equal(served.room.served,2);
+ await tap(task("clearTable"));await phase("cleared");
+ await tap(task("wash"));await phase("washed");
+ await tap(task("resetTable"));
+ await page.waitForFunction(()=>!window.layoutAudit.restaurantState().room.parties.some(party=>party.id===1));
+ await tap(button("Staff"));
+ await room.getByRole("heading",{name:"Restaurant staff"}).waitFor();
+ await tap(room.locator('[data-people="chef"]'));
+ await page.getByText("Recruitment",{exact:true}).first().waitFor();
+ const office=page.locator(".operations-dialog");
+ const hire=office.locator('[data-op="recruit"][data-value^="restaurant:chef|"]:visible:enabled').first();
+ await tap(hire);
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.staff.chef.hired);
+ await tap(office.getByRole("button",{name:"← Back",exact:true}));
+ await tap(button("Dining room"));
+ await phase("waiting");
+ const next=(await read()).room.parties[0].id;
+ await tap(room.locator('[data-task="'+next+':seat"]'));
+ await phase("seated");
+ await tap(room.locator('[data-task="'+next+':takeOrder"]'));
+ await phase("ready");
+ assert.ok(await room.locator('[data-role="chef"]').isVisible());
+ assert.ok((await read()).identities["restaurant:chef"].identity);
+ assert.equal((await read()).beds,48);
+ await screenshot(page,name+"-restaurant-staff-"+width+"x"+height);
+ console.log(name,width+"x"+height,"map entry, touch navigation, manual service, mid-cook reload, stock accounting and hired chef service passed");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,...((process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_GRAIN)&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -1718,7 +1813,7 @@ async function run(browser, name) {
   const page=await context.newPage(),errors=[];
   const failures=[],earlyBakery=[];
   page.on("request",request=>{if(request.url().includes("/bakery-approved/"))earlyBakery.push(request.url());});
-  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX||process.env.SUNPATCH_SUGARWORKS){
+  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX||process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_RESTAURANT){
    page.on("response",response=>{if(response.status()>=400)failures.push("Failed asset: "+response.url()+" "+response.status());});
    page.on("console",message=>{if(message.type()==="error")errors.push(message.text());});
   }
@@ -1737,6 +1832,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-width"))-w)<1&&
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
+      if(process.env.SUNPATCH_RESTAURANT){await restaurantJourney(page,name,width,height);break;}
       await page.evaluate(()=>window.layoutAudit.pause());
       if(bakeryFault){
         assert.deepEqual(earlyBakery,[]);
