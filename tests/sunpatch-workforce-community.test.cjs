@@ -328,3 +328,21 @@ test("household service and occupancy reads refresh after a resident moves",()=>
   assert.equal(business.coursePortfolio(farm,key)["Crop handling"],2);
   assert.equal(business.metrics(farm,key).level,0);
  });
+
+test("Academy explains service pathways and prerequisites before enrollment",()=>{
+ const farm=estate();
+ const roles=(kind,id)=>ops.qualificationGuide(farm,kind,id);
+ const equipment=roles("topic","equipment");
+ assert.ok(equipment.some(post=>post.key==="bakery:juiceOperator"&&!post.requires));
+ assert.ok(equipment.some(post=>post.key==="bakery:creamOperator"&&post.requires.includes("Butter")&&post.requires.includes("Cream")));
+ assert.ok(roles("topic","safety").some(post=>post.key==="bakery:baker"&&post.requires==="Any licensed bakery recipe"));
+ assert.ok(roles("topic","education").some(post=>post.key==="civic:school"));
+ assert.ok(roles("topic","health").some(post=>post.key==="civic:fire"));
+ assert.ok(roles("topic","customers").some(post=>post.key==="market"));
+ assert.ok(roles("topic","logistics").some(post=>post.key==="bakery:storageKeeper"));
+ assert.ok(roles("topic","supervision").some(post=>post.key==="manager"));
+ assert.ok(roles("crossProduct","flour").some(post=>post.key==="bakery:millOperator"&&post.requires==="Equipment operation"));
+ assert.deepEqual(roles("topic","allergens"),[]);
+ assert.deepEqual(roles("course",""),[]);
+ assert.deepEqual(roles("practice",""),[]);
+});
