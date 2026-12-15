@@ -745,6 +745,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const name=bakery.qualificationName(product),next=Math.min(3,quote.level+1);
    return `<div class="workforce-slot"><small>${safe(name)} qualification · Level ${quote.level}/3</small>
     ${!quote.level?`<small>Unlocks independent ${safe(name)} production.</small>`:""}
+    ${expanded?qualificationGuideMarkup(farm,"product",product):""}
     ${change("Batch time multiplier",Math.round(quote.speed*100)+"%",Math.round(quote.nextSpeed*100)+"%")}
     ${quote.level===1?`<small>${id==="baker"?"Premium needs 25% high-grade ingredients at mastery level 2 in a healthy bakery.":"A level 2 operator can produce Premium output from standard ingredients at 65% equipment condition or better."}</small>`:""}
     <small>${trainingDuration(farm,quote)}</small>
@@ -760,6 +761,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${quote.qualification?"<small>Level 1 qualifies this employee to operate the service.</small>":""}
     ${quote.supervision?"<small>Qualifies for supervisor appointment.</small>":""}
     ${quote.foundation?`<small>${safe(quote.foundation)}</small>`:""}
+    ${expanded?qualificationGuideMarkup(farm,"topic",topic):""}
+    ${expanded&&index===undefined&&quote.cross.length?`<small><b>Newly eligible after this course:</b> ${safe(quote.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:""}
     <small>${trainingDuration(farm,quote)}</small>
     ${priced(farm,"role-train",key+"|"+topic+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
   }).join("");
@@ -1138,11 +1141,24 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   return `<details><summary>Eligibility</summary><ul class="business-checklist">${list.map(([label,met])=>
    `<li data-met="${met}">${met?"✓":"○"} ${label}</li>`).join("")}</ul></details>`;
  }
+ function qualificationGuideMarkup(farm,kind,id){
+  const paths=ops.qualificationGuide(farm,kind,id);
+  if(!paths.length)return "<small>No additional service or job qualification. This training improves existing skills or production.</small>";
+  const groups=new Map();
+  for(const path of paths){
+   const label=path.workplace+"|"+path.requires,group=groups.get(label)||{workplace:path.workplace,requires:path.requires,roles:[]};
+   group.roles.push(path.role);groups.set(label,group);
+  }
+  return "<small><b>Service &amp; job pathways (Level 1)</b></small>"+
+   [...groups.values()].map(group=>"<small><b>"+safe(group.workplace)+"</b> · "+safe(group.roles.join(", "))+
+    (group.requires?"<br>Also requires: "+safe(group.requires):"")+"</small>").join("")+
+   "<small>Includes future buildings and posts. Training does not open a building or guarantee a vacancy or available shift. Existing workshop operators may already meet the equipment prerequisite.</small>";
+ }
  function developmentAction(farm,row,option){
   return `<div class="workforce-slot" data-item="${row.key}|${option.kind}|${option.id}">
    <small><b>${trainingLevel(option.name,option.level,option.level+1)}</b></small>
    <small>${safe(option.impact)} · ${trainingDuration(farm,option)}</small>
-   ${option.cross.length?`<small>Qualifies for ${safe(option.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:""}
+   ${option.cross.length?`<small><b>Newly eligible after this course:</b> ${safe(option.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:`<small>No additional open post unlocked for this employee by this level alone.</small>`}
    ${priced(farm,"develop",row.key+"|"+option.kind+"|"+option.id,"Start "+safe(option.name)+" "+coin(option.price),option.price)}</div>`;
  }
  function developmentCard(farm,row,option){
@@ -1191,7 +1207,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     return navBar+'<label>Course <select data-academy-course><option value="">Select course and level</option>'+groupList.map(([code,entries])=>{
       const option=entries[0].option;return '<option value="'+safe(code)+'" '+(academyCourse===code?"selected":"")+'>'+safe(option.name+" L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible")+'</option>';
      }).join("")+'</select></label>'+
-     (plan.candidates.length?card("Bulk enrollment","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
+     (plan.candidates.length?card("What this course qualifies staff for",
+      qualificationGuideMarkup(farm,plan.candidates[0].option.kind,plan.candidates[0].option.id))+
+      card("Bulk enrollment","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
       '<div class="dialog-actions">'+[25,50,75,100].map(n=>button("academy-percent",String(n),n+"%",false,academyPercent===n?"secondary":"")).join("")+'</div>'+
       (plan.affected?"<small>Starting now removes these workers from their posts until training ends. Arrange coverage or use smaller groups.</small>":"")+
       "<small>Selected: "+safe(plan.selected.map(entry=>entry.row.spec.name).join(", "))+"</small>",
@@ -1224,7 +1242,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    card(safe(current.course)+" course",`${trainingEffects(current,next)}
     <small>${trainingDuration(farm,info)} · Completed L${current.level}/2</small>`,
     priced(farm,"course",row.key,"Start "+trainingLevel(current.course+" course",current.level,next.level)+" "+coin(cost),cost,business.courseBlockers(farm,row,info)))+
-   trainingControls(farm,row.key,undefined,true)+ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>developmentCard(farm,row,option)).join("");
+   trainingControls(farm,row.key,undefined,true)+ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>card(safe(option.name),qualificationGuideMarkup(farm,option.kind,option.id)+developmentAction(farm,row,option),"",row.key)).join("");
  }
  function renderIncidents(farm){
   const reports=[...farm.business.reports].reverse().filter(report=>!target||/^\d+$/.test(target)||report.worker===target);
