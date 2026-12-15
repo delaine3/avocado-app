@@ -1720,7 +1720,6 @@ async function restaurantJourney(page,name,width,height){
  await page.evaluate(()=>{window.layoutAudit.field(0);window.layoutAudit.dismissEstateBriefing();});
  await tap(page.getByRole("button",{name:"Build and upgrade your farm"}));
  await tap(page.getByRole("button",{name:"Restaurant plans"}));
- const initial=await read();
  await tap(button("Build restaurant · 8,500 gold"));
  await tap(button("Back to farm"));
  const mapPoint=await page.evaluate(()=>window.layoutAudit.restaurantMapPoint());
@@ -1749,8 +1748,8 @@ async function restaurantJourney(page,name,width,height){
  await phase("seated");
  await tap(task("takeOrder"));
  await phase("ordered");
- const reserved=await read();
- assert.equal(reserved.pantry.milk,initial.pantry.milk-2);
+ const reserved=(await read()).room.parties[0].order;
+ assert.deepEqual(Object.fromEntries(reserved.map(({id,lot})=>[id,rules.production.sum(lot)])),{carrot:4,milk:2});
  await tap(task("cook"));
  await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.claims.player?.state==="working");
  await screenshot(page,name+"-restaurant-"+width+"x"+height);
@@ -1763,7 +1762,7 @@ async function restaurantJourney(page,name,width,height){
  await page.evaluate(()=>window.layoutAudit.dismissEstateBriefing());
  await tap(page.getByRole("button",{name:"Restaurant",exact:true}));
  await phase("cooked");
- assert.equal((await read()).pantry.milk,reserved.pantry.milk);
+ assert.equal((await read()).room.parties[0].order,undefined);
  await tap(task("plate"));await phase("ready");
  await tap(task("serve"));await phase("payment");
  await tap(task("collectPayment"));await phase("dirty");
@@ -1777,9 +1776,23 @@ async function restaurantJourney(page,name,width,height){
  await room.getByRole("heading",{name:"Restaurant staff"}).waitFor();
  await tap(room.locator('[data-people="chef"]'));
  await page.getByText("Recruitment",{exact:true}).first().waitFor();
- await page.waitForFunction(()=>document.querySelector("dialog[open]")?.innerText.includes("Chef"));
+ const office=page.locator(".operations-dialog");
+ const hire=office.locator('[data-op="recruit"][data-value^="restaurant:chef|"]:visible:enabled').first();
+ await tap(hire);
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.staff.chef.hired);
+ await tap(office.getByRole("button",{name:"← Back",exact:true}));
+ await tap(button("Dining room"));
+ await phase("waiting");
+ const next=(await read()).room.parties[0].id;
+ await tap(room.locator('[data-task="'+next+':seat"]'));
+ await phase("seated");
+ await tap(room.locator('[data-task="'+next+':takeOrder"]'));
+ await phase("ready");
+ assert.ok(await room.locator('[data-role="chef"]').isVisible());
+ assert.ok((await read()).identities["restaurant:chef"].identity);
  assert.equal((await read()).beds,48);
- console.log(name,width+"x"+height,"map entrance, touch navigation, manual service, mid-cook reload, accounting and staff recruitment passed");
+ await screenshot(page,name+"-restaurant-staff-"+width+"x"+height);
+ console.log(name,width+"x"+height,"map entry, touch navigation, manual service, mid-cook reload, stock accounting and hired chef service passed");
 }
 
 async function run(browser, name) {
