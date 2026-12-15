@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "description": "Provisional logical floor plan for opening day; world tiles, independent of camera projection and image pixels.",
+  "width": 16,
+  "height": 12,
+  "entrance": [
+    7,
+    11
+  ],
+  "playerSpawn": [
+    8,
+    10
+  ],
+  "waiting": [
+    [
+      6,
+      10
+    ],
+    [
+      5,
+      10
+    ],
+    [
+      4,
+      10
+    ]
+  ],
+  "instances": [
+    {
+      "id": "fridge-1",
+      "catalogId": "fridge",
+      "x": 1,
+      "y": 1,
+      "w": 2,
+      "h": 1,
+      "interact": [
+        2,
+        2
+      ]
+    },
+    {
+      "id": "prep-1",
+      "catalogId": "prep",
+      "x": 4,
+      "y": 1,
+      "w": 2,
+      "h": 1,
+      "interact": [
+        4,
+        2
+      ]
+    },
+    {
+      "id": "stove-1",
+      "catalogId": "stove",
+      "x": 7,
+      "y": 1,
+      "w": 2,
+      "h": 1,
+      "interact": [
+        7,
+        2
+      ]
+    },
+    {
+      "id": "sink-1",
+      "catalogId": "sink",
+      "x": 10,
+      "y": 1,
+      "w": 2,
+      "h": 1,
+      "interact": [
+        10,
+        2
+      ]
+    },
+    {
+      "id": "rack-1",
+      "catalogId": "plateRack",
+      "x": 13,
+      "y": 1,
+      "w": 2,
+      "h": 1,
+      "interact": [
+        13,
+        2
+      ]
+    },
+    {
+      "id": "pass-1",
+      "catalogId": "pass",
+      "x": 6,
+      "y": 4,
+      "w": 3,
+      "h": 1,
+      "interact": [
+        7,
+        5
+      ],
+      "kitchenInteract": [
+        7,
+        3
+      ]
+    },
+    {
+      "id": "table-1",
+      "catalogId": "table2",
+      "x": 3,
+      "y": 7,
+      "w": 2,
+      "h": 2,
+      "interact": [
+        3,
+        6
+      ],
+      "seats": [
+        [
+          2,
+          7
+        ],
+        [
+          5,
+          7
+        ]
+      ]
+    },
+    {
+      "id": "table-2",
+      "catalogId": "table2",
+      "x": 11,
+      "y": 7,
+      "w": 2,
+      "h": 2,
+      "interact": [
+        11,
+        6
+      ],
+      "seats": [
+        [
+          10,
+          7
+        ],
+        [
+          13,
+          7
+        ]
+      ]
+    }
+  ],
+  "navigation": {
+    "diagonal": false,
+    "blocked": "instance footprints",
+    "seatCells": "reserved while occupied; not transit routes",
+    "origin": "top-left tile",
+    "outsideBounds": "blocked"
+  }
+}
