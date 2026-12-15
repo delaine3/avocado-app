@@ -257,3 +257,37 @@ test("the shared relief rota exposes restaurant jobs and a staffed manager can r
  assert.deepEqual(farm.restaurant.actors.player.pos,map.layout.playerSpawn);
  assert.ok(farm.ledger["day-1"].revenue>=500);
 });
+
+test("a qualified existing relief employee actually runs the restaurant kitchen",()=>{
+ const farm=fixture(),ops=rules.operations;
+ farm.farmhouse=4;
+ assert.ok(ops.reserveHire(farm,0).ok);
+ const reserve=ops.person(farm,"reserve:0");
+ reserve.levels.equipment=1;
+ const booking=ops.bookGap(farm,"restaurant:chef",2,0,"reserve:0");
+ assert.ok(booking.ok,booking.message);
+ farm.dayClock=rules.dayEnd(farm.dayClock);
+ ops.tickRota(farm);
+ assert.equal(sim.staffStatus(farm,"chef"),"working");
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");act(farm,"takeOrder","ordered");
+ advance(farm,()=>party(farm).phase==="ready");
+ assert.equal(farm.restaurant.staff.chef.hired,false);
+ assert.equal(ops.coverIdentity(farm,"restaurant:chef"),"reserve:0");
+ assert.equal(ops.reliefAssignment(farm,"reserve:0"),"restaurant:chef");
+});
+
+test("premium service pays based on the lowest actual ingredient grade, without changing the recipe quantity",()=>{
+ const farm=fixture();
+ rules.production.add(farm,"market","carrot",{organic:60});
+ rules.production.add(farm,"pantry","milk",{premium:30});
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");act(farm,"takeOrder","ordered");
+ act(farm,"prepare","prepared");act(farm,"cook","cooked");
+ assert.equal(party(farm).grade,"premium");
+ act(farm,"plate","ready");act(farm,"serve","eating");
+ advance(farm,()=>party(farm).phase==="payment");
+ act(farm,"collectPayment","dirty");
+ assert.equal(farm.ledger["day-1"].revenue,263);
+ assert.deepEqual(rules.production.grades(farm,"market","carrot"),{organic:56});
+});

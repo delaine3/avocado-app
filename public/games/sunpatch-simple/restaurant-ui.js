@@ -187,7 +187,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    active.add(task.party);
    const button=marker.firstElementChild;
    button.dataset.task=task.id;
-   button.lastElementChild.textContent=task.blocker?"Shortage":labels[party.phase]+(task.supplierCost?" · "+task.supplierCost+"g":"");
+   button.lastElementChild.textContent=task.blocker?"Shortage":labels[party.phase]+(task.supplierCost||task.amount?" · "+(task.supplierCost||task.amount)+"g":"");
    changeSprite(button.firstElementChild,!task.blocker&&["takeOrder","serve"].includes(task.action)?menuArt[party.recipe]:"");
    button.setAttribute("aria-label",task.label+" · "+catalog.MENU[party.recipe].name+(task.blocker?" · "+task.blocker:""));
    button.title=task.blocker||catalog.MENU[party.recipe].name;

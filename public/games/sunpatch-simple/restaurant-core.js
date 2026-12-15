@@ -31,6 +31,7 @@ const actions={
  wash:{label:"Wash dishes",phase:"cleared",role:"dishwasher",ms:1000},
  resetTable:{label:"Reset table",phase:"washed",ms:350}
 };
+const bill=(party,grades)=>Math.round(party.size*catalog.MENU[party.recipe].price*(1+.05*Math.max(0,grades.indexOf(party.grade))));
 const transitions={welcome:"welcomed",prepare:"prepared",cook:"cooked",plate:"ready",clearTable:"cleared",wash:"washed"};
 const worker=()=>({hired:false,paidUntil:0});
 const initial=()=>({built:false,clock:0,nextPartyAt:0,nextId:1,parties:[],claims:{},actors:{},
@@ -349,7 +350,7 @@ function create(rules){
     blocker=missing.map(item=>"Need "+item.count+" "+(catalog.SUPPLIERS[item.id]?.name||rules.CROPS[item.id]?.name||production.product(item.id)?.name||item.id)).join(" · ");
     if(!blocker&&cost&&!rules.affordability(farm,cost).ok)blocker="Supplier quote: "+cost+" gold · insufficient funds";
    }
-   result.push({id:party.id+":"+action,party:party.id,table,action,label:actions[action].label,point:target.point,station,blocker,supplierCost});
+   result.push({id:party.id+":"+action,party:party.id,table,action,label:actions[action].label,point:target.point,station,blocker,supplierCost,amount:action==="collectPayment"?bill(party,production.GRADES):0});
   }
   return result;
  }
@@ -438,7 +439,7 @@ function create(rules){
    for(const plate of plates)plate.state="served";
    party.phase="eating";party.until=state.clock+3500;return true;
   case "collectPayment":
-   rules.recordCoins(farm,Math.round(party.size*catalog.MENU[party.recipe].price*(1+.05*Math.max(0,production.GRADES.indexOf(party.grade)))),"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
+   rules.recordCoins(farm,bill(party,production.GRADES),"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
    state.served+=party.size;
    party.phase="departing";
    for(const plate of plates)plate.state="dirty";

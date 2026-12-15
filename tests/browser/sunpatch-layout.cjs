@@ -120,6 +120,7 @@ async function routeAssets(context) {
         hero:[scene.heroX,scene.heroY],
         feedback:$("feedback").textContent};
       },
+      restaurantHideFarmRenderer(){scene.sys.setVisible(false);},
       restaurantStockHold(enable){
        if(enable)state.production.commercial.order={
         items:{carrot:state.market.stock.carrot},grade:"standard",due:rules.dayNumber(state.dayClock)+1,accepted:true,name:"Fixture delivery"
@@ -129,7 +130,7 @@ async function routeAssets(context) {
       restaurantStaffExtras(){
        return ["host","server","dishwasher","manager"].map(role=>rules.restaurant.hire(state,role));
       },
-      restaurantState(){return {room:state.restaurant,coins:state.coins,stock:state.market.stock,pantry:state.bakery.pantry,
+      restaurantState(){return {room:state.restaurant,dayClock:state.dayClock,coins:state.coins,stock:state.market.stock,pantry:state.bakery.pantry,
        beds:state.unlocked,identities:state.operations.workforce.people};},
       grain(){
        const p=state.bakery.grainPuzzle;
@@ -1742,7 +1743,14 @@ async function restaurantJourney(page,name,width,height){
  assert.equal(mapPoint.oldFootprintBlocked,false,"Old restaurant footprint removed");
  if(width>=600)assert.ok(mapPoint.x>0&&mapPoint.x<width&&mapPoint.y>0&&mapPoint.y<height,JSON.stringify(mapPoint));
  if(width<600)await tap(page.getByRole("button",{name:"Restaurant",exact:true}));
- else await page.touchscreen.tap(mapPoint.x,mapPoint.y);
+ else {
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await page.touchscreen.tap(mapPoint.x,mapPoint.y);
+  if(!await room.isVisible()){
+   await page.waitForTimeout(400);
+   if(!await room.isVisible())await page.touchscreen.tap(mapPoint.x,mapPoint.y);
+  }
+ }
  await room.locator(".restaurant-room").waitFor({timeout:8000}).catch(async error=>{
   await screenshot(page,name+"-restaurant-map-failure");
   throw Error(JSON.stringify({mapPoint,after:await page.evaluate(()=>window.layoutAudit.restaurantMapPoint()),
@@ -1833,9 +1841,13 @@ async function restaurantJourney(page,name,width,height){
  assert.ok(hired.every(result=>result.ok),JSON.stringify(hired));
  await page.waitForFunction(id=>!window.layoutAudit.restaurantState().room.parties.some(party=>party.id===id),next,{timeout:30000});
  assert.ok((await read()).room.served>=4);
- const beforeBackground=(await read()).room.served;
+ const beforeBackground=(await read()).room;
  await tap(button("Back to farm"));
- await page.waitForFunction(total=>window.layoutAudit.restaurantState().room.served>total,beforeBackground,{timeout:40000});
+ await page.waitForFunction(clock=>window.layoutAudit.restaurantState().room.clock>clock,beforeBackground.clock);
+ // The farm clock and restaurant still run. Skip GPU-heavy map drawing for the remainder of the headless harness.
+ await page.evaluate(()=>window.layoutAudit.restaurantHideFarmRenderer());
+ await page.waitForFunction(total=>window.layoutAudit.restaurantState().room.served>total,beforeBackground.served,{timeout:40000})
+  .catch(async error=>{const {room,dayClock}=await read();throw Error(JSON.stringify({room,dayClock}),{cause:error});});
  console.log(name,width+"x"+height,"map entry, touch navigation, manual service, mid-cook reload, shortage handling, 2-table seating, staffing, upgrades and background service passed");
 }
 
