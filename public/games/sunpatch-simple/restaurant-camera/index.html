@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#eee5cf">
+  <title>Sunpatch Restaurant · Camera prototype</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header>
+    <a class="control" href="../index.html" aria-label="Return to Sunpatch">‹ <span>Farm</span></a>
+    <div class="title">
+      <h1>Sunpatch Restaurant</h1>
+      <p>Camera prototype</p>
+    </div>
+    <button class="control" type="button" id="reset">Restart</button>
+  </header>
+  <main>
+    <canvas tabindex="0" aria-label="Restaurant room" aria-describedby="instructions"></canvas>
+  </main>
+  <footer>
+    <p id="instructions">Tap the floor to walk. Tap a plate at the pass, then a guest’s order to serve.</p>
+    <p id="status" role="status">Opening the dining room…</p>
+  </footer>
+  <script type="module" src="preview.js"></script>
+</body>
+</html>
