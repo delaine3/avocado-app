@@ -4,7 +4,7 @@ const catalog=require("../public/games/sunpatch-simple/restaurant-catalog.js");
 const farm=require("../public/games/sunpatch-simple/core.js");
 const bakery=require("../public/games/sunpatch-simple/bakery-core.js");
 const juice=require("../public/games/sunpatch-simple/juicery-core.js");
-const sources={crop:farm.CROPS,ingredient:bakery.INGREDIENTS,bakery:bakery.RECIPES,juice:juice.PRODUCTS};
+const sources={crop:farm.CROPS,ingredient:bakery.INGREDIENTS,bakery:bakery.RECIPES,juice:juice.PRODUCTS,supplier:catalog.SUPPLIERS};
 test("restaurant menu uses canonical estate products and supported stations",()=>{
  const stations=new Set(Object.values(catalog.EQUIPMENT).map(x=>x.station).filter(Boolean));
  for(const [id,dish] of Object.entries(catalog.MENU)){
