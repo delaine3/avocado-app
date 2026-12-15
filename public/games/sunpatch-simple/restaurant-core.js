@@ -2,19 +2,28 @@
 (function(root){
 "use strict";
 const catalog=root.SunpatchRestaurantCatalog||require("./restaurant-catalog.js");
+const stockModule=root.SunpatchRestaurantStock||require("./restaurant-stock.js");
 const roles=["server","chef","dishwasher","host","manager"];
+const expansions={lineChef:"kitchen",secondServer:"booth"},crewSlots=[...roles,...Object.keys(expansions)];
+const roleAvailable=(farm,role)=>roles.includes(role)||Object.hasOwn(expansions,role)&&farm.restaurant.upgrades[expansions[role]];
+const legacyMeals={kiwiCheesecake:"cornCustard",chocolateBrownie:"pineappleTart"};
 const key=role=>"restaurant:"+role;
 const menu=catalog.STARTER.menu;
 const sources={crop:["market","reserve","logistics-warehouse"],ingredient:["pantry","market","reserve","logistics-warehouse"],
  juice:["juice-finished","market","reserve","logistics-warehouse"],bakery:["baked"],supplier:["supplier"]};
 const upgrades={
  seating:{name:"Third dining table",price:6500,description:"Two extra seats in the dining room."},
- kitchen:{name:"Kitchen expansion",price:12500,description:"Add a restaurant oven, shorten cooking by 20%, and unlock the expanded menu."}
+ kitchen:{name:"Kitchen expansion",price:12500,description:"Add an oven, a second range and a line chef position. Unlock the expanded menu and 90 stockroom places."},
+ booth:{name:"Upholstered booth",price:catalog.EQUIPMENT.booth4.price,description:"Replace the east table with a four-seat booth and open a second server position."},
+ beverage:{name:"Beverage station",price:catalog.EQUIPMENT.beverage.price,description:"Prepare drinks away from the stove line. Adds 30 stockroom places."},
+ wash:{name:"Commercial dishwasher",price:catalog.EQUIPMENT.dishwasher.price,description:"Wash twice as fast and add six reusable plates."}
 };
 const expanded=["creamPasta","kiwiCheesecake","chocolateBrownie","caramelCustard","orangeJuice","berryJuice","roastCarrots","mushroomRisotto"];
 const extraFixtures={
- seating:{id:"table-3",catalogId:"table2",x:7,y:7,w:2,h:2,interact:[7,6],seats:[[6,7],[9,7]]},
- kitchen:{id:"oven-1",catalogId:"oven",x:1,y:4,w:2,h:1,interact:[2,5]}
+ seating:[{id:"table-3",catalogId:"table2",x:7,y:8,w:2,h:2,interact:[7,7],seats:[[6,8],[9,8]]}],
+ kitchen:[{id:"oven-1",catalogId:"oven",x:1,y:4,w:2,h:1,interact:[2,5]},
+  {id:"stove-2",catalogId:"stove",x:12,y:4,w:2,h:1,interact:[12,5]}],
+ beverage:[{id:"beverage-1",catalogId:"beverage",x:13,y:10,w:2,h:1,interact:[13,9]}]
 };
 const interval=100;
 const plateCount=catalog.EQUIPMENT.plateRack.capacity;
@@ -34,9 +43,9 @@ const actions={
 const bill=(party,grades)=>Math.round(party.size*catalog.MENU[party.recipe].price*(1+.05*Math.max(0,grades.indexOf(party.grade))));
 const transitions={welcome:"welcomed",prepare:"prepared",cook:"cooked",plate:"ready",clearTable:"cleared",wash:"washed"};
 const worker=()=>({hired:false,paidUntil:0});
-const initial=()=>({built:false,clock:0,nextPartyAt:0,nextId:1,parties:[],claims:{},actors:{},
+const initial=()=>({...stockModule.initial(),built:false,clock:0,nextPartyAt:0,nextId:1,parties:[],claims:{},actors:{},
  plates:Array.from({length:plateCount},()=>({state:"clean",party:0})),
- staff:Object.fromEntries(roles.map(role=>[role,worker()])),served:0,upgrades:{},suppliers:false,expandedMenu:false,theme:"auto"});
+ staff:Object.fromEntries(crewSlots.map(role=>[role,worker()])),served:0,upgrades:{},suppliers:false,expandedMenu:false,theme:"auto"});
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 const whole=(value,fallback=0)=>Number.isSafeInteger(value)&&value>=0?value:fallback;
@@ -49,7 +58,7 @@ function geometry(layout){
  const footprint=new Set();
  const cell=([x,y])=>y*width+x;
  const inside=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<width&&p[1]>=0&&p[1]<height;
- for(const {x,y,w,h} of instances)
+ for(const {x,y,w,h} of [...instances,...(layout.obstacles||[])])
   for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++)footprint.add(cell([col,row]));
  const walkable=p=>inside(p)&&!footprint.has(cell(p));
  function path(from,to,seats=[]){
@@ -76,12 +85,21 @@ function geometry(layout){
 
 function create(rules){
  const {operations:ops,production}=rules;
- const states=new WeakMap(),maps=new WeakMap();
+ const states=new WeakMap(),maps=new WeakMap(),stockroom=stockModule.create(rules,catalog);
  function activeMap(farm,layout){
-  const flags=Object.keys(extraFixtures).filter(id=>farm.restaurant.upgrades[id]).join("|");
+  const installed=farm.restaurant.upgrades;
+  const flags=Object.keys(upgrades).filter(id=>installed[id]).join("|");
   let entries=maps.get(layout);
   if(!entries){entries=new Map();maps.set(layout,entries);}
-  if(!entries.has(flags))entries.set(flags,geometry({...layout,instances:[...layout.instances,...flags.split("|").filter(Boolean).map(id=>extraFixtures[id])]}));
+  if(!entries.has(flags)){
+   const fixtures=layout.instances.map(item=>{
+    if(installed.booth&&item.id==="table-2")return {...item,catalogId:"booth4",seats:[[10,7],[13,7],[10,8],[13,8]]};
+    if(installed.wash&&item.id==="sink-1")return {...item,catalogId:"dishwasher"};
+    return item;
+   });
+   for(const id of Object.keys(extraFixtures))if(installed[id])fixtures.push(...extraFixtures[id]);
+   entries.set(flags,geometry({...layout,instances:fixtures}));
+  }
   return entries.get(flags);
  }
  function upgrade(farm,id){
@@ -91,6 +109,7 @@ function create(rules){
   if(!quote.ok)return fail(quote.shortfall.toLocaleString()+" gold short.");
   rules.recordCoins(farm,-spec.price,"expenses",{label:"Restaurant · "+spec.name});
   state.upgrades[id]=true;
+  if(id==="wash")for(let i=0;i<6;i++)state.plates.push({state:"clean",party:0});
   return ok(spec.name+" installed.");
  }
  function seasonalTheme(farm){
@@ -102,18 +121,18 @@ function create(rules){
   return state.upgrades.kitchen&&state.expandedMenu?[...menu,...expanded.filter(id=>
    (!catalog.MENU[id].season||catalog.MENU[id].season===season||day%7===6&&id==="caramelCustard")&&(!catalog.MENU[id].inputs.some(input=>input.source==="supplier")||state.suppliers))]:menu;
  }
- const stationFor=(map,code)=>map.layout.instances.find(item=>catalog.EQUIPMENT[item.catalogId].station===code);
+ const stationsFor=(map,code)=>map.layout.instances.filter(item=>catalog.EQUIPMENT[item.catalogId].station===code);
  const available=(farm,from,id)=>from==="market"?production.availableMarket(farm,id):production.grades(farm,from,id);
  function ingredients(farm,recipe,count){
   const lots=[],missing=[];
-  let cost=0;
   for(const item of catalog.MENU[recipe].inputs){
    let needed=item.quantity*count;
+   const local=production.allocate(farm.restaurant.stock[item.id]||{},needed);
+   const localCount=production.sum(local);
+   if(localCount){lots.push({from:"restaurant",id:item.id,lot:local});needed-=localCount;}
+   if(!needed)continue;
    if(item.source==="supplier"){
-    if(!farm.restaurant.suppliers){missing.push({id:item.id,count:needed});continue;}
-    cost+=catalog.SUPPLIERS[item.id].price*needed;
-    lots.push({from:"supplier",id:item.id,lot:{standard:needed}});
-    continue;
+    missing.push({id:item.id,count:needed});continue;
    }
    if(item.source==="bakery"){
     const trade=root.SunpatchBakery.trade,picks=trade.pick(farm,item.id,needed,{fresh:true});
@@ -131,12 +150,13 @@ function create(rules){
    }
    if(needed)missing.push({id:item.id,count:needed});
   }
-  return {lots,missing,cost};
+  return {lots,missing,cost:0};
  }
  const supplierTotal=lots=>lots.reduce((sum,entry)=>sum+(entry.from==="supplier"?production.sum(entry.lot)*catalog.SUPPLIERS[entry.id].price:0),0);
  function takeIngredients(farm,lots){
   for(const {from,id,lot,picks} of lots){
    if(from==="supplier")continue;
+   if(from==="restaurant"){stockroom.take(farm.restaurant,id,lot);continue;}
    if(from==="baked"){root.SunpatchBakery.trade.remove(farm,id,picks);continue;}
    const stock=production.stock(farm,from);
    production.removeGrades(farm,from,id,lot);
@@ -146,11 +166,14 @@ function create(rules){
  }
  function restoreOrder(party){
   if(!Array.isArray(party.order))return null;
-  const requirements=catalog.MENU[party.recipe].inputs,totals={};
+  const historical=legacyMeals[party.recipe];
+  const paidLegacy=historical&&party.order.length===1&&party.order[0]?.from==="baked"&&party.order[0].id===historical;
+  const requirements=paidLegacy?[{source:"bakery",id:historical,quantity:1}]:catalog.MENU[party.recipe].inputs;
+  const totals={};
   const entries=[];
-  for(const entry of party.order.slice(0,9)){
+  for(const entry of party.order.slice(0,32)){
    const input=requirements.find(item=>item.id===entry?.id);
-   if(!input||!sources[input.source].includes(entry.from))return null;
+   if(!input||!["restaurant",...sources[input.source]].includes(entry.from))return null;
    const lot=Object.fromEntries(production.GRADES.map(grade=>[grade,whole(entry.lot?.[grade])]).filter(([,amount])=>amount>0));
    const count=production.sum(lot);
    totals[input.id]=(totals[input.id]||0)+count;
@@ -163,7 +186,9 @@ function create(rules){
   const state=initial();
   if(raw?.built!==true)return state;
   state.built=true;
+  stockroom.normalize(state,raw);
   for(const id of Object.keys(upgrades))if(raw.upgrades?.[id]===true)state.upgrades[id]=true;
+  if(state.upgrades.wash)for(let i=0;i<6;i++)state.plates.push({state:"clean",party:0});
   state.suppliers=raw.suppliers===true;
   state.expandedMenu=raw.expandedMenu===true;
   if([...catalog.SEASONS,"festival","auto"].includes(raw.theme))state.theme=raw.theme;
@@ -171,25 +196,25 @@ function create(rules){
   const partyPhases=["arriving","walking","eating","departing",...Object.values(actions).map(action=>action.phase)];
   for(const party of (Array.isArray(raw.parties)?raw.parties:[]).slice(0,5)){
    if(!party||!whole(party.id)||![...menu,...expanded].includes(party.recipe)||!partyPhases.includes(party.phase)||
-    ![1,2].includes(party.size)||state.parties.some(other=>other.id===party.id||party.table&&other.table===party.table))continue;
+    ![1,2,3,4].includes(party.size)||state.parties.some(other=>other.id===party.id||party.table&&other.table===party.table))continue;
    if(party.table&&!["table-1","table-2",...(state.upgrades.seating?["table-3"]:[])].includes(party.table))continue;
    const tableFree=["arriving","waiting","welcomed"].includes(party.phase);
    if(!tableFree&&!party.table&&!(party.phase==="departing"&&party.walkout===true))continue;
    const guests=Array.isArray(party.guests)&&party.guests.length===party.size?party.guests:[];
    const order=["ordered","prepared"].includes(party.phase)?restoreOrder(party):null;
    state.parties.push({id:party.id,recipe:party.recipe,size:party.size,phase:["ordered","prepared"].includes(party.phase)&&!order?"seated":party.phase,table:tableFree?null:party.table,
-    wait:Math.min(2,whole(party.wait)),until:whole(party.until),guests,
+    wait:Math.min(2,whole(party.wait)),until:whole(party.until),guests,patience:whole(party.patience,state.clock+45000),
     ...(order?{order}:{}),...(production.GRADES.includes(party.grade)?{grade:party.grade}:{}),...(party.walkout===true&&party.phase==="departing"?{walkout:true}:{})});
   }
   state.nextId=Math.max(1,state.nextId,...state.parties.map(party=>party.id+1));
-  for(const role of roles)if(raw.staff?.[role]?.hired===true)state.staff[role]={hired:true,paidUntil:whole(raw.staff[role].paidUntil)};
+  for(const role of crewSlots)if(raw.staff?.[role]?.hired===true)state.staff[role]={hired:true,paidUntil:whole(raw.staff[role].paidUntil)};
   const ids=new Set(state.parties.map(party=>party.id));
-  for(let i=0;i<plateCount;i++){
+  for(let i=0;i<state.plates.length;i++){
    const plate=raw.plates?.[i];
    if(plate&&ids.has(plate.party)&&["held","plated","served","dirty","washing"].includes(plate.state))
     state.plates[i]={state:plate.state,party:plate.party};
   }
-  for(const id of ["player",...roles]){
+  for(const id of ["player",...crewSlots]){
    const actor=raw.actors?.[id];
    if(actor&&Array.isArray(actor.pos))state.actors[id]={pos:actor.pos.slice(0,2),facing:whole(actor.facing)%4};
    const claim=raw.claims?.[id],party=claim&&state.parties.find(entry=>entry.id===claim.party);
@@ -198,7 +223,10 @@ function create(rules){
    if(party&&actions[claim.action]?.phase===party.phase&&phases.includes(claim.state)&&
     (id==="player"||works(id,claim.action))&&
     !Object.values(state.claims).some(other=>other.party===claim.party)){
-    state.claims[id]={party:party.id,action:claim.action,state:claim.state,remaining:whole(claim.remaining),
+    state.claims[id]={party:party.id,action:claim.action,state:claim.state,remaining:Math.min(20000,whole(claim.remaining)),
+     ...(claim.station&&/^(?:prep|stove|oven|sink|pass|beverage)-[12]$/.test(claim.station)?{station:claim.station}:{}),
+     ...(id==="player"&&claim.manual===true&&methods(party.recipe,claim.action).length?
+      {manual:true,step:Math.min(methods(party.recipe,claim.action).length-1,whole(claim.step)),deadline:state.clock+25000,startedAt:whole(claim.startedAt,state.clock)}:{}),
      ...(typeof claim.table==="string"&&/^table-[123]$/.test(claim.table)?{table:claim.table}:{}),
      ...(claim.carrying===true&&claim.action==="serve"?{carrying:true}:{})};
    }
@@ -221,7 +249,7 @@ function create(rules){
   return staff.hired||ops.extraStaff(farm,key(role))?ops.shift(farm,key(role),staff):"available";
  }
  function hire(farm,role){
-  if(!roles.includes(role)||!farm.restaurant.built)return fail("Open the restaurant first.");
+  if(!roleAvailable(farm,role)||!farm.restaurant.built)return fail("Open the restaurant first.");
   if(farm.restaurant.staff[role].hired)return fail("This position is filled.");
   const {hirePrice,dailyWage,name}=catalog.ROLES[role];
   const housing=ops.employmentBlock(farm,key(role));
@@ -231,6 +259,7 @@ function create(rules){
   ops.startEmployment(farm,key(role));
   rules.recordCoins(farm,-hirePrice,"expenses",{label:"Recruitment · Restaurant "+name});
   rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · Restaurant "+name});
+  stockroom.finance(farm,"wages",dailyWage);
   return ok(ops.employeeName(farm,key(role),name)+" hired.");
  }
  function release(state,id){
@@ -250,24 +279,46 @@ function create(rules){
  function payroll(farm){
   if(!farm.restaurant.built)return false;
   let changed=false;
-  for(const role of roles){
+  for(const role of crewSlots){
    const staff=farm.restaurant.staff[role];
-   if((staff.hired||farm.operations.workforce.extra[key(role)])&&ops.pay(farm,key(role),staff,catalog.ROLES[role].dailyWage,farm.dayClock))changed=true;
+   if(!staff.hired&&!farm.operations.workforce.extra[key(role)])continue;
+   const paid=ops.pay(farm,key(role),staff,catalog.ROLES[role].dailyWage,farm.dayClock);
+   if(paid){stockroom.finance(farm,"wages",paid);changed=true;}
   }
   return changed;
  }
 
+ function availableMenu(farm,size){
+  return menuFor(farm).filter(recipe=>{
+   const {missing,cost}=ingredients(farm,recipe,size);
+   return !missing.length&&(!cost||rules.affordability(farm,cost).ok);
+  });
+ }
+ function alternative(farm,id){
+  const party=farm.restaurant.parties.find(entry=>entry.id===id&&entry.phase==="seated");
+  if(!party)return fail("This order has already been placed.");
+  const next=availableMenu(farm,party.size).find(recipe=>recipe!==party.recipe);
+  if(!next)return fail("No alternative meal has every ingredient. Open the stockroom.");
+  party.recipe=next;party.patience=farm.restaurant.clock+45000;
+  return ok("Guests accepted "+catalog.MENU[next].name+".");
+ }
  function spawnGuests(farm,map){
-  const state=farm.restaurant,offer=menuFor(farm);
+  const state=farm.restaurant;
   const wait=map.layout.waiting.findIndex((_,i)=>!state.parties.some(p=>["arriving","waiting","welcomed","walking"].includes(p.phase)&&p.wait===i));
-  if(wait<0)return;
-  const id=state.nextId++,size=id%3===0?1:2;
-  state.parties.push({id,size,recipe:offer[(id-1)%offer.length],phase:"arriving",table:null,wait,until:0,
+  if(wait<0)return false;
+  const id=state.nextId;
+  let size=state.upgrades.booth&&id%5===0?3:id%3===0?1:2;
+  let offers=availableMenu(farm,size);
+  if(!offers.length&&size>1){size=1;offers=availableMenu(farm,1);}
+  state.nextPartyAt=state.clock+(offers.length?6500:2500);
+  if(!offers.length)return false;
+  state.nextId++;
+  state.parties.push({id,size,recipe:offers[(id-1)%offers.length],phase:"arriving",table:null,wait,until:0,patience:state.clock+45000,
    guests:Array.from({length:size},()=>({pos:[...map.layout.entrance],facing:0}))});
-  state.nextPartyAt=state.clock+6500;
+  return true;
  }
  function spawnActor(map,id){
-  const points={player:map.layout.playerSpawn,chef:map.fixtures["prep-1"].interact,
+  const points={player:map.layout.playerSpawn,chef:map.fixtures["prep-1"].interact,lineChef:[11,3],secondServer:[10,10],
    dishwasher:map.fixtures["sink-1"].interact,host:[3,9],manager:[12,9]};
   return {pos:[...(points[id]||map.layout.entrance)],facing:0};
  }
@@ -282,7 +333,7 @@ function create(rules){
   const occupied=seats(state,map);
   const next=cached&&same(cached.target,target)&&cached.path.length&&map.walkable(cached.path[0])&&!occupied.some(seat=>same(seat,cached.path[0]))?
    cached.path:map.path(actor.pos,target,occupied);
-  if(!next?.length)return false;
+  if(!next?.length)return null;
   const step=next.shift(),[x,y]=actor.pos;
   actor.facing=step[1]<y?0:step[0]>x?1:step[1]>y?2:3;
   actor.pos=step;
@@ -292,18 +343,28 @@ function create(rules){
  function tickGuests(farm,map,open){
   const state=farm.restaurant;
   let changed=false;
-  if(open&&state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2){spawnGuests(farm,map);changed=true;}
+  if(open&&state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
   for(const party of [...state.parties]){
    const fixture=map.fixtures[party.table];
+   if(["waiting","welcomed","seated"].includes(party.phase)&&state.clock>(party.patience||state.clock)){
+    dismissParty(farm,party.id);changed=true;continue;
+   }
    if(party.phase==="eating"&&state.clock>=party.until){party.phase="payment";changed=true;}
    if(!["arriving","walking","departing"].includes(party.phase))continue;
-   let arrived=true;
+   let arrived=true,progress=false;
    party.guests.forEach((guest,i)=>{
-    const target=party.phase==="departing"?map.layout.entrance:party.phase==="walking"?fixture.seats[i]:
-     [map.layout.waiting[party.wait][0],map.layout.waiting[party.wait][1]+i];
-    if(!navigate(map,state,guest,target))arrived=false;
+    const wait=map.layout.waiting[party.wait],target=party.phase==="departing"?map.layout.entrance:party.phase==="walking"?fixture?.seats[i]:
+     [wait[0]+Math.floor(i/2),Math.min(map.layout.height-1,wait[1]+i%2)];
+    const before=guest.pos;
+    if(!target||!navigate(map,state,guest,target))arrived=false;
+    if(!same(before,guest.pos))progress=true;
    });
-   if(!arrived)continue;
+   party.stall=progress?0:(party.stall||0)+interval;
+   if(!arrived&&party.stall<3500)continue;
+   if(!arrived&&party.phase!=="departing"){
+    // If reservations or a new fixture obstruct a party's path, free the seat and let them leave.
+    party.walkout=true;party.phase="departing";party.stall=0;changed=true;continue;
+   }
    changed=true;
    if(party.phase==="walking")party.guests.forEach((guest,index)=>{guest.facing=index===0?1:3;});
    if(party.walkout&&!party.table)state.parties.splice(state.parties.indexOf(party),1);
@@ -311,14 +372,17 @@ function create(rules){
   }
   return changed;
  }
- function destination(map,party,action,table,carrying=false){
+ function destination(map,party,action,table,carrying=false,preferred="",reserved=[]){
   if(action==="seat"||action==="welcome")return {point:map.layout.waiting[party.wait]};
   if(action==="prepare"||action==="cook"||action==="plate"||action==="serve"&&!carrying||action==="wash"){
    const kind=action==="prepare"?"prep":action==="cook"?catalog.MENU[party.recipe].station:action==="wash"?"wash":"pass";
-   const fixture=stationFor(map,kind==="beverage"?"prep":kind);
-   return {station:fixture.id,point:action==="plate"?fixture.kitchenInteract:fixture.interact};
+   let stations=stationsFor(map,kind);
+   if(!stations.length&&kind==="beverage")stations=stationsFor(map,"prep");
+   const fixture=stations.find(item=>item.id===preferred)||stations.find(item=>!reserved.includes(item.id)&&item.id!==party.failedStation)||
+    stations.find(item=>!reserved.includes(item.id))||stations[0];
+   return fixture?{station:fixture.id,point:action==="plate"?fixture.kitchenInteract:fixture.interact}:{point:null};
   }
-  return {point:map.fixtures[table||party.table].interact};
+  return {point:map.fixtures[table||party.table]?.interact};
  }
  function taskOptions(farm,map){
   const state=farm.restaurant;
@@ -326,19 +390,22 @@ function create(rules){
   for(const party of state.parties){
    const action=Object.keys(actions).find(name=>actions[name].phase===party.phase);
    if(!action)continue;
-   const fixture=action==="seat"?map.tables.find(table=>!state.parties.some(p=>p.table===table.id)&&
+   const fixture=action==="seat"?map.tables.find(table=>table.seats.length>=party.size&&!state.parties.some(p=>p.table===table.id)&&
     !claimed.some(claim=>claim.table===table.id)):null;
    const table=fixture?.id||party.table;
    const own=claimed.find(claim=>claim.party===party.id);
-   const target=destination(map,party,action,table,own?.carrying);
+   const leases=claimed.filter(claim=>!claim.carrying&&claim.party!==party.id).map(claim=>{
+    const other=state.parties.find(entry=>entry.id===claim.party);
+    return other&&destination(map,other,claim.action,claim.table,false,claim.station).station;
+   });
+   const target=destination(map,party,action,table,own?.carrying,own?.station,leases);
    const station=target.station;
    let blocker="",supplierCost=0;
    if(own)blocker="In progress";
    else if(action==="seat"&&!table)blocker="Waiting for a clean table";
-   else if(station&&claimed.some(claim=>{
-    const other=state.parties.find(p=>p.id===claim.party);
-    return other&&destination(map,other,claim.action,claim.table,claim.carrying).station===station;
-   }))blocker="Station in use";
+   else if(party.retryAt>state.clock)blocker="Aisle blocked · retrying";
+   else if(!target.point)blocker="Workstation unavailable";
+   else if(station&&leases.includes(station))blocker="Station in use";
    else if(action==="cook"&&state.plates.filter(plate=>plate.state==="clean").length<party.size)blocker="Not enough clean plates";
    else if(action==="prepare"){
     supplierCost=supplierTotal(party.order||[]);
@@ -350,14 +417,14 @@ function create(rules){
     blocker=missing.map(item=>"Need "+item.count+" "+(catalog.SUPPLIERS[item.id]?.name||rules.CROPS[item.id]?.name||production.product(item.id)?.name||item.id)).join(" · ");
     if(!blocker&&cost&&!rules.affordability(farm,cost).ok)blocker="Supplier quote: "+cost+" gold · insufficient funds";
    }
-   result.push({id:party.id+":"+action,party:party.id,table,action,label:actions[action].label,point:target.point,station,blocker,supplierCost,amount:action==="collectPayment"?bill(party,production.GRADES):0});
+   result.push({id:party.id+":"+action,party:party.id,table,action,alternative:action==="takeOrder"&&Boolean(blocker)&&!own&&availableMenu(farm,party.size).some(recipe=>recipe!==party.recipe),label:actions[action].label,point:target.point,station,blocker,supplierCost,amount:action==="collectPayment"?bill(party,production.GRADES):0});
   }
   return result;
  }
  function assign(state,id,task){
-  state.claims[id]={party:task.party,action:task.action,table:task.table,state:"claimed",remaining:0};
+  state.claims[id]={party:task.party,action:task.action,table:task.table,station:task.station,state:"claimed",remaining:0,deadline:state.clock+18000};
  }
- function interact(farm,map,taskId){
+ function interact(farm,map,taskId,handsOn=false){
   prepare(farm,map);
   const task=taskOptions(farm,map).find(option=>option.id===taskId);
   if(!task||task.blocker)return fail(task?.blocker||"That task is no longer available.");
@@ -365,6 +432,7 @@ function create(rules){
   if(state.claims.player)return fail("Finish the current task or tap the floor to stop.");
   states.get(state).walk=null;
   assign(state,"player",task);
+  if(handsOn&&methods("",task.action).length){state.claims.player.manual=true;state.claims.player.step=0;}
   return ok(task.label);
  }
  function move(farm,map,point){
@@ -381,6 +449,7 @@ function create(rules){
   for(const [actor,claim] of Object.entries(state.claims))if(claim.party===id)release(state,actor);
   for(const {from,id:product,lot,ages} of party.order||[]){
    if(from==="supplier")continue;
+   if(from==="restaurant"){stockroom.put(state,product,lot);continue;}
    // A baked return belongs on the original shelf. No other stockroom can hold baked recipe IDs.
    const room=from==="baked"?Infinity:production.inventory(farm,product,from).room;
    const returned=production.allocate(lot,room);
@@ -408,7 +477,7 @@ function create(rules){
   const plates=state.plates.filter(plate=>plate.party===party.id);
   switch(action){
   case "seat":
-   party.table=claim.table;party.phase="walking";return true;
+   party.table=claim.table;party.phase="walking";party.patience=state.clock+45000;return true;
   case "takeOrder":{
    const {lots,missing,cost}=ingredients(farm,party.recipe,party.size);
    if(missing.length||cost&&!rules.affordability(farm,cost).ok)return false;
@@ -421,13 +490,14 @@ function create(rules){
   case "prepare":{
    const cost=supplierTotal(party.order||[]);
    if(cost&&!rules.affordability(farm,cost).ok)return false;
-   if(cost)rules.recordCoins(farm,-cost,"expenses",{label:"Restaurant supplier · "+catalog.MENU[party.recipe].name});
+   if(cost){rules.recordCoins(farm,-cost,"expenses",{label:"Restaurant supplier · "+catalog.MENU[party.recipe].name});stockroom.finance(farm,"suppliers",cost);}
    break;
   }
   case "cook":{
    const clean=state.plates.filter(plate=>plate.state==="clean").slice(0,party.size);
    if(clean.length!==party.size||!party.order)return false;
    party.grade=production.GRADES[Math.min(...party.order.flatMap(entry=>Object.keys(entry.lot).map(grade=>production.GRADES.indexOf(grade))))]||"standard";
+   stockroom.finance(farm,"ingredients",party.order.reduce((sum,entry)=>sum+(entry.from==="supplier"||catalog.SUPPLIERS[entry.id]?0:production.unit(entry.id)*production.sum(entry.lot)),0));
    delete party.order;
    for(const plate of clean)Object.assign(plate,{party:party.id,state:"held"});
    break;
@@ -439,7 +509,9 @@ function create(rules){
    for(const plate of plates)plate.state="served";
    party.phase="eating";party.until=state.clock+3500;return true;
   case "collectPayment":
-   rules.recordCoins(farm,bill(party,production.GRADES),"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
+   const revenue=bill(party,production.GRADES);
+   rules.recordCoins(farm,revenue,"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
+   stockroom.finance(farm,"revenue",revenue);
    state.served+=party.size;
    party.phase="departing";
    for(const plate of plates)plate.state="dirty";
@@ -458,16 +530,30 @@ function create(rules){
   if(!claim)return false;
   const party=state.parties.find(entry=>entry.id===claim.party);
   if(!party||party.phase!==actions[claim.action].phase){release(state,id);return true;}
+  claim.deadline??=state.clock+18000;
+  if(state.clock>=claim.deadline){
+   party.retryAt=state.clock+1500;party.failedStation=claim.station;
+   release(state,id);return true;
+  }
   if(claim.state==="claimed")claim.state="moving";
   if(claim.state==="moving"){
-   const target=destination(map,party,claim.action,claim.table,claim.carrying);
-   if(!navigate(map,state,actor,target.point))return false;
-   claim.state="working";
-   const duration=actions[claim.action].ms||Math.round(catalog.MENU[party.recipe].durationMs*(state.upgrades.kitchen?.8:1));
+   const target=destination(map,party,claim.action,claim.table,claim.carrying,claim.station);
+   const arrived=target.point?navigate(map,state,actor,target.point):null;
+   if(arrived===null){
+    claim.stall=(claim.stall||0)+interval;
+    if(claim.stall<1600)return false;
+    party.retryAt=state.clock+1500;party.failedStation=claim.station;
+    release(state,id);return true;
+   }
+   claim.stall=0;
+   if(!arrived)return false;
+   claim.state="working";claim.startedAt=state.clock;claim.deadline=state.clock+(claim.manual?25000:18000);
+   const duration=(claim.action==="wash"&&state.upgrades.wash?500:actions[claim.action].ms)||Math.round(catalog.MENU[party.recipe].durationMs*(state.upgrades.kitchen?.8:1));
    claim.remaining=id==="player"?duration:Math.max(interval,Math.round(duration*rules.business.metrics(farm,key(id)).speed));
    if(claim.action==="wash")for(const plate of state.plates)if(plate.party===party.id)plate.state="washing";
    return true;
   }
+  if(claim.manual)return false;
   claim.remaining-=interval;
   if(claim.remaining>0)return false;
   if(claim.action==="serve"&&!claim.carrying){
@@ -486,7 +572,7 @@ function create(rules){
    for(const [actor,claim] of Object.entries(state.claims)){
     const party=state.parties.find(entry=>entry.id===claim.party);
     if(!party||claim.action==="seat"&&!map.fixtures[claim.table]){release(state,actor);continue;}
-    const {station}=destination(map,party,claim.action,claim.table,claim.carrying);
+    const {station}=destination(map,party,claim.action,claim.table,claim.carrying,claim.station);
     if(station&&stations.has(station)||claim.action==="seat"&&(!claim.table||tables.has(claim.table)||state.parties.some(entry=>entry.table===claim.table))){
      release(state,actor);continue;
     }
@@ -494,7 +580,7 @@ function create(rules){
     if(claim.action==="seat")tables.add(claim.table);
    }
   }
-  for(const id of ["player",...roles]){
+  for(const id of ["player",...crewSlots]){
    if(id!=="player"&&!state.staff[id].hired&&!ops.extraStaff(farm,key(id)))continue;
    if(!map.walkable(state.actors[id]?.pos))state.actors[id]=spawnActor(map,id);
   }
@@ -505,7 +591,7 @@ function create(rules){
  }
  function tick(farm,map,ms,background=false){
   const active=farm.restaurant.claims.player;
-  if(background&&active&&roles.some(role=>works(role,active.action)&&staffStatus(farm,role)==="working"))
+  if(background&&active&&crewSlots.some(role=>works(role,active.action)&&staffStatus(farm,role)==="working"))
    release(farm.restaurant,"player");
   const state=farm.restaurant;
   if(!states.has(state))prepare(farm,map);
@@ -515,12 +601,18 @@ function create(rules){
   while(cache.time>=interval){
    prepare(farm,map);
    cache.time-=interval;state.clock+=interval;
-   const available=roles.filter(role=>staffStatus(farm,role)==="working");
+   const available=crewSlots.filter(role=>roleAvailable(farm,role)&&staffStatus(farm,role)==="working");
    const admitting=ops.opening(farm,"restaurant").open&&(!background||
     ["server","chef","dishwasher"].every(role=>available.includes(role)));
    changed=tickGuests(farm,map,admitting)||changed;
+   if(available.includes("server")||available.includes("manager")){
+    for(const party of state.parties)if(party.phase==="seated"&&!Object.values(state.claims).some(claim=>claim.party===party.id)){
+     const {missing,cost}=ingredients(farm,party.recipe,party.size);
+     if((missing.length||cost&&!rules.affordability(farm,cost).ok)&&alternative(farm,party.id).ok)changed=true;
+    }
+   }
    let tasks;
-   for(const role of roles){
+   for(const role of crewSlots){
     if(!available.includes(role)){
      if(state.claims[role]){release(state,role);changed=true;}
      continue;
@@ -531,16 +623,65 @@ function create(rules){
      if(task){assign(state,role,task);changed=true;tasks=null;}
     }
    }
-   for(const id of background?roles:["player",...roles])changed=advanceClaim(farm,map,id)||changed;
+   for(const id of background?crewSlots:["player",...crewSlots])changed=advanceClaim(farm,map,id)||changed;
    if(!background&&!state.claims.player&&cache.walk&&navigate(map,state,state.actors.player,cache.walk))cache.walk=null;
   }
   return changed;
  }
- return {normalize,activeMap,upgrade,seasonalTheme,menuFor,build,hire,dismiss,payroll,staffStatus,ingredients,taskOptions,interact,move,prepare,dismissParty,tick};
+ function manualTask(farm){
+  const state=farm.restaurant,claim=state.claims.player;
+  if(!claim?.manual||claim.state!=="working")return null;
+  const party=state.parties.find(entry=>entry.id===claim.party);
+  if(!party)return null;
+  const steps=methods(party.recipe,claim.action);
+  const cycles=Math.max(0,state.clock-(claim.startedAt||state.clock))%2600;
+  return {action:claim.action,recipe:party.recipe,step:claim.step,total:steps.length,
+   gesture:steps[claim.step],heat:cycles/2600,inputs:party.order?.map(entry=>entry.id)||[]};
+ }
+ function gesture(farm,input){
+  const task=manualTask(farm);
+  if(!task)return fail("Choose a kitchen task first.");
+  if(input!==task.gesture)return fail("Use the highlighted utensil.");
+  if(input==="finish"&&(task.heat<.37||task.heat>.74))return fail(task.heat<.37?"Let it cook into the green zone.":"Lower the heat and try the next interval.");
+  const state=farm.restaurant,claim=state.claims.player;
+  claim.deadline=state.clock+25000;
+  if(++claim.step<task.total){
+   if(task.gesture==="stir")claim.startedAt=state.clock;
+   return ok("Step complete.");
+  }
+  const party=state.parties.find(entry=>entry.id===claim.party),done=complete(farm,state,party,claim);
+  release(state,"player");
+  return done?ok("Ready for the next station."):fail("Stock or equipment changed. Review the task and retry.");
+ }
+ function cancelPlayer(farm){release(farm.restaurant,"player");}
+ function supplyTick(farm,manager){
+  const delivered=stockroom.deliver(farm);
+  if(!manager)return delivered;
+  const state=farm.restaurant,cache=states.get(state);
+  if(!cache||cache.nextSupply>farm.dayClock)return delivered;
+  cache.nextSupply=farm.dayClock+3500;
+  const shortage=state.parties.filter(party=>party.phase==="seated").flatMap(party=>ingredients(farm,party.recipe,party.size).missing.map(item=>item.id));
+  const supplierTargets=state.expandedMenu&&state.suppliers?Object.keys(catalog.SUPPLIERS).filter(id=>!Object.hasOwn(state.targets,id)):[];
+  return stockroom.plan(farm,[...shortage,...supplierTargets])||delivered;
+ }
+ return {normalize,activeMap,upgrade,seasonalTheme,menuFor,availableMenu,alternative,build,hire,dismiss,payroll,staffStatus,ingredients,
+  taskOptions,interact,move,prepare,dismissParty,tick,manualTask,gesture,cancelPlayer,stockroom,supplyTick,roleAvailable,
+  reportWage:(farm,value)=>stockroom.finance(farm,"wages",value)};
 }
 const works=(role,action)=>catalog.ROLES[role]?.tasks.includes(action)||
  (role==="host"||role==="manager")&&action==="welcome";
-const api={catalog,initial,roles,key,menu,expanded,upgrades,actions,geometry,create};
+function methods(recipe,action){
+ if(action==="prepare"){
+  if(["kiwiCheesecake","chocolateBrownie","caramelCustard","creamPasta"].includes(recipe))return ["mix","mix","mix"];
+  if(recipe==="scrambledEggs")return ["add","mix","mix"];
+  if(["orangeJuice","berryJuice"].includes(recipe))return ["add","mix"];
+  return ["chop","chop","mix"];
+ }
+ if(action==="cook"&&["orangeJuice","berryJuice"].includes(recipe))return ["pour"];
+ if(action==="cook"&&recipe==="kiwiCheesecake")return ["chill"];
+ return action==="cook"?["stir","finish"]:action==="plate"?["plate","garnish"]:[];
+}
+const api={catalog,initial,roles,crewSlots,key,menu,expanded,upgrades,actions,geometry,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchRestaurant=api;
 })(typeof window!=="undefined"?window:globalThis);
