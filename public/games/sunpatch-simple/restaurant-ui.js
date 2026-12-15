@@ -177,7 +177,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   node.dataset.actorCell=cell;
   const seated=role==="guest"&&["seated","ordered","prepared","cooked","ready","eating","payment"].includes(state);
   node.dataset.walking=String(moving);node.dataset.seated=String(seated);
-  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos);
+  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos,seated?map.layout.world.dy*.54:0);
   node.dataset.facing=actor.facing;node.dataset.activity=state;
   const person=node.firstElementChild;
   const animationRole=file==="server"?"server":file==="chef"?"chef":file==="manager"?"manager":"";

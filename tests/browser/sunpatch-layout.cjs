@@ -116,7 +116,7 @@ async function routeAssets(context) {
         blocked:scene.blocked(RESTAURANT.approach.x,RESTAURANT.approach.y),
         gateBlocked:scene.blocked((RESTAURANT.gate.left+RESTAURANT.gate.right)/2,1360),
         footprintBlocked:scene.blocked(RESTAURANT.x,RESTAURANT.y-30),
-        oldFootprintBlocked:scene.blocked(736,365),
+        oldFootprintBlocked:scene.blocked(736,365),texture:scene.restaurantBuilding.texture.key,
         hero:[scene.heroX,scene.heroY],
         feedback:$("feedback").textContent};
       },
@@ -1738,6 +1738,8 @@ async function restaurantJourney(page,name,width,height){
  await page.evaluate(()=>window.layoutAudit.field(1));
  const mapPoint=await page.evaluate(()=>window.layoutAudit.restaurantMapPoint());
  assert.equal(mapPoint.blocked,false,"Entrance is walkable");
+ assert.equal(mapPoint.texture,"restaurantExterior");
+ if(width>=600)await screenshot(page,name+"-restaurant-exterior-"+width+"x"+height);
  assert.equal(mapPoint.gateBlocked,false,"Clover restaurant gate is walkable");
  assert.equal(mapPoint.footprintBlocked,true,"Restaurant footprint blocks walking");
  assert.equal(mapPoint.oldFootprintBlocked,false,"Old restaurant footprint removed");
@@ -1760,9 +1762,10 @@ async function restaurantJourney(page,name,width,height){
   const box=node.getBoundingClientRect();
   return {fits:box.left>=0&&box.top>=0&&box.right<=visualViewport.width&&box.bottom<=visualViewport.height,
    board:node.querySelector(".restaurant-viewport").getBoundingClientRect().height,
+   uniform:(()=>{const matrix=new DOMMatrix(getComputedStyle(node.querySelector(".restaurant-room")).transform);return Math.abs(matrix.a-matrix.d)<.0001;})(),
    overflow:node.scrollWidth>node.clientWidth};
  });
- assert.ok(dimensions.fits&&dimensions.board>height*.60&&!dimensions.overflow,JSON.stringify(dimensions));
+ assert.ok(dimensions.fits&&dimensions.board>height*.60&&!dimensions.overflow&&dimensions.uniform,JSON.stringify(dimensions));
  const loaded=await room.locator(".restaurant-room img").evaluateAll(async imgs=>Promise.all(imgs.filter(img=>img.src).map(img=>img.decode().then(()=>true,()=>false))));
  assert.ok(loaded.length>=12&&loaded.every(Boolean),"Illustrated fixtures and seasonal overlays decode");
  await phase("waiting");
@@ -1787,7 +1790,17 @@ async function restaurantJourney(page,name,width,height){
  await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.parties.filter(party=>party.table).length===2);
  const utensil=gesture=>room.locator('[data-gesture="'+gesture+'"]');
  await tap(task("prepare"));
- await tap(utensil("chop"));await tap(utensil("chop"));await tap(utensil("mix"));await phase("prepared");
+ if(width>=1000){
+  const board=await utensil("chop").boundingBox().catch(()=>null);
+  if(!board)await utensil("chop").waitFor();
+  const box=board||await utensil("chop").boundingBox();
+  await page.mouse.move(box.x+box.width*.5,box.y+12);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.5,box.y+48,{steps:5});
+  await page.mouse.up();
+  await page.waitForFunction(()=>window.layoutAudit.restaurantState().manual?.step===1);
+ }else await tap(utensil("chop"));
+ await tap(utensil("chop"));await tap(utensil("mix"));await phase("prepared");
  await tap(task("cook"));
  await tap(utensil("stir"));
  await screenshot(page,name+"-restaurant-"+width+"x"+height);
