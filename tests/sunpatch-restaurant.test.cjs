@@ -190,7 +190,7 @@ test("purchased kitchen and seating preserve the starter layout and unlock seaso
  assert.ok(!sim.menuFor(farm).includes("mushroomRisotto"));
  farm.restaurant.suppliers=true;
  assert.ok(sim.menuFor(farm).includes("mushroomRisotto"));
- assert.equal(sim.ingredients(farm,"mushroomRisotto",2).cost,112);
+ assert.deepEqual(sim.ingredients(farm,"mushroomRisotto",2).missing.map(item=>item.id),["mushrooms","rice"]);
  assert.equal(sim.seasonalTheme(farm),"spring");
  farm.dayClock=6*rules.WORKER_DAY_MS;
  assert.equal(sim.seasonalTheme(farm),"festival");
@@ -203,36 +203,33 @@ test("purchased kitchen and seating preserve the starter layout and unlock seaso
  assert.equal(farm.coins,72500);
 });
 
-test("supplier orders are charged once at preparation and cancelled unprepared orders cost nothing",()=>{
+test("supplier meals wait for deliveries and historical ordered lots are billed exactly once",()=>{
  let farm=fixture();
  farm.restaurant.suppliers=true;
  advance(farm,()=>party(farm)?.phase==="waiting");
  party(farm).recipe="mushroomRisotto";
  act(farm,"welcome","welcomed");act(farm,"seat","seated");
  const funds=farm.coins;
- farm.coins=10;
- const task=sim.taskOptions(farm,map).find(task=>task.action==="takeOrder");
- assert.match(task.blocker,/112 gold/);
- assert.equal(sim.interact(farm,map,task.id).ok,false);
- farm.coins=funds;
- act(farm,"takeOrder","ordered");
- farm=roundTrip(farm);
+ assert.match(sim.taskOptions(farm,map).find(task=>task.action==="takeOrder").blocker,/Mushrooms/);
+ assert.equal(sim.interact(farm,map,party(farm).id+":takeOrder").ok,false);
  assert.equal(farm.coins,funds);
- assert.equal(farm.bakery.pantry.butter,28);
- const id=party(farm).id;
- assert.ok(sim.dismissParty(farm,id).ok);
- assert.equal(sim.dismissParty(farm,id).ok,false);
- assert.equal(farm.bakery.pantry.butter,30);
- advance(farm,()=>party(farm).phase==="washed");
- act(farm,"resetTable",null);
- advance(farm,()=>party(farm)?.phase==="waiting");
- party(farm).recipe="mushroomRisotto";
- act(farm,"welcome","welcomed");act(farm,"seat","seated");act(farm,"takeOrder","ordered");act(farm,"prepare","prepared");
- farm=roundTrip(farm);
+ for(const id of ["mushrooms","rice"])assert.ok(sim.stockroom.enqueue(farm,id,2).ok);
+ farm.dayClock=farm.restaurant.shipments.at(-1).due;
+ assert.ok(sim.stockroom.deliver(farm));
  assert.equal(farm.coins,funds-112);
- assert.equal(sim.interact(farm,map,party(farm).id+":prepare").ok,false);
+ act(farm,"takeOrder","ordered");
+ act(farm,"prepare","prepared");
+ assert.equal(farm.coins,funds-112);
+ farm=roundTrip(farm);
+ assert.equal(farm.restaurant.finance.suppliers,112);
  assert.equal(farm.market.stock.mushrooms,undefined);
- assert.equal(farm.production.cash.recent.filter(entry=>entry.label.startsWith("Restaurant supplier")).length,1);
+ assert.equal(sim.interact(farm,map,party(farm).id+":prepare").ok,false);
+ // Older saves staged supplier lots directly. Those reservations retain their original bill.
+ party(farm).phase="ordered";
+ party(farm).order=party(farm).order.map(entry=>["rice","mushrooms"].includes(entry.id)?{...entry,from:"supplier"}:entry);
+ farm=roundTrip(farm);
+ act(farm,"prepare","prepared");
+ assert.equal(farm.coins,funds-224);
 });
 
 test("the original working cook claim resumes after the new preparation stage is introduced",()=>{
@@ -290,4 +287,127 @@ test("premium service pays based on the lowest actual ingredient grade, without 
  act(farm,"collectPayment","dirty");
  assert.equal(farm.ledger["day-1"].revenue,263);
  assert.deepEqual(rules.production.grades(farm,"market","carrot"),{organic:56});
+});
+
+test("corrected desserts use canonical raw ingredients and resume historical reserved lots",()=>{
+ const farm=fixture(),catalog=restaurant.catalog;
+ assert.deepEqual(catalog.MENU.kiwiCheesecake.inputs.map(item=>item.id),["kiwi","cream","sugar","flour"]);
+ assert.deepEqual(catalog.MENU.chocolateBrownie.inputs.map(item=>item.id),["chocolate","flour","sugar","eggs"]);
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");
+ party(farm).recipe="kiwiCheesecake";
+ party(farm).phase="prepared";
+ party(farm).order=[{id:"cornCustard",from:"baked",lot:{standard:2}}];
+ const restored=roundTrip(farm);
+ assert.equal(party(restored).phase,"prepared");
+ assert.equal(party(restored).order[0].id,"cornCustard");
+ const stock=restored.market.stock.carrot;
+ act(restored,"cook","cooked");
+ assert.equal(restored.market.stock.carrot,stock);
+ assert.equal(party(restored).order,undefined);
+});
+
+test("a stockroom order is bounded, survives reload in transit, and dispatches exact graded farm lots",()=>{
+ let farm=fixture();
+ const stock=sim.stockroom;
+ rules.production.add(farm,"market","carrot",{premium:60});
+ const before=farm.coins;
+ farm.production.commercial.order={items:{carrot:55},grade:"standard",due:2,accepted:true};
+ const delivery=stock.enqueue(farm,"carrot",12);
+ assert.ok(delivery.ok,delivery.message);
+ assert.equal(farm.market.stock.carrot,55);
+ assert.equal(farm.restaurant.shipments[0].lot.premium,5);
+ assert.equal(stock.count(farm.restaurant),0);
+ farm=roundTrip(farm);
+ assert.equal(stock.deliver(farm),false);
+ farm.dayClock=farm.restaurant.shipments[0].due;
+ assert.equal(stock.deliver(farm),true);
+ assert.equal(stock.deliver(farm),false);
+ assert.equal(farm.restaurant.stock.carrot.premium,5);
+ assert.equal(farm.coins,before);
+ farm.restaurant.suppliers=true;
+ const purchase=stock.enqueue(farm,"mushrooms",2);
+ assert.ok(purchase.ok,purchase.message);
+ assert.equal(farm.coins,before-68);
+ assert.equal(farm.restaurant.finance.suppliers,68);
+ assert.equal(farm.market.stock.mushrooms,undefined);
+ farm.production.commercial.order={items:{carrot:55},grade:"standard",due:2,accepted:true};
+ assert.equal(stock.quote(farm,"carrot",12,false).reason,"No unreserved farm stock for Carrots.");
+});
+
+test("arrival uses stocked dishes and seated customers recover through an alternative",()=>{
+ const farm=fixture();
+ farm.market.stock.carrot=0;
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ assert.equal(party(farm).recipe,"scrambledEggs");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");
+ delete farm.bakery.pantry.eggs;
+ const task=sim.taskOptions(farm,map).find(option=>option.action==="takeOrder");
+ assert.ok(task.alternative);
+ assert.ok(sim.alternative(farm,party(farm).id).ok);
+ assert.equal(party(farm).recipe,"butteredCorn");
+ act(farm,"takeOrder","ordered");
+ assert.equal(farm.market.stock.corn,36);
+});
+
+test("manual chopping, heat timing and plating preserve committed inputs across reload",()=>{
+ let farm=fixture();
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");act(farm,"takeOrder","ordered");
+ function begin(action){
+  assert.ok(sim.interact(farm,map,party(farm).id+":"+action,true).ok);
+  advance(farm,()=>Boolean(sim.manualTask(farm)));
+ }
+ begin("prepare");
+ assert.equal(sim.gesture(farm,"plate").ok,false);
+ assert.ok(sim.gesture(farm,"chop").ok);
+ farm=roundTrip(farm);
+ assert.equal(sim.manualTask(farm).step,1);
+ assert.ok(sim.gesture(farm,"chop").ok);
+ assert.ok(sim.gesture(farm,"mix").ok);
+ assert.equal(party(farm).phase,"prepared");
+ begin("cook");
+ assert.ok(sim.gesture(farm,"stir").ok);
+ assert.equal(sim.gesture(farm,"finish").ok,false);
+ advance(farm,()=>sim.manualTask(farm)?.heat>.42);
+ assert.ok(sim.gesture(farm,"finish").ok);
+ begin("plate");
+ assert.ok(sim.gesture(farm,"plate").ok);
+ assert.ok(sim.gesture(farm,"garnish").ok);
+ assert.equal(party(farm).phase,"ready");
+ assert.equal(farm.market.stock.carrot,56);
+ assert.equal(farm.restaurant.finance.ingredients,4*rules.production.unit("carrot")+2*rules.production.unit("milk"));
+});
+
+test("a blocked kitchen claim releases and retries without re-consuming ingredients",()=>{
+ const farm=fixture();
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");act(farm,"takeOrder","ordered");
+ act(farm,"prepare","prepared");
+ farm.restaurant.actors.player.pos=[8,10];
+ const blocked={...map,path:()=>null};
+ assert.ok(sim.interact(farm,blocked,party(farm).id+":cook",true).ok);
+ for(let i=0;i<17;i++)sim.tick(farm,blocked,100);
+ assert.equal(farm.restaurant.claims.player,undefined);
+ assert.equal(party(farm).phase,"prepared");
+ assert.equal(farm.market.stock.carrot,56);
+ assert.match(sim.taskOptions(farm,map).find(task=>task.action==="cook").blocker,/retrying/);
+ advance(farm,()=>!sim.taskOptions(farm,map).find(task=>task.action==="cook").blocker);
+ start(farm,"cook");
+ advance(farm,()=>party(farm).phase==="cooked");
+ assert.equal(farm.market.stock.carrot,56);
+});
+
+test("all purchased equipment leaves aisles to each fixture and expands staffing and dishes",()=>{
+ const farm=fixture();
+ for(const id of Object.keys(restaurant.upgrades))assert.ok(sim.upgrade(farm,id).ok,id);
+ const world=sim.activeMap(farm,layout),guestSeats=world.tables.flatMap(fixture=>fixture.seats);
+ for(const fixture of Object.values(world.fixtures)){
+  assert.ok(world.path(world.layout.entrance,fixture.interact,guestSeats),fixture.id);
+  if(fixture.kitchenInteract)assert.ok(world.path(world.layout.entrance,fixture.kitchenInteract,guestSeats),fixture.id);
+ }
+ assert.equal(world.fixtures["table-2"].seats.length,4);
+ assert.equal(farm.restaurant.plates.length,18);
+ assert.ok(sim.roleAvailable(farm,"secondServer"));
+ assert.ok(sim.roleAvailable(farm,"lineChef"));
 });

@@ -59,7 +59,7 @@ const FARM_START={x:540,y:958};
 const RESTAURANT={
  // Meadow immediately south of Clover Grove.
  x:510,y:1545,approach:{x:510,y:1574},
- hit:{left:411,right:610,top:1427,bottom:1550},
+ hit:{left:399,right:621,top:1401,bottom:1550},
  footprint:{left:418,right:602,top:1466,bottom:1550},
  gate:{left:620,right:710}
 };
@@ -945,6 +945,7 @@ class LittleFarm extends Phaser.Scene{
   expansionScene.preload(this);
   window.SunpatchJuiceryScene.preload(this);
   estateArt.preload(this);
+  this.load.image("restaurantExterior",SPRITES+"restaurant/exterior.webp");
   this.load.spritesheet("farmArt","/games/sunpatch/sprites/sunpatch_sprite_atlas.webp",{frameWidth:256,frameHeight:256});
   this.load.atlas("farmer",SPRITES+"farmer_frames.webp",SPRITES+"farmer_frames.json");
   for(const [id,look] of Object.entries(window.SunpatchEmployeeIdentities.installed))this.load.atlas(id,look.world,look.frames);
@@ -1026,15 +1027,8 @@ class LittleFarm extends Phaser.Scene{
   this.daySavedAt=state.dayClock;
   stage("Build farmhouses and production buildings");
   this.buildStations();
-  this.restaurantBuilding=this.add.container(RESTAURANT.x,RESTAURANT.y,[
-   this.add.ellipse(0,0,212,36,0x4a4129,.22),
-   this.add.rectangle(0,-39,184,78,0xf3dbaf).setStrokeStyle(5,0x795338),
-   this.add.triangle(0,-89,0,38,102,0,204,38,0x925544).setStrokeStyle(4,0x795338),
-   this.add.rectangle(-54,-43,37,31,0x96c4c8).setStrokeStyle(4,0x795338),
-   this.add.rectangle(54,-43,37,31,0x96c4c8).setStrokeStyle(4,0x795338),
-   this.add.rectangle(0,-22,32,44,0x74583d),
-   this.add.text(0,-66,"Restaurant",{fontFamily:LABEL_FONT,fontSize:"18px",fontStyle:"bold",color:"#493424"}).setOrigin(.5)
-  ]).setDepth(RESTAURANT.y).setVisible(state.restaurant.built);
+  this.restaurantBuilding=this.add.image(RESTAURANT.x,RESTAURANT.y,"restaurantExterior")
+   .setDisplaySize(236,177).setOrigin(.5,.90).setDepth(RESTAURANT.y).setVisible(state.restaurant.built);
   this.expansions=new expansionScene.ExpansionScenery(this);
   this.estate=estateArt.create(this);
   this.juicery=window.SunpatchJuiceryScene.create(this);

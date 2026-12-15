@@ -355,6 +355,7 @@ function create(rules){
   const fee=candidate.fee-row.spec.hirePrice,wage=candidate.wage-row.spec.dailyWage;
   if(fee)rules.recordCoins(farm,-fee,"expenses",{label:"Recruitment · "+candidate.name});
   if(wage)rules.recordCoins(farm,-wage,"wages",{label:"First-shift supplement · "+candidate.name});
+  if(wage&&department(key)==="restaurant")rules.restaurant.reportWage(farm,wage);
   const who=farm.operations.workforce.people[key]??={};
   Object.assign(who,{name:candidate.name,experience:candidate.experience,
    baseWage:candidate.wage,hiredAt:Math.floor(farm.dayClock),levels:candidate.levels});
@@ -2006,7 +2007,7 @@ function create(rules){
   return levelsForProducts([...(workerAt(farm,key)?.skills||[]),...(person(farm,key).products||[])]);
  }
  function roleRequirement(farm,key){
-  if(department(key)==="restaurant")return {topic:({"restaurant:server":"customers","restaurant:host":"customers","restaurant:manager":"supervision"})[key]||"equipment"};
+  if(department(key)==="restaurant")return {topic:({"restaurant:server":"customers","restaurant:secondServer":"customers","restaurant:host":"customers","restaurant:manager":"supervision"})[key]||"equipment"};
   if(key==="market"||key==="bakery:marketAssistant"||key==="bakery:counter")return {topic:"customers"};
   if(["bakery:dairy","bakery:dairyHand","bakery:coop","bakery:coopHand"].includes(key))return {topic:"animals"};
   if(key==="hauler")return {topic:"logistics"};
@@ -2267,7 +2268,7 @@ function create(rules){
    if(worker&&(spec.facility!=="logistics"||logisticsPosition(farm,"bakery:"+id)||worker.hired))add("bakery:"+id,worker,{...spec,name:employeeName(farm,"bakery:"+id,spec.name)},spec.role,workplace,bakery.qualifications(farm,id),
     bakery.staffStatus(farm,id),home=>bakery.hireStaff(farm,id,undefined,home),()=>bakery.dismissStaff(farm,id));
   }
-  if(farm.restaurant?.built)for(const role of root.SunpatchRestaurant.roles){
+  if(farm.restaurant?.built)for(const role of root.SunpatchRestaurant.crewSlots.filter(role=>rules.restaurant.roleAvailable(farm,role))){
    const key="restaurant:"+role,spec=root.SunpatchRestaurant.catalog.ROLES[role];
    add(key,farm.restaurant.staff[role],{...spec,name:""},spec.name,"Sunpatch Restaurant",[],
     rules.restaurant.staffStatus(farm,role),()=>rules.restaurant.hire(farm,role),()=>rules.restaurant.dismiss(farm,role));

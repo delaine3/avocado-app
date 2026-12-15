@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "description": "Provisional logical floor plan for opening day; world tiles, independent of camera projection and image pixels.",
+  "description": "Restaurant floor. Cells are shared by collision, action routing and the canonical world projection.",
   "width": 16,
   "height": 12,
   "entrance": [
@@ -13,16 +13,16 @@
   ],
   "waiting": [
     [
-      6,
-      10
-    ],
-    [
-      5,
-      10
-    ],
-    [
       4,
       10
+    ],
+    [
+      11,
+      10
+    ],
+    [
+      2,
+      9
     ]
   ],
   "instances": [
@@ -31,10 +31,10 @@
       "catalogId": "fridge",
       "x": 1,
       "y": 1,
-      "w": 2,
+      "w": 1,
       "h": 1,
       "interact": [
-        2,
+        1,
         2
       ]
     },
@@ -79,7 +79,7 @@
       "catalogId": "plateRack",
       "x": 13,
       "y": 1,
-      "w": 2,
+      "w": 1,
       "h": 1,
       "interact": [
         13,
@@ -153,5 +153,27 @@
     "seatCells": "reserved while occupied; not transit routes",
     "origin": "top-left tile",
     "outsideBounds": "blocked"
-  }
+  },
+  "world": {
+    "width": 1555,
+    "height": 1011,
+    "x": 234,
+    "y": 462,
+    "dx": 72,
+    "dy": 43
+  },
+  "obstacles": [
+    {
+      "x": 1,
+      "y": 10,
+      "w": 1,
+      "h": 1
+    },
+    {
+      "x": 14,
+      "y": 8,
+      "w": 2,
+      "h": 1
+    }
+  ]
 }

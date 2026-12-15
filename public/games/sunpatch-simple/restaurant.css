@@ -17,11 +17,6 @@ dialog.restaurant-dialog.sunpatch-frame[open],dialog.restaurant-dialog[open] {
 .restaurant-dialog button {min-height:44px;cursor:pointer;border:1px solid #8d6745;border-radius:8px;background:#fff1d1;color:#35291f;font-weight:750;padding:4px 9px;}
 .restaurant-dialog button:focus-visible {outline:3px solid #197471;outline-offset:2px;}
 .restaurant-dialog button:disabled {cursor:default;background:#e9e0d0;color:#62594d;}
-.restaurant-layout {display:grid;place-items:center;min-height:0;min-width:0;container-type:size;background:#402719;}
-.restaurant-room {
- position:relative;isolation:isolate;width:min(100cqw,153.8cqh);aspect-ratio:1555/1011;
- background:#a96638 url("./sprites/restaurant/room.webp") center/contain no-repeat;touch-action:manipulation;overflow:hidden;
-}
 .restaurant-room > * {position:absolute;transform:translate(-50%,-95%);margin:0;}
 .restaurant-room img {display:block;width:100%;height:auto;pointer-events:none;user-select:none;}
 .restaurant-room .restaurant-fixture {width:var(--sprite-width);padding:0;border:0;background:none;min-width:34px;min-height:38px;box-shadow:none;}
@@ -37,32 +32,17 @@ dialog.restaurant-dialog.sunpatch-frame[open],dialog.restaurant-dialog[open] {
 .restaurant-fixture .restaurant-effect {top:39%;width:25%;animation:restaurant-effect .7s ease-in-out infinite alternate;}
 .restaurant-fixture[data-fixture="stove-1"] .restaurant-effect {top:59%;width:17%;}
 .restaurant-fixture[data-fixture="sink-1"] .restaurant-effect {top:26%;}
-.restaurant-chair {width:4.2%;pointer-events:none;}
+.restaurant-chair {width:60px;pointer-events:none;}
 .restaurant-chair[data-facing="left"] img {transform:scaleX(-1);}
 .restaurant-decor {pointer-events:none;}
-.restaurant-person {
- height:20%;width:8%;pointer-events:none;transform:translate(-50%,-98%);
- transition:left .1s linear,top .1s linear;
-}
-.restaurant-person .restaurant-sprite {width:100%;height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(1px 3px 2px #45231383);}
+.restaurant-person .restaurant-sprite {width:100%;height:100%;object-fit:contain;object-position:center bottom;}
 .restaurant-person[data-facing="3"] .restaurant-sprite {scale:-1 1;}
 .restaurant-person[data-walking="true"] .restaurant-sprite {animation:restaurant-step .24s ease-in-out infinite alternate;}
-.restaurant-person[data-role="guest"]:is([data-activity="seated"],[data-activity="ordered"],[data-activity="prepared"],[data-activity="cooked"],[data-activity="ready"],[data-activity="eating"],[data-activity="payment"]) {
- height:15%;clip-path:inset(-5px -6px 24%);margin-top:2.4%;
-}
 .restaurant-room .restaurant-carried {position:absolute;top:46%;left:30%;width:67%;}
 .restaurant-person-name {
  position:absolute;top:0;left:50%;transform:translate(-50%,-70%);padding:2px 6px;border-radius:1em;
  background:#fff4d9;color:#3f2c1b;font-size:.72rem;font-weight:800;white-space:nowrap;
 }
-.restaurant-marker {
- z-index:150!important;display:flex;gap:1px;transform:translate(-50%,-155%);white-space:nowrap;
-}
-.restaurant-marker button {background:#fff4d8;border:1px solid #805c36;color:#37281b;font-size:clamp(.67rem,1.5vw,.94rem);min-width:44px;min-height:44px;box-shadow:0 2px 6px #46261580;}
-.restaurant-marker [data-task] {display:flex;align-items:center;justify-content:center;gap:4px;}
-.restaurant-marker [data-task] img {width:23px;height:23px;object-fit:contain;}
-.restaurant-marker [data-task]:hover,.restaurant-marker [data-task]:focus-visible {background:#e4eab7;}
-.restaurant-marker[data-shortage] [data-task] {background:#ffe4ba;color:#6e331b;}
 .restaurant-footer {
  position:static;display:flex;gap:10px;align-items:center;justify-content:space-between;
  padding:4px 9px;background:#fff3dc;color:#403022;font-size:.8rem;min-height:1.8em;
@@ -81,25 +61,81 @@ dialog.restaurant-dialog.sunpatch-frame[open],dialog.restaurant-dialog[open] {
 .restaurant-menu-grid img {display:block;width:100%;height:96px;object-fit:contain;}
 @keyframes restaurant-step {to {translate:0 -3%;}}
 @keyframes restaurant-effect {to {translate:0 -13%;scale:.93;opacity:.55;}}
-@media (orientation:portrait) {
- .restaurant-layout {background:#684228;}
- .restaurant-room {width:100%;height:100%;aspect-ratio:auto;background-size:cover;}
- .restaurant-person {height:17%;}
- .restaurant-chair {width:5%;}
- .restaurant-marker {transform:translate(-50%,-122%);}
-}
 @media (max-width:580px) {
  .restaurant-header {padding-inline:4px;}
  .restaurant-header .sunpatch-dialog-bar {gap:3px;flex-wrap:wrap;}
  .restaurant-header .sunpatch-dialog-bar h2 {flex-basis:calc(50% - 56px);min-width:64px;}
  .restaurant-header [data-staff],.restaurant-header [data-menu] {font-size:.72rem;}
- .restaurant-marker button {padding:2px 4px;}
  .restaurant-person-name {font-size:.61rem;}
- .restaurant-person {width:10%;height:16%;}
- .restaurant-room .restaurant-fixture {width:max(38px,calc(1.15 * var(--sprite-width)));}
  .restaurant-stats {white-space:normal;text-align:right;}
 }
 @media (prefers-reduced-motion:reduce) {
  .restaurant-person {transition:none;}
  .restaurant-room img {animation:none!important;}
+}
+
+/* Every world object uses the camera's scale. HTML service controls keep native touch sizes. */
+.restaurant-layout {display:grid;grid-template-rows:auto minmax(0,1fr) auto;place-items:stretch;min-height:0;min-width:0;background:#3f2b1d;}
+.restaurant-zones,.restaurant-rail {display:flex;gap:6px;align-items:center;padding:5px 8px;background:#fff0d4;}
+.restaurant-zones {border-bottom:1px solid #a58358;}
+.restaurant-zones [aria-pressed="true"] {background:#52603c;color:#fff8e5;}
+.restaurant-zones [data-stock] {margin-left:auto;}
+.restaurant-viewport {position:relative;min-height:0;overflow:hidden;background:radial-gradient(ellipse,#745235,#3d291d);}
+.restaurant-layout .restaurant-room {
+ position:absolute;left:0;top:0;transform-origin:0 0;width:1555px;height:1011px;touch-action:manipulation;isolation:isolate;
+ background:#a96638 url("./sprites/restaurant/room.webp") 0 0/100% 100% no-repeat;
+ box-shadow:0 0 38px 23px #3e2918b0;
+}
+/* Continue the approved floor under the narrow camera without scaling any world sprite. */
+.restaurant-layout .restaurant-room::after {
+ content:"";position:absolute;inset:100% 0 auto;height:560px;pointer-events:none;
+ background:linear-gradient(#6b431f00,#573623b0),url("./sprites/restaurant/floor-extension.webp") repeat-y;
+}
+.restaurant-room .restaurant-fixture {width:var(--sprite-width);min-height:0;}
+.restaurant-fixture::before {content:"";position:absolute;inset:50% auto auto 50%;width:max(100%,calc(44px / var(--world-scale,1)));height:max(100%,calc(44px / var(--world-scale,1)));transform:translate(-50%,-50%);}
+.restaurant-room .restaurant-fixture::after,.restaurant-person::after {
+ content:"";position:absolute;z-index:-1;left:10%;right:10%;bottom:0;height:11%;border-radius:50%;
+ background:radial-gradient(ellipse,#47331dac 0%,#47331d00 73%);pointer-events:none;
+}
+.restaurant-room .restaurant-person {
+ width:94px;height:154px;pointer-events:none;transform:translate(-50%,-97%);margin:0;
+ transition:left .1s linear,top .1s linear;
+}
+.restaurant-room .restaurant-person[data-seated="true"] {width:107px;height:112px;margin:0;transform:translate(-50%,-96%);}
+.restaurant-room .restaurant-marker {
+ z-index:2000!important;min-width:44px;height:44px;min-height:44px;transform-origin:50% 75%;
+ transform:translate(-50%,-112%) scale(calc(1 / max(.24,var(--world-scale,1))));
+ font-size:14px;padding:5px 8px;box-shadow:0 2px 6px #46261580;background:#fff4d8;white-space:nowrap;
+}
+.restaurant-rail {overflow-x:auto;min-height:56px;max-height:120px;overscroll-behavior:contain;}
+.restaurant-rail > span {flex:0 0 auto;display:flex;gap:4px;}
+.restaurant-rail button small {display:block;font-size:.7rem;font-weight:600;white-space:nowrap;}
+.restaurant-blocker {display:flex;gap:5px;align-items:center;padding-inline:5px;background:#fff6e3;}
+.restaurant-workbench {
+ position:absolute;z-index:2;inset:auto 0 0;display:grid;grid-template-columns:minmax(135px,1fr) minmax(140px,1fr);
+ align-items:center;gap:12px;margin:8px auto;padding:9px;border-radius:12px;width:min(500px,96%);
+ box-sizing:border-box;background:#faebd1;border:2px solid #a78054;box-shadow:0 5px 20px #36231183;
+}
+.restaurant-workbench .restaurant-worktop button {
+ display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;
+ background:#cda774;border-color:#795633;touch-action:manipulation;
+}
+.restaurant-worktop img {display:block;width:min(160px,100%);height:85px;object-fit:contain;pointer-events:none;}
+.restaurant-technique {display:grid;gap:5px;align-items:start;}
+.restaurant-technique small {min-height:1.3em;color:#59432e;}
+.restaurant-heat {
+ position:relative;height:14px;margin:4px 0;border:1px solid #886849;border-radius:6px;
+ background:linear-gradient(90deg,#c48153 0 37%,#5d8650 37% 74%,#ad663e 74%);
+}
+.restaurant-heat i {position:absolute;top:-4px;bottom:-4px;width:5px;background:#fff8e4;box-shadow:0 0 2px #2e2418;}
+.restaurant-accounts {display:grid;grid-template-columns:minmax(0,1fr) auto;max-width:640px;gap:9px;}
+.restaurant-accounts dd {font-weight:750;text-align:right;}
+.restaurant-panel input[type=number] {width:4em;min-height:44px;}
+.restaurant-menu-grid section > img:not([src*="gold_coin"]) {width:100%;height:76px;object-fit:contain;}
+@media(max-width:580px) {
+ .restaurant-zones {gap:4px;padding:3px 4px;}
+ .restaurant-zones button,.restaurant-rail button {font-size:.78rem;}
+ .restaurant-rail {min-height:54px;padding:3px 4px;}
+ .restaurant-workbench {width:calc(100% - 10px);gap:5px;padding:5px;}
+ .restaurant-room .restaurant-marker {font-size:16px;}
 }

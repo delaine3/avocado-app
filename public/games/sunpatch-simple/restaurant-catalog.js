@@ -25,14 +25,14 @@ const MENU={
  carrotCake:meal("Carrot cake","dessert","pass",[input("bakery","carrotCake")],250,1200),
  strawberryShortcake:meal("Strawberry shortcake","dessert","pass",[input("bakery","strawberryShortcake")],335,1200),
  blueberryPie:meal("Blueberry pie","dessert","pass",[input("bakery","blueberryPie")],380,1200),
- kiwiCheesecake:meal("Kiwi cheesecake","dessert","pass",[input("bakery","cornCustard")],390,1200),
- chocolateBrownie:meal("Dark chocolate brownies","dessert","pass",[input("bakery","pineappleTart")],690,1200),
+ kiwiCheesecake:meal("Kiwi cheesecake","dessert","prep",[input("crop","kiwi",2),input("ingredient","cream"),input("ingredient","sugar"),input("ingredient","flour")],390,4500),
+ chocolateBrownie:meal("Dark chocolate brownies","dessert","oven",[input("ingredient","chocolate",2),input("ingredient","flour"),input("ingredient","sugar"),input("ingredient","eggs")],690,5900),
  cornbread:meal("Buttermilk cornbread","side","pass",[input("bakery","cornbread")],420,1200),
  carrotJuice:meal("Carrot juice","drink","beverage",[input("juice","carrotJuice")],42,1000),
  peachJuice:meal("Peach juice","drink","beverage",[input("juice","peachJuice")],145,1000,"summer"),
  orchardJuice:meal("Orchard blend","drink","beverage",[input("juice","orchardBlend")],175,1000,"autumn"),
  caramelCustard:meal("Crème caramel","dessert","prep",[input("ingredient","caramel"),input("ingredient","cream"),input("ingredient","eggs")],345,4300,"winter"),
- orangeJuice:meal("Orange juice","drink","prep",[input("juice","orangeJuice")],152,1100,"summer"),
+ orangeJuice:meal("Orange juice","drink","beverage",[input("juice","orangeJuice")],152,1100,"summer"),
  mushroomRisotto:meal("Creamy mushroom risotto","main","stove",[input("supplier","mushrooms"),input("supplier","rice"),input("ingredient","butter")],285,5200),
  berryJuice:meal("Berry blend","drink","beverage",[input("juice","berryBlend")],70,1000,"spring")
 };
@@ -57,6 +57,8 @@ const EQUIPMENT={
 };
 const role=(name,tasks,hirePrice,dailyWage)=>({name,tasks,hirePrice,dailyWage});
 const ROLES={
+ secondServer:role("Second server",["takeOrder","serve","collectPayment","clearTable","resetTable"],1800,160),
+ lineChef:role("Line chef",["prepare","cook","plate"],2600,240),
  server:role("Server",["takeOrder","serve","collectPayment","clearTable","resetTable"],1800,160),
  chef:role("Chef",["prepare","cook","plate"],2600,240),
  dishwasher:role("Dishwasher",["wash"],1000,100),
