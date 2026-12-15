@@ -31,6 +31,9 @@ const MENU={
  carrotJuice:meal("Carrot juice","drink","beverage",[input("juice","carrotJuice")],42,1000),
  peachJuice:meal("Peach juice","drink","beverage",[input("juice","peachJuice")],145,1000,"summer"),
  orchardJuice:meal("Orchard blend","drink","beverage",[input("juice","orchardBlend")],175,1000,"autumn"),
+ caramelCustard:meal("Crème caramel","dessert","prep",[input("ingredient","caramel"),input("ingredient","cream"),input("ingredient","eggs")],345,4300,"winter"),
+ orangeJuice:meal("Orange juice","drink","prep",[input("juice","orangeJuice")],152,1100,"summer"),
+ mushroomRisotto:meal("Creamy mushroom risotto","main","stove",[input("supplier","mushrooms"),input("supplier","rice"),input("ingredient","butter")],285,5200),
  berryJuice:meal("Berry blend","drink","beverage",[input("juice","berryBlend")],70,1000,"spring")
 };
 const EQUIPMENT={
@@ -54,7 +57,7 @@ const EQUIPMENT={
 };
 const role=(name,tasks,hirePrice,dailyWage)=>({name,tasks,hirePrice,dailyWage});
 const ROLES={
- server:role("Server",["takeOrder","serve","collectPayment"],1800,160),
+ server:role("Server",["takeOrder","serve","collectPayment","clearTable","resetTable"],1800,160),
  chef:role("Chef",["prepare","cook","plate"],2600,240),
  dishwasher:role("Dishwasher",["wash"],1000,100),
  busser:role("Busser",["clearTable","resetTable"],1200,115),
@@ -64,7 +67,7 @@ const ROLES={
  beverageAttendant:role("Beverage attendant",["prepareDrink"],1600,145),
  cashier:role("Cashier",["collectPayment"],1300,120),
  cleaner:role("Cleaner",["cleanFloor"],1000,100),
- manager:role("Restaurant manager",["coordinate"],5200,380)
+ manager:role("Restaurant manager",["coordinate","seat","clearTable","resetTable"],5200,380)
 };
 // Included in construction price. The simulation instantiates unique IDs.
 const STARTER={price:8500,equipment:{table2:2,stove:1,prep:1,pass:1,sink:1,fridge:1,plateRack:1},menu:["carrotSoup","scrambledEggs","butteredCorn"]};
@@ -75,7 +78,8 @@ const ROOMS={
  privateDining:{name:"Private dining room",price:28000,prerequisites:["diningAnnex"]},
  secondKitchen:{name:"Second kitchen",price:36000,prerequisites:["kitchenAnnex"]}
 };
-const catalog=deepFreeze({SEASONS,MENU,EQUIPMENT,ROLES,STARTER,ROOMS});
+const SUPPLIERS={mushrooms:{name:"Mushrooms",price:34},rice:{name:"Rice",price:22}};
+const catalog=deepFreeze({SUPPLIERS,SEASONS,MENU,EQUIPMENT,ROLES,STARTER,ROOMS});
 if(typeof module==="object"&&module.exports)module.exports=catalog;
 else root.SunpatchRestaurantCatalog=catalog;
 })(typeof globalThis!=="undefined"?globalThis:this);

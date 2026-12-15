@@ -3,28 +3,20 @@
 "use strict";
 const rules=root.SunpatchSimple,restaurant=root.SunpatchRestaurant,simulation=rules.restaurant;
 const {catalog}=restaurant;
+const artwork="/games/sunpatch-simple/sprites/restaurant/";
 const assets={
- room:{url:null,kind:"floor"},
- exterior:{url:null,kind:"building"},
- table2:{url:null,kind:"table",label:"Table"},
- fridge:{url:null,kind:"fridge",label:"Fridge"},
- prep:{url:null,kind:"counter",label:"Prep"},
- stove:{url:null,kind:"stove",label:"Stove"},
- sink:{url:null,kind:"sink",label:"Sink"},
- plateRack:{url:null,kind:"rack",label:"Plates"},
- pass:{url:null,kind:"counter",label:"Pass"},
- chair:{url:null,kind:"chair"},
- player:{url:null,kind:"person",label:"You"},
- server:{url:null,kind:"person",label:"Server"},
- chef:{url:null,kind:"person",label:"Chef"},
- dishwasher:{url:null,kind:"person",label:"Dishwasher"},
- guest:{url:null,kind:"person",label:"Guest"},
- food:{url:null,kind:"dish",label:"Meals"},
- plates:{url:null,kind:"dish",label:"Dishes"}
+ table2:["table","Table",11],fridge:["fridge","Refrigerator",6],prep:["prep","Preparation counter",13],
+ stove:["stove","Stove",12],sink:["sink","Sink",12],plateRack:["rack","Dish rack",8],
+ pass:["pass","Serving pass",15],oven:["oven","Restaurant oven",8]
 };
-const labels={arriving:"Arriving",waiting:"Waiting to be seated",walking:"Walking to table",seated:"Ready to order",
- ordered:"Awaiting meals",cooked:"Ready to plate",ready:"Meals at the pass",eating:"Eating",payment:"Ready to pay",
- departing:"Leaving",dirty:"Needs clearing",cleared:"Dishes at sink",washed:"Ready to reset"};
+const crew={player:"guest-7",server:"server",chef:"chef",dishwasher:"dishwasher",host:"guest-3",manager:"manager"};
+const visitorArt=["guest-1","guest-5","guest-6","guest-8","guest-9"];
+const menuArt={kiwiCheesecake:"kiwiCheesecake",chocolateBrownie:"chocolateBrownie",caramelCustard:"caramelCustard",
+ orangeJuice:"orangeJuice",creamPasta:"creamPasta",carrotSoup:"carrotSoup",scrambledEggs:"scrambledEggs",butteredCorn:"butteredCorn",
+ berryJuice:"berryJuice",roastCarrots:"butteredCorn",mushroomRisotto:"mushroomRisotto"};
+const labels={waiting:"Welcome",welcomed:"Seat",seated:"Take order",ordered:"Prepare",prepared:"Cook",cooked:"Plate",ready:"Serve",
+ payment:"Collect bill",dirty:"Clear",cleared:"Wash",washed:"Reset"};
+const fixtureActivity={prepare:"prep-food",cook:"simmer",plate:"clean-dish",wash:"wash"};
 const safe=value=>String(value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[ch]);
 const cash=value=>value.toLocaleString()+" gold";
 const element=(tag,className,parent)=>{
@@ -38,36 +30,37 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   <button type="button" data-exit data-dialog-exit aria-label="Back to farm" autofocus>Back</button>
   <h2 id="restaurant-title">Sunpatch Restaurant</h2>
   <time data-clock></time>
-  <button type="button" data-staff>Staff</button>
+  <button type="button" data-staff>Staff</button><button type="button" data-menu>Menu &amp; upgrades</button>
  </div></header>
  <div class="restaurant-layout" hidden>
   <div class="restaurant-room" role="group" aria-label="Dining room. Tap the floor to walk."></div>
-  <aside class="restaurant-orders" aria-label="Restaurant tasks">
-   <div class="restaurant-stats"></div><div class="restaurant-tasks"></div>
-  </aside>
  </div>
  <div class="restaurant-panel"></div>
- <p class="restaurant-message" role="status"></p>`;
+ <footer class="restaurant-footer"><p class="restaurant-message" role="status"></p><span class="restaurant-stats"></span></footer>`;
  const $=selector=>dialog.querySelector(selector);
  const board=$(".restaurant-room"),panel=$(".restaurant-panel"),layout=$(".restaurant-layout");
- const tasks=$(".restaurant-tasks"),stats=$(".restaurant-stats"),status=$(".restaurant-message");
- const scenery=new Map(),guests=new Map(),staffNodes=new Map();
- let map,loading,view="",previousState,taskKey="",staffKey="",lastGameClock=-1,lastPanelClock=-1;
+ const stats=$(".restaurant-stats"),status=$(".restaurant-message");
+ const scenery=new Map(),guests=new Map(),staffNodes=new Map(),markers=new Map();
+ const portrait=root.matchMedia("(orientation: portrait)");
+ portrait.addEventListener("change",()=>{if(map){map=null;render();}});
+ let map,definition,seasonal,loading,loadFailed=false,managerCheck=-Infinity,managerState,managerOnDuty=false,view="",previousState,taskKey="",staffKey="",lastGameClock=-1,lastPanelClock=-1;
  function load(){
+  loadFailed=false;
   return loading??=fetch("/games/sunpatch-simple/restaurant-starter-layout.json").then(response=>{
    if(!response.ok)throw new Error("Restaurant floor plan could not load.");
    return response.json();
-  }).then(definition=>{
-   map=restaurant.geometry(definition);
-   drawFixtures();
+  }).then(data=>{
+   definition=data;
+   syncMap(getFarm());
   }).catch(error=>{
-   loading=null;
+   loading=null;loadFailed=true;
    if(dialog.open){status.textContent=error.message;panel.innerHTML='<button type="button" data-retry>Retry</button>';}
   });
  }
  function project([x,y]){
   const depth=y/(map.layout.height-1);
-  return [50+(x-(map.layout.width-1)/2)*(5.05+depth*.75),8+depth*83];
+  const [inset,range]=portrait.matches?[37,55]:[42,51];
+  return [50+(x-(map.layout.width-1)/2)*(3.8+depth*1.9),inset+depth*range];
  }
  function position(node,point){
   if(!point||node.dataset.cell===point.join(","))return;
@@ -76,111 +69,142 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   node.dataset.cell=point.join(",");
   node.style.zIndex=String(1+Math.round(point[1]*10));
  }
- function decorate(node,asset){
-  node.dataset.asset=asset.kind;
-  if(asset.url){const image=element("img","restaurant-sprite",node);image.src=asset.url;image.alt="";}
+ function sprite(node,file,className="restaurant-sprite"){
+  const image=element("img",className,node);
+  image.alt="";image.draggable=false;
+  image.src=artwork+file+".webp";
+  return image;
  }
- function drawFixtures(){
+ function changeSprite(image,file){
+  if(image.dataset.file===file)return;
+  image.dataset.file=file;image.hidden=!file;
+  if(file)image.src=artwork+file+".webp";
+ }
+ function overlay(file,x,y,width,depth){
+  const node=element("span","restaurant-decor",board);
+  node.style.cssText=`left:${x}%;top:${y}%;width:${width}%;z-index:${depth}`;
+  return sprite(node,file);
+ }
+ function syncMap(farm){
+  if(!definition)return;
+  const next=simulation.activeMap(farm,definition);
+  if(next===map)return;
+  map=next;taskKey="";
+  for(const collection of [scenery,guests,staffNodes,markers])collection.clear();
+  board.replaceChildren();
+  overlay("host-stand",18,88,7,118);
+  overlay("bench",87,69,13,57);
+  overlay("chalkboard",87,54,6,20);
+  seasonal=overlay("spring",49,32,9,1);
   for(const fixture of Object.values(map.fixtures)){
-   const asset=assets[fixture.catalogId],button=element("button","restaurant-fixture",board);
+   const [file,label,scale]=assets[fixture.catalogId];
+   const button=element("button","restaurant-fixture",board),table=fixture.id.startsWith("table");
    button.type="button";button.dataset.fixture=fixture.id;
-   const table=fixture.id.startsWith("table"),text=asset.label+(table?" "+fixture.id.slice(-1):"");
-   button.textContent=text;button.setAttribute("aria-label",text);
-   button.style.setProperty("--footprint",fixture.w);
-   decorate(button,asset);position(button,[fixture.x+(fixture.w-1)/2,fixture.y+fixture.h-.35]);
+   button.setAttribute("aria-label",label+(table?" "+fixture.id.slice(-1):""));
+   button.style.setProperty("--sprite-width",scale+"%");
+   sprite(button,file);
+   const dish=element("img","restaurant-surface",button);dish.alt="";dish.hidden=true;dish.draggable=false;
+   const fx=element("img","restaurant-effect",button);fx.alt="";fx.hidden=true;fx.draggable=false;
+   position(button,[fixture.x+(fixture.w-1)/2,fixture.y+(table?.75:fixture.h-.27)]);
    scenery.set(fixture.id,button);
-   if(["table2","pass","sink","plateRack"].includes(fixture.catalogId)){
-    const dishes=element("span","restaurant-dishes",button);
-    dishes.setAttribute("aria-hidden","true");
-    decorate(dishes,assets.plates);
-   }
-   for(const seat of fixture.seats||[]){
-    const mark=element("span","restaurant-chair",board);
-    mark.setAttribute("aria-hidden","true");decorate(mark,assets.chair);position(mark,seat);
+   if(table)overlay("rug",project([fixture.x+.5,fixture.y+.6])[0],project([fixture.x+.5,fixture.y+.6])[1]+.6,13,0);
+   for(const [index,seat] of (fixture.seats||[]).entries()){
+    const chair=element("span","restaurant-chair",board);
+    sprite(chair,"chair");chair.dataset.facing=index?"left":"right";position(chair,[seat[0],seat[1]+.12]);
    }
   }
-  const entrance=element("span","restaurant-entrance",board);
-  entrance.textContent="Entrance";position(entrance,map.layout.entrance);
  }
- function drawPerson(nodes,id,actor,role,title,state){
+ function drawPerson(nodes,id,actor,role,file,state){
   let node=nodes.get(id);
   if(!node){
-   node=element("span","restaurant-person",board);
+   node=element("span","restaurant-person",board);nodes.set(id,node);
    node.setAttribute("aria-hidden","true");node.dataset.role=role;
-   decorate(node,assets[role]);nodes.set(id,node);
-   element("span","restaurant-person-name",node);
+   sprite(node,file);const dish=element("img","restaurant-carried",node);dish.alt="";dish.hidden=true;
+   if(role==="player"){const badge=element("span","restaurant-person-name",node);badge.textContent="You";}
   }
-  const label=node.querySelector(".restaurant-person-name");
-  if(label.textContent!==title)label.textContent=title;
+  node.dataset.walking=String(Boolean(node.dataset.cell&&node.dataset.cell!==actor.pos.join(",")));
   position(node,actor.pos);
   node.dataset.facing=actor.facing;node.dataset.activity=state;
+  const person=node.firstElementChild;
+  changeSprite(person,role==="server"&&state==="carrying"?"carry":file);
  }
- function drawPeople(farm){
-  const state=farm.restaurant,seen=new Set();
+ function drawPeople(farm,tasks){
+  const state=farm.restaurant,seen=new Set(),busy=new Map();
+  for(const claim of Object.values(state.claims)){
+   const task=tasks.find(entry=>entry.id===claim.party+":"+claim.action);
+   if(task?.station&&claim.state==="working")busy.set(task.station,claim.action);
+  }
   for(const party of state.parties)if(!["dirty","cleared","washed"].includes(party.phase)){
    party.guests.forEach((guest,i)=>{
-    const id=party.id+":"+i;
-    seen.add(id);drawPerson(guests,id,guest,"guest","",party.phase);
+    const id=party.id+":"+i,art=visitorArt[(party.id*2+i)%visitorArt.length];
+    seen.add(id);drawPerson(guests,id,guest,"guest",art,party.phase);
    });
   }
   for(const [id,node] of guests)if(!seen.has(id)){node.remove();guests.delete(id);}
   for(const [id,actor] of Object.entries(state.actors)){
    const active=id==="player"||simulation.staffStatus(farm,id)==="working";
-   if(!active){staffNodes.get(id)?.remove();staffNodes.delete(id);continue;}
-   const claim=state.claims[id];
-   drawPerson(staffNodes,id,actor,id,assets[id].label,claim?.carrying?"carrying":claim?.state||"idle");
+   if(!active)continue;
+   const claim=state.claims[id],party=claim&&state.parties.find(entry=>entry.id===claim.party);
+   drawPerson(staffNodes,id,actor,id,crew[id],claim?.carrying?"carrying":claim?.state||"idle");
+   changeSprite(staffNodes.get(id).querySelector(".restaurant-carried"),claim?.carrying&&id!=="server"?menuArt[party.recipe]:"");
   }
-  for(const [id,node] of staffNodes)if(!state.actors[id]){node.remove();staffNodes.delete(id);}
-  scenery.get("pass-1").dataset.dishes=state.parties.some(party=>party.phase==="ready"&&
-   !Object.values(state.claims).some(claim=>claim.party===party.id&&claim.carrying))?"meal":"";
-  scenery.get("sink-1").dataset.dishes=state.parties.some(party=>party.phase==="cleared")?"dirty":"";
-  scenery.get("rack-1").dataset.dishes=state.plates.some(plate=>plate.state==="clean")?"clean":"";
-  for(const fixture of map.tables){
-   const party=state.parties.find(entry=>entry.table===fixture.id);
-   const node=scenery.get(fixture.id);
-   node.dataset.state=party?.phase||"clean";
-   node.dataset.dishes=party?.phase==="eating"?"meal":["payment","dirty","departing"].includes(party?.phase)?"dirty":"";
-   const sign=party?labels[party.phase]:"Clean";
-   node.title=sign;
-   node.setAttribute("aria-label","Table "+fixture.id.slice(-1)+" · "+sign);
+  for(const [id,node] of staffNodes)if(id!=="player"&&simulation.staffStatus(farm,id)!=="working"){node.remove();staffNodes.delete(id);}
+  const pass=state.parties.find(party=>party.phase==="ready"&&!Object.values(state.claims).some(claim=>claim.party===party.id&&claim.carrying));
+  for(const [id,node] of scenery){
+   const party=state.parties.find(entry=>entry.table===id);
+   const action=busy.get(id);
+   const file=fixtureActivity[action]||
+    (id==="pass-1"&&pass?menuArt[pass.recipe]:id==="sink-1"&&state.parties.some(entry=>entry.phase==="cleared")?"dirty-dish":
+     party?.phase==="eating"?menuArt[party.recipe]:["payment","dirty","departing"].includes(party?.phase)?"dirty-dish":"");
+   changeSprite(node.querySelector(".restaurant-surface"),file);
+   changeSprite(node.querySelector(".restaurant-effect"),action==="cook"?(id==="stove-1"?"flame":"steam"):action==="wash"?"wash":"");
   }
+  changeSprite(seasonal,simulation.seasonalTheme(farm));
  }
- function drawTasks(farm){
-  const state=farm.restaurant,options=simulation.taskOptions(farm,map);
-  const inProgress=state.claims.player,minutes=Math.ceil((inProgress?.remaining||0)/1000);
-  const open=rules.operations.opening(farm,"restaurant").open;
-  const stat=`${state.plates.filter(plate=>plate.state==="clean").length} clean plates · ${state.served} guests served`;
+ function drawTasks(farm,tasks){
+  const state=farm.restaurant,player=state.claims.player,seconds=Math.ceil((player?.remaining||0)/1000);
+  const stat=`${state.plates.filter(plate=>plate.state==="clean").length} clean plates · ${state.served} served`;
   if(stats.textContent!==stat)stats.textContent=stat;
-  const signature=JSON.stringify([options,state.parties.map(({id,phase,recipe})=>[id,phase,recipe]),inProgress?.action,minutes,open]);
+  const stations=new Set();
+  const rows=tasks.filter(task=>{
+   if(["In progress","Station in use","Waiting for a clean table"].includes(task.blocker))return false;
+   if(!task.station)return true;
+   if(stations.has(task.station))return false;
+   stations.add(task.station);return true;
+  });
+  const open=rules.operations.opening(farm,"restaurant").open;
+  const signature=JSON.stringify([rows,player?.action,seconds,view,open,state.parties.length]);
   if(signature===taskKey)return;
   taskKey=signature;
-  // Keep the same action node and focus when its task is still current.
-  const descriptions=state.parties.map(party=>{
-   const task=options.find(entry=>entry.party===party.id);
-   const name=party.table?"Table "+party.table.slice(-1):"Party of "+party.size;
-   return {id:String(party.id),name,detail:catalog.MENU[party.recipe].name+" · "+labels[party.phase],task};
-  });
-  for(const item of descriptions){
-   let row=Array.from(tasks.children).find(node=>node.dataset.party===item.id);
-   if(!row){
-    row=element("section","restaurant-ticket",tasks);row.dataset.party=item.id;
-    row.innerHTML='<strong></strong><small></small><button type="button" data-task></button><small data-blocker></small><button type="button" data-dismiss hidden>Dismiss party</button>';
+  const lanes=new Map(),active=new Set();
+  for(const task of rows){
+   const party=state.parties.find(entry=>entry.id===task.party);
+   let marker=markers.get(task.party);
+   if(!marker){
+    marker=element("div","restaurant-marker",board);markers.set(task.party,marker);marker.dataset.party=task.party;
+    marker.innerHTML='<button type="button" data-task><img alt="" hidden><span></span></button><button type="button" data-dismiss hidden>Dismiss</button>';
    }
-   row.querySelector("strong").textContent=item.name;row.querySelector("small").textContent=item.detail;
-   const button=row.querySelector("button");button.hidden=!item.task;
-   if(item.task){
-    button.dataset.task=item.task.id;button.textContent=item.task.label;
-    button.disabled=Boolean(item.task.blocker||inProgress);
-   }
-   row.querySelector("[data-blocker]").textContent=item.task?.blocker||"";
-   const dismiss=row.querySelector("[data-dismiss]");
-   dismiss.dataset.dismiss=item.id;
-   dismiss.hidden=item.task?.action!=="takeOrder"||!item.task.blocker||item.task.blocker==="In progress";
+   active.add(task.party);
+   const button=marker.firstElementChild;
+   button.dataset.task=task.id;
+   button.lastElementChild.textContent=task.blocker?"Shortage":labels[party.phase]+(task.supplierCost?" · "+task.supplierCost+"g":"");
+   changeSprite(button.firstElementChild,!task.blocker&&["takeOrder","serve"].includes(task.action)?menuArt[party.recipe]:"");
+   button.setAttribute("aria-label",task.label+" · "+catalog.MENU[party.recipe].name+(task.blocker?" · "+task.blocker:""));
+   button.title=task.blocker||catalog.MENU[party.recipe].name;
+   marker.toggleAttribute("data-shortage",Boolean(task.blocker));
+   const passTask=task.action==="plate"||task.action==="serve";
+   const point=passTask?[7.1,4.65]:task.station?[task.point[0]+.4,task.point[1]-.15]:
+    !party.table?[party.guests[0].pos[0]+(party.wait===0?.9:-1.5),party.guests[0].pos[1]]:[map.fixtures[party.table].x+.5,map.fixtures[party.table].y+.5];
+   const slot=point.join(","),line=lanes.get(slot)||0;
+   lanes.set(slot,line+1);
+   position(marker,[point[0],point[1]+line*.68]);
+   const dismiss=marker.lastElementChild;
+   dismiss.dataset.dismiss=task.party;dismiss.hidden=!task.blocker||!["takeOrder","prepare"].includes(task.action);
   }
-  for(const node of Array.from(tasks.children))if(!descriptions.some(item=>item.id===node.dataset.party))node.remove();
-  const hint=inProgress?restaurant.actions[inProgress.action].label+(minutes?` · ${minutes}s`:" · On the way"):
-   !open?"Closed to arrivals · Existing guests can finish.":!descriptions.length?"Waiting for guests at the entrance.":"";
-  status.textContent=hint;
+  for(const [id,node] of markers)if(!active.has(id)){node.remove();markers.delete(id);}
+  const hint=player?restaurant.actions[player.action].label+(seconds?` · ${seconds}s`:" · Walking"):
+   rows.find(row=>row.blocker)?.blocker||(!open?"Closed to new arrivals":!state.parties.length?"Waiting for guests":"");
+  if(status.textContent!==hint)status.textContent=hint;
  }
  function render(){
   if(!dialog.open)return;
@@ -189,7 +213,10 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   if($("[data-clock]").textContent!==clock)$("[data-clock]").textContent=clock;
   $("[data-staff]").hidden=!state.built;
   $("[data-staff]").textContent=view==="staff"?"Dining room":"Staff";
-  layout.hidden=!state.built||view==="staff"||!map;panel.hidden=!layout.hidden;
+  $("[data-menu]").textContent=view==="menu"?"Dining room":"Menu & upgrades";
+  $("[data-menu]").hidden=!state.built;
+  syncMap(farm);
+  layout.hidden=!state.built||Boolean(view)||!map;panel.hidden=!layout.hidden;
   if(!state.built){
    const price=catalog.STARTER.price,quote=rules.affordability(farm,price),signature=JSON.stringify(["build",quote.shortfall]);
    if(staffKey===signature)return;
@@ -203,22 +230,50 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const signature=JSON.stringify(restaurant.roles.map(role=>[state.staff[role].hired,simulation.staffStatus(farm,role),rules.operations.employeeName(farm,restaurant.key(role))]));
    if(staffKey===signature)return;
    staffKey=signature;
-   panel.innerHTML='<h3>Restaurant staff</h3><p>Day shift · 09:00–17:00. You seat guests, clear tables and reset them between parties.</p>'+
+   panel.innerHTML='<h3>Restaurant staff</h3><p>Day shift · 09:00–17:00</p>'+
     restaurant.roles.map(role=>{
      const spec=catalog.ROLES[role],id=restaurant.key(role),hired=state.staff[role].hired;
      const name=hired?rules.operations.employeeName(farm,id,spec.name):"Vacancy";
      const wage=rules.operations.payInfo(farm,id,spec.dailyWage).wage;
-     const assignment={server:"Orders, meal service and payments",chef:"Cooking and plating",dishwasher:"Washing dirty dishes"}[role];
+     const assignment={server:"Orders, meal service, bills and table resets",chef:"Preparation, cooking and plating",dishwasher:"Washes dirty dishes",host:"Welcomes and seats guests",manager:"Helps reception and tables. Keeps staffed service running while you’re away."}[role];
      return `<section class="restaurant-staff-row"><div><strong>${spec.name} · ${safe(name)}</strong>
       <small>${assignment} · ${cash(wage)} per day${hired?" · "+simulation.staffStatus(farm,role):""}</small></div>
-      <button type="button" data-people="${role}" data-view="${hired?"workforce":"recruitment"}">${hired?"Employee details":"Interview & hire"}</button></section>`;
+      <button type="button" data-people="${role}" data-view="${hired?"workforce":"recruitment"}">${hired?"Employee details":"Interview & hire"}</button>
+      <button type="button" data-people="${role}" data-view="coverage">Coverage</button></section>`;
     }).join("");
+   return;
+  }
+  if(view==="menu"){
+   const available=simulation.menuFor(farm),theme=state.theme;
+   const signature=JSON.stringify([state.upgrades,state.expandedMenu,state.suppliers,theme,available,
+    Object.values(restaurant.upgrades).map(spec=>rules.affordability(farm,spec.price).shortfall)]);
+   if(staffKey===signature)return;
+   staffKey=signature;
+   panel.innerHTML=`<h3>Dining room upgrades</h3><div class="restaurant-upgrades">${Object.entries(restaurant.upgrades).map(([id,spec])=>{
+    const quote=rules.affordability(farm,spec.price);
+    return `<section><strong>${spec.name}</strong><small>${spec.description}</small>${state.upgrades[id]?"Installed":
+     `<button type="button" data-upgrade="${id}" ${quote.ok?"":"disabled"}>Buy · ${cash(spec.price)}</button>${quote.shortfall?`<small>${cash(quote.shortfall)} short</small>`:""}`}</section>`;
+   }).join("")}</div>
+   <h3>Menu</h3><div class="restaurant-menu-controls">
+    ${state.upgrades.kitchen?`<button type="button" data-expanded aria-pressed="${state.expandedMenu}">${state.expandedMenu?"Expanded menu on":"Enable expanded menu"}</button>
+     <button type="button" data-supplier aria-pressed="${state.suppliers}">${state.suppliers?"Supplier orders on":"Allow supplier orders"}</button>
+     <small>Mushrooms 34 gold · Rice 22 gold per portion, charged when ingredients are prepared.</small>`:""}
+    <label>Decor <select data-theme>${["auto",...catalog.SEASONS,"festival"].map(id=>`<option value="${id}" ${theme===id?"selected":""}>${id==="auto"?"Seasonal":id==="festival"?"Sunflower Festival":id}</option>`).join("")}</select></label>
+   </div>
+   <div class="restaurant-menu-grid">${[...restaurant.menu,...(state.upgrades.kitchen?restaurant.expanded:[])].map(id=>{
+    const meal=catalog.MENU[id];
+    const quote=simulation.ingredients(farm,id,1);
+    const details=meal.inputs.map(({id,quantity})=>quantity+" "+(catalog.SUPPLIERS[id]?.name||rules.production.product(id)?.name||root.SunpatchBakery.RECIPES[id]?.name||id)).join(" · ");
+    return `<section><img src="${artwork+menuArt[id]}.webp" alt=""><strong>${safe(meal.name)}</strong><small>${safe(details)}</small>
+     <small>${available.includes(id)?cash(meal.price):meal.season?"Seasonal · "+meal.season:"Unavailable on the active menu"}${quote.missing.length&&available.includes(id)?" · Ingredients missing":""}</small></section>`;
+   }).join("")}</div>`;
    return;
   }
   if(!map){panel.textContent="Loading floor plan…";return;}
   simulation.prepare(farm,map);
   if(previousState!==state){taskKey="";previousState=state;}
-  drawPeople(farm);drawTasks(farm);
+  const options=simulation.taskOptions(farm,map);
+  drawPeople(farm,options);drawTasks(farm,options);
  }
  function open(next=""){
   resetInput();view=next;taskKey=staffKey="";status.textContent="";
@@ -235,9 +290,10 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const button=event.target.closest("button");
   if(button?.hasAttribute("data-exit")){dialog.close();return;}
   if(button?.hasAttribute("data-retry")){load().then(render);return;}
+  if(button?.hasAttribute("data-menu")){open(view==="menu"?"":"menu");return;}
   if(button?.hasAttribute("data-staff")){open(view==="staff"?"":"staff");return;}
   if(button?.dataset.people){
-   const {people,view}=button.dataset;dialog.close();onStaff(restaurant.key(people),view);return;
+   const {people,view}=button.dataset;dialog.close();onStaff(view==="coverage"?"restaurant":restaurant.key(people),view);return;
   }
   const farm=getFarm();
   if(button?.hasAttribute("data-build")){
@@ -245,6 +301,13 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    status.textContent=result.message;
    if(result.ok){onChange();open();}
    return;
+  }
+  if(button?.dataset.upgrade){
+   const result=simulation.upgrade(farm,button.dataset.upgrade);onChange();render();status.textContent=result.message;return;
+  }
+  if(button?.hasAttribute("data-expanded")||button?.hasAttribute("data-supplier")){
+   const flag=button.hasAttribute("data-expanded")?"expandedMenu":"suppliers";
+   farm.restaurant[flag]=!farm.restaurant[flag];onChange();render();return;
   }
   if(button?.dataset.dismiss){
    const result=simulation.dismissParty(farm,Number(button.dataset.dismiss));
@@ -264,23 +327,31 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   }
   if(map&&board.contains(event.target)){
    const rect=board.getBoundingClientRect();
-   const y=Math.round(((event.clientY-rect.top)/rect.height*100-8)*(map.layout.height-1)/83);
+   const [inset,range]=portrait.matches?[37,55]:[42,51];
+   const y=Math.round(((event.clientY-rect.top)/rect.height*100-inset)*(map.layout.height-1)/range);
    const depth=y/(map.layout.height-1);
-   const x=Math.round(((event.clientX-rect.left)/rect.width*100-50)/(5.05+depth*.75)+(map.layout.width-1)/2);
+   const x=Math.round(((event.clientX-rect.left)/rect.width*100-50)/(3.8+depth*1.9)+(map.layout.width-1)/2);
    if(simulation.move(farm,map,[x,y])){onSave();render();}
   }
  });
+ dialog.addEventListener("change",event=>{
+  if(event.target.matches("[data-theme]")){getFarm().restaurant.theme=event.target.value;onSave();}
+ });
  dialog.addEventListener("close",()=>{if(!dialog.open)onVisibility(false);onSave();resetInput();});
  function tick(ms){
-  if(!dialog.open)return;
   const farm=getFarm(),state=farm.restaurant;
-  if(!state.built||!map||view==="staff"){
-   if(farm.dayClock-lastPanelClock>=250||farm.dayClock<lastPanelClock){lastPanelClock=farm.dayClock;render();}
-   return;
+  const dining=dialog.open&&!view;
+  if(managerState!==state||farm.dayClock<managerCheck||farm.dayClock-managerCheck>=250){
+   managerState=state;managerCheck=farm.dayClock;
+   managerOnDuty=state.built&&simulation.staffStatus(farm,"manager")==="working";
   }
-  const changed=simulation.tick(farm,map,ms);
+  const manager=managerOnDuty;
+  if(!dining&&!manager){if(dialog.open&&farm.dayClock-lastPanelClock>=250){lastPanelClock=farm.dayClock;render();}return;}
+  if(!map){if(state.built&&!loading&&!loadFailed)load().then(render);return;}
+  syncMap(farm);
+  const changed=simulation.tick(farm,map,ms,!dining);
   if(changed)onSave();
-  if(changed||lastGameClock!==state.clock){lastGameClock=state.clock;render();}
+  if(dialog.open&&(changed||lastGameClock!==state.clock)){lastGameClock=state.clock;render();}
  }
  return {open,tick,isOpen:()=>dialog.open};
 }
