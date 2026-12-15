@@ -57,8 +57,11 @@ if(!window.Phaser||!rules?.neighborhood||!marketRules||!bakeryRules||!expansionS
 const FARM_WIDTH=rules.FIELDS.at(-1).offsetX+1400,FARM_HEIGHT=1440,H=1630,S=rules.PLOTS,STAGE=$("stage");
 const FARM_START={x:540,y:958};
 const RESTAURANT={
- x:736,y:404,approach:{x:733,y:432},
- hit:{left:637,right:836,top:286,bottom:409}
+ // Meadow immediately south of Clover Grove.
+ x:510,y:1545,approach:{x:510,y:1574},
+ hit:{left:411,right:610,top:1427,bottom:1550},
+ footprint:{left:418,right:602,top:1466,bottom:1550},
+ gate:{left:620,right:710}
 };
 const MARKET={
  x:1172,y:493,approach:{x:1088,y:550},alternate:{x:1118,y:556},
@@ -298,7 +301,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 const restaurantUI=window.SunpatchRestaurantUI.mount({
  getFarm:()=>state,resetInput,onSave:save,
  onVisibility(active){scene?.sys.setVisible(!active);},
- onChange(){save();renderHUD();},
+ onChange(){save();renderHUD();if(scene?.fieldPage===1)scene.fitCamera();},
  onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
 });
 $("restaurantBtn").addEventListener("click",()=>restaurantUI.open());
@@ -643,7 +646,7 @@ function renderHUD(){
 function updateHUD(){
  $("restaurantBtn").hidden=!state.restaurant.built;
  $("restaurantPlans").hidden=state.restaurant.built;
- scene?.restaurantBuilding?.setVisible(state.restaurant.built);
+ scene?.syncRestaurantGround();
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
  scene?.lightBuildings(windows);
@@ -1183,15 +1186,26 @@ class LittleFarm extends Phaser.Scene{
    [[526,936],[485,1045],[480,1203],[551,1316],[711,1329]],
    [[551,1316],[741,1319],[933,1318],[1089,1275]],
   ]);
-  const southFence=this.add.graphics().setDepth(-5980);
-  for(const y of [1359,1368]){
-   southFence.lineStyle(y===1359?8:6,y===1359?0xd9c89b:0xfff4cc);
-   southFence.lineBetween(413,y,1165,y);
-  }
-  for(let x=416;x<=1165;x+=65){
-   southFence.fillStyle(0xfff3ce);southFence.fillRoundedRect(x-7,1346,15,36,5);
-   southFence.fillStyle(0xe1c998);southFence.fillRoundedRect(x+4,1349,4,31,2);
-  }
+  const drawSouthFence=open=>{
+   const fence=this.add.graphics().setDepth(-5980);
+   for(const y of [1359,1368]){
+    fence.lineStyle(y===1359?8:6,y===1359?0xd9c89b:0xfff4cc);
+    if(open){
+     fence.lineBetween(413,y,RESTAURANT.gate.left,y);
+     fence.lineBetween(RESTAURANT.gate.right,y,1165,y);
+    }else fence.lineBetween(413,y,1165,y);
+   }
+   for(const x of [...Array.from({length:12},(_,i)=>416+i*65),...(open?[RESTAURANT.gate.left,RESTAURANT.gate.right]:[])]){
+    if(open&&x>RESTAURANT.gate.left-18&&x<RESTAURANT.gate.right+18&&x!==RESTAURANT.gate.left&&x!==RESTAURANT.gate.right)continue;
+    fence.fillStyle(0xfff3ce);fence.fillRoundedRect(x-7,1346,15,36,5);
+    fence.fillStyle(0xe1c998);fence.fillRoundedRect(x+4,1349,4,28,2);
+   }
+   return fence;
+  };
+  this.southFenceClosed=drawSouthFence(false);
+  this.southFenceOpen=drawSouthFence(true);
+  this.restaurantPath=this.add.graphics().setDepth(-6998);
+  paintPaths(this.restaurantPath,[[[665,1320],[665,1410],[665,1510],[650,1574],[510,1574]]]);
   const southGround=this.add.graphics().setDepth(-6900);
   for(let i=0;i<102;i++){
    const x=rand.integerInRange(55,1342),y=rand.integerInRange(980,1370);
@@ -1202,7 +1216,8 @@ class LittleFarm extends Phaser.Scene{
    }else southGround.fillEllipse(x,y,rand.integerInRange(3,10),3);
   }
   this.southTrees=[[117,1193,.8],[280,1086,.69],[339,1351,.93],[1177,1282,.61],[1299,1178,.84],[1311,1404,1]];
-  this.southTerrain=[meadow,southPath,southFence,southGround];
+  this.southTerrain=[meadow,southPath,southGround];
+  this.syncRestaurantGround();
   for(const [x,y,size] of this.southTrees){
    this.southTerrain.push(
     this.add.ellipse(x,y-4,122*size,30*size,0x507743,.22).setDepth(y-7),
@@ -1384,6 +1399,13 @@ class LittleFarm extends Phaser.Scene{
    }).setOrigin(.5).setDepth(pos.y+BED_FRONT+3)
   }));
  }
+ syncRestaurantGround(){
+  const south=rules.fieldOpened(state,1),built=state.restaurant.built;
+  this.southFenceClosed?.setVisible(south&&!built);
+  this.southFenceOpen?.setVisible(south&&built);
+  this.restaurantPath?.setVisible(south&&built);
+  this.restaurantBuilding?.setVisible(south&&built);
+ }
  drawBeds(){
   const now=Date.now();
   const [,southField,eastField,southeastField]=rules.FIELDS;
@@ -1391,6 +1413,7 @@ class LittleFarm extends Phaser.Scene{
   const east=state.unlocked>eastField.start;
   const southeast=state.unlocked>southeastField.start;
   for(const scenery of this.southTerrain)scenery.setVisible(south);
+  this.syncRestaurantGround();
   for(const scenery of this.eastTerrain)scenery.setVisible(east);
   for(const scenery of this.southeastTerrain)scenery.setVisible(southeast);
   for(const {field,scenery} of this.estateFields){
@@ -1566,7 +1589,8 @@ class LittleFarm extends Phaser.Scene{
   const left=(south?(narrow?383:155):northLeft)+field.offsetX;
   const right=(south?1313:1351)+field.offsetX;
   const top=south?906:this.fieldPage===expansionScene.livestockField?144:short?256:narrow?191:86;
-  const bottom=this.fieldPage===estateArt.confectionery.field?H-18:south?1390:short?967:1010;
+  const bottom=this.fieldPage===estateArt.confectionery.field?H-18:
+   this.fieldPage===1&&state.restaurant.built?H-18:south?1390:short?967:1010;
   const safeHeight=h-topInset-bottomInset;
   const zoom=Math.min((w-16)/(right-left),safeHeight/(bottom-top),1.5);
   const centerX=(left+right)/2,centerY=(top+bottom)/2;
@@ -1599,9 +1623,11 @@ class LittleFarm extends Phaser.Scene{
   if(state.neighborhood.open&&laneArt&&x>=laneArt.START)return this.neighborhood?.blocked(state,x,y)??true;
   const {field:shopField,x:shopX}=estateArt.confectionery;
   const shopGround=rules.fieldOpened(state,shopField)&&Math.abs(x-shopX)<=320;
-  if(x<35||x>frontier.offsetX+1365||y<90||y>(shopGround?H-28:south?FARM_HEIGHT-28:1052))return true;
+  const restaurantGround=state.restaurant.built&&south&&x>=365&&x<=760;
+  if(x<35||x>frontier.offsetX+1365||y<90||y>(shopGround||restaurantGround?H-28:south?FARM_HEIGHT-28:1052))return true;
   if(frontier.offsetX>0&&!frontier.offsetY&&x>=frontier.offsetX+100&&y>1032)return true;
-  if(state.restaurant.built&&x>644&&x<828&&y>325&&y<409)return true;
+  const footprint=RESTAURANT.footprint;
+  if(state.restaurant.built&&x>footprint.left&&x<footprint.right&&y>footprint.top&&y<footprint.bottom)return true;
   // Only the occupied footprint of decorative art blocks passage.
 
   if(x>1030&&x<1315&&y>405&&y<493)return true; // market counter
@@ -1620,7 +1646,8 @@ class LittleFarm extends Phaser.Scene{
    for(const [tx,ty,size] of this.southTrees){
     if(Math.hypot(x-tx,y-ty)<26*size)return true;
    }
-   if(x>407&&x<1173&&y>1350&&y<1378)return true; // south fence
+   if(x>407&&x<1173&&y>1350&&y<1378&&
+    (!state.restaurant.built||x<=RESTAURANT.gate.left||x>=RESTAURANT.gate.right))return true; // south fence
   }
   if(east){
    for(const [tx,ty,size] of this.eastTrees){
@@ -1711,7 +1738,7 @@ class LittleFarm extends Phaser.Scene{
    this.goToGround(x,y);return;
   }
   const door=RESTAURANT.hit;
-  if(state.restaurant.built&&x>=door.left&&x<=door.right&&y>=door.top&&y<=door.bottom){
+  if(state.restaurant.built&&rules.fieldOpened(state,1)&&x>=door.left&&x<=door.right&&y>=door.top&&y<=door.bottom){
    restaurantUI.open();return;
   }
   const juiceStation=this.juicery?.hit(state,x,y);

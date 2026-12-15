@@ -114,6 +114,9 @@ async function routeAssets(context) {
        return {x:box.x+camera.width/2+(RESTAURANT.x-camera.midPoint.x)*camera.zoom,
         y:box.y+camera.height/2+(RESTAURANT.y-36-camera.midPoint.y)*camera.zoom,
         blocked:scene.blocked(RESTAURANT.approach.x,RESTAURANT.approach.y),
+        gateBlocked:scene.blocked((RESTAURANT.gate.left+RESTAURANT.gate.right)/2,1360),
+        footprintBlocked:scene.blocked(RESTAURANT.x,RESTAURANT.y-30),
+        oldFootprintBlocked:scene.blocked(736,365),
         hero:[scene.heroX,scene.heroY],
         feedback:$("feedback").textContent};
       },
@@ -1722,8 +1725,12 @@ async function restaurantJourney(page,name,width,height){
  await tap(page.getByRole("button",{name:"Restaurant plans"}));
  await tap(button("Build restaurant · 8,500 gold"));
  await tap(button("Back to farm"));
+ await page.evaluate(()=>window.layoutAudit.field(1));
  const mapPoint=await page.evaluate(()=>window.layoutAudit.restaurantMapPoint());
  assert.equal(mapPoint.blocked,false,"Entrance is walkable");
+ assert.equal(mapPoint.gateBlocked,false,"Clover restaurant gate is walkable");
+ assert.equal(mapPoint.footprintBlocked,true,"Restaurant footprint blocks walking");
+ assert.equal(mapPoint.oldFootprintBlocked,false,"Old restaurant footprint removed");
  assert.ok(mapPoint.x>0&&mapPoint.x<width&&mapPoint.y>0&&mapPoint.y<height,JSON.stringify(mapPoint));
  await page.touchscreen.tap(mapPoint.x,mapPoint.y);
  await room.locator(".restaurant-room").waitFor({timeout:8000}).catch(async error=>{
