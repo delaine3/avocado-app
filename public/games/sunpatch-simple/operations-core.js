@@ -312,7 +312,8 @@ function create(rules){
   const facility=row&&key.startsWith("bakery:")&&bakeryVacancy(farm,key);
   const civic=row&&key.startsWith("civic:");
   const relief=row&&key.startsWith("relief:")&&rules.fieldOpened(farm,Number(key.slice(7)));
-  if(!row||row.worker.hired||!(row.status==="available"||facility||relief||civic))return [];
+  const planterVacancy=row&&key.startsWith("planter:")&&row.status!=="locked";
+   if(!row||row.worker.hired||!(row.status==="available"||planterVacancy||facility||relief||civic))return [];
   const site=department(key),bakery=root.SunpatchBakery;
   const skill=topics(farm,key)[0];
   const products=site==="bakery"&&key==="bakery:baker"?Object.keys(bakery.RECIPES).filter(id=>farm.bakery.licenses[id]):

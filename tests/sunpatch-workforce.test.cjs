@@ -57,6 +57,36 @@ test("opening and shift boundaries, infrastructure prerequisites, after-hours co
  assert.equal(market.status(farm),"working");
  assert.equal(market.payWorker(farm),false);
 });
+test("market distinguishes unstaffed extended hours from scheduled closure and reopens after cover",()=>{
+ let farm=estate();
+ assert.ok(market.hire(farm).ok);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ farm.dayClock=Math.ceil(DAY*(10*60+44)/1440);
+ const blocked=market.tradeAvailability(farm);
+ assert.equal(blocked.hours.shift.text,"19:44");
+ assert.equal(blocked.hours.open,true);
+ assert.equal(blocked.open,false);
+ assert.equal(blocked.code,"staffing");
+ assert.match(blocked.label,/No attendant on duty.*evening shift/);
+ assert.doesNotMatch(blocked.label,/opens at 09:00/);
+ farm.loaded=8;farm.loadedByCrop={corn:8};production.add(farm,"loaded","corn",{premium:8});
+ assert.equal(market.deposit(farm).count,8);
+ assert.equal(farm.production.holding.corn,8);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(market.tradeAvailability(farm).code,"staffing");
+ assert.ok(ops.hireCoverage(farm,"market",1).ok);
+ market.payWorker(farm);
+ assert.equal(market.tradeAvailability(farm).code,"open");
+ assert.equal(market.openForTrade(farm),true);
+ market.tick(farm,250);
+ assert.equal(farm.production.holding.corn,undefined);
+ assert.equal((farm.production.reserve.corn||0)+(farm.market.stock.corn||0),8);
+ farm.dayClock=overnight;
+ assert.equal(market.tradeAvailability(farm).code,"outside-hours");
+ assert.match(market.tradeAvailability(farm).label,/opens at 09:00/);
+ assert.ok(ops.upgradeHours(farm,"market").ok);
+ assert.equal(market.tradeAvailability(farm).code,"staffing");
+});
 test("after-hours delivery holds physical stock and grades, then releases it at the next open",()=>{
  let farm=estate();
  farm.dayClock=evening;

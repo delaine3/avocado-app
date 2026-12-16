@@ -83,18 +83,24 @@
 
   function renderPlanter(farm){
    const worker=rules.PLANTERS[field],job=farm.planters[field],status=rules.planterStatus(farm,field);
-   text("planterTitle",`${worker.name} · ${rules.FIELDS[field].shortName}`);
-   text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
-    status==="training"?"Training":status==="unpaid"?"Off shift":status==="working"?"On shift":"Choose crops after hiring.");
-   const wage=rules.operations.payInfo(farm,"planter:"+field,worker.dailyWage).currentWage;
-   const capacity=rules.planterCapacity(farm,field),quote=rules.planterSlotQuote(farm,field);
-   text("planterCosts",job.hired?`${coins(wage)} / day · ${draft.length} / ${capacity} crop slots selected · No crops pauses planting`:`${coins(worker.hirePrice+worker.dailyWage)} to hire · ${coins(wage)} / day`);
+   const ops=rules.operations,staffKey="planter:"+field,cover=ops.extraStaff(farm,staffKey);
+    const hire=rules.planterHireQuote(farm,field);
+    const name=job.hired?ops.employeeName(farm,staffKey,worker.name):"Planter vacancy";
+    text("planterTitle",`${name} · ${rules.FIELDS[field].shortName}`);
+    const shiftLabels={working:"On shift",training:"Training",unpaid:"Wages unpaid",offshift:"Off shift",leave:"On approved leave",rest:"Scheduled day off",commute:"Commuting",covering:"Covering another post",closed:"Closed"};
+    const shift=shiftLabels[status]||"Off shift";
+    text("planterShift",status==="locked"?`Available after opening ${worker.unlockAt} beds.`:
+     cover?`${job.hired?"Covered shift":"Permanent post vacant"} · ${ops.employeeName(farm,staffKey,"Temporary cover",true)}: ${shift}. ${!job.hired?"You can hire a permanent planter; prepaid cover is retained.":""}`:
+     job.hired?shift:"Permanent post vacant. Choose crops after hiring.");
+    const wage=job.hired?ops.payInfo(farm,staffKey,worker.dailyWage).currentWage:worker.dailyWage;
+    const capacity=rules.planterCapacity(farm,field),quote=rules.planterSlotQuote(farm,field);
+   text("planterCosts",job.hired?`${coins(wage)} / day · ${draft.length} / ${capacity} crop slots selected · No crops pauses planting`:`${coins(hire.cost)} upfront (includes first day’s wages) · ${coins(wage)} / day thereafter`);
    slotUpgrade.hidden=!job.hired||!quote;
    if(quote){slotUpgrade.textContent=`Unlock crop slot ${quote.next} · ${coins(quote.price)}`;slotUpgrade.disabled=!quote.ok;window.SunpatchPolish.explain(slotUpgrade,farm,quote.price,quote.blockers);}
    text("hirePlanterBtn",`Hire · ${coins(worker.hirePrice+worker.dailyWage)}`);
    $("hirePlanterBtn").hidden=job.hired;
-   $("hirePlanterBtn").disabled=!rules.canHirePlanter(farm,field);
-   window.SunpatchPolish.explain($("hirePlanterBtn"),farm,worker.hirePrice+worker.dailyWage,status==="locked"?[`Beds ${farm.unlocked} / ${worker.unlockAt}`]:[]);
+   $("hirePlanterBtn").disabled=!hire.ok;
+   window.SunpatchPolish.explain($("hirePlanterBtn"),farm,hire.cost,hire.blockers);
    $("planterCrops").hidden=!job.hired;
    $("assignPlanterBtn").hidden=!job.hired;
    $("dismissPlanterBtn").hidden=!job.hired;
