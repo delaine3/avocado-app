@@ -2,6 +2,10 @@
 const assert=require("node:assert/strict");
 const {chromium,webkit}=require("playwright");
 const {estate}=require("./sunpatch-layout.cjs");
+const rules=require("../../public/games/sunpatch-simple/core.js");
+const restaurant=process.env.SUNPATCH_RESTAURANT_ROOMS==="1";
+const {mkdir}=require("node:fs/promises");
+const {join}=require("node:path");
 const url=process.env.SUNPATCH_SHELL_URL;
 if(!url)throw Error("Set SUNPATCH_SHELL_URL to the local fixture page.");
 const account="00000000-0000-4000-8000-000000000042";
@@ -12,8 +16,14 @@ const engine=browserName==="webkit"?webkit:chromium;
   executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]
  }:{});
  try{
-  const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,acceptDownloads:true,reducedMotion:"reduce"});
-  let record={save_data:JSON.stringify(estate()),revision:2,updated_at:"2026-10-10T10:00:00Z",
+  const page=await browser.newPage({viewport:restaurant?{width:810,height:1080}:{width:844,height:390},hasTouch:true,acceptDownloads:true,reducedMotion:"reduce"});
+  const farm=estate();
+  if(restaurant){
+   assert.ok(rules.restaurant.build(farm).ok);
+   assert.ok(rules.restaurant.upgrade(farm,"kitchen").ok);
+   farm.operations.workforce.daily.briefed=rules.dayNumber(farm.dayClock);
+  }
+  let record={save_data:JSON.stringify(farm),revision:2,updated_at:"2026-10-10T10:00:00Z",
    schema_version:21,generation:0,last_operation:null,has_backup:true};
   await page.route("http://supabase.test/**",async route=>{
    const request=route.request(),path=new URL(request.url()).pathname;
@@ -22,7 +32,7 @@ const engine=browserName==="webkit"?webkit:chromium;
    if(path.endsWith("/read_sunpatch_v2"))return route.fulfill({json:[record],headers});
    if(path.endsWith("/commit_sunpatch")){
     const data=request.postDataJSON();
-    record={...record,save_data:data.p_save_data??record.save_data,revision:record.revision+1,last_operation:data.p_operation};
+    record={...record,save_data:data.p_data??record.save_data,revision:record.revision+1,last_operation:data.p_operation};
     return route.fulfill({json:[record],headers});
    }
    return route.fulfill({status:404,headers});
@@ -34,6 +44,44 @@ const engine=browserName==="webkit"?webkit:chromium;
   await game.locator("#loading").waitFor({state:"hidden",timeout:30000});
   assert.equal(await game.locator("#fatal").isVisible(),false);
   assert.equal(await page.getByText("Download browser progress").count(),0);
+  if(restaurant){
+   const frames=page.locator(".sunpatch-game-frame");
+   const room=game.locator(".restaurant-dialog");
+   const toggle=page.getByRole("button",{name:"Enter full screen"});
+   const shots=process.env.SUNPATCH_SCREENSHOTS;
+   const open=async()=>{
+    const button=game.locator("#restaurantBtn");
+    await button.waitFor();
+    const notice=game.locator(".business-notice[open] .sunpatch-dialog-bar button").first();
+    if(await notice.isVisible())await notice.tap();
+    await button.tap();
+    await room.locator(".restaurant-viewport > .restaurant-room [data-fixture='table-1']").waitFor();
+   };
+   const inspect=async()=>{
+    const rect=await room.evaluate(dialog=>{
+     const {left,right,top,bottom}=dialog.getBoundingClientRect();
+     return {left,right,top,bottom,width:innerWidth,height:innerHeight};
+    });
+    assert.ok(rect.left>=-1&&rect.right<=rect.width+1&&rect.top>=-1&&rect.bottom<=rect.height+1,JSON.stringify(rect));
+   };
+   if(shots)await mkdir(shots,{recursive:true});
+   const screenshot=label=>shots&&page.screenshot({path:join(shots,browserName+"-shell-"+label+".png")});
+   await open();
+   await inspect();
+   await screenshot("dining-portrait");
+   const embedded=await frames.boundingBox();
+   await toggle.tap();
+   assert.equal(await page.locator(".sunpatch-shell").getAttribute("data-immersive"),"true");
+   assert.ok((await frames.boundingBox()).height>=embedded.height);
+   await page.setViewportSize({width:1080,height:810});
+   await room.locator('.restaurant-zones [data-zone="kitchen"]').tap();
+   await room.locator('.restaurant-kitchen-room [data-fixture="oven-1"]').waitFor();
+   await inspect();
+   await screenshot("kitchen-landscape");
+   assert.equal(await page.getByText("Save needs attention",{exact:true}).count(),0);
+   console.log(browserName,"restaurant in the real AvoLog shell passed embedded portrait and immersive landscape with mocked account RPCs");
+   return;
+  }
   const frameBefore=await page.locator(".sunpatch-game-frame").boundingBox();
   assert.ok(frameBefore.height>150&&frameBefore.y+frameBefore.height<=392,JSON.stringify(frameBefore));
   const openKitchen=async()=>{

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "description": "Restaurant floor. Cells are shared by collision, action routing and the canonical world projection.",
-  "width": 16,
+  "description": "Restaurant floor. The kitchen and dining room share a wall and meet at the serving pass and service doors.",
+  "width": 20,
   "height": 12,
   "entrance": [
     7,
@@ -161,6 +161,12 @@
     "y": 462,
     "dx": 72,
     "dy": 43
+  },
+  "rooms": {
+    "diningStart": 5,
+    "partition": 4,
+    "serviceDoors": [3, 10],
+    "stockroom": { "wall": 16, "depth": 4, "door": 2, "entry": [17, 2], "shelf": [18, 0] }
   },
   "obstacles": [
     {

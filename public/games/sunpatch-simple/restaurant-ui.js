@@ -19,10 +19,14 @@ const ingredientArt={carrotSoup:"chop-carrot",roastCarrots:"chop-carrot",scrambl
 const kitchenArt={chop:"chop-carrot",add:"egg-skillet",mix:"mix-batter",stir:"cook-pot",finish:"cook-pot",plate:"clean-dish",garnish:"garnish-board",pour:"juice-garnish",chill:"kiwiCheesecake"};
 const kitchenLabels={chop:"Chop",add:"Add to bowl",mix:"Fold together",stir:"Stir",finish:"Take off heat",plate:"Place on plate",garnish:"Add garnish",pour:"Pour into glass",chill:"Chill the cheesecake"};
 const cookingActions=new Set(["prepare","cook","plate"]);
-// A dedicated dining projection. The shared simulation grid still handles all
-// pathfinding; only the visible front room is mapped onto the dining artwork.
-const diningWorld={width:1555,height:1011,x:234,y:100,dx:72,dy:75};
-const diningCell=point=>Array.isArray(point)&&point[1]>=5;
+// Both projections use the same footprint measurements. Their origins put the
+// corresponding side of the partition within the visible portion of the room.
+const roomWorld={
+ dining:{width:1555,height:1011,x:234,y:100,dx:72,dy:75},
+ kitchen:{width:1555,height:1011,x:234,y:540,dx:72,dy:100}
+};
+const diningWorld=roomWorld.dining;
+const stockWorld={x:12,y:56,dx:22,dy:12};
 const diningFixture=fixture=>fixture.id==="pass-1"||catalog.EQUIPMENT[fixture.catalogId]?.kind==="table";
 const cornSteps={
  husk:["Peel the husks","Swipe down across the cob, or tap it to peel."],
@@ -82,7 +86,10 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    <div class="restaurant-room" role="group" aria-label="Restaurant floor. Tap to walk."></div>
    <section class="restaurant-kitchen" aria-label="Kitchen orders" hidden>
     <div class="restaurant-kitchen-orders"></div>
-    <div class="restaurant-kitchen-idle"><div class="restaurant-kitchen-fixtures" aria-label="Installed kitchen equipment"></div><p></p></div>
+    <div class="restaurant-kitchen-idle">
+     <div class="restaurant-room restaurant-kitchen-room" role="group" aria-label="Kitchen floor. Tap to walk."></div>
+     <p></p>
+    </div>
    </section>
    <section class="restaurant-workbench" aria-label="Manual cooking station" hidden>
     <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><div class="restaurant-corn-scene" hidden></div><span></span></button><button type="button" class="restaurant-corn-tool" data-corn-tool hidden></button></div>
@@ -97,11 +104,17 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  <div class="restaurant-panel"></div>
  <footer class="restaurant-footer"><p class="restaurant-message" role="status"></p><span class="restaurant-stats"></span></footer>`;
  const $=selector=>dialog.querySelector(selector);
- const board=$(".restaurant-room"),panel=$(".restaurant-panel"),layout=$(".restaurant-layout");
+ const board=$(".restaurant-room"),kitchenBoard=$(".restaurant-kitchen-room"),panel=$(".restaurant-panel"),layout=$(".restaurant-layout");
  const viewport=$(".restaurant-viewport"),rail=$(".restaurant-rail"),workbench=$(".restaurant-workbench");
+ const stockStage=document.createElement("div");
+ stockStage.className="restaurant-stockroom-shelves";
+ const stockBoard=element("div","restaurant-stockroom-floor",stockStage);
+ stockStage.setAttribute("aria-label","Stockroom floor");
+
  const stats=$(".restaurant-stats"),status=$(".restaurant-message");
- let zone="dining",camera={scale:1,x:0,y:0},stroke,suppressTap=false;
- const bounds=new ResizeObserver(fitCamera);bounds.observe(viewport);
+ const cameras={};
+ let zone="dining",stroke,suppressTap=false;
+ const bounds=new ResizeObserver(fitCamera);bounds.observe(viewport);bounds.observe($(".restaurant-kitchen-idle"));
  const scenery=new Map(),guests=new Map(),staffNodes=new Map(),markers=new Map();
 
  let map,definition,seasonal,loading,loadFailed=false,managerCheck=-Infinity,managerState,managerOnDuty=false,view="",previousState,taskKey="",staffKey="",lastGameClock=-1,lastPanelClock=-1;
@@ -118,29 +131,30 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    if(dialog.open){status.textContent=error.message;panel.innerHTML='<button type="button" data-retry>Retry</button>';}
   });
  }
- function project([x,y]){
-  const world=diningWorld;
+ function project([x,y],room="dining"){
+  const world=room==="stock"?stockWorld:roomWorld[room];
+  if(room==="stock")x-=map.layout.rooms.stockroom.wall;
   return [world.x+x*world.dx,world.y+y*world.dy];
  }
  function fitCamera(){
   if(!map||layout.hidden)return;
-  const width=viewport.clientWidth,height=viewport.clientHeight;
+  const floor=zone==="kitchen"?kitchenBoard:board;
+  const stage=zone==="kitchen"?kitchenBoard.parentElement:viewport;
+  const {clientWidth:width,clientHeight:height}=stage,world=roomWorld[zone];
   if(!width||!height)return;
-  if(zone!=="dining")return;
-  // Keep every dining cell and the reception within the horizontal frame.
-  // The artwork and projected objects share a single transform.
-  const scale=Math.max(width/diningWorld.width,Math.min(width/1390,height/760));
-  camera={scale,x:width/2-775*scale,y:Math.min(0,height/2-670*scale)};
-  board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${scale})`;
-  board.style.setProperty("--world-scale",scale);
-  board.style.setProperty("--floor-extension",Math.max(560,Math.ceil((height-camera.y)/scale-diningWorld.height))+"px");
-  board.style.width=diningWorld.width+"px";
-  board.style.height=diningWorld.height+"px";
+  const scale=Math.max(width/world.width,Math.min(width/1390,height/760));
+  const x=width/2-775*scale,y=Math.min(0,height/2-(zone==="kitchen"?760:670)*scale);
+  cameras[zone]={scale};
+  floor.style.transform=`translate(${x}px,${y}px) scale(${scale})`;
+  floor.style.setProperty("--world-scale",scale);
+  floor.style.setProperty("--floor-extension",Math.max(560,Math.ceil((height-y)/scale-world.height))+"px");
  }
- function position(node,point,anchor=0){
-  if(!point||node.dataset.cell===point.join(","))return;
-  const [x,y]=project(point);
-  node.style.left=x+"px";node.style.top=y+"px";node.dataset.cell=point.join(",");
+ function position(node,point,anchor=0,room="dining"){
+  if(!point||node.dataset.cell===point.join(",")&&node.dataset.room===room)return;
+  const [x,y]=project(point,room);
+  node.dataset.room=room;
+  const unit=room==="stock"?"%":"px";
+  node.style.left=x+unit;node.style.top=y+unit;node.dataset.cell=point.join(",");
   node.style.zIndex=String(Math.round(y+anchor));
  }
  function sprite(node,file,className="restaurant-sprite"){
@@ -175,41 +189,62 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    overlay("spring-garland",552,178,181,24),
    overlay("spring-vase",1430,490,66,490)
   ];
-  const equipment=$(".restaurant-kitchen-fixtures");
-  equipment.replaceChildren();
+  kitchenBoard.replaceChildren();
+  // Service doors and the serving pass use the same cells as the collision partition.
+  for(const column of map.layout.rooms.serviceDoors){
+   for(const [room,floor,label] of [["dining",board,"Kitchen"],["kitchen",kitchenBoard,"Dining room"]]){
+    const door=element("button","restaurant-door",floor);
+    door.type="button";door.dataset.roomDoor=String(column);door.dataset.destination=room==="dining"?"kitchen":"dining";
+    door.textContent=label;door.setAttribute("aria-label","Walk to "+label.toLowerCase());
+    position(door,[column,room==="dining"?4.6:4],0,room);
+   }
+  }
+  const annex=map.layout.rooms.stockroom;
+  const supplies=element("button","restaurant-door",kitchenBoard);
+  supplies.type="button";supplies.dataset.stock="";supplies.textContent="Stockroom";
+  supplies.setAttribute("aria-label","Walk to stockroom");
+  position(supplies,[15,annex.door],0,"kitchen");
+  const pass=map.fixtures["pass-1"];
+  const crossings=new Set([...map.layout.rooms.serviceDoors,...Array.from({length:pass.w},(_,i)=>pass.x+i)]);
+  for(let from=0;from<annex.wall;){
+   if(crossings.has(from)){from++;continue;}
+   let end=from+1;
+   while(end<annex.wall&&!crossings.has(end))end++;
+   for(const [room,floor] of [["dining",board],["kitchen",kitchenBoard]]){
+    const wall=element("span","restaurant-partition",floor),world=roomWorld[room];
+    wall.setAttribute("aria-hidden","true");
+    position(wall,[(from+end-1)/2,map.layout.rooms.partition],0,room);
+    wall.style.width=(end-from)*world.dx+"px";
+   }
+   from=end;
+  }
   for(const fixture of Object.values(map.fixtures)){
-   if(!diningFixture(fixture)||fixture.id==="pass-1"){
-    const [file,label]=assets[fixture.catalogId]||[];
-    if(file){
-     const display=element("div","restaurant-installed-equipment",equipment);
-     const image=sprite(display,file);image.alt="";
-     const name=element("small","",display);name.textContent=label;
+   const rooms=fixture.id==="pass-1"?["dining","kitchen"]:[diningFixture(fixture)?"dining":"kitchen"];
+   for(const room of rooms){
+    const [file,label,scale]=assets[fixture.catalogId];
+    const button=element("button","restaurant-fixture",room==="dining"?board:kitchenBoard),table=fixture.id.startsWith("table");
+    button.type="button";button.dataset.fixture=fixture.id;
+    button.setAttribute("aria-label",label+(table?" "+fixture.id.slice(-1):""));
+    button.style.setProperty("--sprite-width",scale+"px");
+    sprite(button,file);
+    const dish=element("img","restaurant-surface",button);dish.alt="";dish.hidden=true;dish.draggable=false;
+    if(table||fixture.id==="pass-1"){
+     const extra=element("img","restaurant-surface restaurant-extra-dish",button);extra.alt="";extra.hidden=true;extra.draggable=false;
     }
-   }
-   if(!diningFixture(fixture))continue;
-   const [file,label,scale]=assets[fixture.catalogId];
-   const button=element("button","restaurant-fixture",board),table=fixture.id.startsWith("table");
-   button.type="button";button.dataset.fixture=fixture.id;
-   button.setAttribute("aria-label",label+(table?" "+fixture.id.slice(-1):""));
-   button.style.setProperty("--sprite-width",scale+"px");
-   sprite(button,file);
-   const dish=element("img","restaurant-surface",button);dish.alt="";dish.hidden=true;dish.draggable=false;
-   if(table||fixture.id==="pass-1"){
-    const extra=element("img","restaurant-surface restaurant-extra-dish",button);extra.alt="";extra.hidden=true;extra.draggable=false;
-   }
-   const fx=element("img","restaurant-effect",button);fx.alt="";fx.hidden=true;fx.draggable=false;
-   position(button,[fixture.x+(fixture.w-1)/2,fixture.y+(table?.70:fixture.h-.27)]);
-   if(fixture.catalogId==="booth4"){
-    const [x,y]=project([fixture.x+.5,fixture.y-.69]);
-    overlay("booth",x,y,162,y-1);
-   }
-   scenery.set(fixture.id,button);
-   if(table)overlay("rug",project([fixture.x+.5,fixture.y+.6])[0],project([fixture.x+.5,fixture.y+.6])[1]+16,183,10);
-   for(const [index,seat] of (fixture.seats||[]).entries()){
-    if(fixture.catalogId==="booth4"&&index<2)continue;
-    const chair=element("span","restaurant-chair",board);
-    sprite(chair,"chair");chair.dataset.facing=index?"left":"right";position(chair,[seat[0],seat[1]+.12]);
-    chair.style.zIndex=String(Math.round(project(seat)[1])-1);
+    const fx=element("img","restaurant-effect",button);fx.alt="";fx.hidden=true;fx.draggable=false;
+    position(button,[fixture.x+(fixture.w-1)/2,fixture.y+(table?.70:fixture.h-.27)],0,room);
+    if(fixture.catalogId==="booth4"){
+     const [x,y]=project([fixture.x+.5,fixture.y-.69]);
+     overlay("booth",x,y,162,y-1);
+    }
+    scenery.set(room==="kitchen"&&fixture.id==="pass-1"?"kitchen-pass":fixture.id,button);
+    if(table)overlay("rug",project([fixture.x+.5,fixture.y+.6])[0],project([fixture.x+.5,fixture.y+.6])[1]+16,183,10);
+    for(const [index,seat] of (fixture.seats||[]).entries()){
+     if(fixture.catalogId==="booth4"&&index<2)continue;
+     const chair=element("span","restaurant-chair",board);
+     sprite(chair,"chair");chair.dataset.facing=index?"left":"right";position(chair,[seat[0],seat[1]+.12]);
+     chair.style.zIndex=String(Math.round(project(seat)[1])-1);
+    }
    }
   }
   fitCamera();
@@ -222,13 +257,16 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    sprite(node,file);const dish=element("img","restaurant-carried",node);dish.alt="";dish.hidden=true;
    if(role==="player"){const badge=element("span","restaurant-person-name",node);badge.textContent="You";}
   }
-  node.hidden=!diningCell(actor.pos);
+  const room=map.room(actor.pos);
+  const floor=room==="stock"?stockBoard:room==="kitchen"?kitchenBoard:board;
+  if(node.parentElement!==floor)floor.append(node);
+  node.hidden=!room;
   const cell=actor.pos.join(",");
   const moving=Boolean(node.dataset.actorCell&&node.dataset.actorCell!==cell);
   node.dataset.actorCell=cell;
   const seated=role==="guest"&&["seated","ordered","prepared","cooked","ready","eating","payment"].includes(state);
   node.dataset.walking=String(moving);node.dataset.seated=String(seated);
-  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos,seated?diningWorld.dy*.54:0);
+  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos,seated?diningWorld.dy*.54:0,room);
   node.dataset.facing=actor.facing;node.dataset.activity=state;
   const person=node.firstElementChild;
   const animationRole=file==="server"?"server":file==="chef"?"chef":file==="manager"?"manager":"";
@@ -253,15 +291,16 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    if(!active)continue;
    const claim=state.claims[id],party=claim&&state.parties.find(entry=>entry.id===claim.party);
    drawPerson(staffNodes,id,actor,id,crew[id],claim?.carrying?"carrying":claim?.state||"idle");
-   changeSprite(staffNodes.get(id).querySelector(".restaurant-carried"),claim?.carrying&&party?menuArt[party.recipe]||"clean-dish":"");
+   changeSprite(staffNodes.get(id).querySelector(".restaurant-carried"),claim?.carrying&&party?claim.action==="wash"?"dirty-dish":menuArt[party.recipe]||"clean-dish":"");
   }
   for(const [id,node] of staffNodes)if(id!=="player"&&simulation.staffStatus(farm,id)!=="working"){node.remove();staffNodes.delete(id);}
   const pass=state.parties.find(party=>party.phase==="ready"&&!Object.values(state.claims).some(claim=>claim.party===party.id&&claim.carrying));
-  for(const [id,node] of scenery){
+  for(const [key,node] of scenery){
+   const id=key==="kitchen-pass"?"pass-1":key;
    const party=state.parties.find(entry=>entry.table===id);
    const action=busy.get(id);
    const file=fixtureActivity[action]||
-    (id==="pass-1"&&pass?(menuArt[pass.recipe]||"clean-dish"):id==="sink-1"&&state.parties.some(entry=>entry.phase==="cleared")?"dirty-dish":
+    (id==="pass-1"&&pass?(menuArt[pass.recipe]||"clean-dish"):id==="sink-1"&&state.plates.some(plate=>plate.state==="washing")?"dirty-dish":
      party?.phase==="eating"?menuArt[party.recipe]||"clean-dish":["payment","dirty","departing"].includes(party?.phase)?"dirty-dish":"");
    changeSprite(node.querySelector(".restaurant-surface"),file);
    const extra=node.querySelector(".restaurant-extra-dish");
@@ -288,7 +327,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   for(const task of rows){
    const party=state.parties.find(entry=>entry.id===task.party);
    const kitchen=cookingActions.has(task.action)||task.action==="wash";
-   if(task.blocker||player||kitchen!==(zone==="kitchen")||active.size>=2)continue;
+   if(task.blocker||player||kitchen||zone!=="dining"||active.size>=2)continue;
    const point=task.station?task.point:party.table?[map.fixtures[party.table].x+.5,map.fixtures[party.table].y-.2]:
     [party.guests[0].pos[0],party.guests[0].pos[1]-.45];
    let marker=markers.get(task.party);
@@ -336,7 +375,9 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const list=kitchen.querySelector(".restaurant-kitchen-orders");
    if(list.dataset.signature!==html){list.dataset.signature=html;list.innerHTML=html||"<p>No kitchen orders yet.</p>";}
    kitchen.querySelector(".restaurant-kitchen-idle").hidden=Boolean(task);
-   kitchen.querySelector(".restaurant-kitchen-idle p").textContent=state.claims.player?"Moving to workstation…":orders.some(p=>p.phase==="ready")?"Meals ready at the serving pass. Select another order or return to the dining room.":"Select an order to start cooking.";
+   const kitchenHint=kitchen.querySelector(".restaurant-kitchen-idle p");
+   const message=state.claims.player?"Moving to workstation…":orders.some(p=>p.phase==="ready")?"Meals ready at the serving pass.":"Select an order or tap a workstation.";
+   if(kitchenHint.textContent!==message)kitchenHint.textContent=message;
   }
   workbench.hidden=!task||zone!=="kitchen";
   if(workbench.hidden)return;
@@ -379,7 +420,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   if($("[data-clock]").textContent!==clock)$("[data-clock]").textContent=clock;
   $("[data-staff]").hidden=!state.built;
   $("[data-staff]").textContent=view==="staff"?"Dining room":"Staff";
-  $("[data-menu]").textContent=view&&view!=="staff"?"Dining room":"Manage";
+  $("[data-menu]").textContent=view==="stock"?(zone==="kitchen"?"Back to kitchen":"Back to dining room"):view&&view!=="staff"?"Dining room":"Manage";
   $("[data-menu]").hidden=!state.built;
   syncMap(farm);
   layout.hidden=!state.built||Boolean(view)||!map;panel.hidden=!layout.hidden;
@@ -437,6 +478,10 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    return;
   }
   if(view==="stock"){
+   if(map){
+    simulation.prepare(farm,map);
+    drawPeople(farm,[]);
+   }
    if(panel.contains(document.activeElement)&&document.activeElement.matches("[data-target]"))return;
    const stock=simulation.stockroom;
    const products=new Set([...Object.keys(state.targets),...simulation.menuFor(farm).flatMap(recipe=>catalog.MENU[recipe].inputs.filter(input=>input.source!=="bakery").map(input=>input.id))]);
@@ -445,8 +490,17 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const signature=JSON.stringify([view,items,state.shipments,state.suppliers]);
    if(signature===staffKey)return;
    staffKey=signature;
-   panel.innerHTML=`<h3>Restaurant stockroom</h3><p>${stock.count(state)} / ${stock.capacity(state)} in stock · ${state.shipments.length} / 3 deliveries</p>
-    <div class="restaurant-menu-controls"><button type="button" data-supplier aria-pressed="${state.suppliers}">${state.suppliers?"Supplier orders on":"Allow supplier orders"}</button></div>
+   if(!panel.querySelector(".restaurant-stockroom")){
+    const room=document.createElement("section");
+    room.className="restaurant-stockroom";
+    room.setAttribute("aria-label","Restaurant stockroom");
+    if(stockStage.children.length===1)sprite(stockStage,"pantry-shelves");
+    room.append(stockStage);
+    element("div","restaurant-stockroom-inventory",room);
+    panel.replaceChildren(room);
+   }
+   panel.querySelector(".restaurant-stockroom-inventory").innerHTML=`<h3>Restaurant stockroom</h3><p>${stock.count(state)} / ${stock.capacity(state)} in stock · ${state.shipments.length} / 3 deliveries</p>
+    <div class="restaurant-menu-controls"><button type="button" data-stock-return>Return to ${zone==="kitchen"?"kitchen":"dining room"}</button><button type="button" data-supplier aria-pressed="${state.suppliers}">${state.suppliers?"Supplier orders on":"Allow supplier orders"}</button></div>
     <ul class="restaurant-deliveries">${state.shipments.map(trip=>`<li>${stock.counts(trip.lot)} ${safe(stock.label(trip.product))} · ${stock.sourceLabel[trip.from]} · arrives at ${rules.operations.clock(farm,trip.due).text}</li>`).join("")}</ul>
     <div class="restaurant-menu-grid">${items.map(({id,name,have,target,offer})=>`<section><strong>${safe(name)} · ${have}</strong>
      <label>Target <input type="number" min="0" max="120" data-target="${id}" value="${target}"></label>
@@ -514,9 +568,31 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const button=event.target.closest("button");
   if(button?.hasAttribute("data-exit")){dialog.close();return;}
   if(button?.hasAttribute("data-retry")){load().then(render);return;}
+  if(button?.dataset.destination){
+   if(getFarm().restaurant.claims.player?.manual){status.textContent="Finish or set aside your kitchen order before walking.";return;}
+   const next=button.dataset.destination,x=Number(button.dataset.roomDoor);
+   if(simulation.move(getFarm(),map,[x,next==="dining"?5:3])){
+    zone=next;syncZone();onSave();render();
+   }
+   return;
+  }
   if(button?.dataset.zone){zone=button.dataset.zone;syncZone();render();return;}
+  if(button?.hasAttribute("data-stock-return")||view==="stock"&&button?.hasAttribute("data-menu")){
+   const farm=getFarm(),annex=map?.layout.rooms.stockroom;
+   if(annex&&!farm.restaurant.claims.player){
+    const exit=zone==="kitchen"?[annex.wall-1,annex.door]:[map.layout.rooms.serviceDoors.at(-1),map.layout.rooms.diningStart];
+    simulation.move(farm,map,exit);
+   }
+   open();return;
+  }
   if(button?.hasAttribute("data-menu")){open(view?"":"menu");return;}
-  if(button?.hasAttribute("data-stock")){open("stock");return;}
+  if(button?.hasAttribute("data-stock")){
+   if(map&&dialog.querySelector(".restaurant-layout")?.contains(button)&&!getFarm().restaurant.claims.player){
+    simulation.move(getFarm(),map,map.layout.rooms.stockroom.entry);
+   }
+   open("stock");return;
+  }
+
   if(button?.hasAttribute("data-finance")){open("finance");return;}
   if(button?.hasAttribute("data-staff")){open(view==="staff"?"":"staff");return;}
   if(button?.dataset.people){
@@ -561,18 +637,20 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const fixture=button?.dataset.fixture&&map?.fixtures[button.dataset.fixture];
   if(fixture){
    const options=simulation.taskOptions(farm,map);
-   const local=options.filter(task=>task.station?task.station===fixture.id:task.table===fixture.id&&task.action!=="seat");
+   const local=options.filter(task=>task.station?task.station===fixture.id&&
+    (fixture.id!=="pass-1"||(zone==="kitchen"?task.action==="plate":task.action==="serve")):task.table===fixture.id&&task.action!=="seat");
    const match=local.find(task=>!task.blocker)||local[0];
    if(match){handleTask(match.id);return;}
    if(farm.restaurant.claims.player?.manual){status.textContent="Finish or set aside your kitchen order before walking.";return;}
-   if(diningCell(fixture.interact)&&simulation.move(farm,map,fixture.interact))onSave();
+   if(simulation.move(farm,map,zone==="kitchen"&&fixture.kitchenInteract||fixture.interact))onSave();
    return;
   }
-  if(map&&board.contains(event.target)){
-   const rect=board.getBoundingClientRect(),world=diningWorld;
+  const floor=zone==="kitchen"?kitchenBoard:board;
+  if(map&&cameras[zone]&&floor.contains(event.target)){
+   const rect=floor.getBoundingClientRect(),world=roomWorld[zone],camera=cameras[zone];
    const x=Math.round(((event.clientX-rect.left)/camera.scale-world.x)/world.dx);
    const y=Math.round(((event.clientY-rect.top)/camera.scale-world.y)/world.dy);
-   if(!diningCell([x,y]))return;
+   if(map.room([x,y])!==zone)return;
    if(farm.restaurant.claims.player?.manual){status.textContent="Finish or set aside your kitchen order before walking.";return;}
    if(simulation.move(farm,map,[x,y])){onSave();render();}
   }
@@ -584,17 +662,17 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  dialog.addEventListener("close",()=>{if(!dialog.open)onVisibility(false);onSave();resetInput();});
  function tick(ms){
   const farm=getFarm(),state=farm.restaurant;
-  const dining=dialog.open&&!view;
+  const playerPresent=dialog.open&&(!view||view==="stock");
   if(managerState!==state||farm.dayClock<managerCheck||farm.dayClock-managerCheck>=250){
    managerState=state;managerCheck=farm.dayClock;
    managerOnDuty=state.built&&simulation.staffStatus(farm,"manager")==="working";
   }
   const manager=managerOnDuty;
   if(state.built&&simulation.supplyTick(farm,manager))onSave();
-  if(!dining&&!manager){if(dialog.open&&farm.dayClock-lastPanelClock>=250){lastPanelClock=farm.dayClock;render();}return;}
+  if(!playerPresent&&!manager){if(dialog.open&&farm.dayClock-lastPanelClock>=250){lastPanelClock=farm.dayClock;render();}return;}
   if(!map){if(state.built&&!loading&&!loadFailed)load().then(render);return;}
   syncMap(farm);
-  const changed=simulation.tick(farm,map,ms,!dining);
+  const changed=simulation.tick(farm,map,ms,!playerPresent);
   if(changed)onSave();
   if(dialog.open&&(changed||lastGameClock!==state.clock)){lastGameClock=state.clock;render();}
  }

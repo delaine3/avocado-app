@@ -1727,7 +1727,7 @@ async function restaurantJourney(page,name,width,height){
  const read=()=>page.evaluate(()=>window.layoutAudit.restaurantState());
  const room=page.locator(".restaurant-dialog");
  const button=label=>room.getByRole("button",{name:label,exact:true});
- const task=(action,id=1)=>room.locator('.restaurant-rail [data-party="'+id+'"] [data-task="'+id+':'+action+'"]');
+ const task=(action,id=1)=>room.locator('.restaurant-rail [data-task="'+id+':'+action+'"]:visible,.restaurant-kitchen-orders [data-task="'+id+':'+action+'"]:visible');
  const tap=async locator=>{await locator.waitFor({timeout:20000});await locator.tap({timeout:20000});};
  const phase=phase=>page.waitForFunction(expected=>window.layoutAudit.restaurantState().room.parties[0]?.phase===expected,phase,{timeout:30000});
  await page.evaluate(()=>{window.layoutAudit.field(0);window.layoutAudit.dismissEstateBriefing();});
@@ -1753,7 +1753,7 @@ async function restaurantJourney(page,name,width,height){
    if(!await room.isVisible())await page.touchscreen.tap(mapPoint.x,mapPoint.y);
   }
  }
- await room.locator(".restaurant-room").waitFor({timeout:8000}).catch(async error=>{
+ await room.locator(".restaurant-viewport > .restaurant-room").waitFor({timeout:8000}).catch(async error=>{
   await screenshot(page,name+"-restaurant-map-failure");
   throw Error(JSON.stringify({mapPoint,after:await page.evaluate(()=>window.layoutAudit.restaurantMapPoint()),
    dialogs:await page.locator("dialog[open]").evaluateAll(nodes=>nodes.map(node=>node.id||node.className))}),{cause:error});
@@ -1771,7 +1771,7 @@ async function restaurantJourney(page,name,width,height){
  await phase("waiting");
  const player=room.locator('[data-role="player"]');
  const cell=await player.getAttribute("data-cell");
- const floor=await room.locator(".restaurant-room").boundingBox();
+ const floor=await room.locator(".restaurant-viewport > .restaurant-room").boundingBox();
  await page.touchscreen.tap(floor.x+floor.width*(882/1555),floor.y+floor.height*(849/1011));
  await page.waitForFunction(old=>document.querySelector('.restaurant-room [data-role="player"]').dataset.cell!==old,cell);
  await tap(task("welcome"));await phase("welcomed");
@@ -1836,6 +1836,7 @@ async function restaurantJourney(page,name,width,height){
  await tap(task("wash"));
  await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.plates.some(plate=>plate.state==="washing"));
  await screenshot(page,name+"-restaurant-washing-"+width+"x"+height);await phase("washed");
+ await tap(room.locator('.restaurant-zones [data-zone="dining"]'));
  await tap(task("resetTable"));
  await page.waitForFunction(()=>!window.layoutAudit.restaurantState().room.parties.some(party=>party.id===1));
  await tap(button("Staff"));
@@ -1852,7 +1853,9 @@ async function restaurantJourney(page,name,width,height){
  const next=(await read()).room.parties[0].id;
  await tap(task("takeOrder",next));
  await phase("ready");
- assert.ok(await room.locator('[data-role="chef"]').isVisible());
+ await tap(room.locator('.restaurant-zones [data-zone="kitchen"]'));
+ assert.ok(await room.locator('.restaurant-kitchen-room [data-role="chef"]').isVisible());
+ await tap(room.locator('.restaurant-zones [data-zone="dining"]'));
  assert.ok((await read()).identities["restaurant:chef"].identity);
  assert.equal((await read()).beds,48);
  await screenshot(page,name+"-restaurant-staff-"+width+"x"+height);
@@ -1865,12 +1868,15 @@ async function restaurantJourney(page,name,width,height){
  await tap(button("Enable expanded menu"));
  await tap(button("Dining room"));
  assert.equal(await room.locator('[data-fixture^="table-"]').count(),3);
- assert.ok(await room.locator('[data-fixture="oven-1"]').isVisible());
+ assert.equal(await room.locator('.restaurant-viewport > .restaurant-room [data-fixture="oven-1"]').count(),0);
+ await tap(room.locator('.restaurant-zones [data-zone="kitchen"]'));
+ assert.ok(await room.locator('.restaurant-kitchen-room [data-fixture="oven-1"]').isVisible());
+ await tap(room.locator('.restaurant-zones [data-zone="dining"]'));
  assert.equal((await read()).room.plates.length,18);
  await tap(room.locator(".restaurant-zones [data-stock]"));
  await tap(room.locator('[data-transfer="carrot"]'));
  await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.shipments.length>0);
- await tap(button("Dining room"));
+ await tap(button("Return to dining room"));
  await screenshot(page,name+"-restaurant-upgrades-"+width+"x"+height);
  const hired=await page.evaluate(()=>window.layoutAudit.restaurantStaffExtras());
  assert.ok(hired.every(result=>result.ok),JSON.stringify(hired));
@@ -1886,6 +1892,92 @@ async function restaurantJourney(page,name,width,height){
  console.log(name,width+"x"+height,"map entry, touch navigation, manual service, mid-cook reload, shortage handling, 2-table seating, staffing, upgrades and background service passed");
 }
 
+async function restaurantRooms(page,name,width,height){
+ const room=page.locator(".restaurant-dialog");
+ const dining=room.locator(".restaurant-viewport > .restaurant-room");
+ const kitchen=room.locator(".restaurant-kitchen-room");
+ const actor=board=>board.locator('[data-role="player"]');
+ const waitCell=cell=>page.waitForFunction(expected=>
+  window.layoutAudit.restaurantState().room.actors.player.pos.join(",")===expected,cell);
+ await page.evaluate(()=>window.layoutAudit.dismissEstateBriefing());
+ await page.getByRole("button",{name:"Restaurant",exact:true}).tap();
+ await dining.locator('[data-fixture="table-3"]').waitFor();
+ assert.deepEqual(await dining.locator("[data-fixture]").evaluateAll(nodes=>nodes.map(node=>node.dataset.fixture).sort()),
+  ["pass-1","table-1","table-2","table-3"]);
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.parties[0]?.phase==="waiting");
+ for(const [action,phase] of [["welcome","welcomed"],["seat","seated"],["takeOrder","ordered"]]){
+  await room.locator('.restaurant-rail [data-task="1:'+action+'"]').tap();
+  await page.waitForFunction(phase=>window.layoutAudit.restaurantState().room.parties[0]?.phase===phase,phase);
+ }
+ await screenshot(page,name+"-rooms-dining-"+width+"x"+height);
+ await dining.getByRole("button",{name:"Walk to kitchen",exact:true}).first().tap();
+ await waitCell("3,3");
+ await actor(kitchen).waitFor();
+ assert.deepEqual(await kitchen.locator("[data-fixture]").evaluateAll(nodes=>nodes.map(node=>node.dataset.fixture).sort()),
+  ["beverage-1","fridge-1","oven-1","pass-1","prep-1","rack-1","sink-1","stove-1","stove-2"]);
+ const view=await room.evaluate(node=>{
+  const visible=elem=>{const box=elem.getBoundingClientRect();return box.width>0&&box.height>0&&box.y>=-1&&box.x>=-1&&box.bottom<=innerHeight+1&&box.right<=innerWidth+1;};
+  return {fit:visible(node),fixtures:[...node.querySelectorAll(".restaurant-kitchen-room [data-fixture]")].every(visible),bounds:node.getBoundingClientRect().toJSON()};
+ });
+ await screenshot(page,name+"-rooms-kitchen-"+width+"x"+height);
+ assert.ok(view.fit&&view.fixtures,JSON.stringify(view));
+ await kitchen.getByRole("button",{name:"Walk to stockroom",exact:true}).tap();
+ await room.getByRole("heading",{name:"Restaurant stockroom"}).waitFor();
+ await waitCell("17,2");
+ await actor(room.locator(".restaurant-stockroom-floor")).waitFor();
+ await room.locator(".restaurant-stockroom-shelves > img").evaluateAll(images=>Promise.all(images.map(img=>img.decode())));
+ await screenshot(page,name+"-rooms-stock-"+width+"x"+height);
+ await room.getByRole("button",{name:"Return to kitchen",exact:true}).tap();
+ await waitCell("15,2");
+ await kitchen.getByRole("button",{name:"Preparation counter",exact:true}).tap();
+ const tool=room.locator('[data-gesture="chop"]');
+ await tool.waitFor();
+ await tool.tap();
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().manual?.step===1);
+ const before=await page.evaluate(()=>window.layoutAudit.restaurantState());
+ await room.getByRole("button",{name:"Back to farm"}).tap();
+ await page.reload();
+ await page.locator("#loading").waitFor({state:"hidden",timeout:25000});
+ await page.evaluate(()=>window.layoutAudit.dismissEstateBriefing());
+ await page.getByRole("button",{name:"Restaurant",exact:true}).tap();
+ const after=await page.evaluate(()=>window.layoutAudit.restaurantState());
+ assert.equal(after.manual.step,before.manual.step);
+ assert.deepEqual(after.room.parties[0].order,before.room.parties[0].order);
+ assert.deepEqual(after.room.upgrades,before.room.upgrades);
+ const tapTool=gesture=>room.locator('[data-gesture="'+gesture+'"]').tap();
+ const waitPhase=phase=>page.waitForFunction(phase=>window.layoutAudit.restaurantState().room.parties.find(p=>p.id===1)?.phase===phase,phase);
+ await tapTool("chop");
+ await tapTool("mix");
+ await waitPhase("prepared");
+ await kitchen.getByRole("button",{name:"Range",exact:true}).first().tap();
+ await tapTool("stir");
+ await page.waitForFunction(()=>{const heat=window.layoutAudit.restaurantState().manual?.heat;return heat>.45&&heat<.59;});
+ await tapTool("finish");
+ await waitPhase("cooked");
+ await kitchen.getByRole("button",{name:"Serving pass",exact:true}).tap();
+ await tapTool("plate");
+ await tapTool("garnish");
+ await waitPhase("ready");
+ await room.locator('.restaurant-zones [data-zone="dining"]').tap();
+ await dining.getByRole("button",{name:"Serving pass",exact:true}).tap();
+ await waitPhase("eating");
+ await waitPhase("payment");
+ await room.locator('.restaurant-rail [data-task="1:collectPayment"]').tap();
+ await waitPhase("dirty");
+ await room.locator('.restaurant-rail [data-task="1:clearTable"]').tap();
+ await waitPhase("cleared");
+ await room.locator('.restaurant-rail [data-task="1:wash"]').tap();
+ await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.claims.player?.carrying);
+ await waitPhase("washed");
+ const revenue=await page.evaluate(()=>window.layoutAudit.restaurantState().room.finance.revenue);
+ assert.ok(revenue>0);
+ await room.locator('.restaurant-zones [data-zone="dining"]').tap();
+ await room.locator('.restaurant-rail [data-task="1:resetTable"]').tap();
+ await page.waitForFunction(()=>!window.layoutAudit.restaurantState().room.parties.some(p=>p.id===1));
+ console.log(name,width+"x"+height,"room partitions, service doors, stockroom, active-order reload, meal and dish transport, payment and washing passed",
+  "browser save bytes",await page.evaluate(()=>new TextEncoder().encode(localStorage.getItem("avolog-sunpatch-simple-guest-v1")).length));
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,...((process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_GRAIN)&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -1897,14 +1989,19 @@ async function run(browser, name) {
     return route.fulfill({status:404});
   });
   const external=process.env.SUNPATCH_ROUTE_SAVE;
-  const save=external?fs.readFileSync(external,"utf8"):JSON.stringify(estate());
+  const fixture=estate();
+  if(process.env.SUNPATCH_RESTAURANT_ROOMS){
+   rules.restaurant.build(fixture);
+   for(const upgrade of ["seating","kitchen","booth","beverage","wash"])rules.restaurant.upgrade(fixture,upgrade);
+  }
+  const save=external?fs.readFileSync(external,"utf8"):JSON.stringify(fixture);
   await context.addInitScript(text=>{
     if(!localStorage.getItem("avolog-sunpatch-simple-guest-v1"))localStorage.setItem("avolog-sunpatch-simple-guest-v1",text);
   },save);
   const page=await context.newPage(),errors=[];
   const failures=[],earlyBakery=[];
   page.on("request",request=>{if(request.url().includes("/bakery-approved/"))earlyBakery.push(request.url());});
-  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX||process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_RESTAURANT){
+  if(process.env.SUNPATCH_ESTATE_INTEGRATION||process.env.SUNPATCH_BAKERY_MIX||process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_RESTAURANT||process.env.SUNPATCH_RESTAURANT_ROOMS){
    page.on("response",response=>{if(response.status()>=400)failures.push("Failed asset: "+response.url()+" "+response.status());});
    page.on("console",message=>{if(message.type()==="error")errors.push(message.text());});
   }
@@ -1923,6 +2020,7 @@ async function run(browser, name) {
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-width"))-w)<1&&
           Math.abs(parseFloat(style.getPropertyValue("--sunpatch-view-height"))-h)<1;
       },[width,height]);
+      if(process.env.SUNPATCH_RESTAURANT_ROOMS){await restaurantRooms(page,name,width,height);break;}
       if(process.env.SUNPATCH_RESTAURANT){await restaurantJourney(page,name,width,height);break;}
       await page.evaluate(()=>window.layoutAudit.pause());
       if(bakeryFault){

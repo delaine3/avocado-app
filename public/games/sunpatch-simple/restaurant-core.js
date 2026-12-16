@@ -21,9 +21,9 @@ const upgrades={
 const expanded=["creamPasta","kiwiCheesecake","chocolateBrownie","caramelCustard","orangeJuice","berryJuice","roastCarrots","mushroomRisotto"];
 const extraFixtures={
  seating:[{id:"table-3",catalogId:"table2",x:7,y:8,w:2,h:2,interact:[7,7],seats:[[6,8],[9,8]]}],
- kitchen:[{id:"oven-1",catalogId:"oven",x:1,y:4,w:2,h:1,interact:[2,5]},
-  {id:"stove-2",catalogId:"stove",x:12,y:4,w:2,h:1,interact:[12,5]}],
- beverage:[{id:"beverage-1",catalogId:"beverage",x:13,y:3,w:2,h:1,interact:[14,4]}]
+ kitchen:[{id:"oven-1",catalogId:"oven",x:1,y:3,w:2,h:1,interact:[2,2]},
+  {id:"stove-2",catalogId:"stove",x:11,y:3,w:2,h:1,interact:[12,2]}],
+ beverage:[{id:"beverage-1",catalogId:"beverage",x:13,y:3,w:2,h:1,interact:[14,2]}]
 };
 const interval=100;
 const plateCount=catalog.EQUIPMENT.plateRack.capacity;
@@ -60,7 +60,24 @@ function geometry(layout){
  const inside=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isInteger)&&p[0]>=0&&p[0]<width&&p[1]>=0&&p[1]<height;
  for(const {x,y,w,h} of [...instances,...(layout.obstacles||[])])
   for(let row=y;row<y+h;row++)for(let col=x;col<x+w;col++)footprint.add(cell([col,row]));
+ // The service pass is furniture in the partition. All other crossings go through real doors.
+ if(layout.rooms){
+  const {partition,serviceDoors,stockroom}=layout.rooms;
+  for(let x=0;x<width;x++)if(!serviceDoors.includes(x))footprint.add(cell([x,partition]));
+  if(stockroom){
+   const {wall,depth,door,shelf:[shelfX,shelfY]}=stockroom;
+   for(let y=0;y<height;y++)
+    for(let x=wall;x<width;x++)
+     if(y>=depth||x===wall&&y!==door||x>=shelfX&&y===shelfY)footprint.add(cell([x,y]));
+  }
+ }
  const walkable=p=>inside(p)&&!footprint.has(cell(p));
+ function room(p){
+  if(!inside(p))return null;
+  const stockroom=layout.rooms?.stockroom;
+  if(stockroom&&p[0]>=stockroom.wall)return p[1]<stockroom.depth?"stock":null;
+  return !layout.rooms||p[1]>=layout.rooms.diningStart?"dining":"kitchen";
+ }
  function path(from,to,seats=[]){
   if(!walkable(from)||!walkable(to))return null;
   const start=cell(from),end=cell(to),blocked=new Set(seats.map(cell));
@@ -80,7 +97,7 @@ function geometry(layout){
   for(let i=end;i!==start;i=parents[i])result.push([i%width,Math.floor(i/width)]);
   return result.reverse();
  }
- return {layout,fixtures,tables,path,walkable};
+ return {layout,fixtures,tables,path,walkable,room};
 }
 
 function create(rules){
@@ -228,7 +245,7 @@ function create(rules){
      ...(id==="player"&&claim.manual===true&&methods(party.recipe,claim.action).length?
       {manual:true,step:Math.min(methods(party.recipe,claim.action).length-1,whole(claim.step)),deadline:state.clock+25000,startedAt:whole(claim.startedAt,state.clock)}:{}),
      ...(typeof claim.table==="string"&&/^table-[123]$/.test(claim.table)?{table:claim.table}:{}),
-     ...(claim.carrying===true&&claim.action==="serve"?{carrying:true}:{})};
+     ...(claim.carrying===true&&["serve","wash"].includes(claim.action)?{carrying:true}:{})};
    }
   }
   // An interrupted wash with no valid claim leaves dirty plates at the sink.
@@ -380,7 +397,10 @@ function create(rules){
    if(!stations.length&&kind==="beverage")stations=stationsFor(map,"prep");
    const fixture=stations.find(item=>item.id===preferred)||stations.find(item=>!reserved.includes(item.id)&&item.id!==party.failedStation)||
     stations.find(item=>!reserved.includes(item.id))||stations[0];
-   return fixture?{station:fixture.id,point:action==="plate"?fixture.kitchenInteract:fixture.interact}:{point:null};
+   if(!fixture)return {point:null};
+   const point=action==="plate"?fixture.kitchenInteract:
+    action==="wash"&&!carrying?map.fixtures[table||party.table]?.interact:fixture.interact;
+   return {station:fixture.id,point};
   }
   return {point:map.fixtures[table||party.table]?.interact};
  }
@@ -394,7 +414,7 @@ function create(rules){
     !claimed.some(claim=>claim.table===table.id)):null;
    const table=fixture?.id||party.table;
    const own=claimed.find(claim=>claim.party===party.id);
-   const leases=claimed.filter(claim=>!claim.carrying&&claim.party!==party.id).map(claim=>{
+   const leases=claimed.filter(claim=>!(claim.action==="serve"&&claim.carrying)&&claim.party!==party.id).map(claim=>{
     const other=state.parties.find(entry=>entry.id===claim.party);
     return other&&destination(map,other,claim.action,claim.table,false,claim.station).station;
    });
@@ -555,6 +575,10 @@ function create(rules){
    }
    claim.stall=0;
    if(!arrived)return false;
+   if(claim.action==="wash"&&!claim.carrying){
+    claim.carrying=true;
+    return true;
+   }
    claim.state="working";claim.startedAt=state.clock;claim.deadline=state.clock+(claim.manual?25000:18000);
    const duration=(claim.action==="wash"&&state.upgrades.wash?500:actions[claim.action].ms)||Math.round(catalog.MENU[party.recipe].durationMs*(state.upgrades.kitchen?.8:1));
    claim.remaining=id==="player"?duration:Math.max(interval,Math.round(duration*rules.business.metrics(farm,key(id)).speed));
@@ -590,7 +614,13 @@ function create(rules){
   }
   for(const id of ["player",...crewSlots]){
    if(id!=="player"&&!state.staff[id].hired&&!ops.extraStaff(farm,key(id)))continue;
-   if(!map.walkable(state.actors[id]?.pos))state.actors[id]=spawnActor(map,id);
+   const actor=state.actors[id];
+   if(map.walkable(actor?.pos))continue;
+   // Older saves could stop on the new partition. Retain the actor and its task.
+   const [x,y]=actor?.pos||[];
+   const near=[[x,y+1],[x,y-1],[x-1,y],[x+1,y]].find(map.walkable);
+   if(near)actor.pos=near;
+   else state.actors[id]=spawnActor(map,id);
   }
   for(const party of state.parties)for(let i=0;i<party.size;i++){
    const seat=map.fixtures[party.table]?.seats[i];
@@ -599,7 +629,7 @@ function create(rules){
  }
  function tick(farm,map,ms,background=false){
   const active=farm.restaurant.claims.player;
-  if(background&&active&&crewSlots.some(role=>works(role,active.action)&&staffStatus(farm,role)==="working"))
+  if(background&&active&&!active.manual&&crewSlots.some(role=>works(role,active.action)&&staffStatus(farm,role)==="working"))
    release(farm.restaurant,"player");
   const state=farm.restaurant;
   if(!states.has(state))prepare(farm,map);
