@@ -10,7 +10,8 @@ import { SunpatchSaves, saveSummary, SUNPATCH_SAVE_BYTES, type SaveView } from "
 type Launch = { account: string; run: string; text: string | null; canvas: boolean };
 type CheckpointWindow = Window & {
   sunpatchCheckpoint?: (sender: Window, run: string, text: string) => boolean;
-  sunpatchCapture?: () => void;
+  sunpatchCapture?: () => boolean | undefined;
+  sunpatchPauseCheckpoints?: (paused: boolean) => void;
 };
 
 const loading: SaveView = { status: "Loading your farm…" };
@@ -50,6 +51,8 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   const [settingsHud, setSettingsHud] = useState<{ coins: string; time: string } | null>(null);
   const [settingStatus, setSettingStatus] = useState("");
   const [replacing, setReplacing] = useState(false);
+  const replacementBusy = useRef(false);
+  const [replacementError, setReplacementError] = useState(false);
   const importInput = useRef<HTMLInputElement>(null);
   const [rendererIssue, setRendererIssue] = useState("");
   const [renderTrace, setRenderTrace] = useState<string[]>([]);
@@ -89,6 +92,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     } catch {}
     const storageChanged = (event: StorageEvent) => saves.storageChanged(event.key);
     const checkpointOnHide = () => {
+      if (replacementBusy.current) return;
       if (document.visibilityState !== "hidden") { saves.reconnect(); return; }
       (frame.current?.contentWindow as CheckpointWindow | null)?.sunpatchCapture?.();
       void saves.flush();
@@ -159,7 +163,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
 
   useEffect(() => {
     const onEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || replacementBusy.current) return;
       if (settings) {
         setSettings(false);
         settingsButton.current?.focus();
@@ -213,7 +217,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
   }, [expanded]);
 
   function capture() {
-    (frame.current?.contentWindow as CheckpointWindow | null)?.sunpatchCapture?.();
+    return (frame.current?.contentWindow as CheckpointWindow | null)?.sunpatchCapture?.();
   }
 
   function exportFarm() {
@@ -232,19 +236,37 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
 
   async function replaceFarm(mode: "reset" | "import", text: string | null) {
     const saves = controller.current;
-    if (!saves || replacing) return;
+    if (!saves || replacementBusy.current) return;
     const confirmation = mode === "reset"
       ? "Reset Sunpatch and start a new farm? Your previous farm will be kept as a backup. Your AvoLog plants and records stay as they are."
       : "Replace your Sunpatch farm with this file? Your current farm will be kept as a backup.";
     if (!window.confirm(confirmation)) return;
-    capture();
+    replacementBusy.current = true;
     setReplacing(true);
-    setSettingStatus("");
+    setReplacementError(false);
+    setSettingStatus(mode === "reset" ? "Preparing farm reset…" : "Preparing farm import…");
+    const game = frame.current?.contentWindow as CheckpointWindow | null;
     try {
-      const issue = await saves.replace(mode, text);
-      if (!issue) broadcast.current?.postMessage("farm-replaced");
+      const issue = await saves.replace(mode, text, {
+        capture: () => {
+          game?.sunpatchPauseCheckpoints?.(true);
+          return capture();
+        },
+        stage: stage => setSettingStatus(stage === "checking" ? "Checking your account farm…" :
+          mode === "reset" ? "Backing up your farm and creating a new one…" : "Backing up and importing your farm…"),
+      });
+      setReplacementError(Boolean(issue));
       setSettingStatus(issue ?? (mode === "reset" ? "Your new farm is ready." : "Your farm was imported."));
+      if (!issue) {
+        try { broadcast.current?.postMessage("farm-replaced"); } catch {}
+      }
+    } catch {
+      setReplacementError(true);
+      setSettingStatus("The farm change could not be confirmed. Check your connection and try again from Farm Settings.");
     } finally {
+      // The old frame may already be unloading after an acknowledged reset.
+      try { game?.sunpatchPauseCheckpoints?.(false); } catch {}
+      replacementBusy.current = false;
       setReplacing(false);
     }
   }
@@ -291,10 +313,10 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           Real plants ({realPlantCount})
         </Link>}
         <button type="button" className="sunpatch-sync-indicator"
-          title={view.status} onClick={() => setSettings(true)}>
-          <span role={view.needsBackup || view.unavailable ? "alert" : "status"}>{syncLabel}</span>
+          title={replacing || replacementError ? settingStatus : view.status} onClick={() => setSettings(true)}>
+          <span role={view.needsBackup || view.unavailable ? "alert" : "status"}>{replacing ? "Farm change in progress…" : replacementError ? "Check farm change" : syncLabel}</span>
         </button>
-        <button ref={settingsButton} type="button" onClick={() => setSettings(open => !open)}
+        <button ref={settingsButton} type="button" disabled={replacing} onClick={() => setSettings(open => !open)}
           className={control} aria-expanded={settings} aria-controls="sunpatch-settings">
           Farm Settings
         </button>
@@ -309,9 +331,9 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
           key={launch.run}
           ref={frame}
           title="Sunpatch Farm"
-          src="/games/sunpatch-simple/index.html?managed=1&v=viewport-audit-1"
+          src="/games/sunpatch-simple/index.html?managed=1&v=save-replacement-2"
           onLoad={initialize}
-          inert={settings}
+          inert={settings || replacing}
           className="sunpatch-game-frame block w-full border-0 bg-[#a9cd7b]"
         />}
         {!launch && !settings && <div className="sunpatch-launch-status" role="status">
@@ -335,10 +357,11 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
                 {settingsHud.coins}
               </span>
             </span>}
-            <button className={control} type="button" onClick={() => { setSettings(false); settingsButton.current?.focus(); }}>Close</button>
+            <button className={control} type="button" disabled={replacing} onClick={() => { setSettings(false); settingsButton.current?.focus(); }}>Close</button>
           </header>
           <div className="sunpatch-settings-content">
-            <p role={view.needsBackup || view.unavailable ? "alert" : "status"}>{view.status}</p>
+            {settingStatus && <p className="font-semibold" role={replacementError ? "alert" : "status"}>{settingStatus}</p>}
+            {!replacing && !replacementError && <p role={view.needsBackup || view.unavailable ? "alert" : "status"}>{view.status}</p>}
             <div className="flex flex-wrap gap-2">
               <button className={control} type="button" disabled={replacing} onClick={() => void replaceFarm("reset", null)}>Reset farm</button>
               <button className={control} type="button" disabled={replacing} onClick={exportFarm}>Export farm</button>
@@ -349,13 +372,12 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
                 void importFarm(file);
               }} />
             </div>
-            {settingStatus && <p role="status">{settingStatus}</p>}
             {(view.exportAvailable || view.hasBackup || view.unavailable || view.needsBackup) && <details open={view.needsBackup || undefined}>
               <summary className="cursor-pointer py-2 font-semibold">Save recovery</summary>
               <div className="flex flex-wrap gap-2">
-                <button className={control} type="button" onClick={() => controller.current?.reconnect()}>Retry sync</button>
-                {view.exportAvailable && <button className={control} type="button" onClick={exportBrowserProgress}>Download browser progress</button>}
-                {view.hasBackup && <button className={control} type="button"
+                <button className={control} type="button" disabled={replacing} onClick={() => controller.current?.reconnect()}>Retry sync</button>
+                {view.exportAvailable && <button className={control} type="button" disabled={replacing} onClick={exportBrowserProgress}>Download browser progress</button>}
+                {view.hasBackup && <button className={control} type="button" disabled={replacing}
                   onClick={() => void exportPreviousFarm()}>Download farm from before the last reset or import</button>}
               </div>
             </details>}
