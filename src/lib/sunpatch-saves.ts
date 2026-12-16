@@ -25,8 +25,8 @@ export type SaveWrite = {
   backup?: string;
 };
 export type SaveGateway = {
-  read: (intent?: "replace") => Promise<CloudSave | null>;
-  write: (request: SaveWrite) => Promise<CloudSave | null>;
+  read: (intent?: "replace", signal?: AbortSignal) => Promise<CloudSave | null>;
+  write: (request: SaveWrite, signal?: AbortSignal) => Promise<CloudSave | null>;
 };
 type CacheEntry = {
   text: string;
@@ -131,6 +131,7 @@ export class SunpatchSaves {
   private disposed = false;
   private busy = false;
   private replacing = false;
+  private autosave?: AbortController;
   private idle?: () => void;
   private baseline: string | null = null;
   private pending: string | null = null;
@@ -234,10 +235,13 @@ export class SunpatchSaves {
     const head = this.head();
     if ((head?.generation ?? 0) > record.generation || (head?.revision ?? 0) > record.revision) return;
     if (head?.revision === record.revision && head.generation === record.generation && head.text === record.save_data) return;
-    this.put(this.prefix + "mirror", JSON.stringify({
+    const written = this.put(this.prefix + "mirror", JSON.stringify({
       text: record.save_data, generation: record.generation, revision: record.revision,
       updatedAt: record.updated_at, at: Date.parse(record.updated_at),
     }));
+    // A confirmed replacement invalidates the old mirror even when storage
+    // refuses to cache the new one. An offline reload must not launch it.
+    if (!written && head && (head.generation ?? 0) < record.generation) this.remove(head.key, head.raw);
   }
 
   private clearJournal() {
@@ -488,11 +492,14 @@ export class SunpatchSaves {
   async flush(refresh = false) {
     if (this.busy || this.replacing || this.disposed || !this.live || !this.online() || (!refresh && this.pending === null)) return;
     const checkAccount = refresh || this.mergeBlocked || !this.verified || Boolean(this.proposal);
+    const autosave = new AbortController();
+    this.autosave = autosave;
+    const { signal } = autosave;
     this.busy = true;
     try {
       if (checkAccount) {
-        const latest = await this.gateway.read();
-        if (this.disposed) return;
+        const latest = await this.gateway.read(undefined, signal);
+        if (signal.aborted || this.disposed) return;
         if (latest && !saveSummary(latest.save_data)) {
           this.fallback ??= latest.save_data;
           this.publish("The account farm could not be read. Export your progress before replacing it.", false, true);
@@ -530,12 +537,12 @@ export class SunpatchSaves {
       };
       this.proposal = proposal;
       this.retained = this.retainPending();
-      const result = await this.gateway.write(proposal);
-      if (this.disposed) return;
+      const result = await this.gateway.write(proposal, signal);
+      if (signal.aborted || this.disposed) return;
       if (result) this.acknowledge(result, submitted);
       else {
-        const latest = await this.gateway.read();
-        if (this.disposed || !latest) return;
+        const latest = await this.gateway.read(undefined, signal);
+        if (signal.aborted || this.disposed || !latest) return;
         if (!saveSummary(latest.save_data)) {
           this.fallback ??= latest.save_data;
           this.publish("The account farm could not be read. Export your progress before replacing it.", false, true);
@@ -545,9 +552,11 @@ export class SunpatchSaves {
         else this.reconcile(latest, this.pending ?? submitted);
       }
     } catch (error) {
+      if (signal.aborted || this.disposed) return;
       const issue = blockedMessage(error, "save");
       this.publish(issue || (this.retained ? "Sync paused. Changes are saved in this browser." : "Sync paused. Export your farm to keep your changes."), false, !this.retained);
     } finally {
+      this.autosave = undefined;
       this.finishRequest();
     }
   }
@@ -580,39 +589,65 @@ export class SunpatchSaves {
     if (this.replacing || this.disposed) return "A farm replacement is already in progress.";
     this.replacing = true;
     try {
-      if (this.busy) await new Promise<void>(resolve => { this.idle = resolve; });
+      // Cancel browser-side autosave I/O. The server can still commit it, so
+      // the reset must read the head and compare both revision and generation.
+      if (this.busy) {
+        const settled = new Promise<void>(resolve => { this.idle = resolve; });
+        this.autosave?.abort();
+        await settled;
+      }
       if (this.disposed) return null;
       this.busy = true;
-      const latest = await this.gateway.read("replace");
-      if (this.disposed) return null;
-      if (this.verified && latest && this.cloud && latest.generation !== this.cloud.generation) {
-        this.reconcile(latest, this.pending ?? undefined);
-        this.verified = true;
-        return "Your account farm changed. Review it before replacing it.";
+      const operation = crypto.randomUUID();
+      let latest = await this.gateway.read("replace");
+      const generation = this.cloud?.generation ?? latest?.generation ?? 0;
+      let snapshot: string | null | undefined;
+      let result: CloudSave | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (this.disposed) return null;
+        if ((latest?.generation ?? 0) !== generation) {
+          if (latest) this.reconcile(latest, this.pending ?? undefined);
+          this.verified = true;
+          return "Your account farm changed. Review it before replacing it.";
+        }
+        const ownWriteCommitted = latest && this.proposal?.operation === latest.last_operation &&
+          this.proposal.text !== null && sameSave(this.proposal.text, latest.save_data);
+        const ownsPending = this.cloud?.revision === latest?.revision || ownWriteCommitted;
+        snapshot = ownsPending && this.pending ? this.pending : latest?.save_data ?? this.baseline ?? this.get(this.legacy);
+        const request: SaveWrite = {
+          mode, operation, revision: latest?.revision ?? 0, generation, text,
+          // The database can copy its own row atomically. Only upload a backup
+          // when it contains progress the server doesn't already hold.
+          ...(snapshot && snapshot !== latest?.save_data && saveSummary(snapshot) ? { backup: snapshot } : {}),
+        };
+        try { result = await this.gateway.write(request); }
+        catch (error) {
+          if (failureKind(error) !== "temporary") throw error;
+          let current: CloudSave | null;
+          try { current = await this.gateway.read("replace"); }
+          catch { throw error; }
+          if (current?.last_operation === operation) result = current;
+          else {
+            latest = current;
+            continue;
+          }
+        }
+        if (result) break;
+        // A concurrent ordinary save is a new revision of the same farm.
+        // A concurrent reset/import is a new farm and needs fresh consent.
+        latest = await this.gateway.read("replace");
       }
-      const ownsPending = this.cloud?.revision === latest?.revision && this.cloud?.generation === latest?.generation;
-      if (this.pending && !ownsPending) this.preserve(this.pending);
-      const snapshot = ownsPending && this.pending ? this.pending : latest?.save_data ?? this.baseline ?? this.get(this.legacy);
-      const request: SaveWrite = {
-        mode, operation: crypto.randomUUID(), revision: latest?.revision ?? 0, generation: latest?.generation ?? 0,
-        text, ...(snapshot && saveSummary(snapshot) ? { backup: snapshot } : {}),
-      };
-      let result: CloudSave | null;
-      try { result = await this.gateway.write(request); }
-      catch (error) {
-        if (failureKind(error) !== "temporary") throw error;
-        // A lost response can hide a successful transaction. Preserve the original
-        // error if the follow-up read cannot prove the operation committed.
-        result = await this.gateway.read("replace").catch(() => null);
-        if (result?.last_operation !== request.operation) throw error;
-      }
       if (this.disposed) return null;
-      if (!result) return "The account farm changed. Try again after it finishes syncing.";
+      if (!result) return "The account farm is still changing. Try again after it finishes syncing.";
       clearTimeout(this.timer);
+      if (this.pending && this.pending !== snapshot && this.pending !== latest?.save_data) this.preserve(this.pending);
       for (const copy of this.activeCopies()) {
-        if ((copy.generation ?? 0) < result.generation) this.remove(copy.key, copy.raw);
+        if ((copy.generation ?? 0) >= result.generation) continue;
+        if (copy.text === snapshot || copy.text === latest?.save_data || copy.text === this.baseline || this.preserve(copy.text))
+          this.remove(copy.key, copy.raw);
       }
-      this.clearJournal();
+      // Leave a unique fork in its original journal if the recovery slots are full.
+      this.journal = undefined;
       if (this.fallback === snapshot || this.fallback === latest?.save_data) this.fallback = undefined;
       this.mergeBlocked = false;
       this.verified = true;
@@ -650,6 +685,7 @@ export class SunpatchSaves {
 
   close() {
     this.disposed = true;
+    this.autosave?.abort();
     clearTimeout(this.timer);
     clearInterval(this.pulse);
   }
