@@ -77,14 +77,15 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
  function hud(){$("[data-progress]").textContent=run.total+" / "+run.settings.total;$("[data-combo]").textContent="×"+run.combo;$("[data-score]").textContent=run.points.toLocaleString();}
  function release(){held=false;pointer=null;hold.dataset.held="false";if(run)run.flowing=false;}
  function card(type,title,description,primary){$("[data-receipt]").hidden=true;screen=type;paused=true;release();overlay.hidden=false;$("h3").textContent=title;$("[data-description]").textContent=description;$("[data-primary]").textContent=primary;$("[role=status]").textContent="";$("[data-primary]").focus({preventScroll:true});}
- function explain(q){return "Perfect: 100+ score with streaks. Good: 40 score. Missed or overflow: 0 score and resets the streak. All preserve base yield. At least "+q.perfectNeeded+" of "+q.containers+" perfect fills earn bonus milk.";}
+ function explain(q){return "Perfect: recover 100% of that container’s share (100+ points). Good: recover 75% (40 points). Missed or overflow: recover nothing (0 points). Good and failed fills reset the streak. At least "+q.perfectNeeded+" of "+q.containers+" perfect fills earn bonus milk. Feed is spent when you finish, even if no milk is recovered.";}
  function receipt(q,finished){
   const box=$("[data-receipt]");box.hidden=false;box.replaceChildren();
   const row=(label,value)=>{const el=document.createElement("div"),k=document.createElement("span"),v=document.createElement("strong");k.textContent=label;v.textContent=value;el.append(k,v);box.append(el);};
-  row("Base herd yield",q.base+" milk");
+  row("Available herd yield",q.base+" milk");
+  if(finished){row("Milk recovered",q.recovered+" milk");row("Milk lost to imperfect fills",q.lost+" milk");}
   row(finished?"Precision bonus":"Possible precision bonus",finished?"+"+q.precision+" milk":"Up to +"+q.maxPrecision+" milk");
   if(q.mastery)row("Artisan bonus","+"+q.mastery+" milk");
-  if(finished)row("Total expected milk",q.quantity+" milk");
+  if(finished)row("Total usable milk",q.quantity+" milk");
   row("Expected grade",q.grade+" · "+(q.designation==="master"?"Master’s Edition":"Estate Signature"));
   row("Direct sale price",q.unitPrice.toLocaleString()+" gold / milk");
   row("Market on next collection",q.market+" milk");
@@ -94,9 +95,9 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
   if(q.remaining)row("Remains at Dairy",q.remaining+" milk");
   if(q.feedName)row("Feed cost",q.feedCount+" "+q.feedName);
   row("Sold now / gold earned","0 milk / 0 gold");
-  const note=document.createElement("small");note.textContent="Collection moves stock, not cash. Sell at Market → Stock → Handcrafted stock when open. Customer and contract payouts may differ. Estimates reflect current storage and grade.";box.append(note);
+  const note=document.createElement("small");note.textContent="Collection moves stock, not cash. Sell at Market → Stock → Handcrafted stock when open. Customer and contract payouts may differ. Whole milk units are rounded down (minimum one if any container succeeds). Estimates reflect current storage and grade.";box.append(note);
  }
- function complete(){const q=getQuote(run);card("complete","Batch complete!",run.perfect+" perfect · "+run.good+" good · "+run.missed+" missed or overflow. "+explain(q),"Finish production");receipt(q,true);}
+ function complete(){const q=getQuote(run);card("complete",q.quantity?"Batch complete!":"No usable milk recovered",run.perfect+" perfect · "+run.good+" good · "+run.missed+" missed or overflow. "+explain(q),"Finish production");receipt(q,true);}
  function pause(){if(run&&!run.done&&screen==="")card("paused","Milk Run paused","Your round resumes where you stopped.","Resume");}
  function loop(now){
   if(!run)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;

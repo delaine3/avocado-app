@@ -158,7 +158,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,
+ return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,milkRunRecovered:null,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, grainGallery:[], sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -214,6 +214,7 @@ function normalize(raw){
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
  state.nextEggAt=integer(raw.nextEggAt,0,limit,state.clock);
  state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,3,0):0;
+ state.milkRunRecovered=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunRecovered,0,1e9,null):null;
  for(const [id,spec] of Object.entries(LIVESTOCK)){
   const level=state[spec.level],saved=raw.livestock?.[id];
   if(!level){state[spec.due]=0;continue;}
@@ -1457,14 +1458,16 @@ function milkRunQuote(farm,destination="split",score=null){
  const settings=engine.config(level,pen.animals,farm.bakery.dairyExpansions);
  const room=Math.max(0,(tier?.capacity||0)-pen.stored-rules.artisan.total(farm,"pen:dairy"));
  const base=cycle.storedYield;
- const precision=Math.min(Math.max(0,room-base),engine.bonus(cycle.quantity,score,settings.total));
- const maxPrecision=Math.min(Math.max(0,room-base),engine.bonus(cycle.quantity,{total:settings.total,perfect:settings.total},settings.total));
+ const recovered=score===null?base:engine.recovered(base,score,settings.total);
+ const lost=base-recovered;
+ const precision=recovered?Math.min(Math.max(0,room-recovered),engine.bonus(cycle.quantity,score,settings.total)):0;
+ const maxPrecision=Math.min(Math.max(0,room-base),engine.bonus(cycle.quantity,{done:true,total:settings.total,perfect:settings.total,good:0,missed:0},settings.total));
  const row=farm.artisan.professions.dairy,rank=rules.artisan.rank(row?.xp||0);
  const designation=rank>=8&&(row?.level||0)>=rules.artisan.MASTER_COMPETENCY?"master":"signature";
  let grade=production.finishedGrade(farm,"milk",quote.crop?feedPlan(farm,"dairy",quote.crop).grade:"standard");
  if(rank>=3&&grade==="standard")grade="premium";
- const mastery=rank>=5?Math.max(0,Math.min(room-base-precision,Math.floor(((row?.remainder||0)+base+precision)/rules.artisan.YIELD_STEPS))):0;
- const quantity=base+precision+mastery;
+ const mastery=rank>=5&&recovered>0?Math.max(0,Math.min(room-recovered-precision,Math.floor(((row?.remainder||0)+recovered+precision)/rules.artisan.YIELD_STEPS))):0;
+ const quantity=recovered+precision+mastery;
  const unitPrice=rules.artisan.price({id:"milk",designation,grade,count:1});
  const spaces=production.outputRooms(farm,"milk",destination==="reserve"?"reserve":"pantry");
  const wanted=Math.min(quantity,cycle.pickup);
@@ -1475,18 +1478,19 @@ function milkRunQuote(farm,destination="split",score=null){
  }else if(destination==="market")market=Math.min(spaces.market,wanted);
  else if(destination==="reserve")reserve=Math.min(spaces.storage,wanted);
  else pantry=Math.min(spaces.storage,wanted);
- return {base,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:Math.ceil(settings.total*.75),containers:settings.total,feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
+ return {base,recovered,lost,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:Math.ceil(settings.total*.75),containers:settings.total,feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
 }
 function finishMilkRun(farm,destination,score){
  const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
  const info=livestockInfo(farm,"dairy"),settings=engine?.config(info.level,info.pen.animals,farm.bakery.dairyExpansions);
- if(!settings||!score?.done||score.total!==settings.total)return fail("Finish the Milk Run first.");
+ if(!settings||!engine.validScore(score,settings.total))return fail("Finish the Milk Run first.");
+ const quote=milkRunQuote(farm,destination,score);
  const result=startMilking(farm,destination);
  if(!result.ok)return result;
- const bonus=engine.bonus(livestockCycle(farm,"dairy").quantity,score,settings.total);
- farm.bakery.milkRunBonus=bonus;
+ farm.bakery.milkRunRecovered=quote.recovered;
+ farm.bakery.milkRunBonus=quote.precision;
  farm.bakery.nextMilkAt=farm.bakery.clock+1;
- return {...result,message:"Milk Run complete · milk ready shortly"+(bonus?" · up to "+bonus+" extra milk for precision":"")+"."};
+ return {...result,message:"Milk Run complete · "+quote.recovered+" recovered · "+quote.lost+" lost"+(quote.precision?" · +"+quote.precision+" precision bonus":"")+(quote.quantity?" · milk ready shortly.":" · no usable milk this round.")};
 }
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity,player=true}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
@@ -1534,17 +1538,18 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  if(!tier)return;
  if(due&&due<=state.clock){
   const base=livestockCycle(farm,id).storedYield;
-  const bonus=id==="dairy"?(state.milkRunBonus||0):0;
-  const count=Math.min(base+bonus,Math.max(0,tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)));
-  if(id==="dairy")state.milkRunBonus=0;
+  const recovered=id==="dairy"&&Number.isSafeInteger(state.milkRunRecovered)?Math.min(base,state.milkRunRecovered):base;
+  const bonus=id==="dairy"&&recovered>0?(state.milkRunBonus||0):0;
+  const count=Math.min(recovered+bonus,Math.max(0,tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)));
+  if(id==="dairy"){state.milkRunBonus=0;state.milkRunRecovered=null;}
   const grade=production.finishedGrade(farm,spec.product,farm.production.feed[id]);
   const artisan=farm.artisan.animal[id]?rules.artisan.finish(farm,id,spec.product,count,grade,"pen:"+id,{bonusRoom:tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)-count}):null;
-  if(!artisan){pen.stored+=count;production.add(farm,"pen:"+id,spec.product,{[grade]:count});}
+  if(!artisan&&count>0){pen.stored+=count;production.add(farm,"pen:"+id,spec.product,{[grade]:count});}
   delete farm.artisan.animal[id];
   delete farm.production.feed[id];
   state[spec.due]=0;
   rules.operations.use(farm,id,1);
-  events.push({type:"livestock-ready",pen:id,artisan,message:artisan?.message||`${INGREDIENTS[spec.product].name} ready to collect.`});
+  events.push({type:"livestock-ready",pen:id,artisan,message:artisan?.message||(count?`${INGREDIENTS[spec.product].name} ready to collect.`:"No usable "+spec.product+" collected this round.")});
  }
  const staff=staffStatus(farm,id,now)==="working"?id:id+"Hand";
  if(activeDepartment===id||staffStatus(farm,staff,now)!=="working"||rules.operations.condition(farm,id).broken)return;
