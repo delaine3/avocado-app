@@ -38,17 +38,27 @@ const engine=browserName==="webkit"?webkit:chromium;
   let backup, unblock, rejectReads=false, resetting=0;
   const secondRead=new Promise(resolve=>{unblock=resolve;});
   const mutations=[];
-  await page.context().route("http://supabase.test/**",async route=>{
+  const handleSave=async route=>{
    const request=route.request(),path=new URL(request.url()).pathname;
+   const firstParty=path==="/api/sunpatch/replacement";
+   const body=firstParty?request.postDataJSON():null;
    const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"*"};
+   const reply=save=>route.fulfill({json:firstParty?{save}:save?[save]:[],headers});
    if(request.method()==="OPTIONS")return route.fulfill({status:204,headers});
-   if(path.endsWith("/read_sunpatch_v2"))return rejectReads?route.abort("connectionreset"):route.fulfill({json:[record],headers});
-   if(path.endsWith("/sunpatch_replacement_backups"))return route.fulfill({json:backup?[{save_data:backup}]:[],headers});
-   if(path.endsWith("/commit_sunpatch")){
-    const data=request.postDataJSON();
+   if(path.endsWith("/read_sunpatch_v2")||(firstParty&&!body.write))return rejectReads?route.abort("connectionreset"):reply(record);
+   if(path.endsWith("/sunpatch_replacement_backups"))return reply(backup?{save_data:backup}:null);
+   if(path.endsWith("/commit_sunpatch")||firstParty){
+    const write=body?.write;
+    const data=write?{p_expected:write.revision,p_generation:write.generation,p_mode:write.mode,
+     p_operation:write.operation,p_data:write.text,p_backup:write.backup}:request.postDataJSON();
+    if(firstParty){
+     assert.equal(new URL(request.url()).origin,new URL(url).origin);
+     assert.equal(body.account,account);
+    }
+    if(reset&&data.p_mode!=="save")assert.ok(firstParty,"The replacement must avoid the browser's failing cross-origin POST");
     if(reset){
      mutations.push(data.p_mode);
-     if(data.p_expected!==record.revision||data.p_generation!==record.generation)return route.fulfill({json:[],headers});
+     if(data.p_expected!==record.revision||data.p_generation!==record.generation)return reply(null);
      if(data.p_mode==="reset"){
       resetting++;
       await secondRead;
@@ -60,15 +70,17 @@ const engine=browserName==="webkit"?webkit:chromium;
      if(data.p_mode==="import"){
       backup=data.p_backup??record.save_data;
       record={...record,save_data:data.p_data,revision:record.revision+1,generation:record.generation+1,last_operation:data.p_operation};
-      return route.fulfill({json:[record],headers});
+      return reply(record);
      }
      return route.abort("connectionreset");
     }
     record={...record,save_data:data.p_data??record.save_data,revision:record.revision+1,last_operation:data.p_operation};
-    return route.fulfill({json:[record],headers});
+    return reply(record);
    }
    return route.fulfill({status:404,headers});
-  });
+  };
+  await page.context().route("http://supabase.test/**",handleSave);
+  await page.context().route(new URL("/api/sunpatch/replacement",url).href,handleSave);
   await page.addInitScript(({account,text})=>localStorage.setItem("avolog-sunpatch-recovery:"+account+":archive:audit",
    JSON.stringify({at:Date.now(),text})),{account,text:JSON.stringify({...estate(),coins:242500})});
   if(reset)await page.addInitScript(()=>{
