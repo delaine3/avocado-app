@@ -25,6 +25,8 @@ test("production consumes feed once, preserves milk and bounded bonus across rel
  const settings=milk.config(2,3),score=run(settings,.92),quantity=bakery.livestockCycle(farm,"dairy").quantity;
  assert.equal(bakery.finishMilkRun(farm,"pantry",{done:false,total:0}).ok,false);
  assert.equal(farm.market.stock.wheat,12);
+ assert.equal(bakery.finishMilkRun(farm,"pantry",score).ok,false);
+ assert.equal(bakery.prepareDairyFeed(farm,"wheat").ok,true);
  assert.equal(bakery.finishMilkRun(farm,"pantry",score).ok,true);assert.equal(farm.market.stock.wheat,10);
  assert.equal(bakery.finishMilkRun(farm,"pantry",score).ok,false);
  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
@@ -38,8 +40,9 @@ test("production consumes feed once, preserves milk and bounded bonus across rel
 test("milk quote matches handcrafted batch and market value without consuming feed",()=>{
  const farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
  farm.bakery.level=5;farm.bakery.dairyLevel=2;farm.bakery.livestock.dairy.animals=3;farm.market.stock.wheat=12;
+ assert.ok(bakery.prepareDairyFeed(farm,"wheat").ok);
  const score=run(milk.config(2,3),.92),q=bakery.milkRunQuote(farm,"market",score);
- assert.equal(farm.market.stock.wheat,12);
+ assert.equal(farm.market.stock.wheat,10);
  assert.equal(q.quantity,q.base+q.precision+q.mastery);
  assert.equal(q.market,q.quantity);assert.equal(q.marketValue,q.market*q.unitPrice);
  const cash=farm.coins;
@@ -66,6 +69,7 @@ test("good and failed batches consume feed and persist their actual recovered yi
  for(const fill of [0,.75,.92]){
   let farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
   farm.bakery.level=5;farm.bakery.dairyLevel=2;farm.bakery.livestock.dairy.animals=3;farm.market.stock.wheat=12;
+  assert.ok(bakery.prepareDairyFeed(farm,"wheat").ok);
   const settings=milk.config(2,3),score=run(settings,fill),q=bakery.milkRunQuote(farm,"market",score);
   assert.equal(q.recovered,milk.recovered(q.base,score,settings.total));
   assert.equal(q.lost,q.base-q.recovered);
@@ -82,4 +86,44 @@ test("good and failed batches consume feed and persist their actual recovered yi
    assert.equal(farm.artisan.xp,0);
   }else assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market"}).count,q.market);
  }
+});
+
+function feedingFarm(){
+ const farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
+ farm.bakery.level=5;farm.bakery.dairyLevel=3;farm.bakery.livestock.dairy.animals=3;
+ farm.market.stock.wheat=2;farm.production.reserve.carrot=2;return farm;
+}
+test("manual feeding is separate, persists across reload and cannot be charged twice",()=>{
+ let farm=feedingFarm();
+ const score=run(milk.config(3,3),.92);
+ assert.equal(bakery.finishMilkRun(farm,"market",score).ok,false);
+ assert.ok(bakery.prepareDairyFeed(farm,"wheat").ok);
+ assert.equal(farm.market.stock.wheat||0,0);
+ assert.equal(farm.bakery.nextMilkAt,0);
+ assert.equal(farm.bakery.dairyPrepared.grade,"premium");
+ assert.equal(bakery.prepareDairyFeed(farm,"carrot").ok,false);
+ assert.equal(farm.production.reserve.carrot,2);
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ bakery.tick(farm,60000,farm.dayClock,false,"dairy");
+ assert.equal(farm.bakery.nextMilkAt,0);
+ assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),0);
+ assert.equal(farm.bakery.livestock.dairy.stored,0);
+ assert.equal(farm.bakery.dairyPrepared.crop,"wheat");
+ const quote=bakery.milkRunQuote(farm,"market",score);
+ assert.equal(quote.feedPrepared,true);assert.equal(quote.grade,"premium");
+ assert.ok(bakery.finishMilkRun(farm,"market",score).ok);
+ assert.equal(farm.bakery.dairyPrepared,null);
+ assert.equal(farm.production.reserve.carrot,2);
+ bakery.tick(farm,1,farm.dayClock,false,"dairy");
+ assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),quote.quantity);
+});
+test("staff can use prepared feed without a second charge or an artisan reward",()=>{
+ let farm=feedingFarm();
+ assert.ok(bakery.prepareDairyFeed(farm,"wheat").ok);
+ assert.ok(bakery.feedAnimals(farm,"dairy","wheat",true).ok);
+ assert.equal(farm.bakery.dairyPrepared,null);
+ assert.equal(farm.production.reserve.carrot,2);
+ bakery.tick(farm,bakery.livestockCycle(farm,"dairy",{assisted:true}).interval,farm.dayClock,false,"dairy");
+ assert.ok(farm.bakery.livestock.dairy.stored>0);
+ assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),0);
 });
