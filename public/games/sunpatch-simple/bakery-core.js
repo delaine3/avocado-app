@@ -1451,6 +1451,32 @@ function startMilking(farm,destination){
  const result=feedAnimals(farm,"dairy",quote.crop,false,quote.duration,true);
  return result.ok?{...result,message:"Milking started · used "+quote.feedCount+" "+rules.CROPS[quote.crop].plural+"."}:result;
 }
+function milkRunQuote(farm,destination="split",score=null){
+ const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
+ const {pen,level,tier}=livestockInfo(farm,"dairy"),cycle=livestockCycle(farm,"dairy"),quote=milkingInfo(farm,destination);
+ const settings=engine.config(level,pen.animals,farm.bakery.dairyExpansions);
+ const room=Math.max(0,(tier?.capacity||0)-pen.stored-rules.artisan.total(farm,"pen:dairy"));
+ const base=cycle.storedYield;
+ const precision=Math.min(Math.max(0,room-base),engine.bonus(cycle.quantity,score,settings.total));
+ const maxPrecision=Math.min(Math.max(0,room-base),engine.bonus(cycle.quantity,{total:settings.total,perfect:settings.total},settings.total));
+ const row=farm.artisan.professions.dairy,rank=rules.artisan.rank(row?.xp||0);
+ const designation=rank>=8&&(row?.level||0)>=rules.artisan.MASTER_COMPETENCY?"master":"signature";
+ let grade=production.finishedGrade(farm,"milk",quote.crop?feedPlan(farm,"dairy",quote.crop).grade:"standard");
+ if(rank>=3&&grade==="standard")grade="premium";
+ const mastery=rank>=5?Math.max(0,Math.min(room-base-precision,Math.floor(((row?.remainder||0)+base+precision)/rules.artisan.YIELD_STEPS))):0;
+ const quantity=base+precision+mastery;
+ const unitPrice=rules.artisan.price({id:"milk",designation,grade,count:1});
+ const spaces=production.outputRooms(farm,"milk",destination==="reserve"?"reserve":"pantry");
+ const wanted=Math.min(quantity,cycle.pickup);
+ let pantry=0,market=0,reserve=0;
+ if(destination==="split"){
+  pantry=Math.min(spaces.storage,Math.ceil(wanted/2)+Math.max(0,Math.floor(wanted/2)-spaces.market));
+  market=Math.min(spaces.market,wanted-pantry);
+ }else if(destination==="market")market=Math.min(spaces.market,wanted);
+ else if(destination==="reserve")reserve=Math.min(spaces.storage,wanted);
+ else pantry=Math.min(spaces.storage,wanted);
+ return {base,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:Math.ceil(settings.total*.75),containers:settings.total,feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
+}
 function finishMilkRun(farm,destination,score){
  const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
  const info=livestockInfo(farm,"dairy"),settings=engine?.config(info.level,info.pen.animals,farm.bakery.dairyExpansions);
@@ -1775,7 +1801,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,finishMilkRun,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,wholesaleDetails,wholesale};

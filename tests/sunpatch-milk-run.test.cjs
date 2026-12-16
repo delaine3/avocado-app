@@ -34,3 +34,19 @@ test("production consumes feed once, preserves milk and bounded bonus across rel
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).count,total);
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).ok,false);
 });
+
+test("milk quote matches handcrafted batch and market value without consuming feed",()=>{
+ const farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
+ farm.bakery.level=5;farm.bakery.dairyLevel=2;farm.bakery.livestock.dairy.animals=3;farm.market.stock.wheat=12;
+ const score=run(milk.config(2,3),.92),q=bakery.milkRunQuote(farm,"market",score);
+ assert.equal(farm.market.stock.wheat,12);
+ assert.equal(q.quantity,q.base+q.precision+q.mastery);
+ assert.equal(q.market,q.quantity);assert.equal(q.marketValue,q.market*q.unitPrice);
+ const cash=farm.coins;
+ assert.ok(bakery.finishMilkRun(farm,"market",score).ok);
+ bakery.tick(farm,1,farm.dayClock,false,"dairy");
+ assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market"}).count,q.market);
+ const lot=rules.artisan.lots(farm,"market","milk")[0];
+ assert.equal(rules.artisan.price(lot),q.marketValue);
+ assert.equal(farm.coins,cash);
+});

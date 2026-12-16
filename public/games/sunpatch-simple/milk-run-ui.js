@@ -2,9 +2,9 @@
 (function(){
 "use strict";
 const E=window.SunpatchMilkRun,reduce=matchMedia("(prefers-reduced-motion: reduce)"),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-function mount({host,dialog,onFinish,onExit}){
+function mount({host,dialog,onFinish,onExit,getQuote}){
  host.className="milk-run";host.hidden=true;
- host.innerHTML='<header><div><div class="milk-kicker">Sunpatch Dairy</div><h2>Milk Run</h2></div><div class="milk-actions"><button type="button" data-pause>Pause</button><button type="button" data-exit>Exit</button></div></header><div class="milk-hud"><div class="milk-stat"><small>Containers</small><strong data-progress></strong></div><div class="milk-stat"><small>Perfect streak</small><strong data-combo></strong></div><div class="milk-stat"><small>Score</small><strong data-score></strong></div></div><div class="milk-stage"><canvas aria-label="Moving milk containers and dispensing nozzle"></canvas><div class="milk-tip">Fill to the green band · release before the rim</div></div><footer><button type="button" class="milk-hold" data-held="false">Hold to dispense milk</button><p class="milk-footnote">Hold the button or the conveyor. Keyboard: hold Space.</p></footer><div class="milk-overlay" hidden><div class="milk-card"><h3></h3><p data-description></p><button type="button" data-primary></button><button type="button" data-secondary>Return to Dairy</button><p role="status"></p></div></div>';
+ host.innerHTML='<header><div><div class="milk-kicker">Sunpatch Dairy</div><h2>Milk Run</h2></div><div class="milk-actions"><button type="button" data-pause>Pause</button><button type="button" data-exit>Exit</button></div></header><div class="milk-hud"><div class="milk-stat"><small>Containers</small><strong data-progress></strong></div><div class="milk-stat"><small>Perfect streak</small><strong data-combo></strong></div><div class="milk-stat"><small>Score</small><strong data-score></strong></div></div><div class="milk-stage"><canvas aria-label="Moving milk containers and dispensing nozzle"></canvas><div class="milk-tip">Fill to the green band · release before the rim</div></div><footer><button type="button" class="milk-hold" data-held="false">Hold to dispense milk</button><p class="milk-footnote">Hold the button or the conveyor. Keyboard: hold Space.</p></footer><div class="milk-overlay" hidden><div class="milk-card"><h3></h3><p data-description></p><section class="milk-receipt" data-receipt hidden></section><button type="button" data-primary></button><button type="button" data-secondary>Return to Dairy</button><p role="status"></p></div></div>';
  const $=q=>host.querySelector(q),canvas=$("canvas"),ctx=canvas.getContext("2d"),stage=$(".milk-stage"),hold=$(".milk-hold"),overlay=$(".milk-overlay");
  let run=null,frame=0,last=0,paused=false,held=false,pointer=null,particles=[],labels=[],W=1,H=1,t=0,committing=false,screen="";
  function rr(x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
@@ -76,8 +76,27 @@ function mount({host,dialog,onFinish,onExit}){
  }
  function hud(){$("[data-progress]").textContent=run.total+" / "+run.settings.total;$("[data-combo]").textContent="×"+run.combo;$("[data-score]").textContent=run.points.toLocaleString();}
  function release(){held=false;pointer=null;hold.dataset.held="false";if(run)run.flowing=false;}
- function card(type,title,description,primary){screen=type;paused=true;release();overlay.hidden=false;$("h3").textContent=title;$("[data-description]").textContent=description;$("[data-primary]").textContent=primary;$("[role=status]").textContent="";$("[data-primary]").focus({preventScroll:true});}
- function complete(){card("complete","Batch complete!",run.perfect+" perfect · "+run.good+" good · "+run.missed+" missed. Your normal milk yield is protected; precision can earn extra milk.","Finish production");}
+ function card(type,title,description,primary){$("[data-receipt]").hidden=true;screen=type;paused=true;release();overlay.hidden=false;$("h3").textContent=title;$("[data-description]").textContent=description;$("[data-primary]").textContent=primary;$("[role=status]").textContent="";$("[data-primary]").focus({preventScroll:true});}
+ function explain(q){return "Perfect: 100+ score with streaks. Good: 40 score. Missed or overflow: 0 score and resets the streak. All preserve base yield. At least "+q.perfectNeeded+" of "+q.containers+" perfect fills earn bonus milk.";}
+ function receipt(q,finished){
+  const box=$("[data-receipt]");box.hidden=false;box.replaceChildren();
+  const row=(label,value)=>{const el=document.createElement("div"),k=document.createElement("span"),v=document.createElement("strong");k.textContent=label;v.textContent=value;el.append(k,v);box.append(el);};
+  row("Base herd yield",q.base+" milk");
+  row(finished?"Precision bonus":"Possible precision bonus",finished?"+"+q.precision+" milk":"Up to +"+q.maxPrecision+" milk");
+  if(q.mastery)row("Artisan bonus","+"+q.mastery+" milk");
+  if(finished)row("Total expected milk",q.quantity+" milk");
+  row("Expected grade",q.grade+" · "+(q.designation==="master"?"Master’s Edition":"Estate Signature"));
+  row("Direct sale price",q.unitPrice.toLocaleString()+" gold / milk");
+  row("Market on next collection",q.market+" milk");
+  row("Potential market revenue",q.marketValue.toLocaleString()+" gold");
+  if(q.pantry)row("Bakery / creamery",q.pantry+" milk");
+  if(q.reserve)row("Reserve",q.reserve+" milk");
+  if(q.remaining)row("Remains at Dairy",q.remaining+" milk");
+  if(q.feedName)row("Feed cost",q.feedCount+" "+q.feedName);
+  row("Sold now / gold earned","0 milk / 0 gold");
+  const note=document.createElement("small");note.textContent="Collection moves stock, not cash. Sell at Market → Stock → Handcrafted stock when open. Customer and contract payouts may differ. Estimates reflect current storage and grade.";box.append(note);
+ }
+ function complete(){const q=getQuote(run);card("complete","Batch complete!",run.perfect+" perfect · "+run.good+" good · "+run.missed+" missed or overflow. "+explain(q),"Finish production");receipt(q,true);}
  function pause(){if(run&&!run.done&&screen==="")card("paused","Milk Run paused","Your round resumes where you stopped.","Resume");}
  function loop(now){
   if(!run)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
@@ -90,7 +109,7 @@ function mount({host,dialog,onFinish,onExit}){
   draw();if(run.done&&screen==="")complete();frame=requestAnimationFrame(loop);
  }
  function hide(){cancelAnimationFrame(frame);frame=0;release();run=null;paused=false;screen="";host.hidden=true;overlay.hidden=true;dialog.classList.remove("milk-run-active");}
- function open(settings){hide();run=E.create(settings);host.hidden=false;dialog.classList.add("milk-run-active");particles=[];labels=[];last=0;t=0;hud();resize();card("ready","Ready to milk?","Fill the moving containers to the green band. Release before they overflow. Misses never reduce your normal herd yield.","Start round");frame=requestAnimationFrame(loop);}
+ function open(settings){hide();run=E.create(settings);host.hidden=false;dialog.classList.add("milk-run-active");particles=[];labels=[];last=0;t=0;hud();resize();const q=getQuote(null);card("ready","Ready to milk?","Fill to the green band. "+explain(q),"Start round");receipt(q,false);frame=requestAnimationFrame(loop);}
  function down(e){if(!run||paused||run.done||pointer!==null||e.button>0)return;e.preventDefault();pointer=e.pointerId;held=true;hold.dataset.held="true";try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}}
  for(const el of [canvas,hold]){el.addEventListener("pointerdown",down);for(const event of ["pointerup","pointercancel","lostpointercapture"])el.addEventListener(event,e=>{if(pointer===e.pointerId)release();});el.addEventListener("contextmenu",e=>e.preventDefault());}
  host.addEventListener("keydown",e=>{if(e.code==="Space"&&!paused&&run&&!run.done&&e.target===hold){e.preventDefault();held=true;hold.dataset.held="true";}});
