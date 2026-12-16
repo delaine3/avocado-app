@@ -23,7 +23,7 @@ const extraFixtures={
  seating:[{id:"table-3",catalogId:"table2",x:7,y:8,w:2,h:2,interact:[7,7],seats:[[6,8],[9,8]]}],
  kitchen:[{id:"oven-1",catalogId:"oven",x:1,y:4,w:2,h:1,interact:[2,5]},
   {id:"stove-2",catalogId:"stove",x:12,y:4,w:2,h:1,interact:[12,5]}],
- beverage:[{id:"beverage-1",catalogId:"beverage",x:13,y:10,w:2,h:1,interact:[13,9]}]
+ beverage:[{id:"beverage-1",catalogId:"beverage",x:13,y:3,w:2,h:1,interact:[14,4]}]
 };
 const interval=100;
 const plateCount=catalog.EQUIPMENT.plateRack.capacity;
