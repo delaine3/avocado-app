@@ -236,3 +236,7 @@ dialog.sunpatch-frame[open] {
  #marketDialog.sunpatch-frame .sunpatch-shift-strip {gap:3px;}
  #marketDialog.sunpatch-frame .sunpatch-shift-strip button {padding-inline:3px;font-size:11px;}
 }
+
+/* Keep close control inside its grid column. */
+.sunpatch-frame .sunpatch-dialog-bar > button[aria-label] {box-sizing:border-box;inline-size:44px;min-inline-size:44px;max-inline-size:44px;justify-self:center;outline-offset:-2px;}
+#planterDialog .dialog-actions > [data-action-note] {flex:1 0 100%;min-inline-size:0;}

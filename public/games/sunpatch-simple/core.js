@@ -784,20 +784,27 @@ function planterStatus(s,field,now=s.dayClock){
  if(!worker.hired&&!operations.extraStaff(s,"planter:"+field,now))return "available";
  return operations.shift(s,"planter:"+field,worker,now);
 }
-function canHirePlanter(s,field,now=s.dayClock){
- if(planterStatus(s,field,now)!=="available")return false;
- const {hirePrice,dailyWage}=PLANTERS[field];
- return s.coins>=hirePrice+dailyWage+seedReserve(s);
-}
-function hirePlanter(s,field,now=s.dayClock){
- const status=planterStatus(s,field,now);
- if(status==="locked")return {ok:false,message:"Unlock more beds to hire a planter here."};
- const {name,hirePrice,dailyWage}=PLANTERS[field],cost=hirePrice+dailyWage;
- if(status!=="available")return {ok:false,message:name+" is already hired."};
- if(!canHirePlanter(s,field,now))return {ok:false,message:"Save "+(cost+seedReserve(s))+" gold to hire "+name+"."};
- const identity=operations.employmentBlock(s,"planter:"+field,name);
- if(identity)return {ok:false,message:identity};
- recordCoins(s,-hirePrice);recordCoins(s,-dailyWage,"wages",now);
+// Permanent recruitment is independent of temporary shift coverage.
+ function planterHireQuote(s,field,now=s.dayClock){
+  const worker=PLANTERS[field];
+  if(!worker)return affordability(s,0,["Unknown field"]);
+  const blockers=[];
+  if(!fieldOpened(s,field)||s.unlocked<worker.unlockAt)blockers.push("Open "+worker.unlockAt+" beds to hire a planter here.");
+  if(s.planters[field].hired)blockers.push("Permanent planter already hired.");
+  if(!blockers.length){
+   const identity=operations.employmentBlock(s,"planter:"+field,worker.name);
+   if(identity)blockers.push(identity);
+  }
+  return affordability(s,worker.hirePrice+worker.dailyWage,blockers);
+ }
+ function canHirePlanter(s,field,now=s.dayClock){
+  return planterHireQuote(s,field,now).ok;
+ }
+ function hirePlanter(s,field,now=s.dayClock){
+  const quote=planterHireQuote(s,field,now);
+  if(!quote.ok)return {ok:false,message:quote.blockers.join(" · ")||"Save "+(quote.cost+quote.reserve)+" gold to hire a planter."};
+  const {name,hirePrice,dailyWage}=PLANTERS[field],cost=quote.cost;
+  recordCoins(s,-hirePrice);recordCoins(s,-dailyWage,"wages",now);
  s.planters[field]={...emptyPlanter(),hired:true,paidUntil:dayEnd(now),...(s.planters[field].category||["vegetables","soft","orchard"].includes(s.specialties[field])?{category:true,excluded:[]}:{})};
  operations.startEmployment(s,"planter"+":"+field);
  return {ok:true,action:"hirePlanter",field,spent:cost,message:operations.employeeName(s,"planter:"+field,name)+" hired. Assign up to "+planterCapacity(s,field)+" crops."};
@@ -1361,7 +1368,7 @@ function facing(dx,dy,old="front"){
 const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,cultivationIrrigation,cultivationBlockers,improveCultivation,specialize,affordability,harvestThroughput,cropYield,cropPreview,previewCrops,TOTAL,STARTER_TOTAL,FIELD_PRICE,FIELDS,PLOTS,CROPS,GROW_MS,HARVEST_VALUE,SEED_COST,START_COINS,UNLOCK_PRICES,
  hasCrop,cropMilestoneMet,canUnlockCrop,unlockCrop,FIELD_WORKERS,WORKER_DAY_MS,HAULER,CRATE_TIERS,fieldOpened,
  IRRIGATION,wateringMode,irrigationTier,nextIrrigation,canUpgradeIrrigation,upgradeIrrigation,plantingEligibility,
- PLANTERS,PLANTER_CROP_LIMIT,planterCapacity,planterSlotQuote,buyPlanterSlot,fieldPlan,categoryCrops,useCropCategory,planterStatus,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,
+ PLANTERS,PLANTER_CROP_LIMIT,planterCapacity,planterSlotQuote,buyPlanterSlot,fieldPlan,categoryCrops,useCropCategory,planterStatus,planterHireQuote,canHirePlanter,hirePlanter,dismissPlanter,assignPlanter,payPlanters,planterTarget,performPlanterAction,
  TRAILERS,nextTrailer,canBuyTrailer,buyTrailer,
  canHireFieldWorker,hireFieldWorker,dismissFieldWorker,fieldWorkerStatus,payFieldWorkers,fieldWorkerTarget,
  performFieldWorkerAction,crateCount,crateCapacity,nextCrateUpgrade,canUpgradeCrate,upgradeCrate,collectCrate,
