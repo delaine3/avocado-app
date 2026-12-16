@@ -47,6 +47,9 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
  takeover.addEventListener("click",()=>{manualCounter=!manualCounter;render();});
  $("marketSummary").after(takeover);
  const cards=new Map();
+ const arrangeCover=make("button","secondary","Arrange market coverage");
+ arrangeCover.type="button";arrangeCover.hidden=true;
+ arrangeCover.addEventListener("click",()=>{dialog.close();onStaff();});
  const shifts=document.createElement("button");
  shifts.type="button";shifts.textContent="Market hours & coverage";
  shifts.addEventListener("click",()=>{dialog.close();onStaff();});
@@ -289,10 +292,13 @@ function mount({getFarm,onChange,onGoMarket,onContracts,onStaff}){
   let schedule=dialog.querySelector(".market-schedule");
   if(!schedule){
    schedule=document.createElement("p");schedule.className="market-schedule";
-   dialog.querySelector(".market-tabs")?.after(schedule);
+   dialog.querySelector(".market-tabs")?.after(schedule,arrangeCover);
   }
-  const hours=rules.operations.opening(farm,"market"),waiting=Object.values(farm.production.holding).reduce((a,b)=>a+b,0)+rules.artisan.total(farm,"holding");
-  text(schedule,`${hours.shift.text} · ${hours.label} · ${market.openForTrade(farm)?"Open":"Closed · opens at 09:00"}${waiting?" · Delivery bay "+waiting+" waiting":""}`);
+  const availability=market.tradeAvailability(farm),hours=availability.hours,waiting=Object.values(farm.production.holding).reduce((a,b)=>a+b,0)+rules.artisan.total(farm,"holding");
+  const staffingGap=availability.code==="staffing";
+  text(schedule,`${hours.shift.text} · ${hours.label} · ${availability.label}${waiting?" · Delivery bay "+waiting+" waiting":""}`);
+  arrangeCover.hidden=!staffingGap||tab==="staff";
+  text(shifts,staffingGap?"Arrange market coverage":"Market hours & coverage");
   contracts.hidden=farm.unlocked<24;
   const count=farm.market.orders.length;
   const now=farm.dayClock;

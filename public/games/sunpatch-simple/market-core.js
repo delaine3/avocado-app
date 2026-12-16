@@ -185,9 +185,17 @@ function serve(farm,orderId,staff="",handcrafted=false){
  if(reward>livestockRevenue)rules.recordCoins(farm,reward-livestockRevenue,"revenue",{category:"market",label:source,product:Object.keys(order.items).find(id=>!Object.hasOwn(livestock,id))});
  return {ok:true,action:"serve",order,count:sum(order.items),earned:reward,message:`Served ${order.name} · ${reward} gold`};
 }
+// Scheduled hours are not the same as actual staffed trading hours.
+function tradeAvailability(farm,now=farm.dayClock){
+ const hours=rules.operations.opening(farm,"market",now);
+ if(!hours.open)return {open:false,code:"outside-hours",hours,label:"Closed · opens at "+hours.next};
+ if(hours.shift.index===0||status(farm,now)==="working")return {open:true,code:"open",hours,label:"Open"};
+ const duty=status(farm,now);
+ const reason=({unpaid:"Shift wages unpaid",training:"Attendant in training",commute:"Attendant commuting",leave:"Attendant on leave",rest:"Attendant resting",covering:"Attendant covering another post"})[duty]||"No attendant on duty";
+ return {open:false,code:"staffing",hours,duty,reason,label:"Temporarily closed · "+reason+" ("+hours.shift.name.toLowerCase()+" shift)"};
+}
 function openForTrade(farm,now=farm.dayClock){
- const info=rules.operations.opening(farm,"market",now);
- return info.open&&(info.shift.index===0||status(farm,now)==="working");
+ return tradeAvailability(farm,now).open;
 }
 function canAcceptDelivery(farm,carriedOnly=false){
  const returning=!carriedOnly&&rules.operations.tractorRental(farm)?.returning;
@@ -455,7 +463,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={openForTrade,counterQuote,expandCounter,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,artisanOrder,canServe,canIncentivize,
+const api={tradeAvailability,openForTrade,counterQuote,expandCounter,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,artisanOrder,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;
