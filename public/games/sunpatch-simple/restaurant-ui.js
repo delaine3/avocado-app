@@ -240,7 +240,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const active=new Set();
   for(const task of rows){
    const party=state.parties.find(entry=>entry.id===task.party);
-   const kitchen=Boolean(task.station)&&task.action!=="serve";
+   const kitchen=cookingActions.has(task.action)||task.action==="wash";
    if(task.blocker||player||kitchen!==(zone==="kitchen")||active.size>=2)continue;
    const point=task.station?task.point:party.table?[map.fixtures[party.table].x+.5,map.fixtures[party.table].y-.2]:
     [party.guests[0].pos[0],party.guests[0].pos[1]-.45];
@@ -281,7 +281,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   rail.hidden=inKitchen;
   if(inKitchen){
    const state=farm.restaurant,options=simulation.taskOptions(farm,map);
-   const orders=state.parties.filter(p=>["ordered","prepared","cooked","ready"].includes(p.phase));
+   const orders=state.parties.filter(p=>["ordered","prepared","cooked","cleared"].includes(p.phase));
    const html=orders.map(p=>{
     const meal=catalog.MENU[p.recipe],next=options.find(t=>t.party===p.id),claim=Object.entries(state.claims).find(([,v])=>v.party===p.id);
     return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+artwork+(menuArt[p.recipe]||ingredientArt[p.recipe]||"clean-dish")+'.webp"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||labels[p.phase]||p.phase)+'</small></span></button>';
@@ -417,7 +417,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  function handleTask(id){
   const action=id.split(":")[1];
   const result=simulation.interact(getFarm(),map,id,true);
-  if(result.ok&&cookingActions.has(action)){zone="kitchen";syncZone();}
+  if(result.ok&&(cookingActions.has(action)||action==="wash")){zone="kitchen";syncZone();}
   if(result.ok){onSave();render();}
   else status.textContent=result.message;
  }
