@@ -420,3 +420,83 @@ test("a newer checkpoint survives reload when the preceding write commits but it
   assert.equal(gateway.record.save_data, estate(52000));
   assert.equal(second.view.needsBackup, undefined);
 });
+
+test("reset cancels a stalled save and backs up pending progress with the browser quota exhausted", async t => {
+  const gateway = server(estate());
+  const a = session(t, gateway, cache({}, 0));
+  await a.sync.load();
+  const commit = gateway.write.bind(gateway);
+  let enter;
+  const entered = new Promise(resolve => { enter = resolve; });
+  gateway.write = (request, signal) => {
+    if (request.mode === "reset") return commit(request);
+    return new Promise((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("save canceled")), { once: true });
+      enter();
+    });
+  };
+  a.sync.checkpoint(estate(61000));
+  const saving = a.sync.flush();
+  await entered;
+  assert.equal(await a.sync.replace("reset", null), null);
+  await saving;
+  assert.equal(gateway.backup, estate(61000));
+  const reloaded = session(t, gateway, cache({}, 0), "reload");
+  await reloaded.sync.load();
+  assert.deepEqual(reloaded.launched, [null]);
+});
+
+test("one confirmed reset retries an ordinary revision conflict but stops at a replacement", async t => {
+  for (const competing of ["save", "import"]) {
+    const gateway = server(estate());
+    const a = session(t, gateway);
+    await a.sync.load();
+    const commit = gateway.write.bind(gateway);
+    const replacements = [];
+    gateway.write = async request => {
+      replacements.push(request);
+      if (replacements.length === 1) await commit({
+        ...request, operation: crypto.randomUUID(), mode: competing, text: estate(62500),
+      });
+      return commit(request);
+    };
+    const outcome = await a.sync.replace("reset", null);
+    if (competing === "import") {
+      assert.match(outcome, /Review it before replacing/);
+      assert.equal(replacements.length, 1);
+      assert.equal(gateway.record.save_data, estate(62500));
+    } else {
+      assert.equal(outcome, null);
+      assert.equal(replacements.length, 2);
+      assert.equal(replacements[0].operation, replacements[1].operation);
+      assert.equal(replacements[1].revision, 2);
+      assert.equal(replacements[1].backup, undefined);
+      assert.equal(gateway.backup, estate(62500));
+      assert.equal(gateway.record.save_data, starter);
+    }
+  }
+});
+
+test("a confirmed reset invalidates the previous offline mirror when caching the reset fails", async t => {
+  const gateway = server(estate());
+  const storage = cache();
+  const first = session(t, gateway, storage);
+  await first.sync.load();
+  assert.ok(storage.getItem(prefix + "mirror"));
+  Object.defineProperty(storage, "setItem", {
+    value() { throw new DOMException("Quota", "QuotaExceededError"); },
+  });
+  assert.equal(await first.sync.replace("reset", null), null);
+  assert.equal(storage.getItem(prefix + "mirror"), null);
+
+  const read = gateway.read;
+  gateway.read = async () => { throw new Error("Offline"); };
+  const reload = session(t, gateway, storage, "reload");
+  await reload.sync.load();
+  assert.deepEqual(reload.launched, []);
+  assert.equal(reload.view.unavailable, true);
+  gateway.read = read;
+  await reload.sync.load();
+  assert.deepEqual(reload.launched, [null]);
+  assert.equal(gateway.backup, estate());
+});

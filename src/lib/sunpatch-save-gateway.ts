@@ -33,13 +33,22 @@ function classify(error: ApiError, status: number) {
   return new FarmSaveError("temporary", code);
 }
 
-async function timed<T>(request: (signal: AbortSignal) => PromiseLike<T>): Promise<T> {
+async function timed<T>(request: (signal: AbortSignal) => PromiseLike<T>, cancel?: AbortSignal): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10000);
+  const abort = () => controller.abort();
+  if (cancel?.aborted) abort();
+  else cancel?.addEventListener("abort", abort, { once: true });
+  const timer = setTimeout(abort, 10000);
   try {
-    return await request(controller.signal);
+    return await new Promise<T>((resolve, reject) => {
+      const stop = () => reject(new DOMException("Save request aborted", "AbortError"));
+      if (controller.signal.aborted) { stop(); return; }
+      controller.signal.addEventListener("abort", stop, { once: true });
+      void Promise.resolve(request(controller.signal)).then(resolve, reject);
+    });
   } finally {
     clearTimeout(timer);
+    cancel?.removeEventListener("abort", abort);
   }
 }
 
@@ -50,9 +59,9 @@ function generationZero(save: LegacySave): CloudSave {
 export function sunpatchSaveGateway(client: SupabaseClient, account: string): SaveGateway {
   let legacy = false;
 
-  async function read(intent?: "replace"): Promise<CloudSave | null> {
+  async function read(intent?: "replace", cancel?: AbortSignal): Promise<CloudSave | null> {
     const { data, error, status } = await timed(signal => client.rpc("read_sunpatch_v2", { p_account: account })
-      .abortSignal(signal).maybeSingle<CloudSave>());
+      .abortSignal(signal).maybeSingle<CloudSave>(), cancel);
     if (!error) {
       legacy = false;
       return data;
@@ -62,26 +71,26 @@ export function sunpatchSaveGateway(client: SupabaseClient, account: string): Sa
     if (!missingFunction(error) || intent === "replace") throw classify(error, status);
 
     const result = await timed(signal => client.rpc("read_sunpatch", { p_account: account })
-      .abortSignal(signal).maybeSingle<LegacySave>());
+      .abortSignal(signal).maybeSingle<LegacySave>(), cancel);
     if (result.error) throw classify(result.error, result.status);
     legacy = true;
     return result.data ? generationZero(result.data) : null;
   }
 
-  async function write(request: SaveWrite): Promise<CloudSave | null> {
+  async function write(request: SaveWrite, cancel?: AbortSignal): Promise<CloudSave | null> {
     if (legacy) {
       if (request.mode !== "save" || request.generation !== 0 || request.text === null)
         throw new FarmSaveError("migration");
       const text = request.text;
       const result = await timed(signal => client.rpc("save_sunpatch", {
         p_account: account, p_expected: request.revision, p_data: text, p_archive: false,
-      }).abortSignal(signal).maybeSingle<Omit<LegacySave, "save_data">>());
+      }).abortSignal(signal).maybeSingle<Omit<LegacySave, "save_data">>(), cancel);
       if (!result.error) return result.data ? generationZero({ ...result.data, save_data: text }) : null;
 
       // The additive migration revokes the old writer. If it landed after our read,
       // recheck the authoritative version and never cross a reset/import generation.
       if (result.error.code !== "42501" && !missingFunction(result.error)) throw classify(result.error, result.status);
-      const latest = await read();
+      const latest = await read(undefined, cancel);
       if (legacy) throw classify(result.error, result.status);
       if ((latest?.generation ?? 0) !== request.generation || (latest?.revision ?? 0) !== request.revision) return null;
     }
@@ -93,11 +102,11 @@ export function sunpatchSaveGateway(client: SupabaseClient, account: string): Sa
     if (request.mode === "save" && request.text !== null) {
       const { data, error, status } = await timed(signal => commit(signal)
         .select("revision,updated_at,schema_version,generation,last_operation,has_backup")
-        .maybeSingle<Omit<CloudSave, "save_data">>());
+        .maybeSingle<Omit<CloudSave, "save_data">>(), cancel);
       if (error) throw classify(error, status);
       return data ? { ...data, save_data: request.text } : null;
     }
-    const { data, error, status } = await timed(signal => commit(signal).maybeSingle<CloudSave>());
+    const { data, error, status } = await timed(signal => commit(signal).maybeSingle<CloudSave>(), cancel);
     if (error) throw classify(error, status);
     return data;
   }
