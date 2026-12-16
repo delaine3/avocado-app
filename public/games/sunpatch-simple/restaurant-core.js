@@ -424,6 +424,14 @@ function create(rules){
  function assign(state,id,task){
   state.claims[id]={party:task.party,action:task.action,table:task.table,station:task.station,state:"claimed",remaining:0,deadline:state.clock+18000};
  }
+ // A close-up workstation is already in front of the player. Keep the
+ // logical actor at its interaction cell without animating hidden walking.
+ function openManualStation(state,map,task){
+  if(!task.point||!map.walkable(task.point))return;
+  const claim=state.claims.player;
+  state.actors.player.pos=[...task.point];
+  claim.state="working";claim.startedAt=state.clock;claim.deadline=state.clock+25000;
+ }
  function interact(farm,map,taskId,handsOn=false){
   prepare(farm,map);
   const task=taskOptions(farm,map).find(option=>option.id===taskId);
@@ -432,7 +440,7 @@ function create(rules){
   if(state.claims.player)return fail("Finish the current task or tap the floor to stop.");
   states.get(state).walk=null;
   assign(state,"player",task);
-  if(handsOn&&methods(state.parties.find(p=>p.id===task.party)?.recipe,task.action).length){state.claims.player.manual=true;state.claims.player.step=0;}
+  if(handsOn&&methods(state.parties.find(p=>p.id===task.party)?.recipe,task.action).length){state.claims.player.manual=true;state.claims.player.step=0;if(state.parties.find(p=>p.id===task.party)?.recipe==="butteredCorn")openManualStation(state,map,task);}
   return ok(task.label);
  }
  function move(farm,map,point){
@@ -659,7 +667,7 @@ function create(rules){
    if(next&&!next.blocker){
     assign(state,"player",next);
     const follow=state.claims.player;
-    follow.manual=true;follow.step=0;
+    follow.manual=true;follow.step=0;openManualStation(state,map,next);
     return ok("Continue the same order at the next station.");
    }
    return ok(next?.blocker||"Next station unavailable. Select the order when it is free.");
