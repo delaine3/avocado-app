@@ -46,8 +46,12 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   </nav>
   <div class="restaurant-viewport">
    <div class="restaurant-room" role="group" aria-label="Restaurant floor. Tap to walk."></div>
+   <section class="restaurant-kitchen" aria-label="Kitchen orders" hidden>
+    <div class="restaurant-kitchen-orders"></div>
+    <div class="restaurant-kitchen-idle"></div>
+   </section>
    <section class="restaurant-workbench" aria-label="Manual cooking station" hidden>
-    <div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><span></span></button></div>
+    <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><span></span></button></div>
     <div class="restaurant-technique"><strong></strong><small></small>
      <div class="restaurant-heat" aria-label="Cooking temperature" hidden><i></i></div>
      <button type="button" data-close-work>Set aside</button>
@@ -92,7 +96,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const compact=width<height,narrow=width<560;
   const frame=narrow?(zone==="kitchen"?[775,510,950,710]:[770,726,985,740]):compact?(zone==="kitchen"?[780,510,1110,700]:[780,656,1115,740]):
    zone==="kitchen"?[778,485,1480,865]:[778,552,1555,915];
-  const scale=Math.min(width/frame[2],height/frame[3]);
+  const scale=Math.max(width/frame[2],height/frame[3]);
   camera={scale,x:(width/2-frame[0]*scale),y:(height/2-frame[1]*scale)};
   board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${scale})`;
   board.style.setProperty("--world-scale",scale);
@@ -253,7 +257,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const nextRail=document.createElement("div");
   nextRail.innerHTML=rows.map(task=>{
    const party=state.parties.find(entry=>entry.id===task.party);
-   const name=party.table?"Table "+party.table.slice(-1):"Reception";
+   const name=party.table?"Table "+party.table.slice(-1)+(party.recipe?" · "+catalog.MENU[party.recipe].name:""):"Reception";
    if(task.blocker){
     const action=task.alternative?`<button type="button" data-alternative="${party.id}">Offer another dish</button>`:
      task.action==="takeOrder"||task.action==="prepare"?'<button type="button" data-stock>Find ingredients</button>':"";
@@ -270,10 +274,31 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  }
  function drawWorkbench(farm){
   const task=simulation.manualTask(farm);
+  const kitchen=$(".restaurant-kitchen"),inKitchen=zone==="kitchen";
+  viewport.dataset.zone=zone;
+  board.hidden=inKitchen;
+  kitchen.hidden=!inKitchen;
+  rail.hidden=inKitchen;
+  if(inKitchen){
+   const state=farm.restaurant,options=simulation.taskOptions(farm,map);
+   const orders=state.parties.filter(p=>["ordered","prepared","cooked","ready"].includes(p.phase));
+   const html=orders.map(p=>{
+    const meal=catalog.MENU[p.recipe],next=options.find(t=>t.party===p.id),claim=Object.entries(state.claims).find(([,v])=>v.party===p.id);
+    return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+artwork+(menuArt[p.recipe]||ingredientArt[p.recipe]||"clean-dish")+'.webp"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||labels[p.phase]||p.phase)+'</small></span></button>';
+   }).join("");
+   const list=kitchen.querySelector(".restaurant-kitchen-orders");
+   if(list.dataset.signature!==html){list.dataset.signature=html;list.innerHTML=html||"<p>No kitchen orders yet.</p>";}
+   kitchen.querySelector(".restaurant-kitchen-idle").hidden=Boolean(task);
+   kitchen.querySelector(".restaurant-kitchen-idle").textContent=state.claims.player?"Walking to workstation…":"Select an order to prepare, cook or plate.";
+  }
   workbench.hidden=!task||zone!=="kitchen";
   if(workbench.hidden)return;
   const button=workbench.querySelector("[data-gesture]"),heat=workbench.querySelector(".restaurant-heat");
-  const title=catalog.MENU[task.recipe].name,caption=kitchenLabels[task.gesture];
+  const meal=catalog.MENU[task.recipe],title=meal.name,caption=kitchenLabels[task.gesture];
+  const party=farm.restaurant.parties.find(p=>p.id===farm.restaurant.claims.player?.party);
+  const recipe=workbench.querySelector(".restaurant-recipe");
+  const details='<strong>'+safe(title)+'</strong><small>Table '+safe(party?.table?.split("-").pop()||"–")+' · '+safe(task.action)+' · '+(party?.size||1)+' portions</small><div>'+meal.inputs.map(i=>'<span>'+safe((i.quantity*(party?.size||1))+" × "+simulation.stockroom.label(i.id))+'</span>').join("")+'</div>';
+  if(recipe.dataset.signature!==details){recipe.dataset.signature=details;recipe.innerHTML=details;}
   button.dataset.gesture=task.gesture;
   if(button.lastElementChild.textContent!==caption)button.lastElementChild.textContent=caption;
   const course=catalog.MENU[task.recipe].course;
