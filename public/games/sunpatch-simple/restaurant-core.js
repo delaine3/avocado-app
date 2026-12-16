@@ -424,6 +424,14 @@ function create(rules){
  function assign(state,id,task){
   state.claims[id]={party:task.party,action:task.action,table:task.table,station:task.station,state:"claimed",remaining:0,deadline:state.clock+18000};
  }
+ // A close-up workstation is already in front of the player. Keep the
+ // logical actor at its interaction cell without animating hidden walking.
+ function openManualStation(state,map,task){
+  if(!task.point||!map.walkable(task.point))return;
+  const claim=state.claims.player;
+  state.actors.player.pos=[...task.point];
+  claim.state="working";claim.startedAt=state.clock;claim.deadline=state.clock+25000;
+ }
  function interact(farm,map,taskId,handsOn=false){
   prepare(farm,map);
   const task=taskOptions(farm,map).find(option=>option.id===taskId);
@@ -432,7 +440,7 @@ function create(rules){
   if(state.claims.player)return fail("Finish the current task or tap the floor to stop.");
   states.get(state).walk=null;
   assign(state,"player",task);
-  if(handsOn&&methods("",task.action).length){state.claims.player.manual=true;state.claims.player.step=0;}
+  if(handsOn&&methods(state.parties.find(p=>p.id===task.party)?.recipe,task.action).length){state.claims.player.manual=true;state.claims.player.step=0;if(state.parties.find(p=>p.id===task.party)?.recipe==="butteredCorn")openManualStation(state,map,task);}
   return ok(task.label);
  }
  function move(farm,map,point){
@@ -638,7 +646,7 @@ function create(rules){
   return {action:claim.action,recipe:party.recipe,step:claim.step,total:steps.length,
    gesture:steps[claim.step],heat:cycles/2600,inputs:party.order?.map(entry=>entry.id)||[]};
  }
- function gesture(farm,input){
+ function gesture(farm,input,map){
   const task=manualTask(farm);
   if(!task)return fail("Choose a kitchen task first.");
   if(input!==task.gesture)return fail("Use the highlighted utensil.");
@@ -651,7 +659,20 @@ function create(rules){
   }
   const party=state.parties.find(entry=>entry.id===claim.party),done=complete(farm,state,party,claim);
   release(state,"player");
-  return done?ok("Ready for the next station."):fail("Stock or equipment changed. Review the task and retry.");
+  if(!done)return fail("Stock or equipment changed. Review the task and retry.");
+  // Continue the same sweetcorn order synchronously before staff can claim it.
+  // The normal task allocator still enforces station leases and clean plates.
+  if(task.recipe==="butteredCorn"&&map&&task.action!=="plate"){
+   const next=taskOptions(farm,map).find(option=>option.party===party.id);
+   if(next&&!next.blocker){
+    assign(state,"player",next);
+    const follow=state.claims.player;
+    follow.manual=true;follow.step=0;openManualStation(state,map,next);
+    return ok("Continue the same order at the next station.");
+   }
+   return ok(next?.blocker||"Next station unavailable. Select the order when it is free.");
+  }
+  return ok(task.action==="plate"?"Meal ready at the serving pass.":"Ready for the next station.");
  }
  function cancelPlayer(farm){release(farm.restaurant,"player");}
  function supplyTick(farm,manager){
@@ -671,6 +692,9 @@ function create(rules){
 const works=(role,action)=>catalog.ROLES[role]?.tasks.includes(action)||
  (role==="host"||role==="manager")&&action==="welcome";
 function methods(recipe,action){
+ if(recipe==="butteredCorn"){
+  return action==="prepare"?["husk","slice"]:action==="cook"?["butter","stir","finish"]:action==="plate"?["plate","serveReady"]:[];
+ }
  if(action==="prepare"){
   if(catalog.MENU[recipe]?.inputs.every(input=>input.source==="bakery"))return ["plate"];
   if(catalog.MENU[recipe]?.course==="drink"&&catalog.MENU[recipe]?.station==="beverage")return ["add"];

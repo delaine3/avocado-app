@@ -13,12 +13,41 @@ const assets={
 };
 const crew={player:"guest-7",server:"server",secondServer:"server",chef:"chef",lineChef:"chef",dishwasher:"dishwasher",host:"guest-8",manager:"manager"};
 const visitorArt=["guest-3","guest-5","guest-6"];
-const menuArt={kiwiCheesecake:"kiwiCheesecake",chocolateBrownie:"chocolateBrownie",caramelCustard:"caramelCustard",
+const menuArt={butteredCorn:"butteredCorn",kiwiCheesecake:"kiwiCheesecake",chocolateBrownie:"chocolateBrownie",caramelCustard:"caramelCustard",
  orangeJuice:"orangeJuice",creamPasta:"creamPasta",berryJuice:"berryJuice",mushroomRisotto:"mushroomRisotto"};
 const ingredientArt={carrotSoup:"chop-carrot",roastCarrots:"chop-carrot",scrambledEggs:"egg-skillet",butteredCorn:"corn-ingredient"};
 const kitchenArt={chop:"chop-carrot",add:"egg-skillet",mix:"mix-batter",stir:"cook-pot",finish:"cook-pot",plate:"clean-dish",garnish:"garnish-board",pour:"juice-garnish",chill:"kiwiCheesecake"};
 const kitchenLabels={chop:"Chop",add:"Add to bowl",mix:"Fold together",stir:"Stir",finish:"Take off heat",plate:"Place on plate",garnish:"Add garnish",pour:"Pour into glass",chill:"Chill the cheesecake"};
 const cookingActions=new Set(["prepare","cook","plate"]);
+const cornSteps={
+ husk:["Peel the husks","Swipe down across the cob, or tap it to peel."],
+ slice:["Slice off the kernels","Swipe down the cob to cut off the kernels."],
+ butter:["Add butter","Tap the butter to melt it into the pan."],
+ stir:["Stir the sweetcorn","Swipe across the pan to coat the kernels in butter."],
+ finish:["Take off the heat","Tap when the heat indicator is in the green zone."],
+ plate:["Transfer to the bowl","Tap the serving bowl to transfer the cooked corn."],
+ serveReady:["Send to serving pass","Tap the finished bowl to complete the order."]
+};
+function cornScene(step,thumbnail=false){
+ const pan=["butter","stir","finish","plate"].includes(step),bowl=step==="serveReady"||thumbnail;
+ const cob=step==="husk"||step==="slice",pieces=step==="slice"||pan||bowl;
+ const kernel=(x,y,i,scale=1)=>'<ellipse cx="'+x+'" cy="'+y+'" rx="'+(9*scale)+'" ry="'+(6*scale)+'" fill="'+["#f3bf32","#ffd85c","#eaa322","#ffe184"][i%4]+'" stroke="#c78d26" stroke-width=".7" transform="rotate('+((i*29)%65-32)+' '+x+' '+y+')"/>';
+ const pile=(x,y,rx,ry,n)=>Array.from({length:n},(_,i)=>{
+  const a=i*2.399963,r=Math.sqrt((i+.5)/n);
+  return kernel(Math.round(x+Math.cos(a)*rx*r),Math.round(y+Math.sin(a)*ry*r),i,1);
+ }).join("");
+ const cobArt=(x,y,angle)=>'<g transform="translate('+x+' '+y+') rotate('+angle+')"><rect x="-35" y="-112" width="70" height="224" rx="32" fill="#df9c29" stroke="#b77921" stroke-width="2"/>'+Array.from({length:80},(_,i)=>kernel(-25+(i%5)*12.5,-96+Math.floor(i/5)*12.6,i,.73)).join("")+
+ (step==="husk"?'<path d="M-32 101Q-70 43 -50 -65Q-36 -38 -7 77L-5 115Z" fill="url(#leaf)"/><path d="M9 111Q35 10 52 -67Q80 39 28 109Z" fill="url(#leaf)"/>':"")+'</g>';
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" aria-hidden="true"><defs><linearGradient id="board" x2="0" y2="1"><stop stop-color="#c98a4a"/><stop offset="1" stop-color="#925322"/></linearGradient><linearGradient id="leaf" x2="1" y2="1"><stop stop-color="#8eaa43"/><stop offset="1" stop-color="#365b30"/></linearGradient><radialGradient id="metal"><stop stop-color="#5c4737"/><stop offset=".8" stop-color="#392b23"/><stop offset="1" stop-color="#b87949"/></radialGradient><radialGradient id="ceramic"><stop stop-color="#fff7db"/><stop offset=".8" stop-color="#f4e1b5"/><stop offset="1" stop-color="#b89c6c"/></radialGradient></defs>'+
+ (!thumbnail?'<rect x="30" y="35" width="700" height="350" rx="32" fill="url(#board)" stroke="#79441e" stroke-width="4"/><g opacity=".22" stroke="#6b3d1e" fill="none" stroke-width="2">'+Array.from({length:10},(_,i)=>'<path d="M55 '+(64+i*30)+' Q300 '+(50+i*30)+' 700 '+(72+i*30)+'"/>').join("")+'</g>':"")+
+ (cob&&!thumbnail?cobArt(270,205,-24)+(step==="husk"?cobArt(420,205,19):pile(470,245,98,61,65)):"")+
+ (step==="slice"&&!thumbnail?'<g transform="translate(558 98) rotate(28)"><path d="M-100 -12H40V12H-100Q-123 0 -100 -12" fill="#d8e2df" stroke="#68716c"/><rect x="40" y="-13" width="75" height="26" rx="10" fill="#51331f"/></g>':"")+
+ (pan&&!thumbnail?'<path d="M525 210L686 160" stroke="#8d5935" stroke-width="30" stroke-linecap="round"/><path d="M525 205L686 155" stroke="#cc9660" stroke-width="10" stroke-linecap="round"/><ellipse cx="360" cy="224" rx="205" ry="136" fill="#743e27"/><ellipse cx="360" cy="204" rx="205" ry="132" fill="url(#metal)" stroke="#d79b64" stroke-width="8"/>'+pile(360,208,164,97,185)+(step==="butter"?'<rect x="573" y="295" width="72" height="49" rx="8" fill="#fce5a1" stroke="#d6b24c" stroke-width="3"/><path d="M578 309L638 309" stroke="#fff4c8" stroke-width="3"/>':step==="stir"?'<ellipse cx="360" cy="208" rx="95" ry="42" fill="#efc55b" opacity=".32"/><path d="M350 210L517 72" stroke="#a76a36" stroke-width="20" stroke-linecap="round"/><ellipse cx="343" cy="221" rx="34" ry="20" fill="#b98145" transform="rotate(-35 343 221)"/>':"")+(step==="finish"?'<g fill="none" stroke="#fff8e7" stroke-width="5" opacity=".45"><path d="M280 125Q250 95 280 65T280 15"/><path d="M360 105Q330 75 360 45T360 0"/><path d="M440 125Q410 95 440 65T440 15"/></g>':"")+(step==="plate"?'<ellipse cx="592" cy="295" rx="83" ry="58" fill="url(#ceramic)" stroke="#d4b980" stroke-width="5"/>':""):"")+
+ (bowl?'<ellipse cx="380" cy="248" rx="222" ry="144" fill="#a88958"/><ellipse cx="380" cy="218" rx="222" ry="144" fill="url(#ceramic)" stroke="#ead9ae" stroke-width="10"/><ellipse cx="380" cy="218" rx="182" ry="111" fill="#f8e2aa" stroke="#cbb17b" stroke-width="3"/>'+pile(380,218,169,99,210):"")+
+ '</svg>';
+}
+const cornThumbnail="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(cornScene("serveReady",true));
+function mealImage(id){return id==="butteredCorn"?cornThumbnail:artwork+(menuArt[id]||ingredientArt[id]||"clean-dish")+".webp";}
 const labels={waiting:"Welcome",welcomed:"Seat",seated:"Take order",ordered:"Prepare",prepared:"Cook",cooked:"Plate",ready:"Serve",
  payment:"Collect bill",dirty:"Clear",cleared:"Wash",washed:"Reset"};
 const fixtureActivity={prepare:"prep-food",cook:"simmer",plate:"clean-dish",wash:"wash"};
@@ -48,10 +77,10 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    <div class="restaurant-room" role="group" aria-label="Restaurant floor. Tap to walk."></div>
    <section class="restaurant-kitchen" aria-label="Kitchen orders" hidden>
     <div class="restaurant-kitchen-orders"></div>
-    <div class="restaurant-kitchen-idle"></div>
+    <div class="restaurant-kitchen-idle"><div class="restaurant-kitchen-fixtures" aria-hidden="true"><img src="${artwork}fridge.webp" alt=""><img src="${artwork}prep.webp" alt=""><img src="${artwork}stove.webp" alt=""><img src="${artwork}sink.webp" alt=""></div><p></p></div>
    </section>
    <section class="restaurant-workbench" aria-label="Manual cooking station" hidden>
-    <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><span></span></button></div>
+    <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><div class="restaurant-corn-scene" hidden></div><span></span></button><button type="button" class="restaurant-corn-tool" data-corn-tool hidden></button></div>
     <div class="restaurant-technique"><strong></strong><small></small>
      <div class="restaurant-heat" aria-label="Cooking temperature" hidden><i></i></div>
      <button type="button" data-close-work>Set aside</button>
@@ -118,7 +147,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  function changeSprite(image,file){
   if(image.dataset.file===file)return;
   image.dataset.file=file;image.hidden=!file;
-  if(file)image.src=artwork+file+".webp";
+  if(file)image.src=file==="butteredCorn"?cornThumbnail:artwork+file+".webp";
  }
  function overlay(file,x,y,width,depth){
   const node=element("span","restaurant-decor",board);
@@ -281,20 +310,20 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   rail.hidden=inKitchen;
   if(inKitchen){
    const state=farm.restaurant,options=simulation.taskOptions(farm,map);
-   const orders=state.parties.filter(p=>["ordered","prepared","cooked","cleared"].includes(p.phase));
+   const orders=state.parties.filter(p=>["ordered","prepared","cooked","ready","cleared"].includes(p.phase));
    const html=orders.map(p=>{
     const meal=catalog.MENU[p.recipe],next=options.find(t=>t.party===p.id),claim=Object.entries(state.claims).find(([,v])=>v.party===p.id);
-    return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+artwork+(menuArt[p.recipe]||ingredientArt[p.recipe]||"clean-dish")+'.webp"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||labels[p.phase]||p.phase)+'</small></span></button>';
+    return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player&&p.phase!=="ready"?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+mealImage(p.recipe)+'"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||(p.phase==="ready"?"Ready to serve":labels[p.phase])||p.phase)+'</small></span></button>';
    }).join("");
    const list=kitchen.querySelector(".restaurant-kitchen-orders");
    if(list.dataset.signature!==html){list.dataset.signature=html;list.innerHTML=html||"<p>No kitchen orders yet.</p>";}
    kitchen.querySelector(".restaurant-kitchen-idle").hidden=Boolean(task);
-   kitchen.querySelector(".restaurant-kitchen-idle").textContent=state.claims.player?"Walking to workstation…":"Select an order to prepare, cook or plate.";
+   kitchen.querySelector(".restaurant-kitchen-idle p").textContent=state.claims.player?"Moving to workstation…":orders.some(p=>p.phase==="ready")?"Meals ready at the serving pass. Select another order or return to the dining room.":"Select an order to start cooking.";
   }
   workbench.hidden=!task||zone!=="kitchen";
   if(workbench.hidden)return;
   const button=workbench.querySelector("[data-gesture]"),heat=workbench.querySelector(".restaurant-heat");
-  const meal=catalog.MENU[task.recipe],title=meal.name,caption=kitchenLabels[task.gesture];
+  const meal=catalog.MENU[task.recipe],title=meal.name,corn=task.recipe==="butteredCorn",caption=corn?cornSteps[task.gesture]?.[0]:kitchenLabels[task.gesture];
   const party=farm.restaurant.parties.find(p=>p.id===farm.restaurant.claims.player?.party);
   const recipe=workbench.querySelector(".restaurant-recipe");
   const details='<strong>'+safe(title)+'</strong><small>Table '+safe(party?.table?.split("-").pop()||"–")+' · '+safe(task.action)+' · '+(party?.size||1)+' portions</small><div>'+meal.inputs.map(i=>'<span>'+safe((i.quantity*(party?.size||1))+" × "+simulation.stockroom.label(i.id))+'</span>').join("")+'</div>';
@@ -302,9 +331,26 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   button.dataset.gesture=task.gesture;
   if(button.lastElementChild.textContent!==caption)button.lastElementChild.textContent=caption;
   const course=catalog.MENU[task.recipe].course;
-  changeSprite(button.firstElementChild,["stir","finish"].includes(task.gesture)&&task.recipe==="scrambledEggs"?"cook-pan":task.gesture==="garnish"&&course!=="main"?menuArt[task.recipe]||"clean-dish":kitchenArt[task.gesture]);
-  workbench.querySelector("strong").textContent=title;
-  workbench.querySelector("small").textContent=task.gesture==="finish"?"Lift the pan in the green zone":["chop","mix"].includes(task.gesture)?`Step ${task.step+1} / ${task.total} · Swipe or tap`:`Step ${task.step+1} / ${task.total}`;
+  const scene=button.querySelector(".restaurant-corn-scene"),tool=workbench.querySelector("[data-corn-tool]");
+  scene.hidden=!corn;tool.hidden=!corn||!["butter","plate","serveReady"].includes(task.gesture);
+  if(corn){
+   const steps=Object.keys(cornSteps),progress=steps.indexOf(task.gesture);
+   const bar=recipe.querySelector(".restaurant-corn-progress");
+   if(!bar||bar.dataset.progress!==String(progress)){
+    bar?.remove();
+    const node=element("div","restaurant-corn-progress",recipe);
+    node.dataset.progress=String(progress);
+    node.innerHTML=["Prepare","Cook","Plate"].map((name,i)=>'<span data-current="'+(i===["prepare","cook","plate"].indexOf(task.action))+'">'+name+'</span>').join("")+'<small>Step '+(progress+1)+' / '+steps.length+'</small>';
+   }
+   if(scene.dataset.step!==task.gesture){scene.dataset.step=task.gesture;scene.innerHTML=cornScene(task.gesture);}
+   button.firstElementChild.hidden=true;tool.dataset.cornTool=task.gesture;tool.textContent=caption;
+   workbench.dataset.recipe="corn";
+  }else{
+   delete workbench.dataset.recipe;
+   recipe.querySelector(".restaurant-corn-progress")?.remove();
+   changeSprite(button.firstElementChild,["stir","finish"].includes(task.gesture)&&task.recipe==="scrambledEggs"?"cook-pan":task.gesture==="garnish"&&course!=="main"?menuArt[task.recipe]||"clean-dish":kitchenArt[task.gesture]);button.firstElementChild.hidden=false;}
+  workbench.querySelector(".restaurant-technique strong").textContent=caption;
+  workbench.querySelector(".restaurant-technique small").textContent=corn?cornSteps[task.gesture]?.[1]:task.gesture==="finish"?"Lift the pan in the green zone":["chop","mix"].includes(task.gesture)?`Step ${task.step+1} / ${task.total} · Swipe or tap`:`Step ${task.step+1} / ${task.total}`;
   heat.hidden=task.gesture!=="finish";
   heat.querySelector("i").style.left=task.heat*100+"%";
  }
@@ -367,7 +413,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
     const meal=catalog.MENU[id];
     const quote=simulation.ingredients(farm,id,1);
     const details=meal.inputs.map(({id,quantity})=>quantity+" "+(catalog.SUPPLIERS[id]?.name||rules.production.product(id)?.name||root.SunpatchBakery.RECIPES[id]?.name||id)).join(" · ");
-    return `<section><img src="${artwork+(menuArt[id]||ingredientArt[id]||"clean-dish")}.webp" alt=""><strong>${safe(meal.name)}</strong><small>${safe(details)}</small>
+    return `<section><img src="${mealImage(id)}" alt=""><strong>${safe(meal.name)}</strong><small>${safe(details)}</small>
      <small>${available.includes(id)?cash(meal.price):meal.season?"Seasonal · "+meal.season:"Unavailable on the active menu"}${quote.missing.length&&available.includes(id)?" · Ingredients missing":""}${!menuArt[id]?" · Ingredient preview":""}</small></section>`;
    }).join("")}</div>`;
    return;
@@ -428,7 +474,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  const toolSurface=workbench.querySelector("[data-gesture]");
  toolSurface.addEventListener("pointerdown",event=>{
   suppressTap=false;
-  if(!["chop","mix"].includes(toolSurface.dataset.gesture))return;
+  if(!["chop","mix","husk","slice","stir"].includes(toolSurface.dataset.gesture))return;
   stroke={x:event.clientX,y:event.clientY,id:event.pointerId,gesture:toolSurface.dataset.gesture};
   toolSurface.setPointerCapture?.(event.pointerId);
  });
@@ -436,13 +482,13 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  toolSurface.addEventListener("pointerup",event=>{
   if(stroke?.id!==event.pointerId)return;
   const {x,y,gesture}=stroke;stroke=null;
-  const distance=gesture==="chop"?event.clientY-y:Math.hypot(event.clientX-x,event.clientY-y);
+  const distance=["chop","husk","slice"].includes(gesture)?event.clientY-y:Math.hypot(event.clientX-x,event.clientY-y);
   if(distance<18)return;
   suppressTap=true;
   performGesture(gesture);
  });
  function performGesture(input){
-  const result=simulation.gesture(getFarm(),input);
+  const result=simulation.gesture(getFarm(),input,map);
   if(result.ok){onSave();render();}
   else status.textContent=result.message;
  }
@@ -459,6 +505,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const {people,view}=button.dataset;dialog.close();onStaff(view==="coverage"?"restaurant":restaurant.key(people),view);return;
   }
   const farm=getFarm();
+  if(button?.dataset.cornTool){performGesture(button.dataset.cornTool);return;}
   if(button?.dataset.gesture){
    if(!suppressTap)performGesture(button.dataset.gesture);
    suppressTap=false;
