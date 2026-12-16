@@ -1,0 +1,110 @@
+/* Creamery Drop: original food illustration, responsive canvas and persistent sessions. */
+(function(){
+"use strict";
+const E=window.SunpatchCreameryDrop,C=window.SunpatchCreameryCatalog,B=window.SunpatchBakery,reduce=matchMedia("(prefers-reduced-motion: reduce)");
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
+ host.className="creamery-drop";host.hidden=true;
+ host.innerHTML='<header><div><small>Sunpatch Creamery</small><h2>Creamery Drop</h2></div><div><button type="button" data-pause>Pause</button> <button type="button" data-exit>Back</button></div></header><div class="cd-layout"><div class="cd-board"><canvas class="cd-canvas" tabindex="0" aria-label="Drop dairy products into the cabinet. Use arrow keys to aim, Space to drop."></canvas></div><aside class="cd-sidebar"><section class="cd-card"><strong data-collection></strong><div class="cd-stats"><div><small>Score</small><strong data-score>0</strong></div><div><small>Merges</small><strong data-merges>0</strong></div><div><small>Next</small><strong data-next></strong></div></div><div class="cd-guide" data-goal></div><div class="cd-chain" data-chain></div></section><section class="cd-card cd-claim"><strong>Produce a real batch</strong><select data-product aria-label="Discovered product"></select><select data-route aria-label="Output destination"><option value="split">Split pantry / market</option><option value="pantry">Pantry first</option></select><label><input type="checkbox" data-handmade checked> Allow handcrafted ingredients</label><div class="cd-quote" data-quote></div><button type="button" class="cd-primary" data-claim disabled>Make batch</button><p class="cd-notice" data-notice role="status"></p></section><section class="cd-card"><small class="cd-guide">Drag to aim, release to drop. Match identical dairy products. Bigger products can roll and push others. Keep the stack below the dotted line. Merges unlock recipes, not free inventory. Each round produces one paid batch.</small><button type="button" data-discard>Discard round</button></section></aside></div><div class="cd-overlay" hidden><section class="cd-menu"><h3 data-menu-title></h3><p data-menu-copy></p><label data-mode-label>Mode <select data-mode><option value="endless">Endless</option><option value="orders">Customer challenge · 40 drops</option></select></label><div class="cd-collection" data-collections></div><div class="cd-options"><button type="button" class="cd-primary" data-resume>Resume</button><button type="button" data-menu-back>Back</button></div></section></div>';
+ const $=q=>host.querySelector(q),canvas=$("canvas"),ctx=canvas.getContext("2d"),board=$(".cd-board"),overlay=$(".cd-overlay"),pick=$("[data-product]"),route=$("[data-route]"),handmade=$("[data-handmade]");
+ let open=false,paused=false,frame=0,last=0,aim=E.W/2,pointer=null,particles=[],floaters=[],elapsed=0,saveAt=0,dirty=false,quoteAt=0,choiceKey="",menuType="";
+ const round=()=>getFarm().bakery.creameryRound;
+ const themes={honey:["#f7e7c9","#d3a268","#88633f"],amber:["#f2dfb9","#c99558","#825a37"],sage:["#edf0d9","#a6b391","#5e7355"],herb:["#eee7c9","#a6a26c","#667650"],berry:["#f8e6ed","#dca2ae","#a56883"]};
+ function resize(){if(!open)return;const r=board.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/E.W,r.height/E.H),d=Math.min(2,devicePixelRatio||1);canvas.style.width=Math.round(E.W*k)+"px";canvas.style.height=Math.round(E.H*k)+"px";canvas.width=Math.max(1,Math.round(E.W*k*d));canvas.height=Math.max(1,Math.round(E.H*k*d));ctx.setTransform(canvas.width/E.W,0,0,canvas.height/E.H,0,0);draw();}
+ function circle(x,y,r,color){ctx.beginPath();ctx.arc(x,y,Math.max(.1,r),0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
+ function ellipse(x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
+ function rr(x,y,w,h,r,color){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.fillStyle=color;ctx.fill();}
+ function shade(color){const g=ctx.createRadialGradient(-.35,-.55,.08,0,0,1.1);g.addColorStop(0,"#fff8e5");g.addColorStop(.32,color);g.addColorStop(.9,color);g.addColorStop(1,"#8d644c");return g;}
+ function food(product,x,y,r,a,ghost=false){
+  const shape=product.shape,col=product.color;ctx.save();ctx.translate(x,y);ctx.rotate(a||0);ctx.scale(r,r);ctx.globalAlpha=ghost?.65:1;
+  // Circular body silhouette matches physical contact geometry, with detailed surface features.
+  circle(0,0,1,shade(col));ctx.save();ctx.beginPath();ctx.arc(0,0,.96,0,Math.PI*2);ctx.clip();
+  if(["wheel","butter","speckle"].includes(shape)){
+   ellipse(0,.34,.96,.66,"#8c563326");ellipse(0,-.21,.94,.69,col);ellipse(0,-.27,.79,.54,"#fff5d52b");
+   if(shape==="wheel"){for(let i=0;i<9;i++){const px=Math.sin(i*2.8)*.72,py=Math.cos(i*3.2)*.45-.14;ellipse(px,py,.10+(i%3)*.02,.065,"#a56d454c");}}
+   if(shape==="speckle"){for(let i=0;i<18;i++){const px=Math.sin(i*9.21)*.75,py=Math.cos(i*7.31)*.72;ellipse(px,py,.037,.065,i%3?"#637a45":"#6a4831");}}
+   if(shape==="butter"){for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-.7,-.35+i*.23);ctx.quadraticCurveTo(0,-.05+i*.23,.73,-.43+i*.23);ctx.strokeStyle="#fff9d774";ctx.lineWidth=.045;ctx.stroke();}}
+  }else if(["bowl","curds","jar"].includes(shape)){
+   ellipse(0,.47,.91,.65,"#b1c1a5");ellipse(0,.03,.95,.65,"#6f8c75");ellipse(0,-.08,.89,.59,"#f6eee1");ellipse(0,-.12,.78,.48,col);
+   if(shape==="curds")for(let i=0;i<12;i++)circle(Math.sin(i*3.1)*.62,Math.cos(i*2.2)*.35-.10,.13,"#fff8df");
+   if(shape==="jar"){rr(-.56,-.73,1.12,.19,.1,"#bb9b64");rr(-.38,.15,.76,.40,.10,"#fbf1d6");}
+   ellipse(-.31,-.27,.28,.075,"#fffdf2bd");
+  }else if(["scoop","swirl","bombe","ball","burrata"].includes(shape)){
+   for(let i=0;i<10;i++){const px=Math.sin(i*2.4)*.74,py=Math.cos(i*3.1)*.70;ellipse(px,py,.11,.08,i%2?"#ffffff35":"#7e54351c");}
+   if(shape==="swirl"||shape==="burrata"){ctx.beginPath();ctx.moveTo(-.7,.30);ctx.bezierCurveTo(-.95,-.1,.8,-.1,.25,-.64);ctx.bezierCurveTo(-.10,-.84,-.55,-.35,.12,-.20);ctx.strokeStyle="#fffdf0b8";ctx.lineWidth=.12;ctx.lineCap="round";ctx.stroke();}
+   if(shape==="bombe"){for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(Math.sin(i)*.9,-.75);ctx.quadraticCurveTo(Math.sin(i)*.5,.2,Math.sin(i)*.9,.68);ctx.strokeStyle="#fff5de65";ctx.lineWidth=.055;ctx.stroke();}}
+  }else if(["sandwich","cake"].includes(shape)){
+   for(let i=0;i<4;i++)rr(-1,-.62+i*.30,2,.17,.07,i%2?"#c28a65":"#fff1cd");
+   ellipse(0,-.48,.84,.33,col);if(shape==="cake"){for(let i=0;i<6;i++){const px=Math.cos(i*Math.PI/3)*.63,py=Math.sin(i*Math.PI/3)*.27-.5;circle(px,py,.10,"#fff1d5");circle(px,py-.025,.065,"#d17580");}}
+  }
+  ellipse(-.32,-.58,.30,.10,"#ffffff65");ctx.restore();ctx.beginPath();ctx.arc(0,0,.97,0,Math.PI*2);ctx.strokeStyle="#8e6c4555";ctx.lineWidth=.035;ctx.stroke();ctx.restore();
+ }
+ function draw(){
+  const s=round(),collection=C.collections[s?.collection]||C.collections.traditional,theme=themes[collection.theme]||themes.honey;
+  ctx.clearRect(0,0,E.W,E.H);
+  const bg=ctx.createLinearGradient(0,0,0,E.H);bg.addColorStop(0,"#fff7e8");bg.addColorStop(1,theme[0]);ctx.fillStyle=bg;ctx.fillRect(0,0,E.W,E.H);
+  for(let y=112;y<E.H;y+=40){ctx.fillStyle="#fffaf244";ctx.fillRect(0,y,E.W,1);}
+  rr(0,0,9,E.H,3,theme[1]);rr(E.W-9,0,9,E.H,3,theme[1]);rr(0,E.H-10,E.W,10,4,theme[2]);
+  ctx.setLineDash([5,5]);ctx.strokeStyle=s?.overflow?"#bd6850":"#a57a537f";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(9,E.LINE);ctx.lineTo(E.W-9,E.LINE);ctx.stroke();ctx.setLineDash([]);
+  ctx.font="700 9px system-ui";ctx.fillStyle="#967657";ctx.textAlign="left";ctx.fillText("FILL LIMIT",15,E.LINE-5);
+  if(!s)return;
+  if(s.status==="playing"){const r=E.R[s.next],x=clamp(aim,r,E.W-r);ctx.strokeStyle="#a58b6855";ctx.setLineDash([3,7]);ctx.beginPath();ctx.moveTo(x,36+r);ctx.lineTo(x,E.H-12);ctx.stroke();ctx.setLineDash([]);food(collection.products[s.next],x,36,r,0,true);}
+  for(const b of s.bodies){const r=E.R[b.tier];ellipse(b.x,b.y+r*.84,r*.8,r*.14,"#5f422125");food(collection.products[b.tier],b.x,b.y,r,b.a);}
+  for(const p of particles){ctx.globalAlpha=clamp(p.life/.25,0,1);circle(p.x,p.y,p.r,p.color);}ctx.globalAlpha=1;
+  for(const f of floaters){ctx.globalAlpha=clamp(f.life/.3,0,1);ctx.font="800 15px system-ui";ctx.textAlign="center";ctx.strokeStyle="#fff8e5";ctx.lineWidth=3;ctx.strokeText(f.text,f.x,f.y);ctx.fillStyle="#527044";ctx.fillText(f.text,f.x,f.y);}ctx.globalAlpha=1;
+  if(s.status!=="playing"){rr(38,15,284,46,13,"#fff7e9ec");ctx.font="800 15px system-ui";ctx.fillStyle="#526c42";ctx.textAlign="center";ctx.fillText(s.status==="won"?"ORDER GOAL REACHED!":s.status==="overflow"?"CABINET FULL":"ORDER COMPLETE",E.W/2,42);}
+ }
+ function save(){if(dirty){dirty=false;onProgress();}}
+ function showMenu(type){
+  menuType=type;paused=true;overlay.hidden=false;const s=round();$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="discard"?"Discard this round?":"Round paused";
+  $("[data-menu-copy]").textContent=type==="select"?"Discover recipes through physical merges. Choose one discovered product to produce a paid batch using real farm stock.":type==="discard"?"Unclaimed discoveries and the current board will be lost. No ingredients have been charged.":"Your cabinet is saved. Resume whenever you return.";
+  $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="discard"?"Discard":"Resume";$("[data-menu-back]").textContent=type==="discard"?"Keep playing":"Back to Creamery";
+  if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();resume();};host.append(btn);}}
+  save();
+ }
+ function resume(){overlay.hidden=true;paused=false;last=0;menuType="";choiceKey="";hud(true);canvas.focus({preventScroll:true});}
+ function hud(force=false){
+  const s=round();if(!s)return;const col=C.collections[s.collection];$("[data-collection]").textContent=col.name;$("[data-score]").textContent=s.score.toLocaleString();$("[data-merges]").textContent=s.merges;$("[data-next]").textContent=s.status==="playing"?col.products[s.next].name:"Finished";
+  $("[data-goal]").textContent=s.mode==="orders"?"Goal: "+col.products[s.goal].name+" · "+Math.max(0,s.limit-s.drops)+" drops left":"Endless · "+s.drops+" drops · "+(s.merges?"Choose a discovered recipe when ready.":"Make your first merge.");
+  const choices=E.choices(s),key=choices.map(p=>p.id).join("|");
+  if(choiceKey!==key||force){const current=pick.value;pick.replaceChildren(...choices.map(p=>new Option(p.name,p.id)));if(choices.some(p=>p.id===current))pick.value=current;else if(choices.length)pick.value=choices.at(-1).id;choiceKey=key;const chain=$("[data-chain]");chain.replaceChildren(...col.products.map((p,i)=>{const n=document.createElement("span");n.style.background=p.color;n.textContent=i+1;n.title=p.name;n.dataset.discovered=String(C.unlocked(getFarm(),p.id)||choices.some(c=>c.id===p.id));return n;}));}
+  if(!choices.length){$("[data-quote]").textContent="Merge two matching products to unlock a batch.";$("[data-claim]").disabled=true;return;}
+  const q=B.creameryClaimQuote(getFarm(),pick.value,route.value,handmade.checked),box=$("[data-quote]");box.replaceChildren();
+  const lines=q.inputs?["Output: "+q.count+" "+C.products[pick.value].name,"Inputs: "+q.inputs.map(i=>i.count+" "+(C.products[i.id]?.name||window.SunpatchSimple.CROPS[i.id]?.name||B.INGREDIENTS[i.id]?.name||i.id)).join(", "),"Processing: "+q.cost+" gold","Pantry: "+q.pantry+" · Market: "+q.market,"Regular base value: "+q.unitValue+" gold/unit · handcrafted grade and mastery can increase value"]:[];if(!q.ok)lines.push(q.reason);
+  for(const line of lines){const p=document.createElement("div");p.textContent=line;box.append(p);}
+  $("[data-claim]").disabled=!q.ok;$("[data-claim]").textContent=q.ok?"Make "+C.products[pick.value].name+" batch":"Batch unavailable";
+ }
+ function tick(now){
+  if(!open)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;const s=round();
+  if(s&&!paused){elapsed+=dt;E.step(s,dt);for(const ev of s.events.splice(0)){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.points});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud(true);}
+   if(s.drops){dirty=true;saveAt+=dt;if(saveAt>2){save();saveAt=0;}}
+   if(s.status!=="playing"&&dirty)save();
+   for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=210*dt;p.life-=dt;}particles=particles.filter(p=>p.life>0);
+   for(const f of floaters){f.y-=dt*26;f.life-=dt;}floaters=floaters.filter(f=>f.life>0);
+   quoteAt+=dt;if(quoteAt>.6){hud();quoteAt=0;}
+  }
+  draw();frame=requestAnimationFrame(tick);
+ }
+ function drop(){const s=round();if(!paused&&E.drop(s,aim)){dirty=true;save();hud();}}
+ function move(e){const r=canvas.getBoundingClientRect();aim=clamp((e.clientX-r.left)/r.width*E.W,0,E.W);}
+ canvas.addEventListener("pointerdown",e=>{if(paused||!round()||e.button>0||pointer!==null)return;e.preventDefault();pointer=e.pointerId;move(e);try{canvas.setPointerCapture(pointer);}catch{}});
+ canvas.addEventListener("pointermove",e=>{if(pointer===e.pointerId||e.pointerType==="mouse")move(e);});
+ canvas.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;move(e);pointer=null;drop();});
+ for(const type of ["pointercancel","lostpointercapture"])canvas.addEventListener(type,e=>{if(pointer===e.pointerId)pointer=null;});
+ canvas.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","Space","Enter"].includes(e.code)){e.preventDefault();if(e.code==="ArrowLeft")aim-=12;else if(e.code==="ArrowRight")aim+=12;else if(!e.repeat)drop();aim=clamp(aim,0,E.W);}});
+ function hide(){if(!open)return;save();open=false;paused=false;pointer=null;cancelAnimationFrame(frame);host.hidden=true;overlay.hidden=true;dialog.classList.remove("creamery-drop-active");}
+ function show(){if(open)return;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(round()){resume();}else showMenu("select");frame=requestAnimationFrame(tick);}
+ $("[data-pause]").onclick=()=>{if(round())showMenu("pause");};
+ $("[data-exit]").onclick=()=>{hide();onExit();};
+ $("[data-discard]").onclick=()=>{if(round())showMenu("discard");};
+ $("[data-menu-back]").onclick=()=>{if(menuType==="discard"){resume();return;}hide();onExit();};
+ $("[data-resume]").onclick=()=>{if(menuType==="discard"){getFarm().bakery.creameryRound=null;dirty=true;save();showMenu("select");}else resume();};
+ for(const el of [pick,route,handmade])el.addEventListener("change",()=>hud());
+ $("[data-claim]").onclick=()=>{if(!round())return;const result=B.creameryClaim(getFarm(),pick.value,route.value,handmade.checked);$("[data-notice]").textContent=result.message;if(result.ok){onChange(result);hide();onExit(result);}};
+ dialog.addEventListener("cancel",e=>{if(open){e.preventDefault();if(round()&&!paused)showMenu("pause");else{hide();onExit();}}});
+ document.addEventListener("visibilitychange",()=>{if(document.hidden&&open&&round()&&!paused)showMenu("pause");});
+ new ResizeObserver(resize).observe(board);
+ return {show,hide,isOpen:()=>open};
+}
+window.SunpatchCreameryDropUI={mount};
+})();

@@ -317,7 +317,7 @@ function create(rules){
   const site=department(key),bakery=root.SunpatchBakery;
   const skill=topics(farm,key)[0];
   const products=site==="bakery"&&key==="bakery:baker"?Object.keys(bakery.RECIPES).filter(id=>farm.bakery.licenses[id]):
-   site==="creamery"?["cream","butter"]:bakery.FACILITIES[site]?.products||(key==="bakery:processor"?Object.keys(bakery.PROCESSING).filter(product=>farm.bakery.factories[bakery.PROCESSING[product].facility].tier):[]);
+   site==="creamery"?bakery.FACILITIES.creamery.products.filter(id=>root.SunpatchCreameryCatalog?.unlocked(farm,id)||id==="cream"||id==="butter"):bakery.FACILITIES[site]?.products||(key==="bakery:processor"?Object.keys(bakery.PROCESSING).filter(product=>farm.bakery.factories[bakery.PROCESSING[product].facility].tier):[]);
   return [0,1].flatMap(index=>{
    const identity=offerIdentity(farm,candidateSlot(key,index));
    if(!identity)return [];
