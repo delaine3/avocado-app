@@ -387,3 +387,36 @@ test("only unsafe offline changes need the backup warning", async t => {
     if (needsBackup) assert.ok(recovery(saved.sync).includes(estate(50123)));
   }
 });
+
+test("a newer checkpoint survives reload when the preceding write commits but its response is lost", async t => {
+  const gateway = server(estate());
+  const persist = gateway.write.bind(gateway);
+  let reject;
+  let started;
+  const inFlight = new Promise(resolve => { started = resolve; });
+  gateway.write = async request => {
+    const committed = await persist(request);
+    if (request.text !== estate(51000)) return committed;
+    await new Promise((resolve, fail) => { reject = fail; started(); });
+    return committed;
+  };
+  const first = session(t, gateway);
+  await first.sync.load();
+  first.sync.checkpoint(estate(51000));
+  const flush = first.sync.flush();
+  await inFlight;
+  first.sync.checkpoint(estate(52000));
+  const journal = JSON.parse(first.storage[prefix + "work:0"]);
+  assert.equal(journal.operation, undefined);
+  assert.equal(journal.continuesOperation, gateway.record.last_operation);
+  assert.equal(gateway.record.save_data, estate(51000));
+  first.sync.close();
+  reject(new Error("Response lost"));
+  await flush;
+
+  const second = session(t, gateway, first.storage, "second");
+  await second.sync.load();
+  assert.deepEqual(second.launched, [estate(52000)]);
+  assert.equal(gateway.record.save_data, estate(52000));
+  assert.equal(second.view.needsBackup, undefined);
+});

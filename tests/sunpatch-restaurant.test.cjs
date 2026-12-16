@@ -84,7 +84,13 @@ test("manual service accounts for exact ingredients, plates and revenue through 
  farm=roundTrip(farm);
  assert.equal(sim.interact(farm,map,party(farm).id+":collectPayment").ok,false);
  act(farm,"clearTable","cleared");
- act(farm,"wash","washed");
+ start(farm,"wash");
+ advance(farm,()=>farm.restaurant.claims.player?.carrying);
+ assert.deepEqual(farm.restaurant.actors.player.pos,map.fixtures[party(farm).table].interact);
+ farm=roundTrip(farm);
+ assert.equal(farm.restaurant.claims.player.carrying,true);
+ advance(farm,()=>party(farm).phase==="washed");
+ assert.deepEqual(farm.restaurant.actors.player.pos,map.fixtures["sink-1"].interact);
  act(farm,"resetTable",null);
  assert.equal(farm.restaurant.plates.length,12);
  assert.ok(farm.restaurant.plates.every(plate=>plate.state==="clean"));
@@ -457,11 +463,40 @@ test("all restaurant upgrade combinations retain connected kitchen and dining in
   const farm=fixture();
   for(const [i,id] of ids.entries())if(mask&(1<<i))farm.restaurant.upgrades[id]=true;
   const world=sim.activeMap(farm,layout),seats=world.tables.flatMap(t=>t.seats);
+  const {partition,serviceDoors}=world.layout.rooms;
+  assert.deepEqual(Array.from({length:layout.width},(_,x)=>x).filter(x=>world.walkable([x,partition])),serviceDoors);
+  const annex=layout.rooms.stockroom;
+  const supplyRoute=world.path(layout.entrance,annex.entry,seats);
+  assert.ok(supplyRoute.some(([x,y])=>x===annex.wall&&y===annex.door));
+  assert.ok(supplyRoute.some(([x,y])=>y===partition&&serviceDoors.includes(x)));
+  assert.equal(world.room(annex.entry),"stock");
   for(const fixture of Object.values(world.fixtures)){
    assert.ok(world.path(layout.entrance,fixture.interact,seats),mask+" "+fixture.id);
    if(fixture.kitchenInteract)assert.ok(world.path(layout.entrance,fixture.kitchenInteract,seats),mask+" "+fixture.id);
    if(restaurant.catalog.EQUIPMENT[fixture.catalogId].kind!=="table"&&fixture.id!=="pass-1")
-    assert.ok(fixture.y+fixture.h<=5,fixture.id+" must not obstruct the dining floor");
+    assert.ok(fixture.y+fixture.h<=world.layout.rooms.partition,fixture.id+" must stay behind the wall");
   }
  }
+});
+
+test("a legacy actor on the partition is relocated without releasing a manual order",()=>{
+ let farm=fixture();
+ advance(farm,()=>party(farm)?.phase==="waiting");
+ act(farm,"welcome","welcomed");act(farm,"seat","seated");
+ party(farm).recipe="butteredCorn";
+ act(farm,"takeOrder","ordered");
+ const id=party(farm).id;
+ assert.ok(sim.interact(farm,map,id+":prepare",true).ok);
+ assert.ok(sim.gesture(farm,"husk",map).ok);
+ farm.restaurant.actors.player.pos=[5,4];
+ farm=roundTrip(farm);
+ const floor=sim.activeMap(farm,layout);
+ sim.prepare(farm,floor);
+ assert.ok(floor.walkable(farm.restaurant.actors.player.pos));
+ assert.equal(sim.manualTask(farm).gesture,"slice");
+ assert.equal(farm.restaurant.claims.player.party,id);
+ assert.ok(sim.hire(farm,"chef").ok);
+ sim.tick(farm,floor,250,true);
+ assert.equal(farm.restaurant.claims.player.party,id);
+ assert.equal(sim.manualTask(farm).gesture,"slice");
 });
