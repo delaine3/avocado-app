@@ -158,7 +158,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,
+ return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, grainGallery:[], sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
@@ -213,6 +213,7 @@ function normalize(raw){
  state.coopUpkeepDay=integer(raw.coopUpkeepDay,0,1e8,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
  state.nextEggAt=integer(raw.nextEggAt,0,limit,state.clock);
+ state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,3,0):0;
  for(const [id,spec] of Object.entries(LIVESTOCK)){
   const level=state[spec.level],saved=raw.livestock?.[id];
   if(!level){state[spec.due]=0;continue;}
@@ -1450,6 +1451,17 @@ function startMilking(farm,destination){
  const result=feedAnimals(farm,"dairy",quote.crop,false,quote.duration,true);
  return result.ok?{...result,message:"Milking started · used "+quote.feedCount+" "+rules.CROPS[quote.crop].plural+"."}:result;
 }
+function finishMilkRun(farm,destination,score){
+ const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
+ const info=livestockInfo(farm,"dairy"),settings=engine?.config(info.level,info.pen.animals,farm.bakery.dairyExpansions);
+ if(!settings||!score?.done||score.total!==settings.total)return fail("Finish the Milk Run first.");
+ const result=startMilking(farm,destination);
+ if(!result.ok)return result;
+ const bonus=engine.bonus(livestockCycle(farm,"dairy").quantity,score,settings.total);
+ farm.bakery.milkRunBonus=bonus;
+ farm.bakery.nextMilkAt=farm.bakery.clock+1;
+ return {...result,message:"Milk Run complete · milk ready shortly"+(bonus?" · up to "+bonus+" extra milk for precision":"")+"."};
+}
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity,player=true}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
  const lot=player?rules.artisan.lots(farm,"pen:"+id)[0]:null;
@@ -1495,7 +1507,10 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  const {spec,pen,tier,due,feedCount}=livestockInfo(farm,id),state=farm.bakery;
  if(!tier)return;
  if(due&&due<=state.clock){
-  const count=livestockCycle(farm,id).storedYield;
+  const base=livestockCycle(farm,id).storedYield;
+  const bonus=id==="dairy"?(state.milkRunBonus||0):0;
+  const count=Math.min(base+bonus,Math.max(0,tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)));
+  if(id==="dairy")state.milkRunBonus=0;
   const grade=production.finishedGrade(farm,spec.product,farm.production.feed[id]);
   const artisan=farm.artisan.animal[id]?rules.artisan.finish(farm,id,spec.product,count,grade,"pen:"+id,{bonusRoom:tier.capacity-pen.stored-rules.artisan.total(farm,"pen:"+id)-count}):null;
   if(!artisan){pen.stored+=count;production.add(farm,"pen:"+id,spec.product,{[grade]:count});}
@@ -1760,7 +1775,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
- LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
+ LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,finishMilkRun,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
  canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,wholesaleDetails,wholesale};
