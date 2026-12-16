@@ -531,7 +531,7 @@ function create(rules){
   const party=state.parties.find(entry=>entry.id===claim.party);
   if(!party||party.phase!==actions[claim.action].phase){release(state,id);return true;}
   claim.deadline??=state.clock+18000;
-  if(state.clock>=claim.deadline){
+  if(state.clock>=claim.deadline&&!(id==="player"&&claim.manual&&claim.state==="working")){
    party.retryAt=state.clock+1500;party.failedStation=claim.station;
    release(state,id);return true;
   }
@@ -672,12 +672,16 @@ const works=(role,action)=>catalog.ROLES[role]?.tasks.includes(action)||
  (role==="host"||role==="manager")&&action==="welcome";
 function methods(recipe,action){
  if(action==="prepare"){
+  if(catalog.MENU[recipe]?.inputs.every(input=>input.source==="bakery"))return ["plate"];
+  if(catalog.MENU[recipe]?.course==="drink"&&catalog.MENU[recipe]?.station==="beverage")return ["add"];
   if(["kiwiCheesecake","chocolateBrownie","caramelCustard","creamPasta"].includes(recipe))return ["mix","mix","mix"];
   if(recipe==="scrambledEggs")return ["add","mix","mix"];
   if(["orangeJuice","berryJuice"].includes(recipe))return ["add","mix"];
   return ["chop","chop","mix"];
  }
- if(action==="cook"&&["orangeJuice","berryJuice"].includes(recipe))return ["pour"];
+ if(action==="cook"&&catalog.MENU[recipe]?.station==="beverage")return ["pour"];
+ if(action==="cook"&&catalog.MENU[recipe]?.station==="pass")return ["plate"];
+ if(action==="cook"&&["berryBowl","orchardBowl"].includes(recipe))return ["mix"];
  if(action==="cook"&&recipe==="kiwiCheesecake")return ["chill"];
  return action==="cook"?["stir","finish"]:action==="plate"?["plate","garnish"]:[];
 }
