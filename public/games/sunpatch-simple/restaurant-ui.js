@@ -212,6 +212,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
     chair.style.zIndex=String(Math.round(project(seat)[1])-1);
    }
   }
+  fitCamera();
  }
  function drawPerson(nodes,id,actor,role,file,state){
   let node=nodes.get(id);
