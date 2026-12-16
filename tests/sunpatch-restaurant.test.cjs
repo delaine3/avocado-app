@@ -450,3 +450,18 @@ test("sweetcorn has distinct preparation, cooking and plating, retaining the sam
  assert.equal(farm.restaurant.plates.filter(p=>p.party===id&&p.state==="plated").length,size);
  assert.equal(sim.gesture(farm,"serveReady",map).ok,false);
 });
+
+test("all restaurant upgrade combinations retain connected kitchen and dining interaction cells",()=>{
+ const ids=["seating","kitchen","booth","beverage","wash"];
+ for(let mask=0;mask<1<<ids.length;mask++){
+  const farm=fixture();
+  for(const [i,id] of ids.entries())if(mask&(1<<i))farm.restaurant.upgrades[id]=true;
+  const world=sim.activeMap(farm,layout),seats=world.tables.flatMap(t=>t.seats);
+  for(const fixture of Object.values(world.fixtures)){
+   assert.ok(world.path(layout.entrance,fixture.interact,seats),mask+" "+fixture.id);
+   if(fixture.kitchenInteract)assert.ok(world.path(layout.entrance,fixture.kitchenInteract,seats),mask+" "+fixture.id);
+   if(restaurant.catalog.EQUIPMENT[fixture.catalogId].kind!=="table"&&fixture.id!=="pass-1")
+    assert.ok(fixture.y+fixture.h<=5,fixture.id+" must not obstruct the dining floor");
+  }
+ }
+});
