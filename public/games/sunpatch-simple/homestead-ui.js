@@ -30,16 +30,16 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
 
   const split=rules.production.distributionQuote(farm,spec.product,pen.stored);
   const status=!tier?"Build a home for the animals.":due?`Producing ${product.name.toLowerCase()}`:
-   pen.stored>=tier.capacity?"Local storage full":"Ready for feed";
+   pen.stored>=tier.capacity?"Local storage full":mode==="dairy"&&farm.bakery.dairyPrepared?"Fed · ready for Milk Run":"Ready for feed";
   return section("Livestock status",`<strong>${tier?.name||"Unbuilt"} · ${pen.animals}/${limit} ${mode==="dairy"?"cows":"hens"}</strong>
    <p>${status}${due?'<span data-remaining></span>':""}</p>
    ${tier?`<small>${cycle.quantity} ${product.name.toLowerCase()} per cycle with this herd or flock · Tier base ${cycle.base}.
    ${cycle.storedYield<cycle.quantity?`Only ${cycle.storedYield} fits in local storage right now.`:""}</small>
-   <small>Manual cycle ${seconds(cycle.interval)}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
-   <div class="dialog-actions">${button("play","Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
-   <div class="animal-feed">${spec.feed.map(crop=>{const quote=bakery.feedPlan(farm,mode,crop);return `<div>
+   <small>${mode==="dairy"?"Manual production: Milk Run":`Manual cycle ${seconds(cycle.interval)}`}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
+   <div class="dialog-actions">${button("play",mode==="dairy"?"Open Milk Run":"Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
+   ${mode==="dairy"&&farm.bakery.dairyPrepared?`<small>Fed ${farm.bakery.dairyPrepared.animals} cows with ${farm.bakery.dairyPrepared.count} ${rules.CROPS[farm.bakery.dairyPrepared.crop].name}. Ready for Milk Run; no additional feed is charged.</small>`:`<div class="animal-feed">${spec.feed.map(crop=>{const quote=bakery.feedPlan(farm,mode,crop);return `<div>
    ${priced(farm,"feed-"+crop,`Feed ${resource(crop,"")} ${rules.CROPS[crop].name} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))}
-   <small>${bakery.feedStock(farm,crop)} in Market + Reserve · Expected ${quote.grade} ${spec.product}${quote.hasFeed?"":" with standard feed"}</small></div>`;}).join("")}</div>`:""}`);
+   <small>${bakery.feedStock(farm,crop)} in Market + Reserve · Expected ${quote.grade} ${spec.product}${quote.hasFeed?"":" with standard feed"}</small></div>`;}).join("")}</div>`}`:""}`);
  }
  function renderDetails(farm){
   const {spec,pen,tier,level,limit}=bakery.livestockInfo(farm,mode);
@@ -57,7 +57,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
     ${row("Local storage",tier?.capacity||0,next.capacity)}
     ${row("Base batch",current.base,upgraded.base)}
     ${row("Batch with current animals",current.quantity,upgraded.quantity)}
-    ${row("Manual cycle",tier?seconds(current.interval):"—",seconds(upgraded.interval))}
+    ${mode!=="dairy"?row("Manual cycle",tier?seconds(current.interval):"—",seconds(upgraded.interval)):""}
     ${staffed.working&&!service?.broken?row("Staffed cycle before delays",seconds(staffed.interval),seconds(after.interval)):""}
     ${row("Work station pickup per tap",current.pickup,upgraded.pickup)}
     ${row("Staff for full speed",current.required,upgraded.required)}</dl>
@@ -158,7 +158,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
   const animalActions={"expand-dairy":bakery.expandDairy,"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
    animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split",player:true})};
   const result=mode==="house"?houseActions[action](farm,field):
-   action.startsWith("feed-")?bakery.feedAnimals(farm,mode,action.slice(5),false,undefined,true):animalActions[action](farm,mode);
+   action.startsWith("feed-")?(mode==="dairy"?bakery.prepareDairyFeed(farm,action.slice(5)):bakery.feedAnimals(farm,mode,action.slice(5),false,undefined,true)):animalActions[action](farm,mode);
   window.SunpatchPolish.actionFeedback(result);
   notice.textContent=result.message;notice.hidden=false;
   if(result.ok){

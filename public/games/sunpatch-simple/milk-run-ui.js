@@ -77,7 +77,7 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
  function hud(){$("[data-progress]").textContent=run.total+" / "+run.settings.total;$("[data-combo]").textContent="×"+run.combo;$("[data-score]").textContent=run.points.toLocaleString();}
  function release(){held=false;pointer=null;hold.dataset.held="false";if(run)run.flowing=false;}
  function card(type,title,description,primary){$("[data-receipt]").hidden=true;screen=type;paused=true;release();overlay.hidden=false;$("h3").textContent=title;$("[data-description]").textContent=description;$("[data-primary]").textContent=primary;$("[role=status]").textContent="";$("[data-primary]").focus({preventScroll:true});}
- function explain(q){return "Perfect: recover 100% of that container’s share (100+ points). Good: recover 75% (40 points). Missed or overflow: recover nothing (0 points). Good and failed fills reset the streak. At least "+q.perfectNeeded+" of "+q.containers+" perfect fills earn bonus milk. Feed is spent when you finish, even if no milk is recovered.";}
+ function explain(q){return "Perfect: recover 100% of that container’s share (100+ points). Good: recover 75% (40 points). Missed or overflow: recover nothing (0 points). Good and failed fills reset the streak. At least "+q.perfectNeeded+" of "+q.containers+" perfect fills earn bonus milk. Feed has already been paid for. A completed round uses the prepared batch even if no milk is recovered.";}
  function receipt(q,finished){
   const box=$("[data-receipt]");box.hidden=false;box.replaceChildren();
   const row=(label,value)=>{const el=document.createElement("div"),k=document.createElement("span"),v=document.createElement("strong");k.textContent=label;v.textContent=value;el.append(k,v);box.append(el);};
@@ -93,7 +93,7 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
   if(q.pantry)row("Bakery / creamery",q.pantry+" milk");
   if(q.reserve)row("Reserve",q.reserve+" milk");
   if(q.remaining)row("Remains at Dairy",q.remaining+" milk");
-  if(q.feedName)row("Feed cost",q.feedCount+" "+q.feedName);
+  if(q.feedName)row(q.feedPrepared?"Feed already paid":"Feed needed",q.feedCount+" "+q.feedName);
   row("Sold now / gold earned","0 milk / 0 gold");
   const note=document.createElement("small");note.textContent="Collection moves stock, not cash. Sell at Market → Stock → Handcrafted stock when open. Customer and contract payouts may differ. Whole milk units are rounded down (minimum one if any container succeeds). Estimates reflect current storage and grade.";box.append(note);
  }
@@ -116,7 +116,7 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
  host.addEventListener("keydown",e=>{if(e.code==="Space"&&!paused&&run&&!run.done&&e.target===hold){e.preventDefault();held=true;hold.dataset.held="true";}});
  host.addEventListener("keyup",e=>{if(e.code==="Space")release();});
  window.addEventListener("blur",pause);document.addEventListener("visibilitychange",()=>{if(document.hidden)pause();});
- $("[data-pause]").onclick=pause;$("[data-exit]").onclick=()=>{if(run)card("exit","Leave this round?","No feed or milk is spent until you finish production.","Keep playing");};
+ $("[data-pause]").onclick=pause;$("[data-exit]").onclick=()=>{if(run)card("exit","Leave this round?","Your prepared feed stays available until the batch is completed or taken over by staff.","Keep playing");};
  $("[data-secondary]").onclick=()=>{hide();onExit();};
  $("[data-primary]").onclick=()=>{
   if(!run||committing)return;

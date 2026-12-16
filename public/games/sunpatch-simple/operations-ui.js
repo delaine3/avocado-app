@@ -79,7 +79,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const site=ops.serviceInfo(farm,id);
   if(!site)return "";
   const severity=site.broken?"broken":site.condition<=35?"poor":site.condition<=60?"warning":"good";
-  const explanation=site.broken?({coop:"Manual care is slower.",dairy:"Fast milking is unavailable. Hand-fed batches take longer.",house:"Training takes longer.",
+  const explanation=site.broken?({coop:"Manual care is slower.",dairy:"Milk Run and automated dairy production require working milking equipment.",house:"Training takes longer.",
    market:"Market service is slower.",bakery:"Batches take longer."}[id]||
    (id.startsWith("irrigation:")?"Irrigation bonus paused.":id==="trailers"?"Wagons slow the tractor.":"Operation paused.")):
    site.condition<=35?"Affected work takes longer.":site.condition<=60?"Service due after regular use.":"";

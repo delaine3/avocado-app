@@ -164,19 +164,17 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   const handmade=rules.artisan.total(farm,"pen:"+mode),stored=pen.stored+handmade;
   const id=spec.product,dairy=mode==="dairy",batch=bakery.livestockCycle(farm,mode).pickup;
   const remaining=Math.max(0,due-farm.bakery.clock);
-  const chosen=farm.production.staged.dairy===true;
   const milking=dairy&&Boolean(due),milk=dairy?bakery.milkingInfo(farm,destination):null;
   const nests=Math.min(4,Math.max(2,Math.ceil(stored/Math.max(1,batch))));
   const ready=`<div class="production-stats">${icon(id,38)} <strong>${stored}/${tier.capacity}${handmade?" · "+handmade+" handcrafted":""}</strong>
    <small>${gradeLine(farm,"pen:"+mode,id)}</small></div>`;
   const body=dairy?`<div class="production-bench dairy-bench" data-working="${milking}">
-   <div class="milk-equipment">${window.SunpatchBusinessUI.sprite("dairy")}<span class="milk-stream" aria-hidden="true"></span>${icon("milk",55)}</div>
+   <div class="milk-equipment">${icon("milk",55)}</div><strong>Milk Run · ${pen.animals} ${pen.animals===1?"cow":"cows"}</strong>
    ${stored?guarded(farm,"collect","Collect "+milk.pickup+" bottles",milk.space?[]:["Selected destination is full"]):
-    milking?`<small aria-live="polite">Milking · ${seconds(remaining)} remaining</small>`:
-    !chosen?guarded(farm,"select","Select cows · herd of "+pen.animals,pen.animals?[]:["No cows available"]):
-    guarded(farm,"pump","Play Milk Run",milk.blockers)}
-   ${chosen&&!milking&&!stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · Precision bonus available · normal equipment wear</small>`:""}
-   ${rules.operations.condition(farm,"dairy").broken?`<small>Hand-fed batches take longer while equipment is broken.</small>`+action("repair","Service equipment"):""}</div>`:
+    milking?`<small aria-live="polite">Milk batch in progress · ${seconds(remaining)} remaining</small>`:
+    guarded(farm,"pump","Play Milk Run",milk.prepared?milk.blockers:["Feed the cows first"])}
+   ${milk.prepared?`<small>${icon(milk.crop,22)} Fed ${milk.prepared.animals} cows · ${milk.feedCount} ${rules.CROPS[milk.crop].name} already paid · Expected ${production.finishedGrade(farm,"milk",milk.prepared.grade)} milk${milk.prepared.animals<pen.animals?" · New cows join next batch":""}</small>`:""}
+   ${rules.operations.condition(farm,"dairy").broken?`<small>Repair the milking equipment to play Milk Run.</small>`+action("repair","Service equipment"):""}</div>`:
    `<div class="production-nests">${Array.from({length:nests},(_,index)=>{
     const count=Math.max(0,Math.min(batch,stored-index*batch));
     return action("nest",`<span class="production-nest">${count?icon("eggs",43):""}</span><span>${count?count+" eggs":"Empty"}</span>`,!count);
@@ -187,12 +185,12 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     <option value="split"${destination==="split"?" selected":""}>Split</option>
     <option value="reserve"${destination==="reserve"?" selected":""}>Reserve</option></select></label>
     <span class="production-receptacle">${icon(id,30)}</span></div>
-    <details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining)+" · Expected "+production.finishedGrade(farm,id,farm.production.feed[mode])+" "+id:"Ready for feed"}</p>
+    ${dairy?`<section class="milk-market-summary"><strong>Feed cows</strong>${milk.prepared?`<small>Fed and ready. Play Milk Run to collect milk. No additional feed is charged.</small>`:`<small>Choose feed for the next batch. Feeding does not start milking.</small><div class="dialog-actions">${spec.feed.map(crop=>guarded(farm,"feed:"+crop,`${icon(crop,23)} ${rules.CROPS[crop].name} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))+`<small>${bakery.feedStock(farm,crop)} available · Expected ${bakery.feedPlan(farm,mode,crop).grade} milk</small>`).join("")}</div>`}<small>Hired dairy staff can use the prepared feed when you leave.</small></section>`:`<details><summary>Feed &amp; production</summary><p>${due?"Feed cycle · "+seconds(remaining)+" · Expected "+production.finishedGrade(farm,id,farm.production.feed[mode])+" "+id:"Ready for feed"}</p>
     <div class="dialog-actions">${spec.feed.map(crop=>{
      const quote=bakery.feedPlan(farm,mode,crop);
      return guarded(farm,"feed:"+crop,`${icon(crop,23)} ${rules.CROPS[crop].name} ×${feedCount}`,bakery.feedingBlockers(farm,mode,crop))+
       `<small>Expected ${quote.grade} ${id}${quote.hasFeed?"":" with standard feed"}</small>`;
-    }).join("")}</div></details>`;
+    }).join("")}</div></details>`}`;
  }
  function renderFactory(farm){
   const id=product,quote=bakery.factoryQuote(farm,id),site=farm.bakery.factories[mode],job=site.jobs[0],staged=farm.production.staged[mode];
@@ -446,9 +444,8 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    return;
   }
   let result;
-  if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5),false,undefined,true);
-  if(verb==="select"){farm.production.staged.dairy=true;result={ok:true,message:"Cows selected."};}
-  if(verb==="pump"){const quote=bakery.milkingInfo(farm,destination);if(quote.blockers.length){notice.textContent=quote.blockers.join(" · ");return;}const info=bakery.livestockInfo(farm,"dairy");milkRun.open(window.SunpatchMilkRun.config(info.level,info.pen.animals,farm.bakery.dairyExpansions));return;}
+  if(verb.startsWith("feed:"))result=mode==="dairy"?bakery.prepareDairyFeed(farm,verb.slice(5)):bakery.feedAnimals(farm,mode,verb.slice(5),false,undefined,true);
+  if(verb==="pump"&&mode==="dairy"){const quote=bakery.milkingInfo(farm,destination);if(!quote.prepared){notice.textContent="Feed the cows first.";return;}if(quote.blockers.length){notice.textContent=quote.blockers.join(" · ");return;}const info=bakery.livestockInfo(farm,"dairy");milkRun.open(window.SunpatchMilkRun.config(info.level,info.pen.animals,farm.bakery.dairyExpansions));return;}
   if(verb==="stage")result=bakery.stageFactory(farm,mode,product,destination,handmade);
   if(verb==="heat")result=bakery.heatFactory(farm);
   if(verb==="run")result=bakery.runFactory(farm,mode,true,destination,handmade);
