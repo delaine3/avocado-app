@@ -77,7 +77,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    <div class="restaurant-room" role="group" aria-label="Restaurant floor. Tap to walk."></div>
    <section class="restaurant-kitchen" aria-label="Kitchen orders" hidden>
     <div class="restaurant-kitchen-orders"></div>
-    <div class="restaurant-kitchen-idle"></div>
+    <div class="restaurant-kitchen-idle"><div class="restaurant-kitchen-fixtures" aria-hidden="true"><img src="${artwork}fridge.webp" alt=""><img src="${artwork}prep.webp" alt=""><img src="${artwork}stove.webp" alt=""><img src="${artwork}sink.webp" alt=""></div><p></p></div>
    </section>
    <section class="restaurant-workbench" aria-label="Manual cooking station" hidden>
     <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><div class="restaurant-corn-scene" hidden></div><span></span></button><button type="button" class="restaurant-corn-tool" data-corn-tool hidden></button></div>
@@ -310,15 +310,15 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   rail.hidden=inKitchen;
   if(inKitchen){
    const state=farm.restaurant,options=simulation.taskOptions(farm,map);
-   const orders=state.parties.filter(p=>["ordered","prepared","cooked","cleared"].includes(p.phase));
+   const orders=state.parties.filter(p=>["ordered","prepared","cooked","ready","cleared"].includes(p.phase));
    const html=orders.map(p=>{
     const meal=catalog.MENU[p.recipe],next=options.find(t=>t.party===p.id),claim=Object.entries(state.claims).find(([,v])=>v.party===p.id);
-    return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+mealImage(p.recipe)+'"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||labels[p.phase]||p.phase)+'</small></span></button>';
+    return '<button type="button" data-item="kitchen-'+p.id+'" '+(next&&!next.blocker&&!state.claims.player&&p.phase!=="ready"?'data-task="'+safe(next.id)+'"':'disabled')+'><img alt="" src="'+mealImage(p.recipe)+'"><span><strong>'+safe(meal.name)+'</strong><small>Table '+safe(p.table?.split("-").pop()||"–")+' · '+safe(claim?(claim[0]==="player"?"Your order":"Staff preparing"):next?.blocker||(p.phase==="ready"?"Ready to serve":labels[p.phase])||p.phase)+'</small></span></button>';
    }).join("");
    const list=kitchen.querySelector(".restaurant-kitchen-orders");
    if(list.dataset.signature!==html){list.dataset.signature=html;list.innerHTML=html||"<p>No kitchen orders yet.</p>";}
    kitchen.querySelector(".restaurant-kitchen-idle").hidden=Boolean(task);
-   kitchen.querySelector(".restaurant-kitchen-idle").textContent=state.claims.player?"Walking to workstation…":"Select an order to prepare, cook or plate.";
+   kitchen.querySelector(".restaurant-kitchen-idle p").textContent=state.claims.player?"Moving to workstation…":orders.some(p=>p.phase==="ready")?"Meals ready at the serving pass. Select another order or return to the dining room.":"Select an order to start cooking.";
   }
   workbench.hidden=!task||zone!=="kitchen";
   if(workbench.hidden)return;
@@ -334,11 +334,20 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   const scene=button.querySelector(".restaurant-corn-scene"),tool=workbench.querySelector("[data-corn-tool]");
   scene.hidden=!corn;tool.hidden=!corn||!["butter","plate","serveReady"].includes(task.gesture);
   if(corn){
+   const steps=Object.keys(cornSteps),progress=steps.indexOf(task.gesture);
+   const bar=recipe.querySelector(".restaurant-corn-progress");
+   if(!bar||bar.dataset.progress!==String(progress)){
+    bar?.remove();
+    const node=element("div","restaurant-corn-progress",recipe);
+    node.dataset.progress=String(progress);
+    node.innerHTML=["Prepare","Cook","Plate"].map((name,i)=>'<span data-current="'+(i===["prepare","cook","plate"].indexOf(task.action))+'">'+name+'</span>').join("")+'<small>Step '+(progress+1)+' / '+steps.length+'</small>';
+   }
    if(scene.dataset.step!==task.gesture){scene.dataset.step=task.gesture;scene.innerHTML=cornScene(task.gesture);}
    button.firstElementChild.hidden=true;tool.dataset.cornTool=task.gesture;tool.textContent=caption;
    workbench.dataset.recipe="corn";
   }else{
    delete workbench.dataset.recipe;
+   recipe.querySelector(".restaurant-corn-progress")?.remove();
    changeSprite(button.firstElementChild,["stir","finish"].includes(task.gesture)&&task.recipe==="scrambledEggs"?"cook-pan":task.gesture==="garnish"&&course!=="main"?menuArt[task.recipe]||"clean-dish":kitchenArt[task.gesture]);button.firstElementChild.hidden=false;}
   workbench.querySelector(".restaurant-technique strong").textContent=caption;
   workbench.querySelector(".restaurant-technique small").textContent=corn?cornSteps[task.gesture]?.[1]:task.gesture==="finish"?"Lift the pan in the green zone":["chop","mix"].includes(task.gesture)?`Step ${task.step+1} / ${task.total} · Swipe or tap`:`Step ${task.step+1} / ${task.total}`;
