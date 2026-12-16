@@ -19,6 +19,11 @@ const ingredientArt={carrotSoup:"chop-carrot",roastCarrots:"chop-carrot",scrambl
 const kitchenArt={chop:"chop-carrot",add:"egg-skillet",mix:"mix-batter",stir:"cook-pot",finish:"cook-pot",plate:"clean-dish",garnish:"garnish-board",pour:"juice-garnish",chill:"kiwiCheesecake"};
 const kitchenLabels={chop:"Chop",add:"Add to bowl",mix:"Fold together",stir:"Stir",finish:"Take off heat",plate:"Place on plate",garnish:"Add garnish",pour:"Pour into glass",chill:"Chill the cheesecake"};
 const cookingActions=new Set(["prepare","cook","plate"]);
+// A dedicated dining projection. The shared simulation grid still handles all
+// pathfinding; only the visible front room is mapped onto the dining artwork.
+const diningWorld={width:1555,height:1011,x:234,y:100,dx:72,dy:75};
+const diningCell=point=>Array.isArray(point)&&point[1]>=5;
+const diningFixture=fixture=>fixture.id==="pass-1"||catalog.EQUIPMENT[fixture.catalogId]?.kind==="table";
 const cornSteps={
  husk:["Peel the husks","Swipe down across the cob, or tap it to peel."],
  slice:["Slice off the kernels","Swipe down the cob to cut off the kernels."],
@@ -77,7 +82,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    <div class="restaurant-room" role="group" aria-label="Restaurant floor. Tap to walk."></div>
    <section class="restaurant-kitchen" aria-label="Kitchen orders" hidden>
     <div class="restaurant-kitchen-orders"></div>
-    <div class="restaurant-kitchen-idle"><div class="restaurant-kitchen-fixtures" aria-hidden="true"><img src="${artwork}fridge.webp" alt=""><img src="${artwork}prep.webp" alt=""><img src="${artwork}stove.webp" alt=""><img src="${artwork}sink.webp" alt=""></div><p></p></div>
+    <div class="restaurant-kitchen-idle"><div class="restaurant-kitchen-fixtures" aria-label="Installed kitchen equipment"></div><p></p></div>
    </section>
    <section class="restaurant-workbench" aria-label="Manual cooking station" hidden>
     <div class="restaurant-recipe"></div><div class="restaurant-worktop"><button type="button" data-gesture><img alt=""><div class="restaurant-corn-scene" hidden></div><span></span></button><button type="button" class="restaurant-corn-tool" data-corn-tool hidden></button></div>
@@ -114,23 +119,23 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   });
  }
  function project([x,y]){
-  const world=map.layout.world;
+  const world=diningWorld;
   return [world.x+x*world.dx,world.y+y*world.dy];
  }
  function fitCamera(){
   if(!map||layout.hidden)return;
   const width=viewport.clientWidth,height=viewport.clientHeight;
   if(!width||!height)return;
-  // Landscape takes in the full building; a narrow viewport frames the current service zone.
-  const compact=width<height,narrow=width<560;
-  const frame=narrow?(zone==="kitchen"?[775,510,950,710]:[770,726,985,740]):compact?(zone==="kitchen"?[780,510,1110,700]:[780,656,1115,740]):
-   zone==="kitchen"?[778,485,1480,865]:[778,552,1555,915];
-  const scale=Math.max(width/frame[2],height/frame[3]);
-  camera={scale,x:(width/2-frame[0]*scale),y:(height/2-frame[1]*scale)};
+  if(zone!=="dining")return;
+  // Keep every dining cell and the reception within the horizontal frame.
+  // The artwork and projected objects share a single transform.
+  const scale=Math.max(width/diningWorld.width,Math.min(width/1390,height/760));
+  camera={scale,x:width/2-775*scale,y:Math.min(0,height/2-670*scale)};
   board.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${scale})`;
   board.style.setProperty("--world-scale",scale);
-  board.style.width=map.layout.world.width+"px";
-  board.style.height=map.layout.world.height+"px";
+  board.style.setProperty("--floor-extension",Math.max(560,Math.ceil((height-camera.y)/scale-diningWorld.height))+"px");
+  board.style.width=diningWorld.width+"px";
+  board.style.height=diningWorld.height+"px";
  }
  function position(node,point,anchor=0){
   if(!point||node.dataset.cell===point.join(","))return;
@@ -168,9 +173,20 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   seasonal=[
    overlay("spring",775,370,83,25),
    overlay("spring-garland",552,178,181,24),
-   overlay("spring-vase",1225,765,66,764)
+   overlay("spring-vase",1430,490,66,490)
   ];
+  const equipment=$(".restaurant-kitchen-fixtures");
+  equipment.replaceChildren();
   for(const fixture of Object.values(map.fixtures)){
+   if(!diningFixture(fixture)||fixture.id==="pass-1"){
+    const [file,label]=assets[fixture.catalogId]||[];
+    if(file){
+     const display=element("div","restaurant-installed-equipment",equipment);
+     const image=sprite(display,file);image.alt="";
+     const name=element("small","",display);name.textContent=label;
+    }
+   }
+   if(!diningFixture(fixture))continue;
    const [file,label,scale]=assets[fixture.catalogId];
    const button=element("button","restaurant-fixture",board),table=fixture.id.startsWith("table");
    button.type="button";button.dataset.fixture=fixture.id;
@@ -205,12 +221,13 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    sprite(node,file);const dish=element("img","restaurant-carried",node);dish.alt="";dish.hidden=true;
    if(role==="player"){const badge=element("span","restaurant-person-name",node);badge.textContent="You";}
   }
+  node.hidden=!diningCell(actor.pos);
   const cell=actor.pos.join(",");
   const moving=Boolean(node.dataset.actorCell&&node.dataset.actorCell!==cell);
   node.dataset.actorCell=cell;
   const seated=role==="guest"&&["seated","ordered","prepared","cooked","ready","eating","payment"].includes(state);
   node.dataset.walking=String(moving);node.dataset.seated=String(seated);
-  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos,seated?map.layout.world.dy*.54:0);
+  position(node,seated?[actor.pos[0],actor.pos[1]-.54]:actor.pos,seated?diningWorld.dy*.54:0);
   node.dataset.facing=actor.facing;node.dataset.activity=state;
   const person=node.firstElementChild;
   const animationRole=file==="server"?"server":file==="chef"?"chef":file==="manager"?"manager":"";
@@ -235,7 +252,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    if(!active)continue;
    const claim=state.claims[id],party=claim&&state.parties.find(entry=>entry.id===claim.party);
    drawPerson(staffNodes,id,actor,id,crew[id],claim?.carrying?"carrying":claim?.state||"idle");
-   changeSprite(staffNodes.get(id).querySelector(".restaurant-carried"),claim?.carrying&&id!=="server"?menuArt[party.recipe]:"");
+   changeSprite(staffNodes.get(id).querySelector(".restaurant-carried"),claim?.carrying&&party?menuArt[party.recipe]||"clean-dish":"");
   }
   for(const [id,node] of staffNodes)if(id!=="player"&&simulation.staffStatus(farm,id)!=="working"){node.remove();staffNodes.delete(id);}
   const pass=state.parties.find(party=>party.phase==="ready"&&!Object.values(state.claims).some(claim=>claim.party===party.id&&claim.carrying));
@@ -546,13 +563,16 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const local=options.filter(task=>task.station?task.station===fixture.id:task.table===fixture.id&&task.action!=="seat");
    const match=local.find(task=>!task.blocker)||local[0];
    if(match){handleTask(match.id);return;}
-   if(simulation.move(farm,map,fixture.interact))onSave();
+   if(farm.restaurant.claims.player?.manual){status.textContent="Finish or set aside your kitchen order before walking.";return;}
+   if(diningCell(fixture.interact)&&simulation.move(farm,map,fixture.interact))onSave();
    return;
   }
   if(map&&board.contains(event.target)){
-   const rect=board.getBoundingClientRect(),world=map.layout.world;
+   const rect=board.getBoundingClientRect(),world=diningWorld;
    const x=Math.round(((event.clientX-rect.left)/camera.scale-world.x)/world.dx);
    const y=Math.round(((event.clientY-rect.top)/camera.scale-world.y)/world.dy);
+   if(!diningCell([x,y]))return;
+   if(farm.restaurant.claims.player?.manual){status.textContent="Finish or set aside your kitchen order before walking.";return;}
    if(simulation.move(farm,map,[x,y])){onSave();render();}
   }
  });
