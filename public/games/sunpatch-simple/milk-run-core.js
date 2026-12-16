@@ -37,11 +37,22 @@ function step(s,seconds,holding){
  }
  return s;
 }
+// Completed-round outcomes must account for every container. Quantities remain whole farm units.
+function validScore(score,expected){
+ return Number.isSafeInteger(expected)&&expected>0&&score?.done===true&&score.total===expected&&
+  ["perfect","good","missed"].every(key=>Number.isSafeInteger(score[key])&&score[key]>=0&&score[key]<=expected)&&
+  score.perfect+score.good+score.missed===expected;
+}
+function recovered(quantity,score,expected){
+ if(!Number.isSafeInteger(quantity)||quantity<=0||!validScore(score,expected))return 0;
+ const weighted=4*score.perfect+3*score.good;
+ return weighted?Math.min(quantity,Math.max(1,Math.floor(quantity*weighted/(4*expected)))):0;
+}
 function bonus(quantity,score,expected){
- if(!score||score.total!==expected||!Number.isInteger(score.perfect)||score.perfect<0||score.perfect>expected)return 0;
+ if(!validScore(score,expected))return 0;
  return score.perfect/expected>=.75?Math.min(3,Math.ceil(quantity*.2),Math.floor(score.perfect/3)):0;
 }
-const api={NOZZLE,WINDOW,config,create,step,classify,bonus};
+const api={NOZZLE,WINDOW,config,create,step,classify,validScore,recovered,bonus};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchMilkRun=api;
 })(typeof window!=="undefined"?window:globalThis);

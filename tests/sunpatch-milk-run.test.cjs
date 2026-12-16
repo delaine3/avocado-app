@@ -34,3 +34,52 @@ test("production consumes feed once, preserves milk and bounded bonus across rel
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).count,total);
  assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"pantry"}).ok,false);
 });
+
+test("milk quote matches handcrafted batch and market value without consuming feed",()=>{
+ const farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
+ farm.bakery.level=5;farm.bakery.dairyLevel=2;farm.bakery.livestock.dairy.animals=3;farm.market.stock.wheat=12;
+ const score=run(milk.config(2,3),.92),q=bakery.milkRunQuote(farm,"market",score);
+ assert.equal(farm.market.stock.wheat,12);
+ assert.equal(q.quantity,q.base+q.precision+q.mastery);
+ assert.equal(q.market,q.quantity);assert.equal(q.marketValue,q.market*q.unitPrice);
+ const cash=farm.coins;
+ assert.ok(bakery.finishMilkRun(farm,"market",score).ok);
+ bakery.tick(farm,1,farm.dayClock,false,"dairy");
+ assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market"}).count,q.market);
+ const lot=rules.artisan.lots(farm,"market","milk")[0];
+ assert.equal(rules.artisan.price(lot),q.marketValue);
+ assert.equal(farm.coins,cash);
+});
+
+test("perfect, good, and missed fills yield different quantities with whole unit rounding",()=>{
+ const score=(perfect,good,missed)=>({done:true,total:10,perfect,good,missed});
+ assert.equal(milk.recovered(12,score(10,0,0),10),12);
+ assert.equal(milk.recovered(12,score(0,10,0),10),9);
+ assert.equal(milk.recovered(12,score(0,0,10),10),0);
+ assert.equal(milk.recovered(12,score(5,5,0),10),10);
+ assert.equal(milk.recovered(12,score(5,0,5),10),6);
+ assert.equal(milk.recovered(2,score(1,0,9),10),1);
+ assert.equal(milk.recovered(12,score(10,10,0),10),0);
+ assert.equal(milk.bonus(12,score(10,10,0),10),0);
+});
+test("good and failed batches consume feed and persist their actual recovered yield",()=>{
+ for(const fill of [0,.75,.92]){
+  let farm=rules.initial();Object.assign(farm,{coins:300000,unlocked:48,farmhouse:5});
+  farm.bakery.level=5;farm.bakery.dairyLevel=2;farm.bakery.livestock.dairy.animals=3;farm.market.stock.wheat=12;
+  const settings=milk.config(2,3),score=run(settings,fill),q=bakery.milkRunQuote(farm,"market",score);
+  assert.equal(q.recovered,milk.recovered(q.base,score,settings.total));
+  assert.equal(q.lost,q.base-q.recovered);
+  if(fill===0){assert.equal(q.quantity,0);assert.equal(q.marketValue,0);}
+  if(fill===.75){assert.equal(q.precision,0);assert.ok(q.recovered<q.base);}
+  assert.ok(bakery.finishMilkRun(farm,"market",score).ok);
+  assert.equal(farm.market.stock.wheat,10);
+  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+  bakery.tick(farm,1,farm.dayClock,false,"dairy");
+  assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),q.quantity);
+  assert.equal(farm.bakery.milkRunRecovered,null);
+  if(q.quantity===0){
+   assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market"}).ok,false);
+   assert.equal(farm.artisan.xp,0);
+  }else assert.equal(bakery.collectAnimals(farm,"dairy",{destination:"market"}).count,q.market);
+ }
+});

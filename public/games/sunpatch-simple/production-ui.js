@@ -129,7 +129,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
- const milkRun=window.SunpatchMilkRunUI.mount({host:milkHost,dialog,onFinish(score){const result=bakery.finishMilkRun(getFarm(),destination,score);if(result.ok){notice.textContent=result.message;onChange(result);}return result;},onExit(){render();}});
+ const milkRun=window.SunpatchMilkRunUI.mount({host:milkHost,dialog,getQuote:score=>bakery.milkRunQuote(getFarm(),destination,score),onFinish(score){const result=bakery.finishMilkRun(getFarm(),destination,score);if(result.ok){notice.textContent=result.message;onChange(result);}return result;},onExit(){render();}});
  let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="",grainArt=null,grainPuzzle=null,grainView=null,grainStat=null;
  const grainThumbs=new Map();
  const grainHost=dialog.querySelector(".grain-diamond-table");
@@ -155,6 +155,10 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
  }
  dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();hideGrain();milkRun.hide();});
+ function dairyMarketInfo(farm){
+ const lots=rules.artisan.lots(farm,"market","milk"),count=lots.reduce((n,l)=>n+l.count,0),value=lots.reduce((n,l)=>n+rules.artisan.price(l),0);
+ return '<div class="milk-market-summary"><strong>Milk sales</strong><small>Handcrafted milk at Market: '+count+' · '+value.toLocaleString()+' gold direct sale value.</small><small>Collecting milk adds stock, not gold. Sell via Market → Stock → Handcrafted stock when open.</small></div>';
+ }
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const handmade=rules.artisan.total(farm,"pen:"+mode),stored=pen.stored+handmade;
@@ -177,7 +181,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     const count=Math.max(0,Math.min(batch,stored-index*batch));
     return action("nest",`<span class="production-nest">${count?icon("eggs",43):""}</span><span>${count?count+" eggs":"Empty"}</span>`,!count);
    }).join("")}</div>`;
-  return ready+body+`<div class="production-stats"><label>Collect to
+  return ready+body+(dairy?dairyMarketInfo(farm):"")+`<div class="production-stats"><label>Collect to
     <select data-production-destination><option value="pantry"${destination==="pantry"?" selected":""}>Bakery / creamery</option>
     <option value="market"${destination==="market"?" selected":""}>Market</option>
     <option value="split"${destination==="split"?" selected":""}>Split</option>
@@ -452,7 +456,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    if(pen){
     const limit=bakery.livestockCycle(farm,mode).pickup;
     result=bakery.collectAnimals(farm,mode,{destination,limit,player:true});
-    if(result.ok&&mode==="dairy")delete farm.production.staged.dairy;
+    if(result.ok&&mode==="dairy"){delete farm.production.staged.dairy;result.message+=" Collection does not sell milk or earn gold. See Milk sales for current market stock and value.";}
    }else result=bakery.collectProcess(farm,mode);
   }
   if(!result)return;
