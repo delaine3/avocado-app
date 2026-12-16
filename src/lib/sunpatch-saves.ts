@@ -634,7 +634,7 @@ export class SunpatchSaves {
     const replacement = new AbortController();
     this.replacementRequest = replacement;
     // The transport also has per-request deadlines.
-    const deadline = setTimeout(() => replacement.abort(), 22000);
+    const deadline = setTimeout(() => replacement.abort(), 45000);
     const signal = replacement.signal;
     try {
       this.capturingReplacement = true;

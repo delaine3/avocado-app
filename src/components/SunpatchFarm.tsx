@@ -73,7 +73,7 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
 
   useEffect(() => {
     const saves = new SunpatchSaves(accountId, crypto.randomUUID(), () => window.localStorage,
-      sunpatchSaveGateway(supabase, accountId), () => navigator.onLine, state => {
+      sunpatchSaveGateway(supabase, accountId, "/api/sunpatch/replacement"), () => navigator.onLine, state => {
         setView({ account: accountId, view: state });
       }, openGame);
     controller.current = saves;

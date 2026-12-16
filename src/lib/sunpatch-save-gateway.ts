@@ -33,12 +33,12 @@ function classify(error: ApiError, status: number) {
   return new FarmSaveError("temporary", code);
 }
 
-async function timed<T>(request: (signal: AbortSignal) => PromiseLike<T>, cancel?: AbortSignal): Promise<T> {
+async function timed<T>(request: (signal: AbortSignal) => PromiseLike<T>, cancel?: AbortSignal, timeout = 10000): Promise<T> {
   const controller = new AbortController();
   const abort = () => controller.abort();
   if (cancel?.aborted) abort();
   else cancel?.addEventListener("abort", abort, { once: true });
-  const timer = setTimeout(abort, 10000);
+  const timer = setTimeout(abort, timeout);
   try {
     return await new Promise<T>((resolve, reject) => {
       const stop = () => reject(new DOMException("Save request aborted", "AbortError"));
@@ -56,10 +56,33 @@ function generationZero(save: LegacySave): CloudSave {
   return { ...save, generation: 0, last_operation: null, has_backup: false };
 }
 
-export function sunpatchSaveGateway(client: SupabaseClient, account: string): SaveGateway {
+export function sunpatchSaveGateway(client: SupabaseClient, account: string, replacementUrl?: string): SaveGateway {
   let legacy = false;
 
+  function replaceOnServer(write: SaveWrite | undefined, cancel?: AbortSignal) {
+    return timed(async signal => {
+      const response = await fetch(replacementUrl!, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account, write }),
+        signal,
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        switch (body?.error) {
+          case "migration": case "session": case "permission": case "invalid":
+            throw new FarmSaveError(body.error);
+          default: throw classify({}, response.status);
+        }
+      }
+      if (!body || !Object.hasOwn(body, "save")) throw new FarmSaveError("temporary");
+      return body.save as CloudSave | null;
+    }, cancel, 25000);
+  }
+
   async function read(intent?: "replace", cancel?: AbortSignal): Promise<CloudSave | null> {
+    if (intent === "replace" && replacementUrl) return replaceOnServer(undefined, cancel);
     const { data, error, status } = await timed(signal => client.rpc("read_sunpatch_v2", { p_account: account })
       .abortSignal(signal).maybeSingle<CloudSave>(), cancel);
     if (!error) {
@@ -78,6 +101,7 @@ export function sunpatchSaveGateway(client: SupabaseClient, account: string): Sa
   }
 
   async function write(request: SaveWrite, cancel?: AbortSignal): Promise<CloudSave | null> {
+    if (request.mode !== "save" && replacementUrl) return replaceOnServer(request, cancel);
     if (legacy) {
       if (request.mode !== "save" || request.generation !== 0 || request.text === null)
         throw new FarmSaveError("migration");

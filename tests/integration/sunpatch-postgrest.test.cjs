@@ -7,6 +7,16 @@ const { setTimeout: delay } = require("node:timers/promises");
 const { createClient } = require("@supabase/supabase-js");
 const { sunpatchSaveGateway } = require("../../src/lib/sunpatch-save-gateway.ts");
 const { SunpatchSaves } = require("../../src/lib/sunpatch-saves.ts");
+// Resolve the app's bundler-style TypeScript imports for the native Node test runner.
+const routeImports = require("node:module").registerHooks({
+  resolve(specifier, context, next) {
+    if (context.parentURL?.endsWith("/sunpatch-replacement-route.ts") && specifier.startsWith("./sunpatch-"))
+      return next(specifier + ".ts", context);
+    return next(specifier, context);
+  },
+});
+const { handleSunpatchReplacement } = require("../../src/lib/sunpatch-replacement-route.ts");
+routeImports.deregister();
 
 const account = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";
@@ -105,6 +115,30 @@ test("real PostgREST and PostgreSQL handle the delayed rollout, quota-full reset
   assert.equal(await reload.saves.replace("import", backup.data.save_data), null);
   assert.deepEqual(reload.launches, [null, estate(966225)]);
   assert.equal((await gateway.read()).generation, 2);
+
+  // Use the first-party handler with the real production RPC definitions.
+  const route = (body, origin = "https://fixture.test", site = "same-origin") => handleSunpatchReplacement(new Request(
+    "https://normalized.test/api/sunpatch/replacement", {
+      method: "POST", headers: { origin, host: "fixture.test", "sec-fetch-site": site, "content-type": "application/json" }, body: JSON.stringify(body),
+    }), async () => ({ account, gateway }));
+  const current = await gateway.read("replace");
+  const request = { account, write: { mode: "reset", revision: current.revision,
+    generation: current.generation, text: null, operation: crypto.randomUUID() } };
+  assert.equal((await route(request, "https://unrelated.test")).status, 403);
+  assert.equal((await route(request, "https://fixture.test", "same-site")).status, 403);
+  assert.equal((await route({ ...request, account: other })).status, 401);
+  assert.equal((await route({ account, write: { ...request.write, mode: "save" } })).status, 400);
+  const committed = await route(request);
+  assert.equal(committed.status, 200);
+  const { save: confirmed } = await committed.json();
+  assert.equal(confirmed.generation, current.generation + 1);
+  const retry = await route(request);
+  assert.deepEqual((await retry.json()).save, confirmed);
+  const verified = await route({ account });
+  assert.deepEqual((await verified.json()).save, confirmed);
+  const archived = await client.from("sunpatch_replacement_backups").select("save_data").maybeSingle();
+  assert.ifError(archived.error);
+  assert.equal(archived.data.save_data, current.save_data);
 
   const forbidden = await authenticated(other).rpc("read_sunpatch_v2", { p_account: account });
   assert.equal(forbidden.status, 403);
