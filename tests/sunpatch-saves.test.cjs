@@ -500,3 +500,81 @@ test("a confirmed reset invalidates the previous offline mirror when caching the
   assert.deepEqual(reload.launched, [null]);
   assert.equal(gateway.backup, estate());
 });
+
+test("a capture exception reports failure and permits another reset", async t => {
+  const gateway = server(estate()), a = session(t, gateway);
+  await a.sync.load();
+  assert.match(await a.sync.replace("reset", null, { capture() { throw new Error("Frame unavailable"); } }), /capture a backup/);
+  assert.equal(gateway.writes.length, 0);
+  assert.equal(await a.sync.replace("reset", null), null);
+});
+
+test("only the final capture is accepted while reset waits for its authoritative response", async t => {
+  const gateway = server(estate()), a = session(t, gateway);
+  await a.sync.load();
+  const write = gateway.write.bind(gateway);
+  let release, started;
+  const ready = new Promise(resolve => { started = resolve; });
+  gateway.write = async request => {
+    await new Promise(resolve => { release = resolve; started(); });
+    return write(request);
+  };
+  const stages = [];
+  const reset = a.sync.replace("reset", null, {
+    capture: () => a.sync.checkpoint(estate(61000)),
+    stage: stage => stages.push(stage),
+  });
+  await ready;
+  a.sync.checkpoint(estate(62000));
+  assert.equal(a.sync.currentExport(), estate(61000));
+  await a.sync.flush();
+  assert.equal(gateway.writes.length, 0);
+  release();
+  assert.equal(await reset, null);
+  assert.equal(gateway.backup, estate(61000));
+  assert.deepEqual(stages, ["checking", "committing"]);
+});
+
+test("a lost reset response and failed verification keep the original backup across reload and retry", async t => {
+  const gateway = server(estate()), a = session(t, gateway);
+  const read = gateway.read.bind(gateway), write = gateway.write.bind(gateway);
+  let unavailable = false;
+  gateway.read = async () => {
+    if (unavailable) throw new Error("Offline");
+    return read();
+  };
+  gateway.write = async request => {
+    await write(request);
+    unavailable = true;
+    throw new Error("Response lost");
+  };
+  await a.sync.load();
+  assert.match(await a.sync.replace("reset", null), /did not confirm/);
+  assert.equal(gateway.backup, estate());
+  a.sync.close();
+  unavailable = false;
+  gateway.write = write;
+  const reload = session(t, gateway, a.storage, "reload");
+  await reload.sync.load();
+  assert.deepEqual(reload.launched, [null]);
+  assert.equal(await reload.sync.replace("reset", null), null);
+  assert.equal(gateway.writes.length, 1);
+  assert.equal(gateway.backup, estate());
+});
+
+test("a reset can cancel initial loading and start a new farm without a browser save", async t => {
+  const gateway = server(), a = session(t, gateway);
+  const read = gateway.read.bind(gateway);
+  let entered;
+  const stalled = new Promise(resolve => { entered = resolve; });
+  gateway.read = (intent, signal) => intent === "replace" ? read() : new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => reject(new Error("load canceled")), { once: true });
+    entered();
+  });
+  const loading = a.sync.load();
+  await stalled;
+  assert.equal(await a.sync.replace("reset", null), null);
+  await loading;
+  assert.equal(gateway.record.generation, 1);
+  assert.deepEqual(a.launched, [null]);
+});

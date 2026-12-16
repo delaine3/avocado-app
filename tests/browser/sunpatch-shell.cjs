@@ -4,6 +4,7 @@ const {chromium,webkit}=require("playwright");
 const {estate}=require("./sunpatch-layout.cjs");
 const rules=require("../../public/games/sunpatch-simple/core.js");
 const restaurant=process.env.SUNPATCH_RESTAURANT_ROOMS==="1";
+const reset=process.env.SUNPATCH_RESET_FLOW==="1";
 const {mkdir}=require("node:fs/promises");
 const {join}=require("node:path");
 const url=process.env.SUNPATCH_SHELL_URL;
@@ -16,22 +17,53 @@ const engine=browserName==="webkit"?webkit:chromium;
   executablePath:process.env.CHROMIUM_PATH,args:["--no-sandbox","--disable-dev-shm-usage"]
  }:{});
  try{
-  const page=await browser.newPage({viewport:restaurant?{width:810,height:1080}:{width:844,height:390},hasTouch:true,acceptDownloads:true,reducedMotion:"reduce"});
+  const page=await browser.newPage({viewport:restaurant||reset?{width:810,height:1080}:{width:844,height:390},hasTouch:true,acceptDownloads:true,reducedMotion:"reduce"});
   const farm=estate();
   if(restaurant){
    assert.ok(rules.restaurant.build(farm).ok);
    assert.ok(rules.restaurant.upgrade(farm,"kitchen").ok);
    farm.operations.workforce.daily.briefed=rules.dayNumber(farm.dayClock);
   }
+  if(reset){
+   farm.dayClock=58*rules.WORKER_DAY_MS+120000;
+   farm.coins=3900000;
+   assert.ok(rules.restaurant.build(farm).ok);
+   assert.ok(rules.restaurant.upgrade(farm,"kitchen").ok);
+   farm.operations.workforce.daily.briefed=rules.dayNumber(farm.dayClock);
+   farm.fixturePadding="x".repeat(590000-Buffer.byteLength(JSON.stringify(farm)));
+  }
   let record={save_data:JSON.stringify(farm),revision:2,updated_at:"2026-10-10T10:00:00Z",
    schema_version:21,generation:0,last_operation:null,has_backup:true};
-  await page.route("http://supabase.test/**",async route=>{
+  const starter=JSON.stringify({sunpatchNewFarm:true,version:1,coins:12,unlocked:1,plots:[]});
+  let backup, unblock, rejectReads=false, resetting=0;
+  const secondRead=new Promise(resolve=>{unblock=resolve;});
+  const mutations=[];
+  await page.context().route("http://supabase.test/**",async route=>{
    const request=route.request(),path=new URL(request.url()).pathname;
    const headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"*"};
    if(request.method()==="OPTIONS")return route.fulfill({status:204,headers});
-   if(path.endsWith("/read_sunpatch_v2"))return route.fulfill({json:[record],headers});
+   if(path.endsWith("/read_sunpatch_v2"))return rejectReads?route.abort("connectionreset"):route.fulfill({json:[record],headers});
+   if(path.endsWith("/sunpatch_replacement_backups"))return route.fulfill({json:backup?[{save_data:backup}]:[],headers});
    if(path.endsWith("/commit_sunpatch")){
     const data=request.postDataJSON();
+    if(reset){
+     mutations.push(data.p_mode);
+     if(data.p_expected!==record.revision||data.p_generation!==record.generation)return route.fulfill({json:[],headers});
+     if(data.p_mode==="reset"){
+      resetting++;
+      await secondRead;
+      backup=data.p_backup??record.save_data;
+      record={...record,save_data:starter,revision:record.revision+1,generation:record.generation+1,last_operation:data.p_operation};
+      rejectReads=true;
+      return route.abort("connectionreset");
+     }
+     if(data.p_mode==="import"){
+      backup=data.p_backup??record.save_data;
+      record={...record,save_data:data.p_data,revision:record.revision+1,generation:record.generation+1,last_operation:data.p_operation};
+      return route.fulfill({json:[record],headers});
+     }
+     return route.abort("connectionreset");
+    }
     record={...record,save_data:data.p_data??record.save_data,revision:record.revision+1,last_operation:data.p_operation};
     return route.fulfill({json:[record],headers});
    }
@@ -39,11 +71,70 @@ const engine=browserName==="webkit"?webkit:chromium;
   });
   await page.addInitScript(({account,text})=>localStorage.setItem("avolog-sunpatch-recovery:"+account+":archive:audit",
    JSON.stringify({at:Date.now(),text})),{account,text:JSON.stringify({...estate(),coins:242500})});
+  if(reset)await page.addInitScript(()=>{
+   const write=Storage.prototype.setItem;
+   Storage.prototype.setItem=function(key,value){
+    if(key.startsWith("avolog-sunpatch-recovery:")&&!key.endsWith(":replacement"))
+     throw new DOMException("Fixture quota", "QuotaExceededError");
+    return write.call(this,key,value);
+   };
+  });
   await page.goto(url);
   const game=page.frameLocator(".sunpatch-game-frame");
   await game.locator("#loading").waitFor({state:"hidden",timeout:30000});
   assert.equal(await game.locator("#fatal").isVisible(),false);
   assert.equal(await page.getByText("Download browser progress").count(),0);
+  if(reset){
+   const shots=process.env.SUNPATCH_SCREENSHOTS;
+   if(shots)await mkdir(shots,{recursive:true});
+   const screenshot=label=>shots&&page.screenshot({path:join(shots,browserName+"-reset-"+label+".png")});
+   const settings=page.locator("#sunpatch-settings");
+   const button=settings.getByRole("button",{name:"Reset farm",exact:true});
+   const open=()=>page.getByRole("button",{name:"Farm Settings",exact:true}).tap();
+   await open();
+   page.on("dialog",dialog=>dialog.accept());
+   await game.locator("body").evaluate(()=>{
+    window.realCapture=window.sunpatchCapture;
+    window.sunpatchCapture=()=>{throw new Error("Fixture checkpoint bridge exception");};
+   });
+   await button.tap();
+   await settings.getByText("The game could not capture a backup. Reopen Farm Settings and try again.",{exact:true}).waitFor();
+   assert.equal(resetting,0);
+   await screenshot("capture-error");
+   await game.locator("body").evaluate(()=>{window.sunpatchCapture=window.realCapture;});
+   await button.tap();
+   await settings.getByText("Backing up your farm and creating a new one…",{exact:true}).waitFor();
+   assert.equal(await button.isEnabled(),false);
+   assert.equal(await settings.getByRole("button",{name:"Close",exact:true}).isEnabled(),false);
+   await screenshot("progress");
+   unblock();
+   await settings.getByText("The account did not confirm the reset. When connected, choose Reset farm again to check it without replacing your backup.",{exact:true}).waitFor();
+   await screenshot("connection-error");
+   assert.equal(resetting,1);
+   rejectReads=false;
+   await button.tap();
+   await settings.getByText("Your new farm is ready.",{exact:true}).waitFor();
+   assert.equal(resetting,1);
+   assert.equal(JSON.parse(backup).unlocked,48);
+   await screenshot("success");
+   await page.reload();
+   await game.locator("#loading").waitFor({state:"hidden",timeout:25000});
+   assert.equal(JSON.parse(record.save_data).unlocked,1);
+   await open();
+   const recovery=settings.getByText("Save recovery",{exact:true});
+   if(await recovery.isVisible())await recovery.tap();
+   const downloading=page.waitForEvent("download");
+   await settings.getByRole("button",{name:"Download farm from before the last reset or import"}).tap();
+   const downloaded=await downloading;
+   assert.equal(downloaded.suggestedFilename(),"sunpatch-before-replacement.json");
+   const file=settings.locator("input[type=file]");
+   await file.setInputFiles(await downloaded.path());
+   await settings.getByText("Your farm was imported.",{exact:true}).waitFor();
+   assert.equal(JSON.parse(record.save_data).unlocked,48);
+   assert.deepEqual(mutations.filter(mode=>mode!=="save"),["reset","import"]);
+   console.log(browserName,"tablet reset capture error, progress, lost response, quota, retry, reload, backup download and restore passed");
+   return;
+  }
   if(restaurant){
    const frames=page.locator(".sunpatch-game-frame");
    const room=game.locator(".restaurant-dialog");

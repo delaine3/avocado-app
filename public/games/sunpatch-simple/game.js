@@ -426,10 +426,10 @@ marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
 }
-let nextCheckpoint=0,checkpointTimer,checkpointRejected=false;
-function captureCheckpoint(){
+let nextCheckpoint=0,checkpointTimer,checkpointRejected=false,checkpointsPaused=false;
+function captureCheckpoint(force=false){
  clearTimeout(checkpointTimer);checkpointTimer=undefined;
- if(!gameReady||gameFailed)return;
+ if(!gameReady||gameFailed||checkpointsPaused&&!force)return;
  try{
   const text=JSON.stringify({...state,resetId});
   const submit=window.parent.sunpatchCheckpoint;
@@ -437,6 +437,7 @@ function captureCheckpoint(){
    if(!submit(window,managedRun,text))throw new Error("Checkpoint was rejected");
    checkpointRejected=false;
    if(scene)scene.daySavedAt=state.dayClock;
+   return true;
   }
  }catch(error){
   if(!checkpointRejected&&document.visibilityState!=="hidden"){
@@ -444,12 +445,21 @@ function captureCheckpoint(){
    feedback("Could not capture a new save. Your last complete save is still available in Settings.",5000);
    checkpointRejected=true;
   }
+  return false;
+ }finally{
+  nextCheckpoint=performance.now()+1000;
  }
- nextCheckpoint=performance.now()+1000;
 }
-if(managed)window.sunpatchCapture=()=>captureCheckpoint();
+if(managed){
+ window.sunpatchCapture=()=>captureCheckpoint(true);
+ window.sunpatchPauseCheckpoints=paused=>{
+  checkpointsPaused=paused;
+  if(paused){clearTimeout(checkpointTimer);checkpointTimer=undefined;}
+ };
+}
 function save(){
  if(managed){
+  if(checkpointsPaused)return;
   const remaining=nextCheckpoint-performance.now();
   if(remaining<=0)captureCheckpoint();
   else checkpointTimer??=setTimeout(captureCheckpoint,remaining);
