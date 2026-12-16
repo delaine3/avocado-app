@@ -125,10 +125,11 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
   <section class="confectionery-table" hidden></section><section class="sugarworks-table" hidden></section><section class="grain-diamond-table" hidden></section><section class="production-worktop"></section><div data-confection-stock hidden><label>Product <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
- document.body.append(dialog);
+ const milkHost=document.createElement("section");dialog.append(milkHost);document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
+ const milkRun=window.SunpatchMilkRunUI.mount({host:milkHost,dialog,onFinish(score){const result=bakery.finishMilkRun(getFarm(),destination,score);if(result.ok){notice.textContent=result.message;onChange(result);}return result;},onExit(){render();}});
  let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="",grainArt=null,grainPuzzle=null,grainView=null,grainStat=null;
  const grainThumbs=new Map();
  const grainHost=dialog.querySelector(".grain-diamond-table");
@@ -153,7 +154,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
  function closeOptions(){
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
  }
- dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();hideGrain();});
+ dialog.addEventListener("close",()=>{closeOptions();merge.hide();sugar.hide();hideGrain();milkRun.hide();});
  function renderAnimals(farm){
   const {pen,spec,tier,due,feedCount}=bakery.livestockInfo(farm,mode);
   const handmade=rules.artisan.total(farm,"pen:"+mode),stored=pen.stored+handmade;
@@ -169,8 +170,8 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    ${stored?guarded(farm,"collect","Collect "+milk.pickup+" bottles",milk.space?[]:["Selected destination is full"]):
     milking?`<small aria-live="polite">Milking · ${seconds(remaining)} remaining</small>`:
     !chosen?guarded(farm,"select","Select cows · herd of "+pen.animals,pen.animals?[]:["No cows available"]):
-    guarded(farm,"pump","Start milking",milk.blockers)}
-   ${chosen&&!milking&&!stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · ${seconds(milk.duration)} · normal equipment wear</small>`:""}
+    guarded(farm,"pump","Play Milk Run",milk.blockers)}
+   ${chosen&&!milking&&!stored&&milk.crop?`<small>${icon(milk.crop,22)} ${milk.feedCount} ${rules.CROPS[milk.crop].name} · Expected ${bakery.feedPlan(farm,mode,milk.crop).grade} milk · Precision bonus available · normal equipment wear</small>`:""}
    ${rules.operations.condition(farm,"dairy").broken?`<small>Hand-fed batches take longer while equipment is broken.</small>`+action("repair","Service equipment"):""}</div>`:
    `<div class="production-nests">${Array.from({length:nests},(_,index)=>{
     const count=Math.max(0,Math.min(batch,stored-index*batch));
@@ -352,7 +353,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   }
  }
  function render(){
-  if(!dialog.open)return;
+  if(!dialog.open||milkRun.isOpen())return;
   const farm=getFarm();
   const confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
   grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);else if(grainView)hideGrain();
@@ -443,7 +444,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   let result;
   if(verb.startsWith("feed:"))result=bakery.feedAnimals(farm,mode,verb.slice(5),false,undefined,true);
   if(verb==="select"){farm.production.staged.dairy=true;result={ok:true,message:"Cows selected."};}
-  if(verb==="pump")result=bakery.startMilking(farm,destination);
+  if(verb==="pump"){const quote=bakery.milkingInfo(farm,destination);if(quote.blockers.length){notice.textContent=quote.blockers.join(" · ");return;}const info=bakery.livestockInfo(farm,"dairy");milkRun.open(window.SunpatchMilkRun.config(info.level,info.pen.animals,farm.bakery.dairyExpansions));return;}
   if(verb==="stage")result=bakery.stageFactory(farm,mode,product,destination,handmade);
   if(verb==="heat")result=bakery.heatFactory(farm);
   if(verb==="run")result=bakery.runFactory(farm,mode,true,destination,handmade);
@@ -479,7 +480,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   resetInput();dialog.showModal();render();
   return true;
  }
- return {open,render,grainPlaying:()=>dialog.open&&Boolean(grainView),isOpen:()=>dialog.open,active:()=>dialog.open&&(mode==="sugarworks"&&view==="work"||manual&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();if(dialog.open)dialog.close();}};
+ return {open,render,grainPlaying:()=>dialog.open&&Boolean(grainView),isOpen:()=>dialog.open,active:()=>dialog.open&&(mode==="sugarworks"&&view==="work"||manual&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();milkRun.hide();if(dialog.open)dialog.close();}};
 }
 window.SunpatchProductionUI={mount,mountInventory};
 })();
