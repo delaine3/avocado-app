@@ -36,6 +36,7 @@ type CacheEntry = {
   updatedAt?: string;
   owner?: string;
   operation?: string;
+  continuesOperation?: string;
   baseRevision?: number;
   baseUpdatedAt?: string;
   historical?: boolean;
@@ -83,7 +84,7 @@ function sameSave(first: string, second: string) {
 }
 
 async function matchesAttempt(copy: CacheEntry, record: CloudSave) {
-  if (copy.operation) return copy.operation === record.last_operation;
+  if (copy.operation) return copy.operation === record.last_operation && sameSave(copy.text, record.save_data);
   if (copy.attempted?.revision !== record.revision || !globalThis.crypto?.subtle) return false;
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(record.save_data));
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("") === copy.attempted.digest;
@@ -260,7 +261,10 @@ export class SunpatchSaves {
     const copy: CacheEntry = {
       text: this.pending, at: Date.now(), owner: this.instance,
       generation: this.cloud?.generation ?? 0, baseRevision: this.cloud?.revision ?? 0,
-      baseUpdatedAt: this.cloud?.updated_at, operation: this.proposal?.operation,
+      baseUpdatedAt: this.cloud?.updated_at,
+      // The receipt identifies the bytes sent, even if another checkpoint arrives while it is in flight.
+      operation: this.proposal?.text === this.pending ? this.proposal.operation : undefined,
+      continuesOperation: this.proposal && this.proposal.text !== this.pending ? this.proposal.operation : undefined,
     };
     if (!this.put(key, JSON.stringify(copy))) return false;
     this.journal = key;
@@ -318,7 +322,10 @@ export class SunpatchSaves {
 
   private async isBasedOn(copy: CacheEntry, record: CloudSave) {
     return (copy.generation ?? 0) === record.generation &&
-      (copy.baseRevision === record.revision && copy.baseUpdatedAt === record.updated_at || await matchesAttempt(copy, record));
+      (copy.baseRevision === record.revision && copy.baseUpdatedAt === record.updated_at ||
+        typeof copy.continuesOperation === "string" && copy.continuesOperation === record.last_operation &&
+          copy.baseRevision === record.revision - 1 ||
+        await matchesAttempt(copy, record));
   }
 
   private start(text: string | null, status: string) {
@@ -495,7 +502,8 @@ export class SunpatchSaves {
           this.reconcile(latest, this.pending ?? undefined);
           return;
         }
-        if (latest && this.proposal?.operation === latest.last_operation && this.proposal.text !== null) {
+        if (latest && this.proposal?.operation === latest.last_operation && this.proposal.text !== null &&
+            sameSave(this.proposal.text, latest.save_data)) {
           this.acknowledge(latest, this.proposal.text);
         } else if (latest && latest.revision !== this.cloud?.revision) {
           if (this.offlineCopy && await this.isBasedOn(this.offlineCopy, latest)) {
