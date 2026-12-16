@@ -1,0 +1,39 @@
+
+.production-room.creamery-drop-active{position:fixed!important;inset:0!important;transform:none!important;margin:0!important;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border:0!important;border-radius:0!important;padding:0!important;overflow:hidden!important;background:#f8eddb}
+.production-room.creamery-drop-active>.upgrade-chrome,.production-room.creamery-drop-active>.inventory-scroll{display:none!important}
+.creamery-drop[hidden],.creamery-drop [hidden]{display:none!important}
+.creamery-drop{position:absolute;inset:0;display:flex;flex-direction:column;color:#4c4939;background:#f8eddb;overflow:hidden;font-size:14px}
+.creamery-drop header{display:flex;align-items:center;justify-content:space-between;padding:max(9px,env(safe-area-inset-top)) 14px 8px;gap:12px;background:#fff9eb;border-bottom:1px solid #dbc6a5;flex:none}
+.creamery-drop h2,.creamery-drop h3,.creamery-drop p{margin:0}
+.creamery-drop h2{font-size:clamp(20px,3vw,30px);color:#576b49}
+.creamery-drop button,.creamery-drop select{min-height:42px;border:1px solid #c9b18d;border-radius:11px;padding:8px 12px;font:inherit;font-weight:750;color:#55472f;background:#fff9ed;box-shadow:0 2px 0 #d5c3a6}
+.creamery-drop button:disabled{opacity:.45;box-shadow:none}
+.creamery-drop button:active:not(:disabled){transform:translateY(2px);box-shadow:none}
+.creamery-drop .cd-primary{color:#fff;background:#60824f;border-color:#43623a;box-shadow:0 3px 0 #42623b}
+.creamery-drop .cd-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);flex:1;min-height:0;gap:12px;padding:10px 12px max(10px,env(safe-area-inset-bottom))}
+.creamery-drop .cd-board{display:flex;flex-direction:column;min-height:0;min-width:0;align-items:center;justify-content:center;position:relative}
+.creamery-drop .cd-canvas{display:block;touch-action:none;max-width:100%;max-height:100%;border-radius:18px;box-shadow:0 7px 20px #5c4b3230;background:#fdf5e5}
+.creamery-drop .cd-sidebar{display:flex;flex-direction:column;gap:9px;min-height:0;overflow:auto;padding:3px}
+.creamery-drop .cd-card{border:1px solid #e0cbaa;background:#fff9ed;border-radius:14px;padding:10px;display:grid;gap:6px}
+.creamery-drop .cd-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;text-align:center}
+.creamery-drop .cd-stats strong{display:block;font-size:20px;color:#57764b}
+.creamery-drop .cd-stats small{font-size:10px;color:#806c50;text-transform:uppercase}
+.creamery-drop .cd-collection{display:grid;gap:7px}
+.creamery-drop .cd-collection button{text-align:left;padding:10px;min-height:52px}
+.creamery-drop .cd-collection button span{display:block;font-size:11px;font-weight:500;color:#816b51;margin-top:2px}
+.creamery-drop .cd-chain{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+.creamery-drop .cd-chain span{display:grid;place-items:center;width:22px;height:22px;border:1px solid #9f8763;border-radius:50%;font-size:10px;font-weight:800;color:#725838}
+.creamery-drop .cd-chain span[data-discovered=true]{outline:2px solid #779663;outline-offset:1px}
+.creamery-drop .cd-claim{display:grid;gap:6px}
+.creamery-drop .cd-claim select{width:100%}
+.creamery-drop .cd-quote{display:grid;gap:3px;font-size:12px;color:#67583f;line-height:1.4}
+.creamery-drop .cd-notice{min-height:1.2em;font-size:12px;color:#945c40;font-weight:700}
+.creamery-drop .cd-guide{font-size:12px;line-height:1.35;color:#756147}
+.creamery-drop .cd-overlay{position:absolute;inset:0;display:grid;place-items:center;background:#4d463678;z-index:3;padding:16px}
+.creamery-drop .cd-menu{width:min(440px,100%);max-height:100%;overflow:auto;background:#fff8e8;border:2px solid #dac19d;padding:18px;border-radius:22px;display:grid;gap:10px;box-shadow:0 14px 40px #49382050}
+.creamery-drop .cd-menu h3{color:#576b49;font-size:23px}
+.creamery-drop .cd-menu label{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.creamery-drop .cd-menu .cd-options{display:flex;gap:8px}
+.creamery-drop .cd-menu .cd-options button{flex:1}
+.creamery-drop .cd-sidebar .cd-quote strong{color:#416339}
+@media(max-width:650px) and (orientation:portrait){.creamery-drop .cd-layout{display:flex;flex-direction:column;gap:5px;padding:4px 7px max(5px,env(safe-area-inset-bottom))}.creamery-drop .cd-board{flex:1;min-height:0}.creamery-drop .cd-sidebar{flex:none;max-height:32%;display:grid;grid-template-columns:1fr 1fr;overflow:auto;gap:5px;padding:1px}.creamery-drop .cd-sidebar>.cd-card{padding:6px;gap:3px}.creamery-drop .cd-guide,.creamery-drop .cd-chain{display:none}.creamery-drop .cd-sidebar .cd-claim{grid-column:1/-1}.creamery-drop .cd-sidebar .cd-claim select{min-height:34px}.creamery-drop .cd-sidebar .cd-stats strong{font-size:16px}.creamery-drop .cd-sidebar .cd-quote{font-size:11px}.creamery-drop .cd-sidebar button{min-height:36px}.creamery-drop header{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:6px}}
