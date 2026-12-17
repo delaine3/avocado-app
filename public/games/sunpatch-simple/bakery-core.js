@@ -800,7 +800,11 @@ function creameryClaim(farm,product,destination="split",handmade=true){
  farm.bakery.creameryRound=null;
  rules.operations.use(farm,"creamery",2,farm.bakery.factories.creamery.tier>=3?.75:1);
  const result=collectProcess(farm,"creamery");
- return result.ok?{...result,spent:started.spent,discoveries:discoveries.filter(id=>!previous.includes(id)&&!dairyCatalog.unlocked({bakery:{creameryDiscoveries:previous}},id)),message:result.message+" · recipe discoveries saved."}:{ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent};
+ const newly=discoveries.filter(id=>!previous.includes(id)&&!dairyCatalog.unlocked({bakery:{creameryDiscoveries:previous}},id));
+ if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
+ const a=result.artisan;
+ const receipt={count:result.count,pantry:a?.storage||0,market:a?.market||0,queued:0,grade:a?.grade,designation:a?.designation,marketValue:a?.market?rules.artisan.price({id:product,grade:a.grade,designation:a.designation,count:a.market}):0};
+ return {...result,spent:started.spent,discoveries:newly,creameryReceipt:receipt,message:result.message+" · recipe discoveries saved."};
 }
 function stageFactory(farm,building,product=FACILITIES[building]?.products[0],destination="split",handmade=false){
  if(!FACILITIES[building]?.products.includes(product)||processingBlock(farm,product,destination,false,handmade))return fail("Check input stock, workshop condition and queue space.");
