@@ -15,8 +15,77 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  function ellipse(x,y,rx,ry,color){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();}
  function rr(x,y,w,h,r,color){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.fillStyle=color;ctx.fill();}
  function shade(color){const g=ctx.createRadialGradient(-.35,-.55,.08,0,0,1.1);g.addColorStop(0,"#fff8e5");g.addColorStop(.32,color);g.addColorStop(.9,color);g.addColorStop(1,"#8d644c");return g;}
+ // Render food inside the original circular collision silhouette. Art rotates with the body.
+ const butterArt={
+  butter:["#fff0a3","#f5c24f","#d99733","#f9e4aa","plain"],
+  saltedButter:["#ffe6a0","#edbd56","#bc843b","#f3d1a2","salt"],
+  culturedButter:["#fff1b8","#edcb87","#c28b50","#e9d6c8","cultured"],
+  whippedButter:["#fff9df","#f4dda0","#d6ad66","#f2e3c5","whipped"],
+  seaSaltButter:["#fff4ba","#ecc875","#bb904c","#c8dfe1","sea"],
+  pepperButter:["#f9e3a2","#e2bb70","#ad8247","#ded0be","pepper"],
+  herbButter:["#f3e7a1","#c4c77c","#8f9b54","#c7d8a9","herb"],
+  garlicButter:["#fff0bc","#e7cf91","#bd9859","#f0d6b1","garlic"]
+ };
+ function polygon(points,fill,stroke){ctx.beginPath();ctx.moveTo(...points[0]);for(const p of points.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=.045;ctx.lineJoin="round";ctx.stroke();}}
+ function butterFood(product){
+  const [light,mid,dark,rim,kind]=butterArt[product.id];
+  circle(0,0,1,shade(rim));circle(0,0,.88,rim);
+  ellipse(.04,.44,.70,.15,"#80563340");
+  if(kind==="whipped"){
+   // Piped, soft butter rosette with a curved peak rather than a generic sphere.
+   for(let i=0;i<3;i++){const y=.27-i*.27,w=.68-i*.16;ellipse(0,y,w,.29,dark);ellipse(-.035,y-.10,w*.97,.25,mid);ellipse(-.15,y-.17,w*.66,.095,light);}
+   ctx.beginPath();ctx.moveTo(-.28,-.27);ctx.bezierCurveTo(-.5,-.47,.18,-.48,.12,-.78);ctx.bezierCurveTo(.46,-.54,.51,-.38,.30,-.23);ctx.closePath();ctx.fillStyle=light;ctx.fill();
+  }else{
+   // A hand-cut, three-dimensional pat: bright top, golden front and shaded end.
+   const top=[[-.68,-.24],[-.22,-.61],[.68,-.39],[.27,-.03]];
+   polygon([[-.68,-.24],[.27,-.03],[.27,.43],[-.68,.22]],mid,dark);
+   polygon([[.27,-.03],[.68,-.39],[.68,.08],[.27,.43]],dark,dark);
+   polygon(top,light,dark);
+   ctx.beginPath();ctx.moveTo(-.52,-.24);ctx.lineTo(-.19,-.50);ctx.lineTo(.46,-.34);ctx.strokeStyle="#fffdf0c9";ctx.lineWidth=.07;ctx.lineCap="round";ctx.stroke();
+   ctx.beginPath();ctx.moveTo(-.57,.10);ctx.quadraticCurveTo(-.20,.16,.14,.26);ctx.strokeStyle="#fff5ce88";ctx.lineWidth=.055;ctx.stroke();
+   if(kind==="cultured"){
+    // Broad knife marks suggest soft, tangy cultured butter.
+    for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(-.32+i*.21,-.40+i*.045);ctx.quadraticCurveTo(-.28+i*.21,-.24+i*.045,-.08+i*.21,-.21+i*.045);ctx.strokeStyle=dark;ctx.lineWidth=.055;ctx.stroke();}
+   }
+   if(kind==="salt"||kind==="sea"){
+    const crystals=kind==="sea"?[[-.34,-.28],[.04,-.42],[.36,-.29],[-.35,.01],[.07,.13]]:[[-.24,-.34],[.25,-.30],[-.20,.07]];
+    for(const [x,y] of crystals){const size=kind==="sea"?.10:.075;polygon([[x,y-size],[x+size,y],[x,y+size],[x-size,y]],"#fffdf4","#b79c6e");}
+   }
+   if(kind==="pepper"||kind==="herb"||kind==="garlic"){
+    const flecks=[[-.32,-.32],[-.08,-.43],[.18,-.31],[.38,-.34],[-.44,-.06],[-.18,.01],[.09,.11],[.40,.02]];
+    for(let i=0;i<flecks.length;i++){const [x,y]=flecks[i];
+     if(kind==="pepper"){circle(x,y,.066,i%2?"#604537":"#382b2a");}
+     else if(kind==="herb"){ctx.save();ctx.translate(x,y);ctx.rotate(i*1.7);ellipse(0,0,.105,.042,i%2?"#547745":"#365e39");ctx.restore();}
+     else{ellipse(x,y,.086,.049,"#b79053");ellipse(x-.015,y-.025,.065,.034,"#fff6d5");}
+    }
+   }
+  }
+  ellipse(-.53,-.72,.19,.055,"#ffffff9c");
+ }
+ const dairyBowls={
+  cream:["#a7c8c0","#5b938b","liquid"],
+  clottedCream:["#d1a66e","#9c704c","crust"],
+  cremeFraiche:["#b8b3d8","#807ba9","ripple"],
+  mascarpone:["#dfb9a4","#af826b","folds"],
+  yoghurt:["#a6c7e0","#688fae","ripple"],
+  amasi:["#c99f76","#8f6245","liquid"],
+  greekYoghurt:["#b4c6e2","#718cb4","folds"],
+  culturedCream:["#d9b5a9","#aa776d","ripple"],
+  herbCreamCheese:["#b5cba0","#708e60","herbs"]
+ };
+ function dairyBowl(product){
+  const [light,dark,texture]=dairyBowls[product.id];circle(0,0,1,shade(product.color));
+  ellipse(0,.40,.86,.51,dark);ellipse(-.04,.31,.82,.43,light);
+  ellipse(0,-.13,.94,.61,dark);ellipse(0,-.17,.87,.55,"#fff8ed");ellipse(0,-.19,.75,.43,product.color);
+  if(texture==="crust"){for(let i=0;i<7;i++){const x=Math.sin(i*3.2)*.52,y=Math.cos(i*2.6)*.25-.19;ellipse(x,y,.12,.055,"#b7894b");}}
+  if(texture==="folds"){for(let i=0;i<3;i++){ellipse(-.33+i*.31,-.16-i%2*.11,.27,.19,"#c6ab76");ellipse(-.35+i*.31,-.22-i%2*.11,.25,.17,"#fff8df");}}
+  if(texture==="herbs"){for(let i=0;i<8;i++){const x=Math.sin(i*7.2)*.61,y=Math.cos(i*5.2)*.30-.19;ellipse(x,y,.065,.035,"#557b46");}}
+  if(texture==="ripple"||texture==="liquid"){ctx.beginPath();ctx.ellipse(-.09,-.22,.43,.19,-.10,.15,Math.PI*1.6);ctx.strokeStyle=texture==="liquid"?"#fffefa":"#c5b18e";ctx.lineWidth=.075;ctx.lineCap="round";ctx.stroke();}
+  ellipse(-.35,-.46,.23,.055,"#ffffffba");
+ }
  function food(product,x,y,r,a,ghost=false){
   const shape=product.shape,col=product.color;ctx.save();ctx.translate(x,y);ctx.rotate(a||0);ctx.scale(r,r);ctx.globalAlpha=ghost?.65:1;
+  if(butterArt[product.id]||dairyBowls[product.id]){ctx.save();ctx.beginPath();ctx.arc(0,0,.98,0,Math.PI*2);ctx.clip();if(butterArt[product.id])butterFood(product);else dairyBowl(product);ctx.restore();ctx.beginPath();ctx.arc(0,0,.97,0,Math.PI*2);ctx.strokeStyle="#8e6c4566";ctx.lineWidth=.035;ctx.stroke();ctx.restore();return;}
   // Circular body silhouette matches physical contact geometry, with detailed surface features.
   circle(0,0,1,shade(col));ctx.save();ctx.beginPath();ctx.arc(0,0,.96,0,Math.PI*2);ctx.clip();
   if(["wheel","butter","speckle"].includes(shape)){
