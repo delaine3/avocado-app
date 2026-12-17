@@ -221,7 +221,7 @@ function normalize(raw){
  state.coopUpkeepDay=integer(raw.coopUpkeepDay,0,1e8,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
  state.nextEggAt=integer(raw.nextEggAt,0,limit,state.clock);
- state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,3,0):0;
+ state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,1e9,0):0;
  state.milkRunRecovered=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunRecovered,0,1e9,null):null;
  const prepared=raw.dairyPrepared;
  if(state.dairyLevel&&!state.nextMilkAt&&LIVESTOCK.dairy.feed.includes(prepared?.crop)&&production.GRADES.includes(prepared.grade)&&Number.isSafeInteger(prepared.count)&&prepared.count>0&&prepared.count<=1000&&Number.isSafeInteger(prepared.animals)&&prepared.animals>0&&prepared.animals<=1000)state.dairyPrepared={crop:prepared.crop,count:prepared.count,grade:prepared.grade,animals:prepared.animals};
@@ -693,6 +693,7 @@ function operatorWork(farm,id,activeDepartment){
 
 function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false,quoteOverride=null){
  if(!dairyCatalog.unlocked(farm,product))return {reason:"Discover this recipe in Creamery Drop first"};
+ if(Object.hasOwn(confectionery.FAMILIES,product)&&!confectionery.unlocked(farm,product))return {reason:"Unlock this recipe at the Confectionery merge table first"};
  const quote=quoteOverride||factoryQuote(farm,product);
  if(!quote)return {reason:"Not a factory product"};
  const {tier,building}=factoryInfo(farm,quote.facility);
@@ -1718,7 +1719,7 @@ function milkRunQuote(farm,destination="split",score=null){
  }else if(destination==="market")market=Math.min(spaces.market,wanted);
  else if(destination==="reserve")reserve=Math.min(spaces.storage,wanted);
  else pantry=Math.min(spaces.storage,wanted);
- return {base,recovered,lost,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:Math.ceil(settings.total*.75),containers:settings.total,feedPrepared:Boolean(quote.prepared),feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
+ return {base,recovered,lost,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:settings.total,containers:settings.total,feedPrepared:Boolean(quote.prepared),feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
 }
 function finishMilkRun(farm,destination,score){
  const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
