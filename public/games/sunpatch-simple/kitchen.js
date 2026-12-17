@@ -210,11 +210,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
    return [name,details,fee,value];
   });
-  const choices=handcrafted?inputs.map(({id,qty})=>rules.artisan.ingredient(farm,id,qty)):[];
+  const choices=inputs.map(item=>(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
   const handButton=find("[data-kitchen=handcrafted]");
   handButton.setAttribute("aria-pressed",String(handcrafted));
-  handButton.textContent=handcrafted?"Handcrafted ingredients · On":"Use handcrafted ingredients";
-  const counts=inputs.map((item,index)=>handcrafted?(choices[index]?.count||0):stock(farm,item));
+  handButton.textContent=handcrafted?"Prefer handcrafted ingredients · On":"Prefer handcrafted ingredients";
+  const counts=inputs.map(item=>bakery.manualRecipeStock(farm,selected,item,handcrafted));
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
   update(ingredients,selected,()=>inputs.map(({id,qty},i)=>{
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
@@ -237,7 +237,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
    else delete button.dataset.quality;
-   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}`;
+   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}${choices[i]?" ✦":""}`;
    if(quantity.textContent!==label)quantity.textContent=label;
   });
   const shade=bakeryArt.shade(selected),filled=added.length>0;
@@ -349,11 +349,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   if(action==="acceptance"){result=bakery.trade.toggle(farm);find(".kitchen-management").open=false;}
 
   if(action==="artisan-sale"){artisanSale=!artisanSale;note(artisanSale?"Handcrafted stock will be used for complete orders when eligible.":"Using ordinary stock for orders.");render();return;}
-  if(action==="handcrafted"){handcrafted=!handcrafted;note(handcrafted?"Tap an ingredient to use its handcrafted lot.":"Using regular ingredients.");render();return;}
+  if(action==="handcrafted"){handcrafted=!handcrafted;note(handcrafted?"Prefer handcrafted lots where available.":"Regular stock first; handcrafted lots cover missing ingredients.");render();return;}
   if(action==="pour"){
    const input=bakery.recipeInputs(selected)[Number(value)];
-   if(!handcrafted&&stock(farm,input)<input.qty){
-    onRequirement({type:"resource",id:input.id,from:input.from,amount:input.qty},
+   if(bakery.manualRecipeStock(farm,selected,input,handcrafted)<input.qty){
+    onRequirement({type:"resource",id:input.id,from:input.from,amount:input.qty,recipe:selected},
      {view:"kitchen",id:selected},bakery.RECIPES[selected].name+" · "+(rules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id].name));
     return;
    }

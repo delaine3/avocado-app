@@ -96,3 +96,6 @@
  .grain-active .grain-diamond-table { gap:2px }
  .grain-tools button { min-height:29px }
 }
+
+/* Shared station panel must never override its hidden state. */
+[data-grain-queue][hidden],.grain-active [data-grain-queue] { display:none!important }

@@ -52,3 +52,34 @@ test("unaffordable and undiscovered products cannot create or unlock stock",()=>
  assert.equal(bakery.creameryClaim(f,"strawberryIceCream","split",true).ok,false);assert.equal(f.coins,coins);
  assert.ok(f.bakery.creameryRound);assert.equal(C.unlocked(f,"strawberryIceCream"),false);
 });
+
+test("manual butter claim does not wait for or collect an employee cream batch",()=>{
+ const f=estate();
+ const staffBatch=bakery.startProcess(f,"cream");
+ assert.ok(staffBatch.ok,staffBatch.message);
+ const queued=JSON.stringify(f.bakery.factories.creamery.jobs);
+ assert.ok(bakery.creameryStartRound(f,"traditional","endless",42).ok);
+ mergeFirst(f.bakery.creameryRound);
+ assert.ok(bakery.creameryClaimQuote(f,"butter","pantry",true).ok);
+ const result=bakery.creameryClaim(f,"butter","pantry",true);
+ assert.ok(result.ok,result.message);
+ assert.equal(result.product,"butter");
+ assert.equal(JSON.stringify(f.bakery.factories.creamery.jobs),queued);
+ assert.ok(rules.artisan.total(f,"pantry","butter")>0);
+});
+test("manual bakery and recipe guidance recognize and consume handcrafted butter",()=>{
+ let f=estate();
+ const recipe=Object.keys(bakery.RECIPES).find(id=>bakery.RECIPES[id].ingredients.butter===1);
+ f.bakery.licenses[recipe]=true;
+ const index=bakery.recipeInputs(recipe).findIndex(i=>i.id==="butter"),input=bakery.recipeInputs(recipe)[index];
+ rules.artisan.put(f,"pantry","butter","signature","premium",1);
+ assert.equal(bakery.recipeStock(f,recipe,input),0);
+ assert.equal(bakery.manualRecipeStock(f,recipe,input),1);
+ const guide=require("../public/games/sunpatch-simple/guidance").create(rules,bakery);
+ assert.equal(guide.progress(f,{type:"resource",id:"butter",from:"pantry",amount:1,recipe}),1);
+ assert.ok(bakery.prepareIngredient(f,recipe,index).ok);
+ assert.equal(rules.artisan.total(f,"pantry","butter"),0);
+ f=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.ok(bakery.cancelPrep(f));
+ assert.equal(rules.artisan.total(f,"pantry","butter"),1);
+});

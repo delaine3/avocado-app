@@ -316,15 +316,29 @@ function mount({host,board,shelf,activate,onIdle}){
  shelf.addEventListener("click",event=>{
   if(selection?.source==="board"&&!event.target.closest(".grain-parcel"))activate("shelf",-1);
  });
- board.addEventListener("click",event=>{
-  if(!size)return;
-  const rect=board.getBoundingClientRect(),cell=board.clientWidth/puzzle.size;
-  const x=Math.floor((event.clientX-rect.left-board.clientLeft)/cell);
-  const y=Math.floor((event.clientY-rect.top-board.clientTop)/cell);
-  if(event.detail===0)activate("board",cursor);
-  else if(x>=0&&y>=0&&x<puzzle.size&&y<puzzle.size){
-   cursor=y*puzzle.size+x;activate("board",cursor);
+ // Use the rendered canvas bounds, including fractional tablet scaling. Touch clicks
+ // can report detail=0 in WebKit; keyboard activation is handled separately below.
+ board.addEventListener("pointerup",event=>{
+  if(!size||!event.isPrimary||event.button!==0)return;
+  const rect=base.canvas.getBoundingClientRect();
+  if(!rect.width||!rect.height)return;
+  const px=(event.clientX-rect.left)*puzzle.size/rect.width;
+  const py=(event.clientY-rect.top)*puzzle.size/rect.height;
+  const x=Math.floor(px),y=Math.floor(py);
+  if(x<0||y<0||x>=puzzle.size||y>=puzzle.size)return;
+  let index=y*puzzle.size+x;
+  // A fingertip just outside a tiny matching socket can snap to its nearest
+  // eligible neighbor, but a direct matching socket always takes priority.
+  if(event.pointerType==="touch"&&selection&&puzzle.board[index]===-1&&target[index]!==selection.color){
+   let distance=.8;
+   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const cx=x+dx,cy=y+dy,i=cy*puzzle.size+cx;
+    if(cx<0||cy<0||cx>=puzzle.size||cy>=puzzle.size||puzzle.board[i]!==-1||target[i]!==selection.color)continue;
+    const d=Math.hypot(px-cx-.5,py-cy-.5);
+    if(d<distance){distance=d;index=i;}
+   }
   }
+  cursor=index;activate("board",cursor);
  });
  const focus=document.createElement("i");focus.className="grain-cursor";board.append(focus);
  function describe(){
