@@ -356,12 +356,14 @@ function normalize(raw){
    if(!Object.hasOwn(PROCESSING,job?.product)||!spec.products.includes(job.product))continue;
    const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
-   const count=integer(job.count,1,PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus,0);
+   const earnedBatches=id==="creamery"&&job.manual===true&&job.handcrafted===true?integer(job.creameryBatches,1,8,0):0;
+   const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1),0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
    const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
    if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
+   if(earnedBatches)restored.creameryBatches=earnedBatches;
    if(factory.parallel&&job.sideLine===true)restored.sideLine=true;
    if(id==="mill")restored.grainLine=integer(job.grainLine,0,3,job.sideLine?1:0);
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
@@ -516,8 +518,9 @@ function process(farm,id){
 }
 
 // Purchased wheat remains pantry stock. Use delivered farm wheat first, then top up from the pantry.
-function processInputs(farm,id){
- const formula=PROCESSING[id];
+function processInputs(farm,id,batches=1){
+ const base=PROCESSING[id],scale=items=>Object.fromEntries(Object.entries(items).map(([key,n])=>[key,n*batches]));
+ const formula=batches===1?base:{...base,price:base.price*batches,crops:scale(base.crops),ingredients:scale(base.ingredients)};
  const crops={...formula.crops},ingredients={...formula.ingredients},reserve={};
  if(formula.facility==="creamery"){
   // Ordinary stock first. Handcrafted stock is only consumed when explicitly enabled.
@@ -688,9 +691,9 @@ function operatorWork(farm,id,activeDepartment){
  return blocked||{reason:id==="processor"?"Available for delegated requests":"Choose a product"};
 }
 
-function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false){
+function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false,quoteOverride=null){
  if(!dairyCatalog.unlocked(farm,product))return {reason:"Discover this recipe in Creamery Drop first"};
- const quote=factoryQuote(farm,product);
+ const quote=quoteOverride||factoryQuote(farm,product);
  if(!quote)return {reason:"Not a factory product"};
  const {tier,building}=factoryInfo(farm,quote.facility);
  if(!tier)return {reason:"Workshop not built"};
@@ -709,19 +712,22 @@ function processingBlock(farm,product,destination="split",automated=false,handma
 }
 function productSpeed(level){return 1-Math.max(0,level-1)*.08;}
 function speedForSkill(farm,key,product){return productSpeed(rules.operations.proficiency(farm,key,product));}
-function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bakery.pantryLevel}={}){
+function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bakery.pantryLevel,creameryBatches=0}={}){
  if(!Object.hasOwn(PROCESSING,product))return null;
- const formula=processInputs(farm,product),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
- return {...formula,count:formula.quantity+(tier?.bonus||0),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
+ const batches=PROCESSING[product].facility==="creamery"&&Number.isInteger(creameryBatches)&&creameryBatches>=1&&creameryBatches<=8?creameryBatches:0;
+ const formula=processInputs(farm,product,batches||1),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
+ return {...formula,count:(formula.quantity+(tier?.bonus||0))*(batches?2*batches:1),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
   (tier?.bonus===3&&!staff?1.2:1)*(staff?rules.operations.trainedRate(farm,"bakery:"+staff)*speedForSkill(farm,"bakery:"+staff,product):1))};
 }
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
-function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false){
- const quote=factoryQuote(farm,product,manual?"":worker);
+function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false,creameryBatches=1){
+ const isCreamery=creameryTable&&manual&&!worker&&PROCESSING[product]?.facility==="creamery";
+ if(isCreamery&&(!Number.isInteger(creameryBatches)||creameryBatches<1||creameryBatches>creameryDrop.batchCapacity(farm.bakery.creameryRound)))return fail("Earn these batches in Creamery Drop first.");
+ const quote=factoryQuote(farm,product,manual?"":worker,{creameryBatches:isCreamery?creameryBatches:0});
  if(!quote)return fail("Choose an ingredient to make.");
- const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,(grainTable&&quote.facility==="mill"||creameryTable&&quote.facility==="creamery")&&manual&&!worker);
+ const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,(grainTable&&quote.facility==="mill"||creameryTable&&quote.facility==="creamery")&&manual&&!worker,quote);
  if(block)return fail(block.reason);
  const {building}=factoryInfo(farm,quote.facility);
  const inputs={};
@@ -748,6 +754,7 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  if(quote.facility==="mill")job.grainLine=grainLine;
  if(grade!=="standard")job.grade=grade;
  if(manual)job.manual=true;
+ if(isCreamery)job.creameryBatches=creameryBatches;
  if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
   .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
  building.jobs.push(job);
@@ -796,25 +803,27 @@ function creameryStartRound(farm,collection,mode="endless",seed=Date.now()){
  farm.bakery.creameryRound=creameryDrop.create(collection,mode,seed);
  return {ok:true,message:"Creamery Drop started."};
 }
-function creameryClaimQuote(farm,product,destination="split",handmade=true){
+function creameryClaimQuote(farm,product,destination="split",handmade=true,batches=1){
  const round=farm.bakery.creameryRound;
  if(!creameryDrop.choices(round).some(p=>p.id===product))return {ok:false,reason:"Merge to discover this product first."};
- const q=factoryQuote(farm,product,"");
+ const capacity=creameryDrop.batchCapacity(round);
+ if(!Number.isInteger(batches)||batches<1||batches>capacity)return {ok:false,reason:"Earn more batches by merging products."};
+ const q=factoryQuote(farm,product,"",{creameryBatches:batches});
  // Validate the same factory conditions and costs without mutating discovery state.
  const {tier}=factoryInfo(farm,"creamery");
  const inputs=[["market",q.crops],["pantry",q.ingredients],["reserve",q.reserve]].flatMap(([from,items])=>Object.entries(items).map(([id,count])=>({from,id,count,available:(production.stock(farm,from)[id]||0)+(handmade?rules.artisan.total(farm,from,id):0)})));
  const lack=inputs.find(i=>i.available<i.count),room=production.outputRooms(farm,product);
  const reason=!tier?"Build the Creamery first.":farm.business.suspended.creamery?"Workshop paused":rules.operations.condition(farm,"creamery").broken?"Equipment broken":lack?"Need "+(lack.count-lack.available)+" more "+(rules.CROPS[lack.id]?.name||INGREDIENTS[lack.id].name)+" in "+lack.from:!enoughCoins(farm,q.price)?"Insufficient batch funds":(destination==="pantry"?room.storage:room.storage+room.market)<q.count?"Not enough output storage":"";
  const plan=production.distributionQuote(farm,product,q.count,destination);
- return {ok:!reason,reason,count:q.count,cost:q.price,inputs,pantry:plan.storage,market:plan.market,unitValue:production.unit(product)};
+ return {ok:!reason,reason,count:q.count,cost:q.price,inputs,pantry:plan.storage,market:plan.market,unitValue:production.unit(product),batches,capacity,manualMultiplier:2};
 }
-function creameryClaim(farm,product,destination="split",handmade=true){
- const q=creameryClaimQuote(farm,product,destination,handmade);
+function creameryClaim(farm,product,destination="split",handmade=true,batches=1){
+ const q=creameryClaimQuote(farm,product,destination,handmade,batches);
  if(!q.ok)return fail(q.reason);
  const round=farm.bakery.creameryRound,previous=farm.bakery.creameryDiscoveries.slice();
  const discoveries=creameryDrop.choices(round).map(p=>p.id);
  farm.bakery.creameryDiscoveries=[...new Set([...previous,...discoveries])];
- const started=startProcess(farm,product,undefined,true,undefined,destination,handmade,false,true);
+ const started=startProcess(farm,product,undefined,true,undefined,destination,handmade,false,true,batches);
  if(!started.ok){farm.bakery.creameryDiscoveries=previous;return started;}
  // The puzzle is the production work. Use the existing paid, graded factory job and collection path.
  started.job.handcrafted=true;
@@ -823,9 +832,9 @@ function creameryClaim(farm,product,destination="split",handmade=true){
  rules.operations.use(farm,"creamery",2,farm.bakery.factories.creamery.tier>=3?.75:1);
  const result=collectProcess(farm,"creamery",started.job.id);
  const newly=discoveries.filter(id=>!previous.includes(id)&&!dairyCatalog.unlocked({bakery:{creameryDiscoveries:previous}},id));
- if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
+ if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{batches,count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
  const a=result.artisan;
- const receipt={count:result.count,pantry:a?.storage||0,market:a?.market||0,queued:0,grade:a?.grade,designation:a?.designation,marketValue:a?.market?rules.artisan.price({id:product,grade:a.grade,designation:a.designation,count:a.market}):0};
+ const receipt={batches,count:result.count,pantry:a?.storage||0,market:a?.market||0,queued:0,grade:a?.grade,designation:a?.designation,marketValue:a?.market?rules.artisan.price({id:product,grade:a.grade,designation:a.designation,count:a.market}):0};
  return {...result,spent:started.spent,discoveries:newly,creameryReceipt:receipt,message:result.message+" · recipe discoveries saved."};
 }
 function stageFactory(farm,building,product=FACILITIES[building]?.products[0],destination="split",handmade=false){

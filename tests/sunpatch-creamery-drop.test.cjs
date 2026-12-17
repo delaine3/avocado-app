@@ -83,3 +83,34 @@ test("manual bakery and recipe guidance recognize and consume handcrafted butter
  assert.ok(bakery.cancelPrep(f));
  assert.equal(rules.artisan.total(f,"pantry","butter"),1);
 });
+
+test("manual merge performance unlocks larger paid batches without changing employee yields",()=>{
+ const f=estate(),normal=bakery.factoryQuote(f,"whippedButter","").count;
+ assert.ok(bakery.creameryStartRound(f,"traditional","endless",42).ok);
+ const round=f.bakery.creameryRound;
+ // Build a round result with twelve completed merges, including tier five.
+ Object.assign(round,{merges:12,best:4,drops:24,score:1200});
+ assert.equal(E.batchCapacity(round),5);
+ const one=bakery.creameryClaimQuote(f,"whippedButter","split",true,1);
+ const five=bakery.creameryClaimQuote(f,"whippedButter","split",true,5);
+ assert.ok(one.ok,one.reason);assert.ok(five.ok,five.reason);
+ assert.equal(one.count,normal*2);assert.equal(five.count,normal*10);
+ assert.equal(five.cost,C.products.whippedButter.price*5);
+ assert.equal(five.inputs.filter(i=>i.id==="milk").reduce((n,i)=>n+i.count,0),C.products.whippedButter.milk*5);
+ assert.equal(bakery.creameryClaimQuote(f,"whippedButter","split",true,6).ok,false);
+ const milk=f.bakery.pantry.milk,cash=f.coins;
+ const made=bakery.creameryClaim(f,"whippedButter","split",true,5);
+ assert.ok(made.ok,made.message);
+ assert.equal(made.count,five.count);
+ assert.equal(made.creameryReceipt.batches,5);
+ assert.equal(f.bakery.pantry.milk,milk-20);assert.equal(f.coins,cash-five.cost);
+ assert.equal(bakery.factoryQuote(f,"whippedButter","").count,normal);
+ assert.equal(bakery.creameryClaim(f,"whippedButter","split",true,5).ok,false);
+});
+test("batch capacity is bounded and winning earns another batch",()=>{
+ assert.equal(E.batchCapacity({merges:0}),0);
+ assert.equal(E.batchCapacity({merges:1}),1);
+ assert.equal(E.batchCapacity({merges:6}),3);
+ assert.equal(E.batchCapacity({merges:6,status:"won"}),4);
+ assert.equal(E.batchCapacity({merges:99}),8);
+});

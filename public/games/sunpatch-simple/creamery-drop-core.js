@@ -67,6 +67,8 @@ function normalize(raw){
  s.serial=Math.max(1,...s.bodies.map(b=>b.id+1),int(raw.serial,1,1e8,1));s.discovered=[...new Set((Array.isArray(raw.discovered)?raw.discovered:[]).filter(t=>Number.isInteger(t)&&t>=1&&t<=s.best))];s.cooldown=num(raw.cooldown,0,1);s.overflow=num(raw.overflow,0,1.2);return s;
 }
 function choices(s){if(!s||!s.merges)return [];return C.collections[s.collection].products.slice(0,s.best+1);}
-const api={W,H,LINE,R,create,drop,step,normalize,choices};
+// A successful merge earns production; continued play earns more paid batches.
+function batchCapacity(s){return s?.merges>0?Math.min(8,1+Math.floor(s.merges/3)+(s.status==="won"?1:0)):0;}
+const api={W,H,LINE,R,create,drop,step,normalize,choices,batchCapacity};
 if(typeof module==="object"&&module.exports)module.exports=api;root.SunpatchCreameryDrop=api;
 })(typeof window!=="undefined"?window:globalThis);
