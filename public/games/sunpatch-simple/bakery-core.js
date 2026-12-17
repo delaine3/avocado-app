@@ -183,13 +183,13 @@ function inventory(raw,ids,max){
  return values;
 }
 const CAFE_DAIRY=dairyCatalog.ids.filter(id=>id!=="ghee");
-const CAFE_SWEETS=[...new Set(["chocolate",...confectionery.IDS])];
+const CAFE_SWEETS=[...new Set(["turkishDelight","chocolate",...confectionery.IDS])];
 const CAFE_PRODUCTS=["milk",...CAFE_DAIRY,...CAFE_SWEETS];
 const isCafeOrder=order=>Boolean(order&&Object.keys(order.items).some(id=>CAFE_PRODUCTS.includes(id)));
 const orderItemName=id=>RECIPES[id]?.name||(id==="milk"?"Bottle of milk":dairyCatalog.products[id]?.name||production.product(id)?.name||INGREDIENTS[id]?.name||id);
 function orderFor(id,customer,items,createdAt,dueAt){
  const {name,kind,avatar}=CUSTOMERS[customer];
- const value=Object.entries(items).reduce((total,[recipe,quantity])=>total+production.unit(recipe)*quantity,0);
+ const value=Object.entries(items).reduce((total,[recipe,quantity])=>total+(RECIPES[recipe]?.unitValue||production.unit(recipe))*quantity,0);
  return {id,customer,name,kind,avatar,items,createdAt,dueAt,partial:!Object.keys(items).some(id=>CAFE_PRODUCTS.includes(id))&&kind!=="premium"&&(kind==="bulk"||id%2===0),reward:Math.ceil(value*(kind==="premium"?1.65:kind==="bulk"?1.24:1.1))};
 }
 function batchOperator(raw){
@@ -1458,7 +1458,7 @@ function selectOrder(state,orderId){
  return state.orders.find(order=>order.id===id);
 }
 function canServe(farm,orderId){
- return trade.quoteOrder(farm,selectOrder(farm.bakery,orderId)).count>0;
+ return orderQuote(farm,selectOrder(farm.bakery,orderId)).count>0;
 }
 function orderReward(farm,order){return trade.quoteOrder(farm,order).earned;}
 // Use actual pantry and uncommitted Market stock, never duplicate inventory.
