@@ -28,7 +28,7 @@ const own=(object,key)=>Object.hasOwn(object,key);
 function create(rules){
  const production=rules.production,ops=rules.operations;
  const entry=(farm,id)=>farm.artisan.professions[id]||record();
- const key=(id,designation,grade)=>[id,designation,grade].join(":");
+ const key=(id,designation,grade,bonus=0)=>[id,designation,grade,...(bonus?[bonus]:[])].join(":");
  const valid=(id,designation,grade)=>id!=="__proto__"&&Number.isFinite(production.unit(id))&&production.unit(id)>0&&own(DESIGNATIONS,designation)&&production.GRADES.includes(grade);
  function normalize(raw){
   const state=initial();
@@ -39,7 +39,7 @@ function create(rules){
   }
   for(const location of Object.keys(LOCATIONS))for(const [code,count] of Object.entries(raw?.lots?.[location]||{})){
    const parts=code.split(":");
-   if(parts.length===3&&valid(...parts)&&amount(count))(state.lots[location]??={})[code]=count;
+   if((parts.length===3||parts.length===4&&/^\d+$/.test(parts[3])&&Number(parts[3])>0&&Number(parts[3])<=1e7)&&valid(...parts.slice(0,3))&&amount(count))(state.lots[location]??={})[code]=count;
   }
   for(const id of ["dairy","coop"]){if(raw?.animal?.[id]===true)state.animal[id]=true;}
   const legacy=raw?.professions?.gristmill;
@@ -54,25 +54,24 @@ function create(rules){
  }
  function lots(farm,location,id){
   return Object.entries(farm.artisan.lots[location]||{}).flatMap(([code,count])=>{
-   const [product,designation,grade]=code.split(":");
-   return !count||id&&id!==product?[]:[{location,id:product,designation,grade,count,code}];
+   const [product,designation,grade,bonus]=code.split(":");
+   return !count||id&&id!==product?[]:[{location,id:product,designation,grade,count,code,...(bonus?{bonus:Number(bonus)}:{})}];
   });
  }
  function total(farm,location,id){
   const stock=farm.artisan.lots[location];
   if(!stock)return 0;
   if(!id)return Object.values(stock).reduce((sum,n)=>sum+n,0);
-  return Object.keys(DESIGNATIONS).reduce((sum,designation)=>sum+
-   production.GRADES.reduce((n,grade)=>n+(stock[key(id,designation,grade)]||0),0),0);
+  return lots(farm,location,id).reduce((sum,lot)=>sum+lot.count,0);
  }
  function cargo(farm,location,ordinary){
   const result={...ordinary};
   for(const lot of lots(farm,location))result[lot.id]=(result[lot.id]||0)+lot.count;
   return result;
  }
- function put(farm,location,id,designation,grade,count){
+ function put(farm,location,id,designation,grade,count,bonus=0){
   if(!count)return;
-  const stock=farm.artisan.lots[location]??={},code=key(id,designation,grade);
+  const stock=farm.artisan.lots[location]??={},code=key(id,designation,grade,bonus);
   stock[code]=(stock[code]||0)+count;
  }
  function take(farm,location,code,count){
@@ -89,7 +88,7 @@ function create(rules){
    const n=Math.min(limit-count,lot.count);
    if(n<=0)break;
    if(take(farm,from,lot.code,n)){
-    put(farm,to,lot.id,lot.designation,lot.grade,n);
+    put(farm,to,lot.id,lot.designation,lot.grade,n,lot.bonus);
     cargo[lot.id]=(cargo[lot.id]||0)+n;count+=n;
    }
   }
@@ -106,7 +105,7 @@ function create(rules){
    if(!closed)unloading.push(["reserve",Math.min(Math.max(0,lot.count-capacity),rooms.storage)]);
    for(const [target,n] of unloading){
     if(!take(farm,origin,lot.code,n))continue;
-    put(farm,target,lot.id,lot.designation,lot.grade,n);
+    put(farm,target,lot.id,lot.designation,lot.grade,n,lot.bonus);
     cargo[lot.id]=(cargo[lot.id]||0)+n;count+=n;
    }
 
@@ -162,7 +161,7 @@ function create(rules){
   return {xp,rank:after,qualification,message:"+"+xp+" XP · "+PROFESSIONS[id].name+" · "+RANKS[after-1]+
    (qualification?" · "+qualification:after>before?" earned":"")};
  }
- function finish(farm,profession,id,count,grade,location,{batch=true,bonusRoom=Infinity,route="",storageHold=0,advanced=true}={}){
+ function finish(farm,profession,id,count,grade,location,{batch=true,bonusRoom=Infinity,route="",storageHold=0,advanced=true,ingredientBonus=0}={}){
   if(!amount(count))return null;
   const row=farm.artisan.professions[profession]??=record();
   const level=rank(row.xp),designation=level>=8&&row.level>=MASTER_COMPETENCY?"master":"signature";
@@ -184,12 +183,13 @@ function create(rules){
     if(room.next)delete farm.production.splitNext[id];else farm.production.splitNext[id]=true;
    }
   }
-  put(farm,location,id,designation,grade,storage);
-  put(farm,"market",id,designation,grade,market);
+  const bonus=ingredientBonus?Math.ceil(ingredientBonus/count):0;
+  put(farm,location,id,designation,grade,storage,bonus);
+  put(farm,"market",id,designation,grade,market,bonus);
   row.products+=count;
   const award=batch?complete(farm,profession):null;
-  return {id,count,grade,designation,storage,market,xp:award?.xp||0,
-   message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(award?" · "+award.message:"")};
+  return {id,count,grade,designation,storage,market,...(bonus?{bonus,ingredientBonus:bonus*count}:{}),xp:award?.xp||0,
+   message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(bonus?" · +"+bonus*count+" gold ingredient value":"")+(award?" · "+award.message:"")};
  }
  function destinations(lot){
   if(["carried","loaded","holding"].includes(lot.location))return [];
@@ -203,7 +203,7 @@ function create(rules){
   const room=production.outputRooms(farm,lot.id,to,false);
   const moved=Math.min(lot.count,count,to==="market"?room.market:room.storage);
   if(!take(farm,from,code,moved))return fail(LOCATIONS[to]+" has no room for this product.");
-  put(farm,to,lot.id,lot.designation,lot.grade,moved);
+  put(farm,to,lot.id,lot.designation,lot.grade,moved,lot.bonus);
   return {ok:true,count:moved,message:"Moved "+moved+" "+DESIGNATIONS[lot.designation].name+" to "+LOCATIONS[to]+"."};
  }
  function ingredient(farm,id,qty){
@@ -211,7 +211,7 @@ function create(rules){
    .sort((a,b)=>price(a,qty)-price(b,qty)).find(lot=>lot.count>=qty);
  }
  function price(lot,count=lot.count){
-  return production.proceeds(lot.id,{[lot.grade]:count})*DESIGNATIONS[lot.designation].multiplier;
+  return production.proceeds(lot.id,{[lot.grade]:count})*DESIGNATIONS[lot.designation].multiplier+(lot.bonus||0)*count;
  }
  function orderStock(farm,id,count,minimum,location="market"){
   const picks=[];

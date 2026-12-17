@@ -15,7 +15,7 @@ function stock(farm,locations,only){
   const {location,id,code,designation,grade,count}=lot;
   const value=location+"|"+code;
   return '<article class="artisan-row" data-item="'+safe(value)+'"><strong>'+safe(itemName(id))+' ×'+count+'</strong><small>'+
-   safe(a.DESIGNATIONS[designation].name)+' · '+grade+' · '+safe(a.LOCATIONS[location])+'</small>'+
+   safe(a.DESIGNATIONS[designation].name)+' · '+grade+' · '+safe(a.LOCATIONS[location])+(lot.bonus?' · +'+gold(lot.bonus)+' per unit from artisan ingredients':'')+'</small>'+
    '<div class="dialog-actions">'+(location==="market"?
     command("sell",code,"Sell at Market · "+gold(a.price(lot)),!root.SunpatchMarket.openForTrade(farm)):"")+
    a.destinations(lot).map(to=>command(to,value,"Move to "+a.LOCATIONS[to])).join("")+
