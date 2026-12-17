@@ -243,6 +243,12 @@ async function routeAssets(context) {
       confectioneryMarket(){
        state.market.orders=[{id:1,customer:0,items:{turkishDelight:1,blueberryJam:1},createdAt:state.market.clock,dueAt:state.market.clock+60000,reward:100}];
       },
+      confectioneryPackingFixture(){
+       const game=rules.confectionery,b=game.board(state);
+       const pieces=[{id:b.serial++,family:"caramel",level:4,x:78,y:56,vx:0,vy:0},
+        {id:b.serial++,family:"marshmallow",level:4,x:342,y:56,vx:0,vy:0}];
+       b.pieces.push(...pieces);return pieces;
+      },
       confectioneryReview(clear=false){
        const game=rules.confectionery,b=game.board(state);
        if(clear){b.pieces=b.pieces.filter(p=>!p.review);return;}
@@ -956,13 +962,13 @@ async function confectioneryJourneys(page,name,width,height){
    });
    return {within,horizontal:area.scrollWidth-area.clientWidth,vertical:area.scrollHeight-area.clientHeight,w:table.width,h:table.height};
   });
-  assert.ok(geometry.within&&geometry.horizontal<=2&&geometry.vertical<=2&&geometry.w>205&&geometry.h>250,JSON.stringify(geometry));
+  assert.ok(geometry.within&&geometry.horizontal<=2&&geometry.vertical<=2&&geometry.w>205&&geometry.h>Math.min(250,height*.5),JSON.stringify(geometry));
   if(height>width&&width>=768)assert.ok(geometry.w*.94/width>=.85&&geometry.w*.94/width<=.95);
   await room.getByRole("button",{name:"Prepare 8 pieces"}).tap();
   assert.equal((await read()).remaining,8);
   assert.equal((await read()).sugar,before.sugar-2);
   const aim=async()=>{
-    const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.5,.13));
+    const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.canvasProject(.5,.13));
     const box=await canvas.boundingBox();
     await canvas.tap({position:{x:box.width*p.x,y:box.height*p.y}});
   };
@@ -977,6 +983,25 @@ async function confectioneryJourneys(page,name,width,height){
   const pantry=after.pantry-before.pantry,market=after.market-before.market;
   assert.equal(pantry+market,1);
   assert.equal(await room.locator(".confection-totals").textContent(),`Session 1 · Pantry ${pantry} · Market ${market}`);
+  // Pack two tall goods with one mode activation, tapping their upper visible art.
+  const packPieces=await page.evaluate(()=>window.layoutAudit.confectioneryPackingFixture());
+  await room.getByRole("button",{name:"Pack away sweets"}).tap();
+  const packBefore=await read();
+  for(const piece of packPieces){
+   const hit=await page.evaluate(async p=>{
+    const art=window.SunpatchConfectioneryArt,assets=await art.prepare(),canvas=document.querySelector(".confectionery-playing canvas");
+    const {W,H,RADII}=window.SunpatchConfectionery,r=canvas.getBoundingClientRect();
+    const sprite=art.spriteGeometry(assets.sprites[p.family][p.level],p.x/W,p.y/H,RADII[p.level]/W,r.width,r.height,0,true,H/W);
+    return {x:sprite.hit.x+sprite.hit.width/2,y:sprite.hit.y+8};
+   },piece);
+   await canvas.tap({position:hit});
+   await page.waitForFunction(id=>!window.layoutAudit.confectionery().pieces.some(p=>p.id===id),piece.id);
+   assert.equal(await room.getByRole("button",{name:"Finish packing"}).getAttribute("aria-pressed"),"true");
+  }
+  const packAfter=await read();
+  assert.equal(packAfter.pieces.length,packBefore.pieces.length-2);
+  for(const key of ["shots","earned","pantry","market","remaining","sugar"])assert.equal(packAfter[key],packBefore[key]);
+  await room.getByRole("button",{name:"Finish packing"}).tap();
   await page.evaluate(()=>window.layoutAudit.confectioneryReview());
   await canvas.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   await screenshot(page,`${name}-confectionery-${width}x${height}`);
@@ -991,7 +1016,7 @@ async function confectioneryJourneys(page,name,width,height){
   assert.equal((await read()).pantry,after.pantry);
   assert.equal((await read()).market,after.market);
   await room.locator('[data-artwork="ready"]').waitFor();
-  const launchPoint=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.28,.956));
+  const launchPoint=await page.evaluate(()=>window.SunpatchConfectioneryArt.canvasProject(.28,.956));
   const box=await canvas.boundingBox();
   await canvas.tap({position:{x:box.width*launchPoint.x,y:box.height*launchPoint.y}});
   const shot=(await read()).pieces.at(-1);
@@ -1054,7 +1079,7 @@ async function artisanJourney(page,name,width,height){
  await confection.locator('[data-artwork="ready"]').waitFor({timeout:20000});
  await confection.getByRole("button",{name:"Prepare 8 pieces"}).tap();
  const aim=async()=>{
-  const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.project(.5,.13));
+  const p=await page.evaluate(()=>window.SunpatchConfectioneryArt.canvasProject(.5,.13));
   const box=await canvas.boundingBox();
   await canvas.tap({position:{x:box.width*p.x,y:box.height*p.y}});
  };

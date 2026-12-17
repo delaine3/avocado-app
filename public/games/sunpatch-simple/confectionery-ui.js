@@ -17,8 +17,8 @@ function mount({host,getFarm,onChange}){
  host.innerHTML=`
   <div class="confection-workbench">
    <div class="confection-play-slot"><div class="confection-play">
-    <img class="confection-board-art" alt="" draggable="false">
-    <canvas aria-label="Sliding merge table. Tap to aim. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
+    <div class="confection-board-layer"><img class="confection-board-art" alt="" draggable="false"></div>
+    <canvas aria-label="Sliding merge table. Tap to aim, or activate Pack and tap sweets to clear them. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
     <button type="button" data-retry hidden>Retry artwork</button>
    </div></div>
    <div class="confection-tray">
@@ -30,7 +30,7 @@ function mount({host,getFarm,onChange}){
     <div class="confection-ingredients" aria-label="Batch ingredients"></div>
     <button type="button" data-prepare hidden></button>
     <button type="button" data-slide hidden>Slide</button>
-    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away a sweet">Pack</button>
+    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
    </div>
    <div class="confection-receipts">
     <p class="confection-feedback" role="status"></p>
@@ -43,6 +43,7 @@ function mount({host,getFarm,onChange}){
  const next=find(".confection-next"),prepare=find("[data-prepare]"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
+ let drawnHits=[];
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
  let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
@@ -77,24 +78,22 @@ function mount({host,getFarm,onChange}){
  }
  retry.addEventListener("click",preload);
  const screen=(x,y)=>{
-  const p=art.project(x/W,y/H);
+  const p=art.canvasProject(x/W,y/H);
   return {x:p.x*width,y:p.y*height};
  };
  function sprite(family,level,x,y,r,pop=0){
-  const data=assets.sprites[family][level],p=screen(x,y+r*.38);
-  const diameter=(screen(x+r,y).x-screen(x-r,y).x)*(1.12+pop);
+  const data=assets.sprites[family][level];
   art.request(data);
-  if(data.status!=="ready"){
-   // Temporary playable token, replaced automatically by the original HD sprite.
-   const radius=Math.max(3,diameter*.43);
+  const ready=data.status==="ready";
+  const rect=art.spriteGeometry(data,x/W,y/H,r/W,width,height,pop,ready,H/W);
+  if(!ready){
+   const radius=rect.radius,cx=rect.x+radius,cy=rect.y+radius;
    ctx.save();ctx.fillStyle=FAMILIES[family].color;ctx.strokeStyle="#fff3da";ctx.lineWidth=2;
-   ctx.beginPath();ctx.arc(p.x,p.y-radius,radius,0,Math.PI*2);ctx.fill();ctx.stroke();
+   ctx.beginPath();ctx.arc(cx,cy,radius,0,Math.PI*2);ctx.fill();ctx.stroke();
    ctx.fillStyle="#392418";ctx.font="bold "+Math.max(10,radius*.8)+"px system-ui";
-   ctx.textAlign="center";ctx.fillText(String(level+1),p.x,p.y-radius*.7);ctx.restore();
-   return;
-  }
-  const scale=diameter/Math.max(data.contentWidth,data.contentHeight),w=data.width*scale,h=data.height*scale;
-  ctx.drawImage(data.image,p.x-w*data.contactAnchor[0],p.y-h*data.contactAnchor[1],w,h);
+   ctx.textAlign="center";ctx.fillText(String(level+1),cx,cy+radius*.3);ctx.restore();
+  }else ctx.drawImage(data.image,rect.x,rect.y,rect.width,rect.height);
+  return rect;
  }
  const resize=new ResizeObserver(([entry])=>{
   width=entry.contentRect.width;height=entry.contentRect.height;
@@ -146,11 +145,14 @@ function mount({host,getFarm,onChange}){
   prepare.disabled=!count&&!!blocker;
   prepare.title=blocker;
   slide.hidden=!count;
-  slide.disabled=!!blocker;
+  slide.disabled=!!blocker||pack;
   slide.title=blocker;
   packButton.hidden=false;
   packButton.setAttribute("aria-pressed",String(pack));
-  if(pack)say("Tap a piece to clear space.");
+  packButton.textContent=pack?"Done":"Pack";
+  packButton.setAttribute("aria-label",pack?"Finish packing":"Pack away sweets");
+  canvas.classList.toggle("confection-packing",pack);
+  if(pack)say("Tap sweets to clear space. Merged goods are already stored.");
   else if(blocker)say(blocker);
   else if(!sparks.length)say(count?"Tap to aim · Start from the gold line to move the launcher.":"Prepare a tray to start.");
  }
@@ -165,7 +167,7 @@ function mount({host,getFarm,onChange}){
    ctx.fillStyle="#d9a16b";ctx.fill();ctx.strokeStyle="#87502c";ctx.lineWidth=8;ctx.stroke();
   }
   const farm=getFarm(),b=game.board(farm),id=game.family(farm);
-  drawnPieces=b.pieces.length;
+  drawnPieces=b.pieces.length;drawnHits=[];
   function line(points){
    ctx.beginPath();
    points.forEach(({x,y},i)=>{
@@ -196,7 +198,7 @@ function mount({host,getFarm,onChange}){
     const shadow=ctx.createRadialGradient(0,0,0,0,0,Math.max(1,size));
     shadow.addColorStop(0,"#48271380");shadow.addColorStop(.55,"#48271348");shadow.addColorStop(1,"#48271300");
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,Math.max(1,size),0,Math.PI*2);ctx.fill();ctx.restore();
-   sprite(p.family,p.level,p.x,p.y,r,pop);
+   drawnHits.push({id:p.id,rect:sprite(p.family,p.level,p.x,p.y,r,pop)});
   }
   if(game.remaining(farm,id)&&!pack)sprite(id,0,startX,LAUNCH,RADII[0]);
   for(const s of sparks){
@@ -249,12 +251,12 @@ function mount({host,getFarm,onChange}){
   frame=requestAnimationFrame(tick);
  }
  function point(e){
-  const r=canvas.getBoundingClientRect(),p=art.unproject((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+  const r=canvas.getBoundingClientRect(),p=art.canvasUnproject((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
   return {x:p.x*W,y:p.y*H};
  }
  function moveLauncher(x){startX=Math.max(RADII[0],Math.min(W-RADII[0],x));}
  function fire(target){
-  if(!assets)return;
+  if(!assets||pack)return;
   const result=game.launch(getFarm(),target.x,target.y,startX);
   if(result.ok){chain=0;latestMerge=0;save();lastUI="";refresh();}
   else say(result.message);
@@ -272,12 +274,13 @@ function mount({host,getFarm,onChange}){
  });
  canvas.addEventListener("pointerdown",e=>{
   if(!visible||!assets||pointer!==null)return;
-  const p=point(e);
   if(pack){
-   const piece=game.board(getFarm()).pieces.slice().reverse().find(x=>Math.hypot(x.x-p.x,x.y-p.y)<=RADII[x.level]);
-   if(piece){game.pack(getFarm(),piece.id);save();pack=false;refresh();draw();}
+   const rect=canvas.getBoundingClientRect();
+   const id=art.pickSprite(drawnHits,(e.clientX-rect.left)*width/rect.width,(e.clientY-rect.top)*height/rect.height);
+   if(id!==null&&game.pack(getFarm(),id)){save();draw();lastUI="";refresh();}
    return;
   }
+  const p=point(e);
   pointer=e.pointerId;canvas.setPointerCapture(pointer);dragging=p.y>LAUNCH-44;
   if(dragging)moveLauncher(p.x);
   aim=dragging?{x:startX,y:30}:p;draw();
@@ -292,9 +295,10 @@ function mount({host,getFarm,onChange}){
  canvas.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;const target=aim;pointer=null;aim=null;if(target)fire(target);});
  canvas.addEventListener("pointercancel",()=>{pointer=null;aim=null;redraw=true;});
  slide.addEventListener("click",()=>fire({x:startX,y:30}));
- packButton.addEventListener("click",()=>{pack=!pack;refresh();});
+ packButton.addEventListener("click",()=>{pack=!pack;pointer=null;aim=null;refresh();draw();});
  canvas.addEventListener("keydown",e=>{
-  if(!["ArrowLeft","ArrowRight"," ","Enter"].includes(e.key))return;
+  if(e.key==="Escape"&&pack){e.preventDefault();e.stopPropagation();pack=false;refresh();draw();return;}
+  if(pack||!["ArrowLeft","ArrowRight"," ","Enter"].includes(e.key))return;
   e.preventDefault();
   if(e.key==="ArrowLeft")moveLauncher(startX-24);
   else if(e.key==="ArrowRight")moveLauncher(startX+24);
@@ -311,7 +315,7 @@ function mount({host,getFarm,onChange}){
   },
   hide(){
    if(!visible)return;
-   visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;
+   visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;drawnHits=[];
    if(dirty)save();
   }
  };
