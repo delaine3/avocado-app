@@ -775,7 +775,6 @@ function creameryStartRound(farm,collection,mode="endless",seed=Date.now()){
 function creameryClaimQuote(farm,product,destination="split",handmade=true){
  const round=farm.bakery.creameryRound;
  if(!creameryDrop.choices(round).some(p=>p.id===product))return {ok:false,reason:"Merge to discover this product first."};
- const site=farm.bakery.factories.creamery;
  const q=factoryQuote(farm,product,"");
  // Validate the same factory conditions and costs without mutating discovery state.
  const {tier}=factoryInfo(farm,"creamery");
