@@ -459,7 +459,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   if(mode==="mill"&&verb.startsWith("grain-")){handleGrain(verb);return;}
   if(mode==="mill"&&(["stage","run"].includes(verb)||verb.startsWith("input:")))return;
   if(verb==="handmade"){handmade=!handmade;render();return;}
-  if(verb==="creamery-play"&&mode==="creamery"){creamery.show();return;}
+  if(verb==="creamery-play"&&mode==="creamery"){creamery.show(destination==="pantry"?product:"");return;}
   if(!manual&&mode!=="creamery")return;
   const pen=livestock.includes(mode),id=pen?bakery.LIVESTOCK[mode].product:product;
   if(verb==="repair"){
@@ -502,7 +502,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   view=id==="mill"?(pane==="stock"?"stock":"work"):(id==="chocolateFactory"||id==="sugarworks")&&directed&&pane==="work"?"batch":pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
   mode=id;grainPrevious="";grainNotice="";grainPick=null;grainSingle=false;grainArt=null;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
-  product=id==="mill"?(bakery.FACILITIES.mill.products.includes(requested)?requested:workshops.mill):bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
+  product=id==="creamery"&&directed&&bakery.FACILITIES.creamery.products.includes(requested)?requested:id==="mill"?(bakery.FACILITIES.mill.products.includes(requested)?requested:workshops.mill):bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));
   destination=directed||"split";
   const name=window.SunpatchWorkplaceNavigation.workplace(id).name;
@@ -513,7 +513,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   resetInput();dialog.showModal();render();
   return true;
  }
- return {open,render,grainPlaying:()=>dialog.open&&Boolean(grainView),isOpen:()=>dialog.open,active:()=>dialog.open&&(creamery.isOpen()||mode==="sugarworks"&&view==="work"||manual&&mode!=="creamery"&&mode!=="mill"&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();milkRun.hide();creamery.hide();if(dialog.open)dialog.close();}};
+ return {open,render,grainPlaying:()=>dialog.open&&Boolean(grainView),isOpen:()=>dialog.open,active:()=>dialog.open&&(mode==="sugarworks"&&view==="work"||manual&&mode!=="creamery"&&mode!=="mill"&&!(["chocolateFactory","mill"].includes(mode)&&view==="work"))?mode:"",close:()=>{merge.hide();sugar.hide();milkRun.hide();creamery.hide();if(dialog.open)dialog.close();}};
 }
 window.SunpatchProductionUI={mount,mountInventory};
 })();
