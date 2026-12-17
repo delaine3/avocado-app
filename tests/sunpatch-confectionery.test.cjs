@@ -16,7 +16,8 @@ function farm(){
 }
 for(const id of spec.IDS)test(id+" can merge, produce stock, and reload",()=>{
  const s=farm();
- game.choose(s,spec.COLLECTIONS.findIndex(c=>c.ids.includes(id)));
+ s.confectionery.unlockedCount=spec.UNLOCK_ORDER.indexOf(id)+1;
+ assert.ok(game.choose(s,spec.COLLECTIONS.findIndex(c=>c.ids.includes(id))));
  const initial=Object.fromEntries(Object.keys(spec.FAMILIES[id].inputs).map(k=>[k,game.available(s,k)]));
  assert.equal(game.prepare(s,id).count,8);
  for(let shot=0;shot<2;shot++){
@@ -205,4 +206,34 @@ test("the approved pack maps to existing terminal stages and retains the rainbow
  for(const [id,file] of Object.entries(endings))assert.equal(families[id][4].file,`approved/${file}.webp`);
  assert.equal(families.fruitGummies[2].file,"approved/fruit-gummy-assortment.webp");
  assert.equal(families.fruitGummies[3].file,"sprites/fruitGummies/stage-03-rainbow-bowl.webp");
+});
+
+test("new recipes unlock sequentially from five successful merges, never from preparation or a locked selection",()=>{
+ let s=farm();
+ assert.equal(game.unlocked(s,"turkishDelight"),true);
+ assert.equal(game.unlocked(s,"whiteChocolate"),false);
+ assert.equal(game.selectNext(s,"whiteChocolate"),false);
+ assert.equal(game.prepare(s,"whiteChocolate").ok,false);
+ assert.equal(bakery.processingBlock(s,"whiteChocolate").reason,"Unlock this recipe at the Confectionery merge table first");
+ assert.equal(game.choose(s,1),false);
+ const merge=id=>{
+  const b=game.board(s);
+  b.pieces=[{id:900,family:id,level:0,x:190,y:150,vx:0,vy:0},{id:901,family:id,level:0,x:206,y:150,vx:0,vy:0}];
+  return game.step(s,1/60)[0];
+ };
+ for(let i=0;i<4;i++)assert.equal(merge("turkishDelight").discovered,null);
+ assert.equal(game.progression(s).merges,4);
+ assert.equal(merge("turkishDelight").discovered,"whiteChocolate");
+ assert.ok(game.unlocked(s,"whiteChocolate"));assert.equal(game.unlocked(s,"caramel"),false);
+ s=rules.normalize(JSON.parse(JSON.stringify(s)));
+ assert.ok(game.unlocked(s,"whiteChocolate"));assert.equal(game.unlocked(s,"caramel"),false);
+ for(let i=0;i<5;i++)merge("whiteChocolate");
+ assert.ok(game.unlocked(s,"caramel"));assert.equal(game.unlocked(s,"marshmallow"),false);
+});
+test("legacy prepaid pieces and progress are grandfathered without deleting inventory",()=>{
+ const s=farm();delete s.confectionery.progression;delete s.confectionery.unlockedCount;
+ s.confectionery.selected=1;s.confectionery.boards[1].prepared.blueberryJam=3;
+ const restored=rules.normalize(JSON.parse(JSON.stringify(s)));
+ assert.ok(game.unlocked(restored,"blueberryJam"));assert.equal(game.unlocked(restored,"fruitGummies"),false);
+ assert.equal(game.remaining(restored,"blueberryJam"),3);
 });

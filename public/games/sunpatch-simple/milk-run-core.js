@@ -50,7 +50,8 @@ function recovered(quantity,score,expected){
 }
 function bonus(quantity,score,expected){
  if(!validScore(score,expected))return 0;
- return score.perfect/expected>=.75?Math.min(3,Math.ceil(quantity*.2),Math.floor(score.perfect/3)):0;
+ if(!Number.isSafeInteger(quantity)||quantity<=0)return 0;
+ return Math.min(quantity,Math.floor(quantity*(4*score.perfect+score.good)/(4*expected)));
 }
 const api={NOZZLE,WINDOW,config,create,step,classify,validScore,recovered,bonus};
 if(typeof module==="object"&&module.exports)module.exports=api;

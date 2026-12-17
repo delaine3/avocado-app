@@ -23,7 +23,7 @@ function mount({host,getFarm,onChange}){
    </div></div>
    <div class="confection-tray">
     <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
-    <div class="confection-recipes" role="group" aria-label="Recipes"></div>
+    <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small>
    </div>
    <div class="confection-launcher">
     <div class="confection-next" aria-live="polite"></div>
@@ -106,22 +106,25 @@ function mount({host,getFarm,onChange}){
  function refresh(){
   if(!assets)return;
   const farm=getFarm(),state=game.state(farm),b=game.board(farm),id=game.family(farm),count=game.remaining(farm,id);
-  const ids=COLLECTIONS[state.selected].ids;
+  const ids=COLLECTIONS[state.selected].ids,progress=game.progression(farm);
+  find("[data-progression]").textContent=progress.next?progress.count+"/"+progress.total+" unlocked · "+FAMILIES[progress.current].name+" "+progress.merges+"/"+progress.target+" merges → "+FAMILIES[progress.next].name:"All "+progress.total+" sweet recipes unlocked";
   const ordinaryBlock=count?"":game.batchBlock(farm,id);
   const useHandcrafted=Boolean(!count&&ordinaryBlock&&!game.batchBlock(farm,id,true));
   const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key,useHandcrafted)]);
   const blocker=count?game.ready(farm,id):useHandcrafted?"":ordinaryBlock;
-  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack,useHandcrafted]);
+  const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack,useHandcrafted,progress.count,progress.merges]);
   if(key===lastUI)return;
   lastUI=key;redraw=true;
   const focused=document.activeElement?.dataset.recipe;
   collection.value=state.selected;
+  for(const option of collection.options)option.disabled=!COLLECTIONS[Number(option.value)].ids.some(k=>game.unlocked(farm,k));
   recipes.replaceChildren(...ids.map(k=>{
    const btn=make("button","confection-recipe");
    btn.type="button";btn.dataset.recipe=k;
-   btn.setAttribute("aria-label",FAMILIES[k].name);
+   const locked=!game.unlocked(farm,k);btn.disabled=locked;btn.title=FAMILIES[k].name+(locked?" · Locked":"");
+   btn.setAttribute("aria-label",btn.title);
    btn.setAttribute("aria-pressed",String(k===id));
-   btn.append(icon(assets,k),make("span","confection-count",String(game.remaining(farm,k))));
+   btn.append(icon(assets,k),make("span","confection-count",locked?"🔒":String(game.remaining(farm,k))));
    return btn;
   }));
   if(focused)recipes.querySelector(`[data-recipe="${focused}"]`)?.focus({preventScroll:true});
@@ -233,7 +236,7 @@ function mount({host,getFarm,onChange}){
     session.count+=pantry+market;session.pantry+=pantry;session.market+=market;
     showTotals();
     say(`+${pantry+market} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
-     (event.deposit.artisan?" · "+event.deposit.artisan.message:"")+(event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:""));
+     (event.deposit.artisan?" · "+event.deposit.artisan.message:"")+(event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:"")+(event.discovered?" · UNLOCKED: "+FAMILIES[event.discovered].name+"!":""));
     dirty=true;
    }
    acc-=1/60;
