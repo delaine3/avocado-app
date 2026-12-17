@@ -236,7 +236,8 @@ test("an active player can prepare, sell and recover two overlapping batches at 
   assert.equal(rules.artisan.total(farm,"baked",bakeId),4);
   assert.equal(farm.artisan.xp,200);
   customer(farm,2);
-  assert.equal(bakery.serve(farm,2).ok,false);
-  assert.equal(bakery.serve(farm,2,undefined,"",true).ok,true);
+  assert.equal(bakery.canServe(farm,2),true);
+  assert.equal(bakery.serve(farm,2).ok,true);
+  assert.equal(bakery.serve(farm,2,undefined,"",true).ok,false);
  }
 });

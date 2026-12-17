@@ -134,9 +134,9 @@ test("manual batch commits real graded intake, persists each pour, bottles exact
  assert.equal(rules.artisan.lots(farm,"market",product)[0].grade,"premium");
  assert.equal(farm.artisan.xp,75);
  farm.market.orders=[{id:900,items:{[product]:12},reward:420,dueAt:999999,grade:"premium"}];
- assert.equal(market.serve(farm,900).ok,false);
+ assert.equal(market.canServe(farm,900),true);
  const cashBeforeSale=farm.coins;
- const result=market.serve(farm,900,"",true);
+ const result=market.serve(farm,900);
  assert.ok(result.ok);
  assert.equal(farm.coins-cashBeforeSale,result.earned);
  assert.equal(rules.artisan.total(farm,"market",product),0);

@@ -120,9 +120,8 @@ test("declared bakery ingredients are restored as the same lots on cancellation 
  farm.bakery.licenses.carrotCake=true;
  const input=bakery.recipeInputs("carrotCake")[0];
  a.put(farm,input.from,input.id,"master","organic",input.qty);
- assert.equal(bakery.prepareIngredient(farm,"carrotCake",0).ok,false);
  assert.equal(a.total(farm,input.from,input.id),input.qty);
- assert.ok(bakery.prepareIngredient(farm,"carrotCake",0,false,true).ok);
+ assert.ok(bakery.prepareIngredient(farm,"carrotCake",0).ok);
  farm=reload(farm);
  assert.equal(a.total(farm,input.from,input.id),0);
  assert.ok(bakery.cancelPrep(farm));
@@ -132,7 +131,7 @@ test("declared bakery ingredients are restored as the same lots on cancellation 
  assert.equal(farm.artisan.xp,0);
 });
 
-test("old ordinary lots restore as ordinary and protected market stock does not fulfil orders without consent",()=>{
+test("old ordinary lots restore as ordinary and market artisan stock fulfils orders automatically",()=>{
  let farm=estate();
  farm.market.stock.milk=12;
  production.add(farm,"market","milk",{organic:4});
@@ -144,12 +143,11 @@ test("old ordinary lots restore as ordinary and protected market stock does not 
  assert.equal(a.total(farm,"market","milk"),0);
  a.put(farm,"market","milk","master","organic",3);
  farm.market.orders=[{id:100,items:{milk:6},grade:"certified",dueAt:10000,reward:144}];
- assert.equal(market.serve(farm,100).ok,false);
- const quote=market.artisanOrder(farm,farm.market.orders[0]);
+ const quote=market.artisanOrder(farm,farm.market.orders[0],false);
  assert.equal(quote.picks[0].designation,"master");
- assert.equal(market.serve(farm,100,"",true).earned,quote.earned);
- assert.equal(a.total(farm,"market","milk"),0);
- assert.deepEqual(production.grades(farm,"market","milk"),{organic:1,standard:8});
+ assert.equal(market.serve(farm,100).earned,quote.earned);
+ assert.equal(a.total(farm,"market","milk"),1);
+ assert.deepEqual(production.grades(farm,"market","milk"),{standard:8});
  assert.equal(market.serve(farm,100,"",true).ok,false);
 });
 

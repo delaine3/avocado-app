@@ -417,6 +417,7 @@ function retailPlan(farm){
  return rows[0]||null;
 }
 function stageFinishedRetail(farm,limit){
+ if(!farm.bakery?.pantry||!farm.bakery.level||limit<=0)return 0;
  let moved=0;
  const ids=[...new Set([...Object.keys(farm.bakery.pantry),...rules.artisan.lots(farm,"pantry").map(l=>l.id)])];
  for(const id of ids){
@@ -514,7 +515,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
    }
   }
   const work=workerDuty(farm,now,playerAtCounter,key);
-  if(!work.order&&!work.retail)continue;
+  if(!open||!work.order&&!work.retail)continue;
   const name=rules.operations.employeeName(farm,key,fallback,true),result=work.order?serve(farm,work.order.id,name):retailSale(farm,name);
   if(!result?.ok)continue;
   market[slot]=market.clock+delay;

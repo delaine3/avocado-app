@@ -1468,6 +1468,7 @@ function canServe(farm,orderId){
  return trade.quoteOrder(farm,selectOrder(farm.bakery,orderId)).count>0;
 }
 function orderReward(farm,order){return trade.quoteOrder(farm,order).earned;}
+function orderQuote(farm,order,preferArtisan=false){return preferArtisan&&artisanOrder(farm,order)||trade.quoteOrder(farm,order);}
 function artisanOrder(farm,order){
  if(!order||order.dueAt<=farm.bakery.clock)return null;
  const picks=[],count=production.sum(order.items);
@@ -2065,8 +2066,10 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   }
  }
  if(trade.tick(farm))handedOver=true;
- tickWorkshopStaff(farm,"counter",now,events);
- if(!playerKitchen)tickWorkshopStaff(farm,"baker",now,events);
+ if(!playerKitchen){
+  tickWorkshopStaff(farm,"counter",now,events);
+  tickWorkshopStaff(farm,"baker",now,events);
+ }
  for(const [facility,request] of Object.entries(farm.production.delegated)){
   if((state.pantry[request.product]||0)+queuedIngredient(farm,request.product)>=request.amount){
    delete farm.production.delegated[facility];events.push({type:"request-covered"});
@@ -2084,7 +2087,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,bakeryWalkIn,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,orderQuote,bakeryWalkIn,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);
