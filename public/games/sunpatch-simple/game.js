@@ -655,7 +655,7 @@ function renderHUD(){
 }
 function updateHUD(){
  $("restaurantBtn").hidden=!state.restaurant.built;
- $("restaurantPlans").hidden=state.restaurant.built;
+ $("restaurantPlans").hidden=true; // Standalone restaurant plans temporarily retired.
  scene?.syncRestaurantGround();
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);

@@ -70,7 +70,7 @@ function orderItems(node,items,available){
   node.replaceChildren(...entries.map(({id,required,count})=>{
    const chip=make("span","bakery-chip");
    chip.dataset.ready=String(count>=required);
-   chip.title=`${bakery.RECIPES[id].name}: ${count} of ${required} available`;
+   chip.title=`${bakery.orderItemName(id)}: ${count} of ${required} available`;
    chip.setAttribute("role","img");
    chip.setAttribute("aria-label",chip.title);
    chip.append(icon(id,38),make("span","bakery-chip-count",`${count}/${required}`),make("span","bakery-chip-mark",count>=required?"✓":"!"));
@@ -616,7 +616,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    setText(entry.timer,seconds(remaining));
    entry.timer.dataset.urgent=String(remaining<=15000);
    entry.timer.title=`${seconds(remaining).slice(0,-1)} seconds until ${order.name} leaves`;
-   const quote=bakery.trade.quoteOrder(farm,order);
+   const quote=bakery.orderQuote(farm,order);
    orderItems(entry.request,order.items,quote.available);
    entry.button.disabled=!quote.count;
    const label=quote.count?(quote.complete?"Serve":"Offer "+quote.count+" now")+" · "+gold(quote.earned):

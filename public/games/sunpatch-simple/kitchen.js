@@ -171,9 +171,9 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const service=find("[data-kitchen=artisan-sale]");
   service.setAttribute("aria-pressed",String(artisanSale));
   service.textContent=artisanSale?"Handcrafted service · On":"Serve handcrafted orders";
-  const quotes=state.orders.map(order=>artisanSale&&bakery.artisanOrder(farm,order)||bakery.trade.quoteOrder(farm,order));
-  update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,portraits.get(o.id),quotes[i].count,quotes[i].complete])),()=>state.orders.length?state.orders.map((order,index)=>{
-   const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.RECIPES[id].name).join(", ");
+  const quotes=state.orders.map(order=>bakery.orderQuote(farm,order,artisanSale));
+  update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,portraits.get(o.id),quotes[i].count,quotes[i].complete,quotes[i].available])),()=>state.orders.length?state.orders.map((order,index)=>{
+   const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.orderItemName(id)).join(", ");
    const quote=quotes[index],ready=quote.count>0;
    const button=touch("order",order.id,ready?`${quote.complete?"Serve":"Part order for"} ${order.name}, ${names}`:`${order.name} wants ${names}`,"kitchen-customer");
    button.dataset.ready=String(ready);
@@ -183,7 +183,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    bakeryArt.use(person,bakeryArt.customers[look],sheet+"customer-"+look+"-waiting.webp");
    person.className="kitchen-person";
    const bubble=make("span","kitchen-order");bubble.dataset.items=Object.keys(order.items).length;bubble.append(...Object.entries(order.items).map(([id,n])=>{
-    const item=make("span","kitchen-quantity");item.append(picture(id,26),make("b","","×"+n));return item;
+    const item=make("span","kitchen-quantity");const missing=(quote.available?.[id]??(quote.complete?n:0))<n;item.title=bakery.orderItemName(id)+(missing?" · Needs stock":" · Ready");item.setAttribute("aria-label",item.title);item.append(picture(id,26),make("b","",(missing?"! ":"")+"×"+n));return item;
    }));
    const patience=make("progress","kitchen-patience");
    patience.setAttribute("aria-label",order.name+"'s patience");
@@ -406,12 +406,13 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const order=state.orders.find(row=>row.id===Number(value));
    if(!order)return;
    const special=artisanSale&&bakery.artisanOrder(farm,order);
-   const quote=special||bakery.trade.quoteOrder(farm,order);
+   const quote=bakery.orderQuote(farm,order,artisanSale);
    if(quote.count){
     result=bakery.serve(farm,order.id,undefined,"",Boolean(special));
    }else{
     const recipe=Object.keys(order.items).find(id=>(quote.available[id]||0)<order.items[id]);
-    if(known(recipe)&&phase==="ingredients")choose(recipe);
+    if(recipe&&!known(recipe))note("Need "+(order.items[recipe]-(quote.available[recipe]||0))+" more "+bakery.orderItemName(recipe)+" in Pantry or Market. Produce or collect stock to serve this customer.");
+    else if(known(recipe)&&phase==="ingredients")choose(recipe);
     else note(mixing?"The batter is still mixing.":"Put the prepared tray in an oven.");
    }
   }

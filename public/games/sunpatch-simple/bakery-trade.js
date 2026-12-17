@@ -111,6 +111,7 @@ function create(rules,api){
    walked:recent.filter(e=>e.type==="walkout").length,waste:recent.reduce((n,e)=>n+(e.type==="waste"?e.units:0),0)};
  }
  function quoteOrder(farm,order){
+  if(api().isCafeOrder?.(order))return api().cafeQuote(farm,order);
   const available={},items={},expired=!order||order.dueAt<=farm.bakery.clock;
   if(expired)return {count:0,earned:0,complete:false,items,available,picks:{}};
   const picks={},requested=production.sum(order.items);
