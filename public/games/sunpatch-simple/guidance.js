@@ -5,7 +5,7 @@ function create(rules,bakery){
  function progress(farm,r){
   const key=r.id;
   switch(r.type){
-   case "resource":return r.feed?bakery.feedStock(farm,key):r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
+   case "resource":return r.recipe?bakery.manualRecipeStock(farm,r.recipe,{id:key,from:r.from,qty:r.amount}):r.feed?bakery.feedStock(farm,key):r.grade?rules.production.sum(rules.production.allocate(rules.production.grades(farm,r.from,key),Infinity,r.grade)):
     rules.production.stock(farm,r.from)?.[key]||0;
    case "flock":return bakery.freeRangeCapacity(farm.bakery);
    case "beds":return farm.unlocked;
