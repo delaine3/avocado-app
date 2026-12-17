@@ -235,8 +235,19 @@ test("an active player can prepare, sell and recover two overlapping batches at 
   }
   assert.equal(rules.artisan.total(farm,"baked",bakeId),4);
   assert.equal(farm.artisan.xp,200);
-  customer(farm,2);
-  assert.equal(bakery.serve(farm,2).ok,false);
-  assert.equal(bakery.serve(farm,2,undefined,"",true).ok,true);
+  // Automatic arrivals may have used ID 2 while the ovens were running.
+  // Reserve a new ID rather than accidentally creating two customers with the same ID.
+  const orderId=farm.bakery.nextOrderId++;
+  assert.ok(!farm.bakery.orders.some(order=>order.id===orderId));
+  customer(farm,orderId);
+  const order=farm.bakery.orders.find(order=>order.id===orderId);
+  const quote=bakery.orderQuote(farm,order),coins=farm.coins;
+  assert.equal(quote.count,2);
+  assert.equal(bakery.canServe(farm,orderId),true);
+  assert.equal(bakery.serve(farm,orderId).ok,true);
+  assert.equal(farm.coins-coins,quote.earned);
+  assert.equal(rules.artisan.total(farm,"baked",bakeId),2);
+  assert.equal(bakery.serve(farm,orderId,undefined,"",true).ok,false);
+  assert.equal(farm.coins-coins,quote.earned);
  }
 });

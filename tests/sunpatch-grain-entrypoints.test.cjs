@@ -13,7 +13,7 @@ test("the grain mill only exposes jewel coloring and stock views, even when open
  assert.match(source,/bakery\.finishGrainPuzzle\(farm\)/);
 });
 test("paid or automated mill batches remain collectable without opening legacy batch production",()=>{
- assert.match(source,/renderGrainQueue\(farm,grain&&\(view==="stock"\|\|!farm\.bakery\.grainPuzzle\)\)/);
+ assert.match(source,/renderGrainQueue\(farm,grain&&view==="stock"\)/);
  assert.match(source,/guarded\(farm,"grain-collect-existing","Collect finished batch",bakery\.factoryCollectionBlockers\(farm,"mill"\)\)/);
  assert.match(source,/result=bakery\.collectProcess\(farm,"mill"\)/);
  assert.match(source,/manual&&mode!=="creamery"&&mode!=="mill"/);

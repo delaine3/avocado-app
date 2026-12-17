@@ -176,7 +176,7 @@ function create(rules){
   if(route){
    const room=production.outputRooms(farm,id,location,false);
    const storageRoom=Math.max(0,room.storage-storageHold);
-   const share=route==="split"?Math.floor(count/2)+Number(room.next&&count%2===1):count;
+   const share=route==="market"?0:route==="split"?Math.floor(count/2)+Number(room.next&&count%2===1):count;
    market=Math.min(room.market,count-Math.min(share,storageRoom));
    storage=count-market;
    if(route==="split"&&count%2===1&&storageRoom>=share&&room.market>=count-share){
