@@ -359,7 +359,7 @@ function normalize(raw){
    const earnedBatches=id==="creamery"&&job.manual===true&&job.handcrafted===true?integer(job.creameryBatches,1,8,0):0;
    const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1),0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
-   const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
+   const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:["split","market"].includes(job.destination)?job.destination:"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
    if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
@@ -692,6 +692,7 @@ function operatorWork(farm,id,activeDepartment){
 }
 
 function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false,quoteOverride=null){
+ destination=production.retailRoute(product,destination);
  if(!dairyCatalog.unlocked(farm,product))return {reason:"Discover this recipe in Creamery Drop first"};
  if(Object.hasOwn(confectionery.FAMILIES,product)&&!confectionery.unlocked(farm,product))return {reason:"Unlock this recipe at the Confectionery merge table first"};
  const quote=quoteOverride||factoryQuote(farm,product);
@@ -724,6 +725,7 @@ function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
 function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false,creameryBatches=1){
+ destination=production.retailRoute(product,destination);
  const isCreamery=creameryTable&&manual&&!worker&&PROCESSING[product]?.facility==="creamery";
  if(isCreamery&&(!Number.isInteger(creameryBatches)||creameryBatches<1||creameryBatches>creameryDrop.batchCapacity(farm.bakery.creameryRound)))return fail("Earn these batches in Creamery Drop first.");
  const quote=factoryQuote(farm,product,manual?"":worker,{creameryBatches:isCreamery?creameryBatches:0});
@@ -805,6 +807,7 @@ function creameryStartRound(farm,collection,mode="endless",seed=Date.now()){
  return {ok:true,message:"Creamery Drop started."};
 }
 function creameryClaimQuote(farm,product,destination="split",handmade=true,batches=1){
+ destination=production.retailRoute(product,destination);
  const round=farm.bakery.creameryRound;
  if(!creameryDrop.choices(round).some(p=>p.id===product))return {ok:false,reason:"Merge to discover this product first."};
  const capacity=creameryDrop.batchCapacity(round);
@@ -1482,13 +1485,16 @@ function serve(farm,orderId,now=Date.now(),staff="",handcrafted=false){
  const quote=selected||trade.quoteOrder(farm,order);
  if(handcrafted&&!selected||!quote.count)return fail("This customer needs more eligible baked stock.");
  if(selected)rules.artisan.orderRevenue(farm,selected.picks);
- else for(const [id,picks] of Object.entries(quote.picks))trade.remove(farm,id,picks);
+ else {
+  for(const [id,picks] of Object.entries(quote.picks))if(picks.length)trade.remove(farm,id,picks);
+  if(quote.artisanPicks?.length)rules.artisan.orderRevenue(farm,quote.artisanPicks);
+ }
  state.orders=state.orders.filter(candidate=>candidate!==order);
  state.nextOrderAt=Math.min(state.nextOrderAt,state.clock+6000);
  state.sold++;
  const lines=Object.entries(quote.items).map(([id,count])=>count+" × "+RECIPES[id].name);
  const served={...order,items:quote.items};
- rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(selected?"Handcrafted bakery order · ":staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
+ rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(selected||quote.artisanPicks?.length?"Handcrafted bakery order · ":staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
  trade.record(farm,quote.complete?"served":"partial",{gold:quote.earned,units:quote.count,customer:order.customer,
   score:quote.complete?(quote.hasOlder ? .25 : .5):.25});
  return {ok:true,action:"serveBakery",order:served,earned:quote.earned,message:`${quote.complete?"Served":"Part order for"} ${order.name} · ${quote.earned} gold`};
@@ -1736,7 +1742,7 @@ function finishMilkRun(farm,destination,score){
 }
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity,player=true}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
- const lot=player?rules.artisan.lots(farm,"pen:"+id)[0]:null;
+ const lot=rules.artisan.lots(farm,"pen:"+id)[0];
  if(lot){
   const target=destination==="manual"?"reserve":destination;
   const room=production.outputRooms(farm,product,target==="reserve"?"reserve":"pantry");
@@ -1798,7 +1804,7 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  const crew=staffing(farm,id),assistant=id+"Hand";
  const noteSupport=()=>{if(staff!==assistant&&staffStatus(farm,assistant,now)==="working")
   rules.operations.noteAction(farm,"bakery:"+assistant,"Supported "+(id==="dairy"?"dairy":"coop")+" care");};
- if(pen.stored&&collectAnimals(farm,id,{destination:"split",player:false}).ok){
+ if((pen.stored||rules.artisan.total(farm,"pen:"+id))&&collectAnimals(farm,id,{destination:"split",player:false}).ok){
   if(id==="coop")rules.business.recordTask(farm,"bakery:"+staff,{asset:id,understaffed:crew.working<crew.required,action:"Collected eggs"});
   else rules.operations.noteAction(farm,"bakery:"+staff,"Collected milk");
   noteSupport();
@@ -1879,6 +1885,32 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
  }
  return events.length>prior;
 }
+// Walk-ins purchase available goods at retail, not wholesale, when no queued order is ready.
+function bakeryWalkIn(farm,staff){
+ const state=farm.bakery;
+ if(!openForTrade(farm)||farm.business.suspended.bakery)return null;
+ const held={};
+ for(const order of state.orders)if(order.dueAt>state.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
+ const ids=[...new Set([...Object.keys(state.products),...rules.artisan.lots(farm,"baked").map(l=>l.id)])].filter(id=>Object.hasOwn(RECIPES,id));
+ const candidates=ids.map(id=>{
+  const ordinary=trade.stockInfo(farm,id).saleable,handmade=rules.artisan.total(farm,"baked",id);
+  // Keep enough ordinary + artisan stock to cover waiting customers; advance stock is protected by trade.pick.
+  const advance=state.trade.advance;
+  const advanceNeed=advance?.reserve?Math.max(0,(advance.items[id]||0)-trade.line(farm,advance,id)):0;
+  return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed),handmade};
+ }).filter(row=>row.available>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
+ const row=candidates[0];if(!row)return null;
+ const qty=Math.min(3,row.available),picks=rules.artisan.orderStock(farm,row.id,qty,"standard","baked"),crafted=picks.reduce((n,p)=>n+p.count,0);
+ const ordinary=trade.pick(farm,row.id,qty-crafted),count=crafted+trade.count(ordinary);
+ if(!count)return null;
+ const earned=trade.value(row.id,ordinary,1)+picks.reduce((n,p)=>n+p.earned,0);
+ if(ordinary.length)trade.remove(farm,row.id,ordinary);
+ if(picks.length)rules.artisan.orderRevenue(farm,picks);
+ rules.recordCoins(farm,earned,"revenue",{category:"bakery",label:staff+" · Walk-in sale · "+count+" "+RECIPES[row.id].name,product:row.id});
+ trade.record(farm,"served",{gold:earned,units:count});
+ state.sold++;
+ return {ok:true,type:"bakery-retail",recipe:row.id,count,earned,message:"Walk-in sale · "+count+" "+RECIPES[row.id].name+" · "+earned+" gold"};
+}
 function staffOrder(farm){
  return farm.bakery.orders.find(order=>{
   const quote=trade.quoteOrder(farm,order);
@@ -1905,6 +1937,7 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  if(id==="counter"){
   const order=staffOrder(farm);
   if(order)staffBakerySale(farm,id,order,now,events);
+  else {const sale=bakeryWalkIn(farm,staffName(farm,id));if(sale){rules.operations.noteAction(farm,"bakery:"+id,sale.message);events.push(sale);}}
   return;
  }
  if(operatorIds().includes(id)){
@@ -1933,6 +1966,8 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
   staffBakerySale(farm,id,readyOrder,now,events);
   return;
  }
+ const walkIn=bakeryWalkIn(farm,staffName(farm,id));
+ if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
  const oven=state.jobs.find(job=>bakeStage(state,job).readyToTend);
  if(oven){
   const tended=tendBake(farm,oven.id);
@@ -1944,10 +1979,10 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  const commitment=state.trade.advance;
  const deficit=recipe=>state.orders.reduce((sum,order)=>sum+(order.items[recipe]||0),0)+
   (commitment?.reserve&&commitment.items[recipe]?Math.max(0,commitment.items[recipe]-trade.line(farm,commitment,recipe))*2:0)
-  -trade.stockInfo(farm,recipe).saleable-state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
+  -trade.stockInfo(farm,recipe).saleable-rules.artisan.total(farm,"baked",recipe)-state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
  const rotation=(worker.rotation||0)%Math.max(candidates.length,1);
  const assignment=candidates.slice(rotation).concat(candidates.slice(0,rotation)).filter(recipe=>{
-  const spare=trade.stockInfo(farm,recipe).saleable+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
+  const spare=trade.stockInfo(farm,recipe).saleable+rules.artisan.total(farm,"baked",recipe)+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
   return deficit(recipe)>0||trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
  }).sort((a,b)=>Math.max(0,deficit(b))-Math.max(0,deficit(a)))[0];
  if(assignment){
@@ -2030,10 +2065,8 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   }
  }
  if(trade.tick(farm))handedOver=true;
- if(!playerKitchen){
-  tickWorkshopStaff(farm,"counter",now,events);
-  tickWorkshopStaff(farm,"baker",now,events);
- }
+ tickWorkshopStaff(farm,"counter",now,events);
+ if(!playerKitchen)tickWorkshopStaff(farm,"baker",now,events);
  for(const [facility,request] of Object.entries(farm.production.delegated)){
   if((state.pantry[request.product]||0)+queuedIngredient(farm,request.product)>=request.amount){
    delete farm.production.delegated[facility];events.push({type:"request-covered"});
@@ -2051,7 +2084,7 @@ const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,R
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,bakeryWalkIn,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);

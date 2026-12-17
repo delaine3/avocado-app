@@ -131,7 +131,7 @@ function orderById(farm,orderId){
  return farm.market.orders.find(order=>order.id===id);
 }
 function stockForOrder(farm,id,grade){
- return production.sum(production.allocate(production.availableMarket(farm,id),Infinity,grade));
+ return production.sum(production.allocate(production.availableMarket(farm,id),Infinity,grade))+rules.artisan.orderStock(farm,id,Infinity,grade).reduce((n,lot)=>n+lot.count,0);
 }
 function ready(farm,order){
  return !!order&&farm.market.clock<order.dueAt&&
@@ -145,17 +145,20 @@ function removeStock(stock,items){
  }
 }
 function orderReward(farm,order){
- return order.reward+Object.entries(order.items).reduce((bonus,[id,count])=>
+ const mixed=artisanOrder(farm,order,false);
+ return mixed?.earned??order.reward+Object.entries(order.items).reduce((bonus,[id,count])=>
   bonus+Math.max(0,production.proceeds(id,production.allocate(production.availableMarket(farm,id),count,order.grade))-production.unit(id)*count),0);
 }
-function artisanOrder(farm,order){
+function artisanOrder(farm,order,preferArtisan=true){
  if(!order||farm.market.clock>=order.dueAt)return null;
  const ordinary={},picks=[];
  let earned=order.reward;
  for(const [id,count] of Object.entries(order.items)){
-  const lots=rules.artisan.orderStock(farm,id,count,order.grade);
+  const regular=production.availableMarket(farm,id);
+  const ordinaryCount=production.sum(production.allocate(regular,count,order.grade));
+  const lots=rules.artisan.orderStock(farm,id,preferArtisan?count:count-ordinaryCount,order.grade);
   const premium=lots.reduce((sum,lot)=>sum+lot.count,0);
-  const normal=production.allocate(production.availableMarket(farm,id),count-premium,order.grade);
+  const normal=production.allocate(regular,count-premium,order.grade);
   if(production.sum(normal)!==count-premium)return null;
   ordinary[id]=normal;picks.push(...lots);
   earned+=production.proceeds(id,normal)+lots.reduce((sum,lot)=>sum+lot.earned,0)-production.unit(id)*count;
@@ -166,7 +169,7 @@ function serve(farm,orderId,staff="",handcrafted=false){
  const market=farm.market;
  const order=orderById(farm,orderId);
  if(!order||market.clock>=order.dueAt)return {ok:false,message:"This customer has left."};
- const selected=handcrafted&&!staff?artisanOrder(farm,order):null;
+ const selected=artisanOrder(farm,order,handcrafted&&!staff);
  if(!selected&&(handcrafted||!ready(farm,order)))return {ok:false,message:`Bring the rest of ${order.name}’s order to the market.`};
  const reward=selected?.earned??orderReward(farm,order);
  const ordinary=selected?Object.fromEntries(Object.entries(selected.ordinary).map(([id,lot])=>[id,production.sum(lot)])):order.items;
@@ -383,6 +386,34 @@ function expandCounter(farm){
  farm.market.secondCounter=true;
  return {ok:true,message:"Second counter installed. Recruit its attendant under People."};
 }
+// Sell a small retail basket when no listed order can be served. Leave contractual
+// and waiting-customer quantities untouched, and never sell from Pantry or Reserve.
+function retailPlan(farm){
+ const m=farm.market,held={};
+ for(const order of m.orders)if(order.dueAt>m.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
+ const contract=farm.production.commercial.order;
+ const rows=goods.map(id=>{
+  const ordinary=production.sum(production.availableMarket(farm,id)),handmade=rules.artisan.total(farm,"market",id);
+  // Commercial holds already excluded from ordinary lots; conservatively protect the same quantity of artisan goods.
+  const protectedArt=contract?.accepted&&contract.due>rules.dayNumber(farm.dayClock)?Math.min(handmade,contract.items[id]||0):0;
+  return {id,ordinary,handmade:handmade-protectedArt,free:Math.max(0,ordinary+handmade-protectedArt-(held[id]||0))};
+ }).filter(r=>r.free>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||Number(!Object.hasOwn(rules.CROPS,b.id))-Number(!Object.hasOwn(rules.CROPS,a.id))||b.free-a.free||a.id.localeCompare(b.id));
+ return rows[0]||null;
+}
+function retailSale(farm,staff){
+ if(!openForTrade(farm))return null;
+ const row=retailPlan(farm);if(!row)return null;
+ const n=Math.min(row.free,Math.max(3,Math.floor(MARKET_TIERS[farm.market.tier].bulk/3))),artisan=rules.artisan.orderStock(farm,row.id,Math.min(row.handmade,n),"standard");
+ const crafted=artisan.reduce((sum,lot)=>sum+lot.count,0);
+ const normal=production.allocate(production.availableMarket(farm,row.id),n-crafted),count=crafted+production.sum(normal);
+ if(!count)return null;
+ const earned=production.proceeds(row.id,normal)+artisan.reduce((sum,lot)=>sum+lot.earned,0);
+ if(production.sum(normal)){production.removeGrades(farm,"market",row.id,normal);removeStock(farm.market.stock,{[row.id]:production.sum(normal)});}
+ if(artisan.length)rules.artisan.orderRevenue(farm,artisan);
+ rules.recordCoins(farm,earned,"revenue",{category:row.id==="milk"||row.id==="eggs"?"livestock":"market",label:staff+" · Walk-in sale · "+count+" "+production.product(row.id).name,product:row.id});
+ farm.market.served++;
+ return {ok:true,action:"retail",product:row.id,count,earned,message:"Walk-in sale · "+count+" "+production.product(row.id).name+" · "+earned+" gold"};
+}
 function workerDuty(farm,now=farm.dayClock,takeover=false,key="market"){
  const assistant=key==="bakery:marketAssistant";
  const shift=assistant?root.SunpatchBakery.staffStatus(farm,"marketAssistant",now):status(farm,now),market=farm.market;
@@ -397,6 +428,7 @@ function workerDuty(farm,now=farm.dayClock,takeover=false,key="market"){
  const pending=available.length,order=available[0];
  if(takeover)return {state:"blocked",reason:"Player has taken over the counter",pending};
  if(order)return {state:"working",reason:market.clock<(assistant?market.nextCounterAt:market.nextServiceAt)?"Between orders":"Ready to serve",pending,order};
+ if(retailPlan(farm))return {state:"working",reason:"Serving walk-in shoppers",pending:0,retail:true};
  if(held)return {state:"blocked",reason:"Stock reserved for "+(reserved.name||"an accepted commercial order"),pending:0,orders:orders.length};
  if(orders.length){
   const waiting=orders[0];
@@ -445,12 +477,12 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
    }
   }
   const work=workerDuty(farm,now,playerAtCounter,key);
-  if(!work.order)continue;
-  const name=rules.operations.employeeName(farm,key,fallback,true),result=serve(farm,work.order.id,name);
-  if(!result.ok)continue;
+  if(!work.order&&!work.retail)continue;
+  const name=rules.operations.employeeName(farm,key,fallback,true),result=work.order?serve(farm,work.order.id,name):retailSale(farm,name);
+  if(!result?.ok)continue;
   market[slot]=market.clock+delay;
-  if(rules.business.recordTask(farm,key,{value:result.earned,asset:"market",action:"Served "+result.order.name}))market[slot]+=2500;
-  events.push({type:"served",worker:name,...result});
+  if(rules.business.recordTask(farm,key,{value:result.earned,asset:"market",action:result.order?"Served "+result.order.name:result.message}))market[slot]+=2500;
+  events.push({type:result.order?"served":"retail",worker:name,...result});
  }
 
  const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
@@ -463,7 +495,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  return {changed:events.length>0,events};
 }
 
-const api={tradeAvailability,openForTrade,counterQuote,expandCounter,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,artisanOrder,canServe,canIncentivize,
+const api={tradeAvailability,openForTrade,counterQuote,expandCounter,workerDuty,serviceDelay,MAX_STOCK,stockCapacity,stockRoom,stockForOrder,goods,orderReward,retailPlan,retailSale,MARKET_WORKER,INCENTIVES,initial,normalize,tick,deposit,canAcceptDelivery,canDeliverCrate,deliverCrate,serve,artisanOrder,canServe,canIncentivize,
  incentivize,hire,canHire,dismiss,status,payWorker,demand,wholesale,wholesaleValue,wholesaleDetails,
  MARKET_TIERS,nextMarketUpgrade,canUpgradeMarket,upgradeMarket};
 if(typeof module==="object"&&module.exports)module.exports=api;

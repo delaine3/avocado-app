@@ -205,12 +205,12 @@ function create(rules){
  function receive(farm,id,stage,handcrafted){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
-  const grade=stage>=ORDER_STAGE?"premium":"standard";
+  const grade=stage>=ORDER_STAGE?"premium":"standard",route=prod.retailRoute(id,"split");
   if(handcrafted){
-   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route:"split",bonusRoom:room.storage+room.market-1});
+   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route,bonusRoom:room.storage+room.market-1});
    return {pantry:artisan.storage,market:artisan.market,grade:artisan.grade,artisan};
   }
-  const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split");
+  const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry",route);
   return deposit.count===1?{pantry:deposit.storage,market:deposit.market,grade}:null;
  }
  function reward(farm,b,id,stage,handcrafted){
