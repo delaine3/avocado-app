@@ -35,6 +35,11 @@ test("one paid batch unlocks recipes and cannot be collected twice",()=>{
  const cash=f.coins,milk=f.bakery.pantry.milk;
  const result=bakery.creameryClaim(f,"bocconcini","split",true);
  assert.ok(result.ok,result.message);assert.equal(f.bakery.creameryRound,null);
+ assert.equal(result.creameryReceipt.count,result.count);
+ assert.equal(result.creameryReceipt.pantry+result.creameryReceipt.market,result.count);
+ assert.equal(result.creameryReceipt.queued,0);
+ assert.equal(result.creameryReceipt.market,rules.artisan.total(f,"market","bocconcini"));
+ if(result.creameryReceipt.market)assert.equal(result.creameryReceipt.marketValue,rules.artisan.lots(f,"market","bocconcini").reduce((sum,lot)=>sum+rules.artisan.price(lot),0));
  assert.equal(f.coins,cash-C.products.bocconcini.price);assert.equal(f.bakery.pantry.milk,milk-C.products.bocconcini.milk);
  assert.ok(C.unlocked(f,"bocconcini"));
  assert.ok(rules.artisan.total(f,"pantry","bocconcini")+rules.artisan.total(f,"market","bocconcini")>0);

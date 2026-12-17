@@ -37,3 +37,14 @@
 .creamery-drop .cd-menu .cd-options button{flex:1}
 .creamery-drop .cd-sidebar .cd-quote strong{color:#416339}
 @media(max-width:650px) and (orientation:portrait){.creamery-drop .cd-layout{display:flex;flex-direction:column;gap:5px;padding:4px 7px max(5px,env(safe-area-inset-bottom))}.creamery-drop .cd-board{flex:1;min-height:0}.creamery-drop .cd-sidebar{flex:none;max-height:32%;display:grid;grid-template-columns:1fr 1fr;overflow:auto;gap:5px;padding:1px}.creamery-drop .cd-sidebar>.cd-card{padding:6px;gap:3px}.creamery-drop .cd-guide,.creamery-drop .cd-chain{display:none}.creamery-drop .cd-sidebar .cd-claim{grid-column:1/-1}.creamery-drop .cd-sidebar .cd-claim select{min-height:34px}.creamery-drop .cd-sidebar .cd-stats strong{font-size:16px}.creamery-drop .cd-sidebar .cd-quote{font-size:11px}.creamery-drop .cd-sidebar button{min-height:36px}.creamery-drop header{padding-top:max(6px,env(safe-area-inset-top));padding-bottom:6px}}
+
+.creamery-drop .cd-round-status{font-size:12px;font-weight:800;padding:5px 7px;border-radius:7px;background:#e9efd9;color:#48613d;line-height:1.3}
+.creamery-drop .cd-round-status[data-state=overflow],.creamery-drop .cd-round-status[data-state=ended]{background:#f4dfc9;color:#8b5235}
+.creamery-drop .cd-round-status[data-state=won]{background:#d6ecc3;color:#365d2d}
+.creamery-drop .cd-production-state{font-size:11px;color:#806345}
+.creamery-drop .cd-chain span{width:auto;height:auto;min-height:22px;padding:3px 6px;border-radius:7px;display:inline-flex;align-items:center;font-size:10px}
+.creamery-drop .cd-receipt{display:grid;gap:5px;padding:10px;border:1px solid #dbc6a5;border-radius:12px;background:#f6ebd7;font-size:13px}
+.creamery-drop .cd-receipt div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid #e2d1b8}
+.creamery-drop .cd-receipt strong{text-align:right;color:#46613a}
+.creamery-drop .cd-receipt small{line-height:1.4}
+@media(max-width:650px) and (orientation:portrait){.creamery-drop .cd-sidebar .cd-guide{display:block}.creamery-drop .cd-sidebar .cd-round-status{font-size:11px}.creamery-drop .cd-stats strong[data-next]{font-size:11px}}
