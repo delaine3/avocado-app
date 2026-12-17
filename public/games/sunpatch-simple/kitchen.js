@@ -210,7 +210,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
    return [name,details,fee,value];
   });
-  const choices=inputs.map(item=>(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
+  const butterPlans=inputs.map(item=>item.id==="butter"&&item.from==="pantry"?bakery.butterPlan(farm,selected,item,handcrafted):null);
+  const choices=inputs.map((item,i)=>butterPlans[i]?null:(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
   const handButton=find("[data-kitchen=handcrafted]");
   handButton.setAttribute("aria-pressed",String(handcrafted));
   handButton.textContent=handcrafted?"Prefer handcrafted ingredients · On":"Prefer handcrafted ingredients";
@@ -233,11 +234,12 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.dataset.missing=String(!available&&!complete);
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
    const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
-   button.title=complete?`${name} in bowl`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
+   const butter=butterPlans[i];
+   button.title=complete?`${name} in bowl`:butter?`${counts[i]}/${qty} compatible butter · ${butter.picks.map(p=>p.count+" "+bakery.INGREDIENTS[p.id].name+(p.handmade?" (handcrafted)":"")).join(", ")||"None available"}`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
    button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
    else delete button.dataset.quality;
-   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}${choices[i]?" ✦":""}`;
+   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}${choices[i]||butter?.picks.some(p=>p.handmade)?" ✦":""}`;
    if(quantity.textContent!==label)quantity.textContent=label;
   });
   const shade=bakeryArt.shade(selected),filled=added.length>0;
@@ -358,7 +360,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     return;
    }
    result=bakery.prepareIngredient(farm,selected,Number(value),useBest,handcrafted);
-   if(result.ok)note("");
+   if(result.ok)note(result.message||"");
   }
   if(action==="mix"){
    if(mixing)return;
