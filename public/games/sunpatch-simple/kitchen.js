@@ -58,7 +58,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
      <div class="kitchen-prep-head"></div>
-     <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><div class="kitchen-mixing"></div></div>
+     <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><p class="kitchen-value-preview" data-value-preview></p><div class="kitchen-mixing"></div></div>
      <div class="kitchen-prep-action"></div>
     </section>
     <section class="kitchen-oven-bank" aria-label="Ovens">
@@ -210,12 +210,17 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
    return [name,details,fee,value];
   });
-  const butterPlans=inputs.map(item=>item.id==="butter"&&item.from==="pantry"?bakery.butterPlan(farm,selected,item,handcrafted):null);
+  const butterPlans=inputs.map(item=>item.from==="pantry"&&Object.hasOwn(window.SunpatchCreameryCatalog.products,item.id)?bakery.butterPlan(farm,selected,item,handcrafted):null);
   const choices=inputs.map((item,i)=>butterPlans[i]?null:(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
   const handButton=find("[data-kitchen=handcrafted]");
   handButton.setAttribute("aria-pressed",String(handcrafted));
   handButton.textContent=handcrafted?"Prefer handcrafted ingredients · On":"Prefer handcrafted ingredients";
   const counts=inputs.map(item=>bakery.manualRecipeStock(farm,selected,item,handcrafted));
+  const preview=bakery.bakeryValuePreview(farm,selected,useBest,handcrafted),valueNode=find("[data-value-preview]");
+  const gold=n=>n.toLocaleString()+" gold";
+  valueNode.hidden=!preview;
+  const estimate=preview?(preview.complete?"Estimated "+preview.count+" "+rules.artisan.DESIGNATIONS[preview.designation].name+" · "+preview.grade+" · Sale "+gold(preview.sale)+" · Ingredient value "+gold(preview.value)+" · Bake fee "+gold(preview.fee)+" · Artisan ingredient uplift +"+gold(preview.bonus)+" · Value after ingredients and fee "+gold(preview.net):"Production estimate appears when all ingredients are available."):"";
+  if(valueNode.textContent!==estimate)valueNode.textContent=estimate;
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
   update(ingredients,selected,()=>inputs.map(({id,qty},i)=>{
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
@@ -235,7 +240,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
    const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
    const butter=butterPlans[i];
-   button.title=complete?`${name} in bowl`:butter?`${counts[i]}/${qty} compatible butter · ${butter.picks.map(p=>p.count+" "+bakery.INGREDIENTS[p.id].name+(p.handmade?" (handcrafted)":"")).join(", ")||"None available"}`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
+   button.title=complete?`${name} in bowl`:butter?`${counts[i]}/${qty} ${name} · ${butter.picks.map(p=>p.count+" "+bakery.INGREDIENTS[p.id].name+(p.handmade?" (handcrafted)":"")).join(", ")||"None available"}`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
    button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
    else delete button.dataset.quality;
