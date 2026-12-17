@@ -22,7 +22,7 @@ function sprite(name,size){
 }
 function picture(id,size=38,aged=false){
  if(id==="blueberryPie")return sprite(aged?"pie-aging":"pie",size);
- return sheetIngredients.has(id)?sprite(id,size):art.icon(id,size);
+ return sheetIngredients.has(id)?sprite(id,size):art.icon(id,size)||make("span","kitchen-fallback-icon",bakery.RECIPES[id]?.icon||bakery.INGREDIENTS[id]?.icon||"•");
 }
 function mount({getFarm,onChange,onManage,onRequirement}){
  const dialog=make("dialog","kitchen-room");
@@ -58,7 +58,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
      <div class="kitchen-prep-head"></div>
-     <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><p class="kitchen-value-preview" data-value-preview></p><div class="kitchen-mixing"></div></div>
+     <div class="kitchen-worktop"><div class="kitchen-ingredients"></div><div class="kitchen-mixing"></div></div>
      <div class="kitchen-prep-action"></div>
     </section>
     <section class="kitchen-oven-bank" aria-label="Ovens">
@@ -208,7 +208,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const fee=polish.gold(recipe.bakeFee);
    fee.querySelector("img").src=sheet+"coin.webp";
    const value=make("span","kitchen-batch kitchen-sale-value","Sale ");value.append(polish.gold(recipe.unitValue),document.createTextNode(" each"));
-   return [name,details,fee,value];
+   const preview=make("details","kitchen-value-preview"),summary=make("summary","","Batch value"),body=make("p","","");body.dataset.valuePreview="";preview.append(summary,body);
+   return [name,details,fee,preview];
   });
   const butterPlans=inputs.map(item=>item.from==="pantry"&&Object.hasOwn(window.SunpatchCreameryCatalog.products,item.id)?bakery.butterPlan(farm,selected,item,handcrafted):null);
   const choices=inputs.map((item,i)=>butterPlans[i]?null:(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
@@ -218,9 +219,11 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const counts=inputs.map(item=>bakery.manualRecipeStock(farm,selected,item,handcrafted));
   const preview=bakery.bakeryValuePreview(farm,selected,useBest,handcrafted),valueNode=find("[data-value-preview]");
   const gold=n=>n.toLocaleString()+" gold";
-  valueNode.hidden=!preview;
+  if(valueNode){
+  valueNode.parentElement.querySelector("summary").textContent=preview?.complete?"Batch: "+gold(preview.sale):"Batch value";
   const estimate=preview?(preview.complete?"Estimated "+preview.count+" "+rules.artisan.DESIGNATIONS[preview.designation].name+" · "+preview.grade+" · Sale "+gold(preview.sale)+" · Ingredient value "+gold(preview.value)+" · Bake fee "+gold(preview.fee)+" · Artisan ingredient uplift +"+gold(preview.bonus)+" · Value after ingredients and fee "+gold(preview.net):"Production estimate appears when all ingredients are available."):"";
   if(valueNode.textContent!==estimate)valueNode.textContent=estimate;
+  }
   const lots=inputs.map(({from,id})=>rules.production.grades(farm,from,id));
   update(ingredients,selected,()=>inputs.map(({id,qty},i)=>{
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;

@@ -405,3 +405,5 @@
   grid-template-columns:repeat(2,minmax(0,1fr));
  }
 }
+
+.kitchen-value-preview{position:relative;font-size:clamp(.65rem,1.1cqw,.85rem);font-weight:700;min-width:0}.kitchen-value-preview summary{cursor:pointer;color:#416339;white-space:normal}.kitchen-value-preview[open] p{position:absolute;top:100%;left:0;z-index:6;width:min(260px,45vw);margin:3px 0;padding:10px;background:#fff7df;border:1px solid #b79d76;border-radius:8px;color:#433b2f;font-weight:500;line-height:1.4;box-shadow:0 3px 9px #553a2640}.kitchen-fallback-icon{font-size:1.4rem}
