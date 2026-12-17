@@ -276,6 +276,25 @@ function normalize(raw){
     const gradeLot=production.allocate(Object.fromEntries(production.GRADES.map(grade=>[grade,integer(rawLot[grade],0,inputs[index].qty,0)])),inputs[index].qty);
     if(production.sum(gradeLot)!==inputs[index].qty)continue;
     (state.prep.lots??={})[index]=gradeLot;
+    const rawPieces=raw.prep.materials?.[index];
+    if(compatibleButter(inputs[index])&&Array.isArray(rawPieces)&&rawPieces.length<=inputs[index].qty){
+     const pieces=[];let valid=true;
+     for(const p of rawPieces){
+      if(!p||!BUTTER_VARIANTS.includes(p.id)||!["pantry","market","reserve"].includes(p.from)){valid=false;break;}
+      const lot=Object.fromEntries(production.GRADES.map(g=>[g,integer(p.lot?.[g],0,inputs[index].qty,0)]).filter(([,n])=>n));
+      const n=production.sum(lot);if(!n){valid=false;break;}
+      const piece={id:p.id,from:p.from,lot};
+      if(p.designation){if(!Object.hasOwn(rules.artisan.DESIGNATIONS,p.designation)||lot[p.grade]!==n){valid=false;break;}piece.designation=p.designation;piece.grade=p.grade;}
+      else if(p.from!=="pantry"){valid=false;break;}
+      if(!piece.designation&&/^bakery-\d+$/.test(p.reserved?.key||"")){
+       const held=Object.fromEntries(Object.entries(lot).map(([g,n])=>[g,integer(p.reserved.lot?.[g],1,n,0)]).filter(([,n])=>n));
+       if(Object.keys(held).length)piece.reserved={key:p.reserved.key,lot:held};
+      }
+      pieces.push(piece);
+     }
+     const totals={};for(const p of pieces)production.merge(totals,p.lot);
+     if(valid&&production.sum(totals)===inputs[index].qty&&production.GRADES.every(g=>(totals[g]||0)===(gradeLot[g]||0))){(state.prep.materials??={})[index]=pieces;continue;}
+    }
     const handmade=raw.prep.handcrafted?.[index];
     if(handmade&&["pantry","market","reserve"].includes(handmade.location)&&Object.hasOwn(rules.artisan.DESIGNATIONS,handmade.designation)&&gradeLot[handmade.grade]===inputs[index].qty){
      (state.prep.handcrafted??={})[index]={location:handmade.location,designation:handmade.designation,grade:handmade.grade};
@@ -1158,11 +1177,31 @@ function recipeInputs(id){
  return [["market",recipe.crops],["pantry",recipe.ingredients]].flatMap(([from,items])=>
   Object.entries(items).map(([resource,qty])=>({id:resource,qty,from})));
 }
+// Plain butter varieties are interchangeable at farm-unit scale; savoury butters and ghee are not.
+const BUTTER_VARIANTS=["butter","saltedButter","seaSaltButter","culturedButter","whippedButter"];
+const compatibleButter=input=>input.from==="pantry"&&input.id==="butter";
+function butterPlan(farm,recipe,input,preferHandmade=false,allowHandmade=true){
+ const ordinary=BUTTER_VARIANTS.map(id=>({id,from:"pantry",count:trade.ingredientAvailable(farm,recipe,"pantry",id)})).filter(p=>p.count>0)
+  .sort((a,b)=>Number(b.id==="butter")-Number(a.id==="butter")||production.unit(a.id)-production.unit(b.id));
+ const artisan=allowHandmade?BUTTER_VARIANTS.flatMap(id=>["pantry","market","reserve"].flatMap(from=>rules.artisan.lots(farm,from,id).map(lot=>({...lot,from,handmade:true})))).sort((a,b)=>rules.artisan.price(a,1)-rules.artisan.price(b,1)):[];
+ const candidates=preferHandmade?[...artisan,...ordinary]:[...ordinary,...artisan];
+ let left=input.qty;const picks=[];
+ for(const p of candidates){const count=Math.min(left,p.count);if(count)picks.push({...p,count});left-=count;if(!left)break;}
+ return {available:candidates.reduce((sum,p)=>sum+p.count,0),picks};
+}
+function takeButterPlan(farm,recipe,plan,best){
+ const lot={},pieces=[];
+ for(const p of plan.picks){
+  if(p.handmade){rules.artisan.take(farm,p.from,p.code,p.count);const grades={[p.grade]:p.count};production.merge(lot,grades);pieces.push({id:p.id,from:p.from,lot:grades,designation:p.designation,grade:p.grade});}
+  else{const material=takeRecipeIngredient(farm,recipe,{from:p.from,id:p.id,qty:p.count},best);production.merge(lot,material.lot);pieces.push({id:p.id,from:p.from,lot:material.lot,...(Object.keys(material.portion).length?{reserved:{key:farm.bakery.trade.advance.key,lot:material.portion}}:{})});}
+ }
+ return {lot,pieces};
+}
 function heldIngredient(farm,from,id){
  const prep=farm.bakery?.prep;
  const held=trade.heldSpace(farm,from,id);
  return !prep?held:recipeInputs(prep.recipe).reduce((sum,input,index)=>
-  sum+(input.from===from&&input.id===id&&prep.added.includes(index)?input.qty:0),held);
+  sum+(!prep.added.includes(index)?0:prep.materials?.[index]?prep.materials[index].filter(p=>p.from===from&&p.id===id).reduce((n,p)=>n+production.sum(p.lot),0):input.from===from&&input.id===id?input.qty:0),held);
 }
 function cancelPrep(farm){
  const prep=farm.bakery.prep;
@@ -1170,6 +1209,19 @@ function cancelPrep(farm){
  const inputs=recipeInputs(prep.recipe);
  for(const index of prep.added){
   const {id,qty,from}=inputs[index],stock=from==="pantry"?farm.bakery.pantry:farm.market.stock;
+  const pieces=prep.materials?.[index];
+  if(pieces){
+   for(const p of pieces){
+    const count=production.sum(p.lot);
+    if(p.designation){rules.artisan.put(farm,p.from,p.id,p.designation,p.grade,count);continue;}
+    const lot={...p.lot};let returned=0;
+    if(p.reserved&&trade.restoreHold(farm,p.reserved.key,prep.recipe,p.from,p.id,p.reserved.lot)){
+     returned=production.sum(p.reserved.lot);for(const [grade,n] of Object.entries(p.reserved.lot))lot[grade]-=n;
+    }
+    if(count>returned){const actual=production.stock(farm,p.from);actual[p.id]=(actual[p.id]||0)+count-returned;production.add(farm,p.from,p.id,lot);}
+   }
+   continue;
+  }
   const handcrafted=prep.handcrafted?.[index];
   if(handcrafted){rules.artisan.put(farm,handcrafted.location,id,handcrafted.designation,handcrafted.grade,qty);continue;}
   const reserved=prep.reserved?.[index],lot={...(prep.lots?.[index]||{standard:qty})};
@@ -1191,17 +1243,25 @@ function takeRecipeIngredient(farm,recipe,{from,id,qty},best){
  }
  return {lot,portion};
 }
-const recipeStock=(farm,recipe,input)=>trade.ingredientAvailable(farm,recipe,input.from,input.id);
+const recipeStock=(farm,recipe,input)=>compatibleButter(input)?butterPlan(farm,recipe,input,false,false).available:trade.ingredientAvailable(farm,recipe,input.from,input.id);
 // Manual baking can use an exact handcrafted ingredient when regular stock runs short.
 // Keep automated production on ordinary stock and keep the lot identity for cancellation.
 const manualRecipeStock=(farm,recipe,input,preferHandmade=false)=>{
+ if(compatibleButter(input))return butterPlan(farm,recipe,input,preferHandmade).available;
  const regular=recipeStock(farm,recipe,input),lot=rules.artisan.ingredient(farm,input.id,input.qty);
  return lot&&(preferHandmade||regular<input.qty)?lot.count:regular;
 };
-const recipeHasInputs=(farm,recipe)=>recipeInputs(recipe).every(input=>recipeStock(farm,recipe,input)>=input.qty);
+const recipeHasInputs=(farm,recipe,manual=false)=>recipeInputs(recipe).every(input=>(manual&&compatibleButter(input)?manualRecipeStock(farm,recipe,input):recipeStock(farm,recipe,input))>=input.qty);
 function prepareIngredient(farm,recipe,index,best=false,handmade=false){
  const input=recipeInputs(recipe)[index],prep=farm.bakery.prep;
  if(!input||!farm.bakery.licenses[recipe]||prep&&(prep.recipe!==recipe||prep.added.includes(index)))return fail("Choose an ingredient for this batch.");
+ if(compatibleButter(input)){
+  const plan=butterPlan(farm,recipe,input,handmade);
+  if(plan.available<input.qty)return fail("Not enough compatible butter.");
+  const material=takeButterPlan(farm,recipe,plan,best),draft=farm.bakery.prep??={recipe,added:[],mixed:false,stirs:0};
+  draft.added.push(index);(draft.materials??={})[index]=material.pieces;(draft.lots??={})[index]=material.lot;
+  return {ok:true,action:"addIngredient",message:"Added "+material.pieces.map(p=>production.sum(p.lot)+" "+INGREDIENTS[p.id].name).join(", ")+"."};
+ }
  const chosen=handmade||recipeStock(farm,recipe,input)<input.qty?rules.artisan.ingredient(farm,input.id,input.qty):null;
  if(!chosen&&recipeStock(farm,recipe,input)<input.qty)return fail("This ingredient is out of stock.");
  let material;
@@ -1239,7 +1299,7 @@ function canBake(farm,id,automated=false){
  if(!Object.hasOwn(RECIPES,id))return false;
  const state=farm.bakery,spec=RECIPES[id],tier=BAKERY_TIERS[state.level];
  return !!tier&&state.licenses[id]===true&&freeOvens(farm).length>0&&
-  hasProductSpace(farm,id)&&recipeHasInputs(farm,id)&&(automated?farm.coins>=spec.bakeFee:enoughCoins(farm,spec.bakeFee));
+  hasProductSpace(farm,id)&&recipeHasInputs(farm,id,!automated)&&(automated?farm.coins>=spec.bakeFee:enoughCoins(farm,spec.bakeFee));
 }
 function bakeDuration(farm,id,slot=freeOvens(farm)[0]??0,worker=""){
  const spec=RECIPES[id],tier=BAKERY_TIERS[farm.bakery.level];
@@ -1255,13 +1315,17 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  const free=freeOvens(farm),slot=requestedSlot??free[0];
  if(!free.includes(slot))return fail("Choose a working, empty oven.");
  if(!hasProductSpace(farm,id))return fail("Sell some baked goods to make room.");
- if(!prepared&&!recipeHasInputs(farm,id))return fail("Bring the listed farm crops to the market and fill the pantry first.");
+ if(!prepared&&!recipeHasInputs(farm,id,!worker))return fail("Bring the listed farm crops to the market and fill the pantry first.");
  if(worker?farm.coins<spec.bakeFee:!enoughCoins(farm,spec.bakeFee))return fail(`Save ${spec.bakeFee+rules.seedReserve(farm)} gold to start the batch.`);
  const inputs={};
  if(prepared){
   for(const [index,input] of recipeInputs(id).entries())production.merge(inputs,state.prep.lots?.[index]||{standard:input.qty});
   state.prep=null;
- }else for(const input of recipeInputs(id))production.merge(inputs,takeRecipeIngredient(farm,id,input,farm.bakery.trade.advance?.reserve&&farm.bakery.trade.advance.minimum==="premium").lot);
+  }else for(const input of recipeInputs(id)){
+  const best=farm.bakery.trade.advance?.reserve&&farm.bakery.trade.advance.minimum==="premium";
+  const material=compatibleButter(input)?takeButterPlan(farm,id,butterPlan(farm,id,input,false,!worker),best):takeRecipeIngredient(farm,id,input,best);
+  production.merge(inputs,material.lot);
+ }
  const grade=production.recipeGrade(farm,inputs,worker,id);
  rules.recordCoins(farm,-spec.bakeFee,"expenses",{category:"supplies",label:"Bake · "+spec.name,product:id});
  const job={id:state.nextJobId++,recipe:id,slot,ovenLevel:state.level,startedAt:state.clock,dueAt:state.clock+bakeDuration(farm,id,slot,worker)};
@@ -1908,7 +1972,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
- STAFF,trade,recipeStock,manualRecipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
+ STAFF,trade,recipeStock,manualRecipeStock,butterPlan,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,

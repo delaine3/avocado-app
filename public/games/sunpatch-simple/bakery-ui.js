@@ -42,7 +42,7 @@ function compactFacts(node,items){
 function ingredientChips(node,farm,formula,recipe){
  const groups=[[formula.crops||{},farmRules.CROPS,farm.market.stock],[formula.ingredients||{},bakery.INGREDIENTS,farm.bakery.pantry],[formula.reserve||{},farmRules.CROPS,farm.production.reserve]];
  const items=groups.flatMap(([required,defs,stock],index)=>Object.entries(required).map(([id,qty])=>({
-  id,from:["market","pantry","reserve"][index],name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:recipe?bakery.recipeStock(farm,recipe,{id,from:["market","pantry","reserve"][index]}):stock[id]||0
+  id,from:["market","pantry","reserve"][index],name:(defs[id]||bakery.INGREDIENTS[id]).name,qty,onHand:recipe?(id==="butter"?bakery.manualRecipeStock(farm,recipe,{id,qty,from:["market","pantry","reserve"][index]}):bakery.recipeStock(farm,recipe,{id,from:["market","pantry","reserve"][index]})):stock[id]||0
  })));
  const key=JSON.stringify(items);
  if(node.dataset.chips===key)return;
@@ -411,7 +411,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    entry.bakeButton.disabled=!bakery.canBake(farm,id);
    entry.summary.setAttribute("aria-label","Available / required ingredients");
    explain(entry.bakeButton,farm,recipe.bakeFee,[...bakery.recipeInputs(id).flatMap(input=>{
-    const lack=input.qty-bakery.recipeStock(farm,id,input);
+    const lack=input.qty-(input.id==="butter"?bakery.manualRecipeStock(farm,id,input):bakery.recipeStock(farm,id,input));
     return lack>0?[`Need ${lack} more ${farmRules.CROPS[input.id]?.name||bakery.INGREDIENTS[input.id]?.name||input.id}`]:[];
    }),
     ...(!bakery.freeOvens(farm).length?["No usable oven free"]:[]),
