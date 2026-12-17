@@ -694,10 +694,10 @@ function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bak
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
-function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false){
+function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false){
  const quote=factoryQuote(farm,product,manual?"":worker);
  if(!quote)return fail("Choose an ingredient to make.");
- const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,grainTable&&quote.facility==="mill"&&manual&&!worker);
+ const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,(grainTable&&quote.facility==="mill"||creameryTable&&quote.facility==="creamery")&&manual&&!worker);
  if(block)return fail(block.reason);
  const {building}=factoryInfo(farm,quote.facility);
  const inputs={};
@@ -776,7 +776,6 @@ function creameryClaimQuote(farm,product,destination="split",handmade=true){
  const round=farm.bakery.creameryRound;
  if(!creameryDrop.choices(round).some(p=>p.id===product))return {ok:false,reason:"Merge to discover this product first."};
  const site=farm.bakery.factories.creamery;
- if(site.jobs.length)return {ok:false,reason:"Existing Creamery batches must finish and be collected first."};
  const q=factoryQuote(farm,product,"");
  // Validate the same factory conditions and costs without mutating discovery state.
  const {tier}=factoryInfo(farm,"creamery");
@@ -792,14 +791,14 @@ function creameryClaim(farm,product,destination="split",handmade=true){
  const round=farm.bakery.creameryRound,previous=farm.bakery.creameryDiscoveries.slice();
  const discoveries=creameryDrop.choices(round).map(p=>p.id);
  farm.bakery.creameryDiscoveries=[...new Set([...previous,...discoveries])];
- const started=startProcess(farm,product,undefined,true,undefined,destination,handmade);
+ const started=startProcess(farm,product,undefined,true,undefined,destination,handmade,false,true);
  if(!started.ok){farm.bakery.creameryDiscoveries=previous;return started;}
  // The puzzle is the production work. Use the existing paid, graded factory job and collection path.
  started.job.handcrafted=true;
  started.job.ready=true;started.job.dueAt=farm.bakery.clock;started.job.startedAt=Math.max(0,farm.bakery.clock-1);
  farm.bakery.creameryRound=null;
  rules.operations.use(farm,"creamery",2,farm.bakery.factories.creamery.tier>=3?.75:1);
- const result=collectProcess(farm,"creamery");
+ const result=collectProcess(farm,"creamery",started.job.id);
  const newly=discoveries.filter(id=>!previous.includes(id)&&!dairyCatalog.unlocked({bakery:{creameryDiscoveries:previous}},id));
  if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
  const a=result.artisan;
@@ -1065,19 +1064,20 @@ function heatFactory(farm){
  if(job.manual&&!job.operator)job.handcrafted=true;
  return {ok:true,message:"Heating the cane juice."};
 }
-function factoryCollectionBlockers(farm,id){
- const job=farm.bakery.factories[id]?.jobs[0];
+function factoryCollectionBlockers(farm,id,jobId){
+ const jobs=farm.bakery.factories[id]?.jobs;
+ const job=jobId===undefined?jobs?.[0]:jobs?.find(job=>job.id===jobId);
  if(!job)return ["No batch queued"];
  if(job.sand&&sand&&sand.engine(job.sand)?.status!=="won")return ["Finish the sand puzzle first"];
  if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
  const room=production.outputRooms(farm,job.product,"pantry",false),free=room.storage+room.market;
  return free<job.count?["Pantry and market need "+(job.count-free)+" more spaces"]: [];
 }
-function collectProcess(farm,id){
- const building=farm.bakery.factories[id],job=building?.jobs[0];
- const blockers=factoryCollectionBlockers(farm,id);
+function collectProcess(farm,id,jobId){
+ const building=farm.bakery.factories[id],index=jobId===undefined?0:building?.jobs.findIndex(job=>job.id===jobId),job=building?.jobs[index];
+ const blockers=factoryCollectionBlockers(farm,id,jobId);
  if(blockers.length)return fail(blockers.join(" · "));
- building.jobs.shift();
+ building.jobs.splice(index,1);
  const grade=job.grade||"standard";
  const room=production.outputRooms(farm,job.product,"pantry",false);
  const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,job.count,grade,"pantry",
@@ -1193,12 +1193,17 @@ function takeRecipeIngredient(farm,recipe,{from,id,qty},best){
  return {lot,portion};
 }
 const recipeStock=(farm,recipe,input)=>trade.ingredientAvailable(farm,recipe,input.from,input.id);
+// Manual baking can use an exact handcrafted ingredient when regular stock runs short.
+// Keep automated production on ordinary stock and keep the lot identity for cancellation.
+const manualRecipeStock=(farm,recipe,input,preferHandmade=false)=>{
+ const regular=recipeStock(farm,recipe,input),lot=rules.artisan.ingredient(farm,input.id,input.qty);
+ return lot&&(preferHandmade||regular<input.qty)?lot.count:regular;
+};
 const recipeHasInputs=(farm,recipe)=>recipeInputs(recipe).every(input=>recipeStock(farm,recipe,input)>=input.qty);
 function prepareIngredient(farm,recipe,index,best=false,handmade=false){
  const input=recipeInputs(recipe)[index],prep=farm.bakery.prep;
  if(!input||!farm.bakery.licenses[recipe]||prep&&(prep.recipe!==recipe||prep.added.includes(index)))return fail("Choose an ingredient for this batch.");
- const chosen=handmade?rules.artisan.ingredient(farm,input.id,input.qty):null;
- if(handmade&&!chosen)return fail("No single handcrafted lot has enough of this ingredient.");
+ const chosen=handmade||recipeStock(farm,recipe,input)<input.qty?rules.artisan.ingredient(farm,input.id,input.qty):null;
  if(!chosen&&recipeStock(farm,recipe,input)<input.qty)return fail("This ingredient is out of stock.");
  let material;
  if(chosen){
@@ -1904,7 +1909,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
- STAFF,trade,recipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
+ STAFF,trade,recipeStock,manualRecipeStock,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
