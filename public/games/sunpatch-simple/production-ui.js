@@ -249,10 +249,10 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   grainView=null;grainPuzzle=null;grainPrevious="";grainPick=null;
  }
  function renderGrainQueue(farm,visible){
-  grainQueue.hidden=!visible;
-  if(!visible)return;
   const jobs=farm.bakery.factories.mill.jobs,job=jobs[0];
-  const content='<h3>Grain Mill production</h3><small>Jewel Coloring is the manual production game. Hired millers continue their regular work.</small>'+
+  grainQueue.hidden=!visible||!job;
+  if(grainQueue.hidden)return;
+  const content='<h3>Employee batches</h3>'+
    (job?'<strong>'+bakery.INGREDIENTS[job.product].name+' ×'+job.count+'</strong><small>'+(job.ready?"Ready to collect":"Batch already in progress")+' · '+jobs.length+' batch'+(jobs.length===1?"":"es")+' in queue</small>'+
     guarded(farm,"grain-collect-existing","Collect finished batch",bakery.factoryCollectionBlockers(farm,"mill")):
     '<small>No queued batches awaiting collection.</small>');
@@ -386,7 +386,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   const farm=getFarm();
   if(mode==="mill"&&view==="batch")view="work";
   const dairyWorkshop=mode==="creamery",confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
-  renderGrainQueue(farm,grain&&(view==="stock"||!farm.bakery.grainPuzzle));
+  renderGrainQueue(farm,grain&&view==="stock");
   grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);else if(grainView)hideGrain();
   dialog.querySelector("[data-production=batch-view]").hidden=!confection&&!sweet;
   dialog.querySelector("[data-production=work-view]").textContent=confection?"Merge table":sweet?"Sand puzzle":grain?"Jewel coloring":dairyWorkshop?"Creamery Drop":"Work station";
