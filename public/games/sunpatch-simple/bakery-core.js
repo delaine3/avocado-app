@@ -1888,7 +1888,7 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
 // Walk-ins purchase available goods at retail, not wholesale, when no queued order is ready.
 function bakeryWalkIn(farm,staff){
  const state=farm.bakery;
- if(!openForTrade(farm)||farm.business.suspended.bakery)return null;
+ if(!trade.accepting(farm)||farm.business.suspended.bakery)return null;
  const held={};
  for(const order of state.orders)if(order.dueAt>state.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
  const ids=[...new Set([...Object.keys(state.products),...rules.artisan.lots(farm,"baked").map(l=>l.id)])].filter(id=>Object.hasOwn(RECIPES,id));
@@ -1966,8 +1966,6 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
   staffBakerySale(farm,id,readyOrder,now,events);
   return;
  }
- const walkIn=bakeryWalkIn(farm,staffName(farm,id));
- if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
  const oven=state.jobs.find(job=>bakeStage(state,job).readyToTend);
  if(oven){
   const tended=tendBake(farm,oven.id);
@@ -1975,6 +1973,8 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
   events.push({type:"staff-tended",staff:id,recipe:oven.recipe});
   return;
  }
+ const walkIn=bakeryWalkIn(farm,staffName(farm,id));
+ if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
  const candidates=assignedProducts(worker).filter(recipe=>state.licenses[recipe]&&canBake(farm,recipe,true));
  const commitment=state.trade.advance;
  const deficit=recipe=>state.orders.reduce((sum,order)=>sum+(order.items[recipe]||0),0)+
