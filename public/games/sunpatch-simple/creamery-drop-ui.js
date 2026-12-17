@@ -120,7 +120,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   const rows=[["Product",p?.name||result.product],["Produced",String(d.count??result.count??0)],["Processing cost",String(result.spent||0)+" gold"],["Pantry",String(d.pantry||0)],["Market",String(d.market||0)],["Awaiting collection",String(d.queued||0)],["Sold now","0"],["Gold earned now","0"],["Market sale value",(d.marketValue||0).toLocaleString()+" gold"],["New recipes",result.discoveries?.map(id=>C.products[id].name).join(", ")||"None"]];
   if(d.grade)rows.splice(2,0,["Grade",d.grade+" · "+(d.designation==="master"?"Master’s Edition":"Estate Signature")]);
   for(const [label,value] of rows){const row=document.createElement("div"),a=document.createElement("span"),b=document.createElement("strong");a.textContent=label;b.textContent=value;row.append(a,b);box.append(row);}
-  const note=document.createElement("small");note.textContent="Market stock is not cash. Sell via Market → Stock → Handcrafted stock. Pantry stock can be used only by recipes requesting that exact product.";box.append(note);
+  const note=document.createElement("small");note.textContent="Market stock is not cash. Sell via Market → Stock → Handcrafted stock. Butter and cream can be used in recipes requesting their exact product, including handcrafted batches.";box.append(note);
  }
  $("[data-claim]").onclick=()=>{if(!round())return;const result=B.creameryClaim(getFarm(),pick.value,route.value,handmade.checked);$("[data-notice]").textContent=result.message;if(result.ok){onChange(result);showReceipt(result);}};
  dialog.addEventListener("cancel",e=>{if(open){e.preventDefault();if(round()&&!paused)showMenu("pause");else{hide();onExit();}}});
