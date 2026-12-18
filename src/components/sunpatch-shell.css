@@ -8,6 +8,10 @@
  inset:var(--farm-view-top,0) auto auto var(--farm-view-left,0);
  inline-size:var(--farm-view-width,100vw);
  block-size:var(--farm-view-height,100dvh);
+ overflow:hidden;
+}
+body:has(.sunpatch-shell[data-immersive=true]) > footer {
+ display:none;
 }
 .sunpatch-shell-bar {
  display:flex;
@@ -29,7 +33,7 @@
 }
 .sunpatch-sync-indicator:has([role=alert]) {color:#7d311e;text-decoration:underline;}
 .sunpatch-play-area {position:relative;display:flex;flex:1 1 0;min-block-size:0;padding-bottom:env(safe-area-inset-bottom);}
-.sunpatch-game-frame {flex:1 1 auto;min-block-size:0;}
+.sunpatch-game-frame {flex:1 1 auto;min-block-size:0;min-inline-size:0;block-size:100%;}
 .sunpatch-launch-status,.sunpatch-settings {
  position:absolute;
  z-index:2;

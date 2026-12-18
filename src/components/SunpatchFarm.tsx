@@ -178,10 +178,13 @@ export default function SunpatchFarm({ accountId, realPlantCount }: Props) {
     const viewport = window.visualViewport;
     if (!element || !viewport) return;
     const resize = () => {
-      element.style.setProperty("--farm-view-height", viewport.height + "px");
-      element.style.setProperty("--farm-view-width", viewport.width + "px");
-      element.style.setProperty("--farm-view-top", viewport.offsetTop + "px");
-      element.style.setProperty("--farm-view-left", viewport.offsetLeft + "px");
+      // Safari may report the previous orientation's visual viewport during rotation.
+      // Use dynamic CSS sizing at normal zoom and follow the visible area when zoomed.
+      const zoomed = viewport.scale > 1.01;
+      element.style.setProperty("--farm-view-height", zoomed ? viewport.height + "px" : "100dvh");
+      element.style.setProperty("--farm-view-width", zoomed ? viewport.width + "px" : "100%");
+      element.style.setProperty("--farm-view-top", zoomed ? viewport.offsetTop + "px" : "0px");
+      element.style.setProperty("--farm-view-left", zoomed ? viewport.offsetLeft + "px" : "0px");
       if (element.dataset.immersive !== "true") {
         const top = Math.max(0, element.getBoundingClientRect().top - viewport.offsetTop);
         element.style.setProperty("--farm-embedded-height", Math.max(0, viewport.height - top) + "px");
