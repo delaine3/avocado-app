@@ -809,6 +809,36 @@ function creameryStartRound(farm,collection,mode="endless",seed=Date.now()){
  farm.bakery.creameryRound=creameryDrop.create(collection,mode,seed);
  return {ok:true,message:"Creamery Drop started."};
 }
+// Only fresh physics events credit stock. Saved boards never replay prior merges.
+function stepCreamery(farm,seconds,destination="pantry"){
+ const bakery=farm.bakery,round=bakery.creameryRound;
+ if(!round||!bakery.factories.creamery.tier||farm.business.suspended.creamery||rules.operations.condition(farm,"creamery").broken)return [];
+ const products=dairyCatalog.collections[round.collection].products;
+ creameryDrop.step(round,seconds);
+ const events=round.events.splice(0);
+ for(const event of events){
+  const id=products[event.tier].id;
+  const fresh=!dairyCatalog.unlocked(farm,id);
+  if(fresh)bakery.creameryDiscoveries.push(id);
+  event.bonus=fresh?event.tier:0;
+  event.units=2+event.bonus;
+  event.product=id;
+  for(const [product,count] of [[products[0].id,1],[id,1+event.bonus]]){
+   const plan=production.distributionQuote(farm,product,count,production.retailRoute(product,destination==="split"?"split":"pantry"));
+   if(plan.next)farm.production.splitNext[product]=true;
+   else delete farm.production.splitNext[product];
+   const held=count-plan.storage-plan.market;
+   for(const [location,n] of [["pantry",plan.storage],["market",plan.market],["holding",held]]){
+    rules.artisan.put(farm,location,product,"signature","standard",n);
+   }
+   round.held+=held;
+  }
+  round.produced+=event.units;
+  const row=farm.artisan.professions.creamery??=rules.artisan.entry(farm,"creamery");
+  row.products+=event.units;
+ }
+ return events;
+}
 function creameryClaimQuote(farm,product,destination="split",handmade=true,batches=1){
  destination=production.retailRoute(product,destination);
  const round=farm.bakery.creameryRound;
@@ -2157,7 +2187,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
+const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,butterPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,

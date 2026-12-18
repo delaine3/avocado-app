@@ -7,7 +7,7 @@ const validCollection=id=>Object.hasOwn(C.collections,id);
 function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
 function create(collection,mode="endless",seed=1234567){
  if(!validCollection(collection))return null;
- const s={collection,mode:mode==="orders"?"orders":"endless",seed:seed>>>0,bodies:[],next:0,serial:1,drops:0,score:0,merges:0,best:0,discovered:[],status:"playing",cooldown:0,overflow:0,events:[],goal:mode==="orders"?3:0,limit:40};
+ const s={collection,mode:mode==="orders"?"orders":"endless",seed:seed>>>0,bodies:[],next:0,serial:1,drops:0,score:0,merges:0,produced:0,held:0,best:0,discovered:[],status:"playing",cooldown:0,overflow:0,events:[],goal:mode==="orders"?3:0,limit:40};
  s.next=Math.floor(random(s)*3);return s;
 }
 function drop(s,x){
@@ -28,7 +28,7 @@ function step(s,seconds){
  while(remaining>1e-7&&s.status==="playing"){
   const dt=Math.min(DT,remaining);remaining-=dt;s.cooldown=Math.max(0,s.cooldown-dt);
   for(const b of s.bodies){
-   const r=R[b.tier];b.vy+=850*dt;b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
+   const r=R[b.tier];b.vy+=1120*dt;b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
    if(b.x<r||b.x>W-r){b.x=clamp(b.x,r,W-r);b.vx*=-cfg.bounce;b.spin=b.vy*.009;}
    if(b.y>H-r){b.y=H-r;b.vy=Math.abs(b.vy)<25?0:-Math.abs(b.vy)*cfg.bounce;b.vx*=cfg.friction;b.spin=b.vx/r;}
   }
@@ -60,6 +60,7 @@ function normalize(raw){
  if(!raw||!validCollection(raw.collection)||!["playing","overflow","won","ended"].includes(raw.status)||!Array.isArray(raw.bodies)||raw.bodies.length>100)return null;
  const s=create(raw.collection,raw.mode,raw.seed),int=(v,a,b,f)=>Number.isSafeInteger(v)&&v>=a&&v<=b?v:f,num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
  s.seed=int(raw.seed,0,4294967295,s.seed);s.status=raw.status;s.next=int(raw.next,0,2,0);s.drops=int(raw.drops,0,1e6,0);s.score=int(raw.score,0,1e9,0);s.merges=int(raw.merges,0,s.drops,0);s.best=int(raw.best,0,8,0);
+ s.produced=int(raw.produced,0,s.merges*10,0);s.held=int(raw.held,0,s.produced,0);
  const seen=new Set();s.bodies=raw.bodies.flatMap(b=>{
   const id=int(b?.id,1,1e8,0),tier=int(b?.tier,0,8,-1);if(!id||tier<0||seen.has(id))return [];seen.add(id);
   return [{id,tier,x:num(b.x,R[tier],W-R[tier]),y:num(b.y,0,H-R[tier]),vx:num(b.vx,-1500,1500),vy:num(b.vy,-1500,1500),a:num(b.a,-1e6,1e6),spin:num(b.spin,-100,100)}];
