@@ -26,6 +26,7 @@
   ...Object.keys(window.SunpatchJuicery.FRUIT),...Object.keys(window.SunpatchJuicery.PRODUCTS),
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","chocolate","milk","butter","eggs","cream","gold",
+  ...Object.keys(window.SunpatchCreameryCatalog?.products||{}),
   "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake",
   "greekYoghurtCake","cheddarScones","mascarponeBerryTart","culturedButterShortbread"
  ]);
@@ -37,6 +38,7 @@
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
  const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
+ const creameryTile=id=>{const p=window.SunpatchCreameryCatalog?.products?.[id];if(!p)return null;const group=Object.entries(window.SunpatchCreameryCatalog.collections).find(([,g])=>g.products.some(item=>item.id===id));if(!group)return null;return {sheet:path+"creamery/"+group[0]+".webp",index:group[1].products.findIndex(item=>item.id===id)};};
  function resourcePath(id){
   const dessert=["cornCustard","pineappleTart"].indexOf(id);
   if(dessert>=0&&window.SunpatchDessertAtlas)return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="${dessert*72} 0 72 72"><image href="${window.SunpatchDessertAtlas}" width="144" height="72"/></svg>`);
@@ -45,8 +47,14 @@
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
+  const dairy=creameryTile(id);
+  if(dairy){
+   const position=dairy.index%3+" "+Math.floor(dairy.index/3);
+   image.src=dairy.sheet;image.style.width=size+"px";image.style.height=size+"px";image.style.objectFit="none";
+   image.style.setProperty("--creamery-tile",position);image.classList.add("creamery-estate-icon");
+  }
   const pastry=bakeryArt.pastry(id);
-  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
+  if(dairy){}else if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
