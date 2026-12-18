@@ -255,7 +255,7 @@ test("three distinct Crescent Moon openings can finish with all 32,560 grains co
 
 test("all library boards conserve grains under their restricted queues", () => {
   const routes = require("./sunpatch-sand-solutions.json");
-  assert.equal(session.catalog.length,8);
+  assert.deepEqual(session.catalog.map(art => art.id).sort(), Object.keys(routes).sort());
   for(const [index,art] of session.catalog.entries()){
     const options=routes[art.id];
     if(index<2)assert.ok(options.length>=2&&options[0][0]!==options[1][0]);
