@@ -3,7 +3,12 @@
 "use strict";
 const path="/games/sunpatch-simple/sprites/bakery-approved/";
 const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
- cornCustard:"kiwi-cheesecake",pineappleTart:"brownies"};
+ cornCustard:"kiwi-cheesecake",pineappleTart:"brownies",
+ greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
+ mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread"};
+const spriteFallbacks={greekYoghurtCake:"shortcake",cheddarScones:"shortcake",
+ mascarponeBerryTart:"pie",culturedButterShortbread:"shortcake"};
+const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
  celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla"};
 const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","young-braids","young-linen"]
@@ -29,7 +34,7 @@ function use(image,source,fallback){
  image.src=source;
  return image;
 }
-const api={path,pastry,bowl,frames,shade,customers,rack,preload,use};
+const api={path,pastry,fallback,bowl,frames,shade,customers,rack,preload,use};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakeryArt=api;
 })(typeof window==="undefined"?globalThis:window);
