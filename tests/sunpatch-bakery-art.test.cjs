@@ -32,3 +32,15 @@ test("all 40 approved bakery sprites are referenced by the live artwork catalog"
   assert.ok(Object.hasOwn(RECIPES,id));
  }
 });
+
+test("bakery dairy ingredients are backed by Creamery Drop painted tiles",()=>{
+ const catalog=require("../public/games/sunpatch-simple/creamery-catalog");
+ const expected={culturedButter:["traditional",3],mascarpone:["traditional",7],cheddar:["cheese",7],greekYoghurt:["cultured",4]};
+ for(const [id,[collection,index]] of Object.entries(expected)){
+  assert.equal(catalog.collections[collection].products[index].id,id);
+  assert.ok(fs.existsSync(path.join(__dirname,"../public/games/sunpatch-simple/sprites/creamery",collection+".webp")));
+ }
+ const scene=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/estate-scene.js"),"utf8");
+ assert.match(scene,/creameryTiles\.has\(id\)/);
+ assert.match(scene,/creameryIcon\(id\)/);
+});
