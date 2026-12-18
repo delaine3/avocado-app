@@ -38,7 +38,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
    <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
    ${!job&&rules.artisan.total(farm,"market","sugarcane")?btn("handmade",handmade?"Handcrafted cane allowed":"Allow handcrafted cane"):""}
-   ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options")+(job.sand?btn("recover","Recover paid batch"):""):btn("recover","Resume paid batch")}${btn("batch","Normal production details")}`:btn("start","Play a batch",Boolean(reason))}
+   ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options")+(job.sand?btn("recover","Recover paid batch"):""):btn("recover","Resume paid batch")}`:btn("start","Play a batch",Boolean(reason))}
    ${!job&&reason?`<p role="status">${blocker}</p>${resolution}`:""}
    ${message?`<p role="status">${message}</p>`:""}</div></section>`;
  }
@@ -71,7 +71,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    <div class="sugar-completion-actions">${pending&&(paused||broken||job?.ready)?btn(paused?"manage":broken?"service":"stock",
     paused?"Open Sugarworks management":broken?"Service Sugarworks":"Free up storage"):""}
    ${pending&&job.ready&&!blockers.length?btn("collect","Collect sugar"):""}
-   ${btn("next","Next level",pending)}${btn("return","Return to Sugarworks")}</div>`;
+   ${btn("next","Next level",pending)}${btn("leave","Leave Sugarworks")}</div>`;
  }
  function render(){
   if(!visible)return;
@@ -103,8 +103,7 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
     onComplete:render,
    });
    controller.actions.append(toggle);
-   controller.result.hidden=false;
-   controller.result.innerHTML=btn("normal","Use normal batch");
+   // No alternate manual production line: the paid batch stays at the sand table.
   }
   controller.show();
  }
@@ -118,12 +117,13 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   const farm=getFarm(),verb=button.dataset.sand,progress=farm.bakery.sandProgress;
   if(verb==="handmade"){handmade=!handmade;render();return;}
   if(verb==="immersive"){setImmersive(!immersive);return;}
-  if(verb==="next"||verb==="return"){
-   delete progress.receipt;onProgress();last="";message="";
-   if(verb==="return")onResolve("batch");else render();
+  if(verb==="next"){
+   if(!progress.receipt)return;
+   delete progress.receipt;onProgress();last="";message="";render();
    return;
   }
-  if(["batch","stock","service","manage","finance"].includes(verb)){onResolve(verb);return;}
+  if(["leave","stock","service","manage","finance"].includes(verb)){onResolve(verb);return;}
+  if(verb==="normal"||verb==="batch"||verb==="return")return;
   if(verb==="requirement"){
    const requirement=bakery.processingBlock(farm,"sugar",progress.destination,false,handmade)?.requirement;
    if(requirement)onRequirement(requirement);
@@ -134,7 +134,6 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   message=result.ok?"":result.message||"";
   if(result.ok)onChange(result);
   render();
-  if(verb==="normal"&&result.ok)onResolve("batch");
  });
  return {
   show(){visible=true;host.hidden=false;immersive=Boolean(getFarm().bakery.sandProgress.immersive);updateImmersive();render();},

@@ -6,7 +6,7 @@ const source=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simpl
 test("the grain mill only exposes jewel coloring and stock views, even when opened from an old batch link",()=>{
  assert.match(source,/view=id==="mill"\?\(pane==="stock"\?"stock":"work"\)/);
  assert.match(source,/if\(mode==="mill"&&view==="batch"\)view="work"/);
- assert.match(source,/querySelector\("\[data-production=batch-view\]"\)\.hidden=!confection&&!sweet;/);
+ assert.match(source,/querySelector\("\[data-production=batch-view\]"\)\.hidden=!confection;/);
  assert.match(source,/if\(mode==="mill"&&\(\["stage","run"\]\.includes\(verb\)\|\|verb\.startsWith\("input:"\)\)\)return;/);
  assert.match(source,/if\(mode==="mill"\)return "";/);
  assert.match(source,/bakery\.startGrainPuzzle\(farm,product,destination,handmade/);
