@@ -10,7 +10,7 @@ const spriteFallbacks={greekYoghurtCake:"shortcake",cheddarScones:"shortcake",
  mascarponeBerryTart:"pie",culturedButterShortbread:"shortcake"};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
- celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla"};
+ celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla",mascarponeBerryTart:"berry"};
 const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","young-braids","young-linen"]
  .map(name=>path+"customers/"+name+".webp");
 const rack=path+"equipment/cooling-rack.webp";
