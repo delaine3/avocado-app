@@ -296,6 +296,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    html+='<div class="grain-gallery">'+bakery.FAIRY_GALLERY.map((item,i)=>{
     const complete=done.includes(i),available=bakery.grainUnlocked(farm,i);
     let thumb=grainThumbs.get(i);
+    if(complete&&item.image)thumb='<img src="'+item.image+'" alt="" style="display:block;width:100%;aspect-ratio:1;object-fit:contain">';
     if(complete&&!thumb){thumb='<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+window.SunpatchGrainBoard.colorsFor(item.palette).map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>';grainThumbs.set(i,thumb);}
     if(!complete)thumb='<span class="grain-mystery">'+(available?'?':'🔒')+'</span>';
     return '<button type="button" data-production="grain-art:'+i+'" aria-pressed="'+(art===i)+'" '+(available?'':'disabled')+'>'+thumb+'<span>'+(complete?item.name:'Artwork '+(i+1))+'</span><small>'+(complete?'Completed':available?'Ready':'Locked')+'</small></button>';
@@ -336,10 +337,14 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   if(!grainView||grainView.busy()||grainStat.matched!==grainStat.total||grainHost.querySelector(".grain-celebration"))return;
   const puzzle=grainPuzzle,palette=bakery.grainPalette(puzzle);
   const title=puzzle.size===48?bakery.FAIRY_GALLERY[puzzle.art].name:puzzle.size===24?bakery.GRAIN_GALLERY[puzzle.art].name:"Mosaic";
+  const painting=puzzle.size===48&&bakery.FAIRY_GALLERY[puzzle.art].image;
+  const unlock=puzzle.size>=24&&puzzle.art===(getFarm().bakery.grainGallery||[]).length&&puzzle.art+1<bakery.FAIRY_GALLERY.length;
   grainHost.insertAdjacentHTML("beforeend",`<div class="grain-celebration" role="dialog" aria-label="Artwork complete">
    <div class="grain-fireworks" aria-hidden="true">${Array.from({length:48},(_,i)=>'<i style="--angle:'+(i%16*22.5)+'deg;--burst:'+Math.floor(i/16)+';--spark:'+palette[i%palette.length]+'"></i>').join("")}</div>
-   <div class="grain-complete"><strong>Congratulations!</strong><span>${title} is complete.</span>
-    <span>Super batch: ${puzzle.count*3} Master’s Edition units</span>${action("grain-finish","Collect super batch & unlock next artwork")}</div></div>`);
+   <div class="grain-complete" style="max-height:95dvh;overflow:auto">
+    ${painting?`<img src="${painting}" alt="${title}" style="width:min(65vw,42dvh,410px);max-width:100%;margin:auto;display:block">`:""}
+    <strong>Congratulations!</strong><span>${title} is complete.</span>
+    <span>Super batch: ${puzzle.count*3} Master’s Edition units</span>${action("grain-finish",unlock?"Collect super batch & unlock next artwork":"Collect super batch")}</div></div>`);
   grainHost.querySelector("[data-production=grain-finish]").focus({preventScroll:true});
  }
  function handleGrain(verb){
