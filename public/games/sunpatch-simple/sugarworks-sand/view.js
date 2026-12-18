@@ -69,7 +69,7 @@ function mount(host, puzzle, {
     const rgb = parseInt((palette[color]?.[1] || "#211b30").slice(1), 16);
     for (let shade = 0; shade < 8; shade++) {
       const offset = (color * 8 + shade) * 4;
-      const light = color ? (shade - 3) * 3 : 0;
+      const light = color ? (shade === 7 ? 42 : (shade - 3) * 5) : 0;
       bytes[offset] = clamp((rgb >> 16) + light);
       bytes[offset + 1] = clamp(((rgb >> 8) & 255) + light);
       bytes[offset + 2] = clamp((rgb & 255) + light);
@@ -279,7 +279,7 @@ function mount(host, puzzle, {
       for (let i = offset; i < offset + flightCount[slot]; i++) {
         const id = flightTo[i];
         const x = Math.round(flightX[i] * (1 - fraction) + targets[id] * fraction);
-        pixels[y * width + x] = colors[puzzle.containers[id].color * 8 + 6];
+        pixels[y * width + x] = colors[puzzle.containers[id].color * 8 + ((i + tick) % 5 ? 6 : 7)];
       }
     }
     paint(top, rows);

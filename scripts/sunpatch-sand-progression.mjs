@@ -15,6 +15,15 @@ const palettes = [
   ["butterfly", "Butterfly", ["orange", "blue", "purple", "cream", "green"], 4],
   ["lavender-cottage", "Lavender Cottage", ["purple", "blue", "pink", "green", "cream"], 4],
   ["koi-pond", "Koi Pond", ["orange", "cream", "cyan", "green", "purple"], 4],
+  ["sunset-pearl","Sunset Pearl",["rose","pink","cyan","cream","orange"],4],
+  ["autumn-slumber","Autumn Slumber",["charcoal","rose","orange","yellow","cream"],4],
+  ["above-the-clouds","Above the Clouds",["purple","pink","orange","yellow","cream"],4],
+  ["swan-lake","Swan Lake",["blue","green","rose","cream","purple"],4],
+  ["mushroom-cottage","Mushroom Cottage",["green","charcoal","rose","orange","yellow"],4],
+  ["royal-peacock","Royal Peacock",["blue","cyan","green","yellow","charcoal"],4],
+  ["cherry-blossom-lantern","Cherry Blossom Lantern",["purple","charcoal","pink","yellow","orange"],4],
+  ["celestial-whale","Celestial Whale",["blue","cyan","purple","cream","charcoal"],4],
+  ["golden-phoenix","Golden Phoenix",["purple","blue","rose","orange","yellow"],4],
 ];
 const approved = new Map(legacy.COLORS);
 const levels = [], proofs = {};
