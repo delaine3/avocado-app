@@ -891,19 +891,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
        }).join("")}</tr>`).join("")}</tbody>`).join("")}
    </table>${groups.size?"":"<p>No shifts match these filters.</p>"}`;
  }
- function residentProjects(farm){
+ function residentProjects(farm,historyVisible=true,blockedOnly=false){
   const history=farm.operations.workforce.life.history;
   const names=new Map(ops.roster(farm).map(row=>[ops.person(farm,row.key).identity,row.spec.name]));
-  const cards=ops.estateRequests(farm).map(entry=>card(personHeading(entry.row.spec.name,entry.identity,entry.row.role,entry.row.workplace)+
+  const cards=ops.estateRequests(farm).filter(entry=>blockedOnly?!ops.estateApprovalReady(farm,entry):historyVisible||ops.estateApprovalReady(farm,entry)).map(entry=>card(personHeading(entry.row.spec.name,entry.identity,entry.row.role,entry.row.workplace)+
    `<small>${safe(entry.name)}</small>`,`<p>${safe(entry.detail)}</p><small>${safe(entry.profile.ambition)} · Open until Day ${entry.ends}</small>`,
    priced(farm,"estate-request",entry.code+"|approve",entry.kind==="retirement"?"Agree to retirement":"Approve "+(entry.fee?coin(entry.fee):""),entry.fee)+
    button("estate-request",entry.code+"|defer","Defer")+button("estate-request",entry.code+"|decline","Decline"),entry.code,"person-card")).join("");
-  return cards+(history.length?lazyDetails("resident-decisions","Resident decision history",()=>history.slice(0,16).map(entry=>
+  return cards+(historyVisible&&history.length?lazyDetails("resident-decisions","Resident decision history",()=>history.slice(0,16).map(entry=>
    `<small>Day ${entry.day} · ${safe(names.get(entry.identity)||"Former employee")} · ${safe(entry.kind)} · ${safe(entry.decision)}</small>`).join("")):"");
  }
- function housingRequests(farm){
+ function housingRequests(farm,actionableOnly=false,blockedOnly=false){
   const title={local:"Move closer to work",privacy:"Private home request",move:"Move to a different home",share:"Shared home request",split:"Separate homes request"};
-  return lane.communityRequests(farm).map(request=>{
+  return lane.communityRequests(farm).filter(request=>(!actionableOnly&&!blockedOnly)||Boolean(!request.serviceBlocks.length&&!request.capacity.length&&(request.kind==="split"?request.divided?.options.length:request.options.length))!==blockedOnly).map(request=>{
    const {entry,second,shared,divided,options}=request,h=shared?.household||entry.household;
    const name=member=>safe(member.row.spec.name);
    const current=member=>member.household.home==="commute"?"Commutes":member.household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,member.household.home)?.name;
@@ -1086,7 +1086,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       <small>${worker.skills?.map(bakery.qualificationName).join(" · ")||"Core duties"}</small>${trainingProgress(farm,row.key,Number(index))}${trainingControls(farm,row.key,Number(index))}
       ${button("cover-dismiss",row.key+"|"+index,"Release cover")}`)}`,"","shift:"+row.key+":"+index,"person-card");
    }).join("");
-  const inbox=!showRequests?"":ops.requests(farm).filter(request=>matches(request.key)).map(request=>{
+  const requestCards=blockedOnly=>!showRequests?"":ops.requests(farm).filter(request=>matches(request.key)).filter(request=>view!=="requests"||ops.approvalReady(farm,request)!==blockedOnly).map(request=>{
    const row=all.find(row=>row.key===request.key),record=ops.person(farm,row.key),training=farm.operations.staff[row.key];
    const suggestions=request.kind==="leave"?ops.coverSuggestions(farm,row.key):[];
    const agency=request.kind==="leave"?ops.agencyQuote(farm,row.key):null,later=request.kind==="leave"?ops.laterCoverage(farm,row.key):null;
@@ -1128,6 +1128,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      button("workforce-request","approve|"+request.code,"Approve"))+
     ["decline","defer"].map(action=>button("workforce-request",action+"|"+request.code,action[0].toUpperCase()+action.slice(1))).join(""),request.code);
   }).join("");
+  const inbox=requestCards(false);
   const urgent=new Set(showVacancies?ops.uncovered(farm).filter(entry=>entry.current).map(entry=>entry.key):[]);
   const blocked=new Set(!showVacancies?[]:ops.managerReports(farm,"",true).filter(report=>["staff","orders","inactivity"].includes(report.kind)).map(report=>report.workplace));
   const priority=row=>Number(urgent.has(row.key))+(urgent.has(row.key)&&blocked.has(ops.department(row.key))?1:0);
@@ -1142,7 +1143,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     button("cover-dismiss",row.key+"|"+index,"Release booking · no refund"),"booking:"+row.key+":"+index))).join("");
 
   const heading=`<h3 data-workforce-clock>${clock.text} · ${clock.name} shift</h3>`;
-  if(view==="requests")return (inbox+residentProjects(farm)+housingRequests(farm))||"<p>No pending approvals.</p>";
+  if(view==="requests")return ((inbox+residentProjects(farm,false)+housingRequests(farm,true))||"<p>No actionable approvals.</p>")+lazyDetails("blocked-approvals","Waiting for prerequisites",()=>requestCards(true)+residentProjects(farm,false,true)+housingRequests(farm,false,true)||"<p>No blocked requests.</p>");
   if(view==="recruitment"&&target==="reserve")return choices.filter(row=>row.key.startsWith("reserve:"))
    .slice(0,1).map(row=>card("Permanent relief recruitment",`<small>Salaried standby between assignments. Train for additional roles and cover staff absences.</small>`+interview(farm,row,true))).join("")||
    "<p>Relief recruitment needs Orchard manor and an open position.</p>";
@@ -1574,7 +1575,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const clock=ops.clock(farm),label=clock.text+" · "+clock.name+" shift";
    if(clockNode.textContent!==label)clockNode.textContent=label;
   }
-  if(!immediate&&(pressedPointers.size||now<interactionUntil||now-lastRefresh<2000))return;
+  if(pressedPointers.size||now<interactionUntil&&!immediate)return;
+  if(!immediate&&now-lastRefresh<(tab==="requests"?5000:2000))return;
   lastRefresh=now;
   contextualRead(farm,()=>renderContent(farm));
  }
@@ -1841,7 +1843,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(key&&details.open!==expandedDetails.get(key)){
    expandedDetails.set(key,details.open);
    if(expandedDetails.size>512)expandedDetails.delete(expandedDetails.keys().next().value);
-   if(dialog.contains(details))render(true);
+   if(dialog.contains(details)){if(!pressedPointers.size&&performance.now()>=interactionUntil)render(true);}
    else renderLocal(true);
   }
   if(details.open&&details.querySelector("[data-local-workforce]"))renderLocal(true);
@@ -1891,6 +1893,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const el=event.target.closest("[data-op]");
   if(!el||el.disabled)return;
   const {op,value}=el.dataset,farm=getFarm();
+  const approval=["workforce-request","leave-approve","transfer-request","estate-request","community"].includes(op);
+  if(approval)el.disabled=true;
   if(op==="close"){dialog.close();return;}
   if(op==="artisan"){const origin=[tab,target];dialog.close();onArtisan(value,...origin);return;}
   if(op==="academy-view"){academyView=value;render(true);return;}
@@ -2043,10 +2047,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   if(!result)return;
   decisionFeedback(result);
-  if(result.ok){
-   onChange(result);
-
+  if(approval){
+   previous="";render(true);
+   if(el.isConnected)el.disabled=false;
+   if(result.ok)onChange(result);
+   return;
   }
+  if(result.ok)onChange(result);
   render(true);
  });
  return {open,render,renderLocal,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};
