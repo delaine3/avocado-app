@@ -1202,11 +1202,28 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    if(academyView==="courses"){
     const options=academyOptions(farm),groups=new Map();
     for(const entry of options){const group=groups.get(entry.code)||[];group.push(entry);groups.set(entry.code,group);}
-    const groupList=[...groups].sort((a,b)=>a[1][0].option.name.localeCompare(b[1][0].option.name)||a[1][0].option.level-b[1][0].option.level);
-    const plan=academyPlan(farm,options);
-    return navBar+'<label>Course <select data-academy-course><option value="">Select course and level</option>'+groupList.map(([code,entries])=>{
-      const option=entries[0].option;return '<option value="'+safe(code)+'" '+(academyCourse===code?"selected":"")+'>'+safe(option.name+" L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible")+'</option>';
-     }).join("")+'</select></label>'+
+    const unlockCount=([,entries])=>{
+     const option=entries[0].option;
+     return option.level===0?ops.qualificationGuide(farm,option.kind,option.id).length:0;
+    };
+    const groupList=[...groups].sort((a,b)=>{
+     const aOption=a[1][0].option,bOption=b[1][0].option;
+     return aOption.level-bOption.level||unlockCount(b)-unlockCount(a)||
+      b[1].length-a[1].length||aOption.name.localeCompare(bOption.name);
+    });
+    const plan=academyPlan(farm,options),courseGroups=new Map();
+    for(const group of groupList){
+     const level=group[1][0].option.level,list=courseGroups.get(level)||[];
+     list.push(group);courseGroups.set(level,list);
+    }
+    const courseOptions=[...courseGroups].sort((a,b)=>a[0]-b[0]).map(([level,list])=>
+     '<optgroup label="'+safe(level===0?"Foundation · L0 → L1":"Progression · L"+level+" → L"+(level+1))+'">'+
+     list.map(([code,entries])=>{
+      const option=entries[0].option,unlocks=unlockCount([code,entries]);
+      return '<option value="'+safe(code)+'" '+(academyCourse===code?"selected":"")+'>'+
+       safe(option.name+" L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible"+(unlocks?" · unlocks "+unlocks+" pathways":""))+'</option>';
+     }).join("")+'</optgroup>').join("");
+    return navBar+'<label>Course <select data-academy-course><option value="">Select course and level</option>'+courseOptions+'</select></label>'+
      (plan.candidates.length?card("What this course qualifies staff for",
       qualificationGuideMarkup(farm,plan.candidates[0].option.kind,plan.candidates[0].option.id))+
       card("Bulk enrollment","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
