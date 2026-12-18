@@ -155,12 +155,13 @@
 .artisan-game-head small {font-size:.75em;color:#644225;}
 .artisan-game-head .estate-icon {width:clamp(20px,4.8vw,37px);height:auto;}
 .artisan-glasses {
- position:absolute;inset:22.4% 0 auto;
- width:min(79%,790px);height:42.6%;margin-inline:auto;
- display:grid;grid-template-columns:repeat(var(--columns),minmax(0,1fr));
- grid-template-rows:repeat(2,minmax(0,1fr));
+ position:absolute;inset:0;
+ width:min(76%,860px);height:100%;margin-inline:auto;
+ display:block;
 }
-.farm-dialog.juice-dialog.artisan-playing .artisan-glasses .artisan-vessel {min-height:0;min-width:0;}
+.farm-dialog.juice-dialog.artisan-playing .artisan-glasses .artisan-vessel {
+ min-height:0;min-width:0;position:absolute;
+}
 .artisan-workshop-footer {
  position:absolute;z-index:4;inset:auto max(8px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom,0px) + 5%) max(8px,env(safe-area-inset-left));
  display:grid;justify-items:center;gap:9px;
@@ -187,7 +188,7 @@
 @media (orientation:landscape) {
  .farm-dialog.juice-dialog.artisan-playing[open] {background-position:center center;}
  .artisan-worktable {inset-block-start:21%;height:76%;width:min(87%,950px);}
- .artisan-glasses {inset-block-start:17%;height:49%;width:min(66%,710px);}
+ .artisan-glasses {inset-block-start:0;height:100%;width:min(76%,860px);}
  .artisan-game-head {top:1.5%;}
  .artisan-workshop-footer {inset-block-end:calc(env(safe-area-inset-bottom,0px) + 2%);}
 }
@@ -237,14 +238,9 @@
 
 .juice-dialog .artisan-glasses[hidden],.juice-blend-station[hidden]{display:none!important}
 .juice-blend-station{position:absolute;z-index:3;inset:17% 0 auto;margin:auto;width:min(86%,580px);max-height:68%;overflow:auto;box-sizing:border-box;background:#fff0d3f5;border:2px solid #a66a3d;border-radius:24px;padding:clamp(8px,2vh,22px);text-align:center;color:#542e1e;box-shadow:0 8px 24px #4a281c55;display:grid;justify-items:center;gap:8px}
-.juice-blend-station h3,.juice-blend-station p{margin:0}.juice-blend-recipe{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.juice-blend-recipe span{display:grid;justify-items:center;padding:6px;border:2px solid transparent;border-radius:12px;min-width:72px}.juice-blend-recipe .next{border-color:#69933d;background:#e4efbc}.juice-blend-recipe .done{background:#dce8c7}.juice-blend-recipe small{font-size:.75rem}.juice-mixing-jug{position:relative;width:82px;height:100px;border:4px solid #a9b9a5;border-top:2px solid #c9d2be;border-radius:9px 9px 24px 24px;background:#ffffff70;overflow:hidden;display:grid;place-items:center}.juice-mixing-jug i{position:absolute;bottom:0;left:0;right:0;background:
- radial-gradient(circle at 18% 72%,#fffdebbd 0 2px,transparent 2.5px),
- radial-gradient(circle at 35% 42%,#fffdeba6 0 1.5px,transparent 2px),
- radial-gradient(circle at 53% 78%,#fffdebc0 0 2.4px,transparent 3px),
- radial-gradient(circle at 71% 35%,#fffdeba0 0 1.6px,transparent 2.1px),
- radial-gradient(circle at 84% 62%,#fffdebb8 0 2px,transparent 2.5px),
- linear-gradient(90deg,#91b94f,#d0dc77);transition:height .3s;overflow:hidden}
-.juice-mixing-jug i::after{content:"";position:absolute;left:5%;right:5%;top:1px;height:8px;border-radius:50%;
- background:radial-gradient(circle,#fffdf0d9 0 1.5px,transparent 2px) 0 0/14px 7px repeat-x;
- animation:juice-fizz 1.15s ease-in-out infinite alternate;opacity:.9}
-@keyframes juice-fizz{from{transform:translateY(1px);opacity:.72}to{transform:translateY(-2px);opacity:1}}.juice-mixing-jug b{z-index:1}.juice-dialog.artisan-playing .juice-blend-station button{display:flex;align-items:center;justify-content:center;gap:8px;background:#dceba8;border:2px solid #709340;color:#294533;font-weight:800;border-radius:14px;min-height:48px}.juice-blend-station button:active{transform:scale(.98)}
+.juice-blend-station h3,.juice-blend-station p{margin:0}.juice-blend-recipe{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.juice-blend-recipe span{display:grid;justify-items:center;padding:6px;border:2px solid transparent;border-radius:12px;min-width:72px}.juice-blend-recipe .next{border-color:#69933d;background:#e4efbc}.juice-blend-recipe .done{background:#dce8c7}.juice-blend-recipe small{font-size:.75rem}.juice-mixing-jug{position:relative;width:82px;height:100px;border:4px solid #a9b9a5;border-top:2px solid #c9d2be;border-radius:9px 9px 24px 24px;background:#ffffff70;overflow:hidden;display:grid;place-items:center}.juice-mixing-jug i{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(90deg,#91b94f,#d0dc77);transition:height .3s;overflow:hidden}
+.juice-mixing-jug i::after{content:"";position:absolute;left:8%;right:8%;top:2px;height:5px;border-radius:50%;
+ background:radial-gradient(circle,#fffdf0c7 0 1px,transparent 1.5px) 0 0/18px 6px repeat-x;
+ animation:juice-fizz 1.4s ease-in-out infinite alternate;opacity:.72}
+@keyframes juice-fizz{from{transform:translateY(1px);opacity:.55}to{transform:translateY(-1px);opacity:.8}}
+to{transform:translateY(-2px);opacity:1}}.juice-mixing-jug b{z-index:1}.juice-dialog.artisan-playing .juice-blend-station button{display:flex;align-items:center;justify-content:center;gap:8px;background:#dceba8;border:2px solid #709340;color:#294533;font-weight:800;border-radius:14px;min-height:48px}.juice-blend-station button:active{transform:scale(.98)}
