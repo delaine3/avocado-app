@@ -31,6 +31,16 @@
  ]);
 
  const bakeryArt=window.SunpatchBakeryArt;
+ const creameryTiles=new Map();
+ for(const [collection,group] of Object.entries(window.SunpatchCreameryCatalog?.collections||{}))
+  group.products.forEach((product,index)=>creameryTiles.set(product.id,{collection,index}));
+ const creameryIcon=id=>{
+  const tile=creameryTiles.get(id);
+  if(!tile)return "";
+  const x=(tile.index%3)*72,y=Math.floor(tile.index/3)*72;
+  const href=path+"creamery/"+tile.collection+".webp";
+  return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72"><image href="${href}" x="${-x}" y="${-y}" width="216" height="216"/></svg>`);
+ };
  const orchardFruit=id=>Object.hasOwn(window.SunpatchJuicery.FRUIT,id);
  const orchardIcon=id=>path+"orchard-approved/"+id+"/harvest/fruit.png";
  let orchardTextures;
@@ -43,10 +53,11 @@
   return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");
  }
  function icon(id,size=24){
-  if(!iconNames.has(id)&&!candy(id))return null;
+  if(!iconNames.has(id)&&!candy(id)&&!creameryTiles.has(id))return null;
   const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
   if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
+  else if(creameryTiles.has(id))image.src=creameryIcon(id);
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
@@ -54,7 +65,7 @@
    image.onerror=null;
    image.src=id==="chocolate"?resourcePath(id):window.SunpatchConfectioneryArt.stockFallback(id);
   };
-  if(pastry)image.style.objectFit="contain";
+  if(pastry||creameryTiles.has(id))image.style.objectFit="contain";
   image.width=size;image.height=size;image.alt="";
   image.setAttribute("aria-hidden","true");
   image.className="estate-icon";image.dataset.resource=id;image.draggable=false;
