@@ -127,7 +127,7 @@ test("unfinished legacy batch migrates in place and a completed legacy batch sta
  }
 });
 
-test("suspension and broken equipment stop a manual cascade, and normal production still works",()=>{
+test("suspension and broken equipment stop a manual cascade, and normal mode cannot bypass it",()=>{
  const farm=estate();
  assert.ok(bakery.startSandBatch(farm).ok);
  const job=jobOf(farm);
@@ -140,12 +140,14 @@ test("suspension and broken equipment stop a manual cascade, and normal producti
  farm.operations.equipment.sugarworks={wear:100};
  assert.equal(bakery.stepSandBatch(farm,job),false);
  delete farm.operations.equipment.sugarworks;
- assert.ok(bakery.sandAction(farm,"normal").ok);
- assert.equal(job.sand,undefined);
+ const run=JSON.stringify(job.sand),coins=farm.coins;
+ assert.equal(bakery.sandAction(farm,"normal").ok,false);
+ assert.equal(JSON.stringify(job.sand),run);
  assert.equal(farm.market.stock.sugarcane,197);
+ assert.equal(farm.coins,coins);
  bakery.tick(farm,30000,Date.now(),false,"sugarworks");
- assert.ok(job.ready);
- assert.ok(bakery.collectProcess(farm,"sugarworks").ok);
+ assert.ok(!job.ready);
+ assert.equal(bakery.collectProcess(farm,"sugarworks").ok,false);
 });
 
 
@@ -170,4 +172,44 @@ test("completed artwork waits for room and awards once after storage is freed",(
  assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",pantry:job.count,market:0,grade:"premium",designation:"signature",xp:100});
  assert.equal(restored.bakery.sandProgress.destination,"pantry");
  assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
+});
+
+test("an unfinished paid legacy heating batch resumes at the sand table without paying again",()=>{
+ const farm=estate();
+ assert.ok(bakery.stageFactory(farm,"sugarworks","sugar","pantry").ok);
+ assert.ok(bakery.runFactory(farm,"sugarworks",true,"pantry").ok);
+ const original=jobOf(farm),saved=reload(farm),paid=jobOf(saved),coins=saved.coins,cane=saved.market.stock.sugarcane;
+ assert.equal(paid.heat,false);
+ assert.ok(bakery.recoverSandBatch(saved).ok);
+ assert.equal(jobOf(saved),paid);
+ assert.equal(paid.id,original.id);
+ assert.equal(paid.count,original.count);
+ assert.equal(paid.destination,original.destination);
+ assert.equal(paid.heat,true);
+ assert.equal(paid.sand.format,sand.FORMAT);
+ assert.equal(saved.coins,coins);
+ assert.equal(saved.market.stock.sugarcane,cane);
+ assert.equal(bakery.startSandBatch(saved).ok,false);
+ assert.ok(bakery.recoverSandBatch(saved).ok);
+ assert.equal(saved.coins,coins);
+ assert.equal(saved.market.stock.sugarcane,cane);
+});
+
+test("noninteractive production remains available, and already-finished paid jobs collect without replaying sand",()=>{
+ const farm=estate();
+ const queued=bakery.startProcess(farm,"sugar",undefined,false,undefined,"pantry");
+ assert.ok(queued.ok);
+ assert.equal(queued.job.sand,undefined);
+ bakery.tick(farm,30000,Date.now(),false,"sugarworks");
+ const saved=reload(farm),paid=jobOf(saved);
+ assert.ok(paid.ready);
+ const coins=saved.coins,cane=saved.market.stock.sugarcane,pantry=saved.bakery.pantry.sugar||0;
+ assert.ok(bakery.recoverSandBatch(saved).ok);
+ assert.equal(paid.sand,undefined);
+ assert.ok(bakery.collectProcess(saved,"sugarworks").ok);
+ assert.equal(saved.bakery.pantry.sugar,pantry+paid.count);
+ assert.equal(saved.coins,coins);
+ assert.equal(saved.market.stock.sugarcane,cane);
+ assert.equal(bakery.collectProcess(saved,"sugarworks").ok,false);
+ assert.equal(saved.bakery.sandProgress.completed,0);
 });

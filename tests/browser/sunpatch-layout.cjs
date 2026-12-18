@@ -148,6 +148,7 @@ async function routeAssets(context) {
         y:box.y+camera.height/2+(point.y-camera.midPoint.y)*camera.zoom,
         hit:scene.estate.hit(point.x,point.y)};
       },
+      sugarworksLegacyEntry(pane){return productionRoom.open("sugarworks","sugar","pantry",pane);},
       sugarworksState(){
        const job=state.bakery.factories.sugarworks.jobs[0];
        return {job,progress:state.bakery.sandProgress,puzzle:job?.sand?window.SunpatchSandSession.engine(job.sand).status:null,
@@ -1260,7 +1261,7 @@ async function sugarworksJourney(page,name,width,height){
  const settled=()=>page.waitForFunction(()=>document.querySelector(".production-room .sugar-sand")?.dataset.state!=="running");
  const full=room.getByRole("button",{name:"Full-screen gameplay"});
  const exit=room.getByRole("button",{name:"Exit full screen"});
- const sandTab=room.getByRole("button",{name:"Sand puzzle"});
+ const sandTab=room.getByRole("button",{name:"Sand pour"});
  async function enterFromMap(isImmersive=false){
   await page.evaluate(()=>{window.layoutAudit.pause();window.layoutAudit.dismissEstateBriefing();window.layoutAudit.field(6);});
   const {x,y,hit}=await page.evaluate(()=>window.layoutAudit.sugarworksMapPoint());
@@ -1338,9 +1339,22 @@ async function sugarworksJourney(page,name,width,height){
  }
  const initial=await read();
  await enterFromMap();
- await room.locator("[data-sand-destination]").selectOption("pantry");
+ assert.ok(!await room.locator("[data-production=batch-view]").isVisible());
+ assert.ok(!await room.locator(".production-worktop").isVisible());
+ await room.getByRole("button",{name:"Close work station"}).tap();
+ for(const pane of ["work","batch"]){
+  assert.ok(await page.evaluate(pane=>window.layoutAudit.sugarworksLegacyEntry(pane),pane));
+  await start.waitFor();
+  assert.equal(await room.locator("[data-production=work-view]").getAttribute("aria-pressed"),"true");
+  assert.ok(!await room.locator("[data-production=batch-view]").isVisible());
+  assert.ok(!await room.locator(".production-worktop").isVisible());
+  assert.equal(await room.locator("[data-sand-destination]").inputValue(),"pantry");
+  if(pane==="work")await room.getByRole("button",{name:"Close work station"}).tap();
+ }
  await start.tap();
  await board.locator("canvas").waitFor();
+ assert.ok(!await room.locator('[data-sand="normal"]').count());
+ assert.ok(!await room.locator('[data-sand="batch"]').count());
  assert.ok(await room.locator("#farmWallet").isVisible());
  assert.ok(await room.locator(".sunpatch-shift-strip").isVisible());
  const normalWidth=(await board.locator("canvas").boundingBox()).width;
@@ -1413,8 +1427,9 @@ async function sugarworksJourney(page,name,width,height){
  await complete.getByRole("heading",{name:"Crescent Moon complete!"}).waitFor();
  assert.ok(await next.isDisabled());
  assert.equal((await read()).pantry,initial.pantry);
- await room.getByRole("button",{name:"Return to Sugarworks"}).tap();
- await sandTab.tap();
+ await room.getByRole("button",{name:"Leave Sugarworks"}).tap();
+ await room.waitFor({state:"hidden"});
+ await enterFromMap(true);
  await complete.getByRole("heading",{name:"Crescent Moon complete!"}).waitFor();
  assert.ok(await exit.isVisible());
  await page.reload();

@@ -1070,10 +1070,7 @@ function sandAction(farm,verb,id){
  const puzzle=sand.engine(job.sand);
  if(!puzzle)return recoverSandBatch(farm);
  if(puzzle.status==="won")return fail("This artwork is already complete.");
- if(verb==="normal"){
-  delete job.sand;
-  return {ok:true,message:"Batch transferred to the normal production line."};
- }
+ if(verb==="normal")return fail("Finish the paid batch at the sand table.");
  if(sandWorkBlocked(farm))return fail("Resume or repair the Sugarworks first.");
  if(!sand.decide(job.sand,verb,id))return fail("That container cannot enter the conveyor right now.");
  return {ok:true,action:"sand-"+verb};
