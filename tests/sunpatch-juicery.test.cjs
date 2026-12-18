@@ -307,3 +307,15 @@ test("commercial rush identifies contract juice and permits one batch without an
  assert.equal(farm.juicery.run.queue.length,0);
  assert.equal(restore(farm).juicery.run.committed,quote.committed);
 });
+
+test("Juicery bottle renderer anchors rows to the painted counters and keeps fizz restrained",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ const press=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/artisan-press.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/juicery.css"),"utf8");
+ assert.match(press,/imageHeight\*\.45/);
+ assert.match(press,/imageHeight\*\.735/);
+ assert.match(press,/const rearH=Math\.max\(100/);
+ assert.doesNotMatch(press,/if\(matteReady\(\)\)\{matteGlass/);
+ assert.match(press,/for\(let b=0;b<6;b\+\+\)/);
+ assert.match(css,/\.artisan-glasses \{[\s\S]*inset:0;[\s\S]*height:100%/);
+});
