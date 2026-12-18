@@ -695,7 +695,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      <small>${breakdown(entry.cargo)}</small><small>${safe(entry.receiving)} · ${entry.delegated?"Automatic collection":safe(ops.DRIVERS[entry.tier]?.name||"Contractor")} · Trip capacity ${entry.capacity} (actual pickup shown above)</small></div>`).join("")||"<small>Detailed pickups no longer retained for this day.</small>"}</details></details>`).join(""):"<small>No collections recorded yet.</small>"}`,"","collection-history");
  }
  function renderLogistics(farm){
-  const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm);
+  const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm),hours=current?ops.hoursQuote(farm,"logistics"):null;
+  const dispatchHours=current?`<small>${safe(hoursSummary(farm,"logistics"))}</small>`+(hours?priced(farm,"hours","logistics",`Open ${safe(hours.label)} ${coin(hours.price)}`,hours.price,hours.blockers):"<small>Dispatch office is open for every available shift.</small>"):"";
   const stock=Object.entries(state.warehouse).filter(([,count])=>count);
   const transfers=stock.map(([id,count])=>{
    const qty=production.transferQuote(farm,id,"logistics-warehouse","market").max;
@@ -717,7 +718,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (offer?priced(farm,"logistics-upgrade","","Build "+offer.next.name+" · "+coin(offer.next.price),offer.next.price,offer.blockers)+
     `<small>Storage ${current?.capacity||0} → ${offer.next.capacity} · Units per employee ${current?.work||0} → ${offer.next.work} · Paid dispatch positions ${current?.staff||0} → ${offer.next.staff}</small>`+
      (offer.next.staff===1?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
-   (current?button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
+   (current?dispatchHours+button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
   const reserveNext=production.reserveQuote(farm),reserveCap=production.reserveCapacity(farm);
   const reserveCard=card("Managed reserve",`<small>${reserveCap} units per product · ${Object.values(farm.production.reserve).reduce((a,b)=>a+b,0)} total stored</small>
    <small>On-duty market staff replenish shelves. Dispatch staff supply production and fulfill stock requests.</small>
