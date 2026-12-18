@@ -313,3 +313,15 @@ test("routine wear ignores farm wealth and moderate warnings stay on the dashboa
  ops.use(farm,"tractor",100);
  assert.equal(rules.business.nextAlert(farm,true).id,"tractor");
 });
+
+test("approval readiness excludes unaffordable and scheduled requests",()=>{
+ const farm=estate();
+ assert.ok(rules.hireFieldWorker(farm,0).ok);
+ const key="field:0";
+ assert.equal(ops.approvalReady(farm,{key,kind:"transfer",value:{blockers:["Training"]}}),false);
+ assert.equal(ops.approvalReady(farm,{key,kind:"develop",value:{price:farm.coins+1}}),false);
+ assert.equal(ops.approvalReady(farm,{key,kind:"develop",value:{price:0}}),true);
+ ops.person(farm,key).overtimeDay=rules.dayNumber(farm.dayClock);
+ assert.equal(ops.approvalReady(farm,{key,kind:"leave"}),false);
+ assert.equal(ops.estateApprovalReady(farm,{fee:farm.coins+1,kind:"project",row:{key}}),false);
+});
