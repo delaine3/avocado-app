@@ -275,14 +275,26 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     </div>
     <div class="grain-tools">${action("grain-park","Load conveyor",true)}
      ${action("grain-single","All matching jewels ✓")}${action("grain-clear","Clear selection",true)}</div>
-    <small id="grainHelp">Select a misplaced jewel, then a matching empty socket or Load conveyor. Select a parcel to move its jewels back. Use arrow keys and Enter on the board.</small>
+    <small id="grainHelp">Select a misplaced jewel, then a matching empty socket or Load conveyor. Conveyor jewels return automatically when matching sockets open. Use arrow keys and Enter on the board.</small>
     <p class="grain-notice" role="status"></p>`;
-   grainView=window.SunpatchGrainBoard.mount({host:grainHost.querySelector(".grain-play-layout"),
+   grainView=window.SunpatchGrainBoard.mount({host:grainHost,
     board:grainHost.querySelector(".grain-board"),shelf:grainHost.querySelector(".grain-shelf"),
     activate:(source,index)=>handleGrain("grain-"+source+":"+index),onIdle:showGrainCompletion});
    grainStat=null;
    updateGrain(farm);
    grainView.show();
+   // Older saves may already have a return waiting on the belt.
+   if(puzzle.shelf.length){
+    const target=bakery.grainTarget(puzzle);
+    const cell=puzzle.board.findIndex((gem,i)=>gem===-1&&puzzle.shelf.includes(target[i]));
+    if(cell>=0){
+     const result=bakery.moveGrainJewels(farm,"shelf",puzzle.shelf.indexOf(target[cell]),"board",cell);
+     if(result.ok){
+      updateGrain(farm,result.grainMove);
+      if(result.rewards.length)onChange(result);else onProgress();
+     }
+    }
+   }
    onGrainActive(true);
    showGrainCompletion();
    return;
@@ -330,7 +342,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   grainHost.querySelector("[data-production=grain-clear]").disabled=!sel;
   grainHost.querySelector("[data-production=grain-single]").textContent=grainSingle?"Single jewel ✓":"All matching jewels ✓";
   grainHost.querySelector(".grain-notice").textContent=grainNotice;
-  grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,move);
+  grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,move,puzzle.size===48?bakery.FAIRY_GALLERY[puzzle.art].image:null);
   showGrainCompletion();
  }
  function showGrainCompletion(){

@@ -1603,6 +1603,12 @@ async function grainJourney(page,name,width,height){
  await page.waitForFunction(()=>document.querySelector(".grain-mosaic").width>100);
  const initial=await read();
  assert.equal(initial.target.length,2304);
+ assert.equal(initial.progress.matched,0);
+ if(width>=900&&height>=540&&width>height){
+  const bounds=await board.boundingBox(),beltBox=await room.locator(".grain-shelf").boundingBox();
+  assert.ok(bounds.x+bounds.width<=beltBox.x);
+  assert.ok(bounds.height>=height*.7);
+ }
  assert.ok(await room.locator(".inventory-scroll").evaluate(node=>node.scrollHeight<=node.clientHeight+1));
  assert.ok(await room.locator(".grain-shelf").evaluate(node=>getComputedStyle(node).borderTopLeftRadius==="80px"));
  assert.equal(initial.mapVisible,false);
@@ -1659,7 +1665,7 @@ async function grainJourney(page,name,width,height){
   const layout=document.querySelector(".grain-play-layout"),canvas=layout.querySelector("canvas");
   const {p,target}=window.layoutAudit.grain(),i=p.board.findIndex((color,index)=>color>=0&&color!==target[index]);
   const board=layout.querySelector(".grain-board"),r=board.getBoundingClientRect(),step=board.clientWidth/p.size;
-  const click=()=>board.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,clientX:r.left+board.clientLeft+(i%p.size+.5)*step,clientY:r.top+board.clientTop+(Math.floor(i/p.size)+.5)*step}));
+  const click=()=>board.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,isPrimary:true,button:0,pointerType:"touch",clientX:r.left+board.clientLeft+(i%p.size+.5)*step,clientY:r.top+board.clientTop+(Math.floor(i/p.size)+.5)*step}));
   const records=new MutationObserver(()=>{});records.observe(layout,{childList:true,subtree:true});
   let writes=0;
   const set=Storage.prototype.setItem;
@@ -1702,10 +1708,10 @@ async function grainJourney(page,name,width,height){
    if(source==="shelf"){document.querySelector('.grain-parcel[data-slot="'+index+'"]').click();return;}
    const node=document.querySelector(".grain-board"),r=node.getBoundingClientRect();
    const cols=48,inset=node.clientLeft,step=node.clientWidth/cols;
-   node.dispatchEvent(new MouseEvent("click",{bubbles:true,detail:1,
+   node.dispatchEvent(new PointerEvent("pointerup",{bubbles:true,isPrimary:true,button:0,pointerType:"touch",
     clientX:r.left+inset+(index%cols+.5)*step,clientY:r.top+inset+(Math.floor(index/cols)+.5)*step}));
   };
-  for(let moves=0;moves<250;moves++){
+  for(let moves=0;moves<window.layoutAudit.grain().target.length;moves++){
    const {p,target,progress}=window.layoutAudit.grain();
    if(progress.matched===progress.total)return moves;
    const beforeShelf=p.shelf.length;
@@ -1730,6 +1736,7 @@ async function grainJourney(page,name,width,height){
    else tap("board",p.board.findIndex((color,i)=>color>=0&&color!==target[i]));
    if(goal>=0)tap("board",goal);else document.querySelector('[data-production="grain-park"]').click();
    const after=window.layoutAudit.grain();
+   if(after.p.shelf.some(color=>after.p.board.some((v,i)=>v===-1&&after.target[i]===color)))throw Error("Unclaimed conveyor socket");
    if(after.progress.matched<=progress.matched&&after.p.shelf.length<=beforeShelf)
     throw Error("No progress on group move "+JSON.stringify({moves,shelf,from,goal,notice:document.querySelector(".grain-notice").textContent}));
    if(document.querySelectorAll(".grain-flight i").length>20)throw Error("Unbounded transfer effects");

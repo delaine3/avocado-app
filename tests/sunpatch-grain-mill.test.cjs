@@ -70,3 +70,27 @@ test("detailed gallery unlocks sequentially and keeps its collection after reloa
  assert.deepEqual(farm.bakery.grainGallery,[0]);assert.ok(bakery.grainUnlocked(farm,1));assert.equal(bakery.grainUnlocked(farm,2),false);
  assert.ok(bakery.startGrainPuzzle(farm,"cornmeal").ok);assert.equal(farm.bakery.grainPuzzle.art,1);
 });
+
+test("every fresh painting starts with no matches across seeds",()=>{
+ for(let art=0;art<bakery.FAIRY_GALLERY.length;art++)for(const seed of [1,2,42,777,99999]){
+  const p=bakery.normalize({level:5,grainPuzzle:{size:48,seed,art,count:1,product:"flour"}}).grainPuzzle;
+  assert.equal(bakery.grainProgress(p).matched,0);
+  assert.deepEqual(p.board.slice().sort(),bakery.grainTarget(p).slice().sort());
+ }
+});
+test("opening sockets releases several conveyor colors and awards once",()=>{
+ const farm=estate();
+ assert.ok(bakery.startGrainPuzzle(farm,"flour").ok);
+ const p=farm.bakery.grainPuzzle,t=bakery.grainTarget(p);
+ const [a,b,c]=[...new Set(t)];
+ const i=t.indexOf(a),j=t.indexOf(b),k=t.indexOf(c),l=t.indexOf(c,k+1);
+ p.board=t.slice();p.board[i]=p.board[j]=c;p.board[k]=p.board[l]=-1;
+ p.shelf=[a,b];p.rewardedColors=[...new Set(t)].filter(x=>![a,b,c].includes(x));
+ const result=bakery.moveGrainJewels(farm,"board",i,"board",k);
+ assert.equal(result.grainMove.returns.length,2);
+ assert.equal(result.rewards.length,3);
+ assert.deepEqual(p.board,t);assert.deepEqual(p.shelf,[]);
+ assert.deepEqual(clone(farm).bakery.grainPuzzle.board,t);
+ assert.ok(bakery.finishGrainPuzzle(farm).ok);
+ assert.equal(bakery.finishGrainPuzzle(farm).ok,false);
+});
