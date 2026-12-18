@@ -252,7 +252,7 @@ function normalize(raw){
  const receipt=savedSand?.receipt;
  if(receipt&&sand?.artwork(receipt.art)&&Number.isInteger(receipt.pantry)&&Number.isInteger(receipt.market)&&
     Math.min(receipt.pantry,receipt.market)>=0&&receipt.pantry+receipt.market>0&&receipt.pantry+receipt.market<=1000){
-  progress.receipt={art:receipt.art,pantry:receipt.pantry,market:receipt.market,
+  progress.receipt={bonus:integer(receipt.bonus,0,1000,0),art:receipt.art,pantry:receipt.pantry,market:receipt.market,
    grade:production.GRADES.includes(receipt.grade)?receipt.grade:"standard"};
   if(Object.hasOwn(rules.artisan.DESIGNATIONS,receipt.designation)){
    progress.receipt.designation=receipt.designation;
@@ -375,6 +375,9 @@ function normalize(raw){
      const validRun=sand.normalize(job.sand);
       if(validRun||!restored.ready){
        restored.sand=validRun||sand.create(old?.retries,sand.upcoming(progress.completed).id);
+       const puzzle=sand.engine(restored.sand);
+       restored.sandPaid=puzzle.containers.map(bin=>bin.id).filter(i=>Array.isArray(job.sandPaid)&&job.sandPaid.includes(i));
+       restored.sandBonus=sandYield(puzzle,restored.count,restored.sandPaid).bonus;
        restored.manual=true;restored.heat=true;delete restored.waitingHeat;
        if(sand.engine(restored.sand)?.status!=="won")delete restored.ready;
       }
@@ -1074,6 +1077,37 @@ function finishGrainPuzzle(farm){
  delete farm.bakery.grainPuzzle;rules.operations.use(farm,"mill",2);
  return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:name+" complete! "+artisan.message+(next?" · New artwork unlocked!":""),artwork:name,unlocked:next};
 }
+function sandYield(level,base,paid=null){
+ const bins=level.containers,colors=new Set(),pending=new Set();
+ let full=0;
+ for(let i=0;i<bins.length;i++){
+  colors.add(bins[i].color);
+  if(!paid||paid.includes(i))full++;
+  else pending.add(bins[i].color);
+ }
+ const perBin=Math.max(1,base-4),bonus=full*perBin+(colors.size-pending.size)*base;
+ return {perBin,bonus,total:bonus+base*3};
+}
+function creditSand(farm,job,puzzle){
+ const paid=job.sandPaid??=[];
+ const before=paid.length;
+ for(const bin of puzzle.containers){
+  if(puzzle.filled[bin.id]===bin.capacity&&!paid.includes(bin.id))paid.push(bin.id);
+ }
+ if(before===paid.length)return;
+ const earned=sandYield(puzzle,job.count,paid).bonus;
+ const count=earned-sandYield(puzzle,job.count,paid.slice(0,before)).bonus;
+ const plan=production.distributionQuote(farm,"sugar",count,job.destination,false);
+ if(plan.next)farm.production.splitNext.sugar=true;else delete farm.production.splitNext.sugar;
+ const overflow=count-plan.storage-plan.market;
+ for(const [place,n] of [["pantry",plan.storage],["market",plan.market],["holding",overflow]]){
+  rules.artisan.put(farm,place,"sugar","signature",job.grade||"standard",n);
+ }
+ const row=farm.artisan.professions.sugarworks??=rules.artisan.entry(farm,"sugarworks");
+ row.products+=count;
+ job.sandBonus=earned;
+}
+function collectionCount(job){return job.sand&&job.product==="sugar"?job.count*3:job.count;}
 function startSandBatch(farm,destination="split",handmade=false){
  const site=farm.bakery.factories.sugarworks;
  if(site.jobs.length)return fail("Finish or collect the current batch first.");
@@ -1124,6 +1158,7 @@ function stepSandBatch(farm,job){
  const run=job.sand,puzzle=sand.engine(run);
  if(!puzzle||puzzle.status!=="running")return false;
  const changed=sand.step(run);
+ creditSand(farm,job,puzzle);
  if(puzzle.status==="won"){
   job.handcrafted=true;
   if(!run.retries&&(!job.grade||job.grade==="standard"))job.grade="premium";
@@ -1148,23 +1183,25 @@ function factoryCollectionBlockers(farm,id,jobId){
  if(job.sand&&sand&&sand.engine(job.sand)?.status!=="won")return ["Finish the sand puzzle first"];
  if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
  const room=production.outputRooms(farm,job.product,"pantry",false),free=room.storage+room.market;
- return free<job.count?["Pantry and market need "+(job.count-free)+" more spaces"]: [];
+ const required=collectionCount(job);
+ return free<required?["Pantry and market need "+(required-free)+" more spaces"]: [];
 }
 function collectProcess(farm,id,jobId){
  const building=farm.bakery.factories[id],index=jobId===undefined?0:building?.jobs.findIndex(job=>job.id===jobId),job=building?.jobs[index];
  const blockers=factoryCollectionBlockers(farm,id,jobId);
  if(blockers.length)return fail(blockers.join(" · "));
  building.jobs.splice(index,1);
+ const count=collectionCount(job);
  const grade=job.grade||"standard";
  const room=production.outputRooms(farm,job.product,"pantry",false);
- const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,job.count,grade,"pantry",
-  {route:job.destination||"pantry",bonusRoom:room.storage+room.market-job.count}):null;
- const delivery=artisan||production.distribute(farm,job.product,job.count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
+ const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,count,grade,"pantry",
+  {route:job.destination||"pantry",bonusRoom:room.storage+room.market-count}):null;
+ const delivery=artisan||production.distribute(farm,job.product,count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
  if(id==="sugarworks"&&job.sand&&sand){
   const progress=farm.bakery.sandProgress;
   progress.completed++;
   progress.destination=job.destination;
-  progress.receipt={art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade:artisan?.grade||grade,...(artisan&&{designation:artisan.designation,xp:artisan.xp})};
+  progress.receipt={bonus:job.sandBonus||0,art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade:artisan?.grade||grade,...(artisan&&{designation:artisan.designation,xp:artisan.xp})};
  }
  return {ok:true,type:"processed",facility:id,product:job.product,count:artisan?.count||job.count,
   artisan,message:artisan?.message||`${job.count} ${INGREDIENTS[job.product].name.toLowerCase()} stored.`};
@@ -2121,7 +2158,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,butterPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
