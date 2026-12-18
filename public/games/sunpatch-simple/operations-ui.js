@@ -186,7 +186,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const assignments=available.map(o=>button("book-gap",value+"|"+o.row.key,"Assign "+safe(ops.employeeName(farm,o.row.key)))).join("");
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
   const agency=entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
-  const primaryAgency=agency?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
+  const primaryAgency=agency?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
   const actions=assignments+recruit;
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
@@ -223,7 +223,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <small>Day ${day} · ${safe(slot.shift.name)} · ${slot.shift.label}</small></div>
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
-   ${primaryAgency&&!agencyShown?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
+   ${primaryAgency&&!agencyShown?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
    ${bookings?button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Available for this shift · ${available.length}</h4>
     ${available.length?`<ul class="shift-candidates">${available.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
