@@ -114,3 +114,29 @@ test("batch capacity is bounded and winning earns another batch",()=>{
  assert.equal(E.batchCapacity({merges:6,status:"won"}),4);
  assert.equal(E.batchCapacity({merges:99}),8);
 });
+
+test("merges deliver immediately in every collection and discovery bonuses pay once",()=>{
+ for(const [id,col] of Object.entries(C.collections)){
+  let f=estate();
+  const coins=f.coins;
+  f.bakery.pantry.milk=0;
+  for(let pass=0;pass<2;pass++){
+   assert.ok(bakery.creameryStartRound(f,id,"endless",42).ok);
+   const s=f.bakery.creameryRound,events=[];
+   for(let j=0;j<2;j++){
+    s.next=1;assert.ok(E.drop(s,180));
+    for(let k=0;k<20;k++)events.push(...bakery.stepCreamery(f,.1));
+   }
+   assert.equal(events.length,1);
+   assert.equal(s.produced,pass?2:4);
+   assert.equal(f.coins,coins);
+   f=rules.normalize(JSON.parse(JSON.stringify(f)));
+   assert.deepEqual(bakery.stepCreamery(f,.1),[]);
+   assert.equal(f.bakery.creameryRound.produced,pass?2:4);
+   assert.ok(C.unlocked(f,col.products[2].id));
+   assert.equal(rules.artisan.total(f,"pantry",col.products[0].id),pass+1);
+   assert.equal(rules.artisan.total(f,"pantry",col.products[2].id),pass?4:3);
+   f.bakery.creameryRound=null;
+  }
+ }
+});
