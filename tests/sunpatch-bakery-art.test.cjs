@@ -2,14 +2,17 @@ const test=require("node:test"),assert=require("node:assert/strict");
 const path=require("node:path"),fs=require("node:fs");
 const art=require("../public/games/sunpatch-simple/bakery-art");
 const {RECIPES}=require("../public/games/sunpatch-simple/bakery-core");
+const {install,sprites}=require("../scripts/install-bakery-food-sprites.cjs");
 const dir=path.join(__dirname,"../public",art.path);
 const manifest=require(path.join(dir,"manifest.json"));
 const webp=file=>art.path+file.replace(/\.png$/,".webp");
 
-test("all 36 approved bakery sprites are referenced by the live artwork catalog",()=>{
+test("all 40 approved bakery sprites are referenced by the live artwork catalog",async()=>{
+ await install();
  const approved=[...Object.values(manifest.bowls),...Object.values(manifest.mixing).flat(),
-  ...Object.values(manifest.pastries),...manifest.customers,manifest.coolingRack].map(webp);
- assert.equal(new Set(approved).size,36);
+  ...Object.values(manifest.pastries),...manifest.customers,manifest.coolingRack].map(webp)
+  .concat(Object.keys(sprites).map(name=>art.path+"pastries/"+name+".webp"));
+ assert.equal(new Set(approved).size,40);
  const colors=new Set(Object.keys(RECIPES).map(art.shade));
  const live=[art.bowl("empty"),...[...colors].flatMap(color=>[art.bowl(color),...art.frames(color)]),
   ...Object.keys(RECIPES).map(art.pastry).filter(Boolean),...art.customers,art.rack];
@@ -22,4 +25,10 @@ test("all 36 approved bakery sprites are referenced by the live artwork catalog"
  }
  assert.equal(art.shade("cornCustard"),"kiwi");
  assert.equal(art.shade("pineappleTart"),"chocolate");
+ for(const [id,name] of Object.entries({greekYoghurtCake:"greek-yoghurt-cake",
+  cheddarScones:"mature-cheddar-scones",mascarponeBerryTart:"mascarpone-berry-tart",
+  culturedButterShortbread:"cultured-butter-shortbread"})){
+  assert.equal(art.pastry(id),art.path+"pastries/"+name+".webp");
+  assert.ok(Object.hasOwn(RECIPES,id));
+ }
 });
