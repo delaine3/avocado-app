@@ -58,7 +58,16 @@ function mount(host){
    liquid.globalAlpha=1;liquid.strokeStyle="#fff8df44";liquid.lineWidth=1;
    liquid.beginPath();liquid.moveTo(0,upper+slope);liquid.quadraticCurveTo(57.5,upper-2,115,upper-slope);liquid.stroke();
    if((symbols||part.hidden)&&part.amount>.65)marks.push({symbol,dark,y:upper+segment*.5});
-   if(!part.hidden&&part.amount>.85){liquid.fillStyle="#fff5df35";for(let b=0;b<3;b++){liquid.beginPath();liquid.arc(31+b*22,upper+segment*(.34+b*.12),.8+(i+b)%3*.3,0,Math.PI*2);liquid.fill();}}
+   if(!part.hidden&&part.amount>.85){
+    for(let b=0;b<9;b++){
+     const bx=14+((b*29+i*17)%88),by=upper+segment*(.18+((b*23+i*11)%62)/100),r=.7+((b+i)%4)*.42;
+     liquid.fillStyle=b%3===0?"#fffdf0a8":"#fff8e35c";
+     liquid.beginPath();liquid.arc(bx,by,r,0,Math.PI*2);liquid.fill();
+     if(b%3===0){liquid.strokeStyle="#ffffffa0";liquid.lineWidth=.55;liquid.stroke();}
+    }
+    liquid.fillStyle="#fff9e970";
+    for(let b=0;b<7;b++){liquid.beginPath();liquid.arc(12+b*15,upper+2+(b%2)*1.6,1.1+(b%3)*.35,0,Math.PI*2);liquid.fill();}
+   }
    level=upper;
   }
   liquid.globalCompositeOperation="destination-in";liquid.drawImage(matte.mask,0,0);liquid.globalCompositeOperation="source-over";
@@ -115,10 +124,13 @@ function mount(host){
     ctx.shadowColor=dark;ctx.shadowBlur=3;ctx.fillText(symbol,0,top+segment*.55);ctx.shadowBlur=0;
    }
    if(!part.hidden&&part.amount>.85){
-    for(let b=0;b<3;b++){
-     const cx=side*(b*.42-.53)+(i%2)*2,cy=top+segment*(.37+b*.13),r=.7+(i+b)%3*.39;
-     ctx.strokeStyle="#ffffff78";ctx.lineWidth=.75;ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.stroke();
+    for(let b=0;b<9;b++){
+     const cx=side*(-.72+((b*31+i*13)%100)/70),cy=top+segment*(.16+((b*19+i*7)%68)/100),r=.75+(b+i)%4*.42;
+     ctx.fillStyle=b%3===0?"#fffdf0a0":"#fff8e34d";ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();
+     if(b%3===0){ctx.strokeStyle="#ffffffa8";ctx.lineWidth=.65;ctx.stroke();}
     }
+    ctx.fillStyle="#fff9e975";
+    for(let b=0;b<7;b++){const cx=side*(-.72+b*.24);ctx.beginPath();ctx.arc(cx,top+2+(b%2)*1.5,1.15+(b%3)*.3,0,Math.PI*2);ctx.fill();}
    }
    level=top;
   }
