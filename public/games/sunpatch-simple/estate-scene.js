@@ -50,8 +50,8 @@
   const dairy=creameryTile(id);
   if(dairy){
    const position=dairy.index%3+" "+Math.floor(dairy.index/3);
-   image.src=dairy.sheet;image.style.width=size+"px";image.style.height=size+"px";image.style.objectFit="none";
-   image.style.setProperty("--creamery-tile",position);image.classList.add("creamery-estate-icon");
+   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><clipPath id="c"><circle cx="50" cy="50" r="49"/></clipPath></defs><image href="${dairy.sheet}" x="${-(dairy.index%3)*100}" y="${-Math.floor(dairy.index/3)*100}" width="300" height="300" preserveAspectRatio="none" clip-path="url(#c)"/></svg>`;
+   image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);image.style.objectFit="contain";
   }
   const pastry=bakeryArt.pastry(id);
   if(dairy){}else if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
