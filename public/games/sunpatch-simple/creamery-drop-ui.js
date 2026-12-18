@@ -157,9 +157,9 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  }
  function save(){if(dirty){dirty=false;onProgress();}}
  function showMenu(type){
-  menuType=type;paused=true;overlay.hidden=false;$("[data-receipt]").hidden=true;const s=round();$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="discard"?"Finish this round?":"Round paused";
-  $("[data-menu-copy]").textContent=type==="select"?"Each merge earns a starter and the new product. New recipes earn bonus units. Extra batches use farm ingredients.":type==="discard"?"You keep all earned products and discoveries. The board and unused batch options will be lost.":"Your cabinet is saved. Resume whenever you return.";
-  $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="discard"?"Finish round":"Resume";$("[data-menu-back]").textContent=type==="discard"?"Keep playing":"Back to Creamery";
+  menuType=type;paused=true;overlay.hidden=false;$("[data-receipt]").hidden=true;const s=round();$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="discard"?"Finish this round?":type==="exit"?"Leave Creamery Drop?":"Round paused";
+  $("[data-menu-copy]").textContent=type==="select"?"Each merge earns a starter and the new product. New recipes earn bonus units. Extra batches use farm ingredients.":type==="discard"?"You keep all earned products and discoveries. The board and unused batch options will be lost.":type==="exit"?"Your cabinet is saved. Return only if you actually want to leave the game.":"Your cabinet is saved. Resume whenever you return.";
+  $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="discard"?"Finish round":type==="exit"?"Keep playing":"Resume";$("[data-menu-back]").textContent=type==="discard"?"Keep playing":type==="exit"?"Return to Creamery":"Back to Creamery";
   if(type==="select"&&requestedProduct)$("[data-menu-copy]").textContent+=" Requested: "+C.products[requestedProduct]?.name+". Choose its collection.";
   if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();resume();};host.append(btn);}}
   save();
@@ -211,7 +211,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  function hide(){if(!open)return;receipt=null;save();open=false;paused=false;pointer=null;cancelAnimationFrame(frame);host.hidden=true;overlay.hidden=true;dialog.classList.remove("creamery-drop-active");}
  function show(requested=""){if(open)return;requestedProduct=requested;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(round()){resume();}else showMenu("select");frame=requestAnimationFrame(tick);}
  $("[data-pause]").onclick=()=>{if(round())showMenu("pause");};
- $("[data-exit]").onclick=()=>{const result=receipt;hide();onExit(result);};
+ $("[data-exit]").onclick=()=>{if(round())showMenu("exit");else showMenu("select");};
  $("[data-discard]").onclick=()=>{if(round())showMenu("discard");};
  $("[data-menu-back]").onclick=()=>{if(menuType==="discard"){resume();return;}const result=receipt;hide();onExit(result);};
  $("[data-resume]").onclick=()=>{if(menuType==="receipt"){receipt=null;showMenu("select");}else if(menuType==="discard"){getFarm().bakery.creameryRound=null;dirty=true;save();showMenu("select");}else resume();};
@@ -230,10 +230,10 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   const note=document.createElement("small");note.textContent="Market staff automatically sell Market stock at its artisan value while open. Pantry ingredients remain available for recipes.";box.append(note);
  }
  $("[data-claim]").onclick=()=>{if(!round())return;const result=B.creameryClaim(getFarm(),pick.value,route.value,handmade.checked,Number($("[data-batches]").dataset.selected||1));$("[data-notice]").textContent=result.message;if(result.ok){onChange(result);showReceipt(result);}};
- dialog.addEventListener("cancel",e=>{if(open){e.preventDefault();if(round()&&!paused)showMenu("pause");else{hide();onExit();}}});
+ dialog.addEventListener("cancel",e=>{if(!open)return;e.preventDefault();if(round()&&!paused)showMenu("pause");});
  document.addEventListener("visibilitychange",()=>{if(document.hidden&&open&&round()&&!paused)showMenu("pause");});
  new ResizeObserver(resize).observe(board);
- return {show,hide,isOpen:()=>open};
+ return {show,hide,isOpen:()=>open,pause(){if(open&&round()&&!paused)showMenu("pause");}};
 }
 window.SunpatchCreameryDropUI={mount};
 })();

@@ -140,3 +140,13 @@ test("merges deliver immediately in every collection and discovery bonuses pay o
   }
  }
 });
+
+test("Creamery UI guards native cancel and requires confirmation to leave",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ const ui=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/creamery-drop-ui.js"),"utf8");
+ const production=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/production-ui.js"),"utf8");
+ assert.match(ui,/data-exit\]"\)\.onclick=\(\)=>\{if\(round\(\)\)showMenu\("exit"\)/);
+ assert.match(ui,/dialog\.addEventListener\("cancel",e=>\{if\(!open\)return;e\.preventDefault\(\);if\(round\(\)&&!paused\)showMenu\("pause"\);\}\)/);
+ assert.doesNotMatch(ui,/addEventListener\("cancel"[\s\S]{0,180}hide\(\)/);
+ assert.match(production,/if\(creamery\.isOpen\(\)\)\{event\.preventDefault\(\);creamery\.pause\(\);return;\}/);
+});
