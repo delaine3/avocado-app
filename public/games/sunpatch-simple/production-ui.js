@@ -151,7 +151,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   },
   onRequirement:req=>onRequirement(req,{view:"station",id:"sugarworks",product:"sugar"},"Sugarworks")
  });
- dialog.addEventListener("cancel",event=>{if(sugar.exitImmersive())event.preventDefault();});
+ dialog.addEventListener("cancel",event=>{if(creamery.isOpen()){event.preventDefault();creamery.pause();return;}if(sugar.exitImmersive())event.preventDefault();});
  const options=dialog.querySelector("[data-production=options]");
  function closeOptions(){
   dialog.classList.remove("confectionery-options-open");options.setAttribute("aria-expanded","false");
