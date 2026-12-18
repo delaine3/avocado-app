@@ -103,6 +103,7 @@ function mount({host,board,shelf,activate,onIdle}){
  const cargo=shelf.querySelector(".grain-cargo");
  const motion=matchMedia("(prefers-reduced-motion: reduce)");
  const tokens=new Map(),beltAnimations=new Map();
+ let painting=null;
  let puzzle,target,palette,atlas,atlasURL,step=0,size=0,dpr=1,painted,frame=0;
  let selection=null,raised=null,liftAnimation,flight=null,cursor=0,boardDirty=true,rail="",track=[],beltTimer;
  const observer=new ResizeObserver(resize);
@@ -146,6 +147,15 @@ function mount({host,board,shelf,activate,onIdle}){
    const col=i%puzzle.size,row=Math.floor(i/puzzle.size);
    const x0=Math.round(col*step*dpr)/dpr,y0=Math.round(row*step*dpr)/dpr;
    const x1=Math.round((col+1)*step*dpr)/dpr,y1=Math.round((row+1)*step*dpr)/dpr;
+   if(!socket&&gem===goal){
+    if(painting){
+     const w=painting.naturalWidth/puzzle.size,h=painting.naturalHeight/puzzle.size;
+     ctx.drawImage(painting,col*w,row*h,w,h,x0,y0,x1-x0,y1-y0);
+    }else{
+     ctx.fillStyle=palette[goal];ctx.fillRect(x0,y0,x1-x0,y1-y0);
+    }
+    continue;
+   }
    ctx.fillStyle="#f5e8c6";ctx.fillRect(x0,y0,x1-x0,y1-y0);
    ctx.globalAlpha=socket ? .33 : .6;ctx.fillStyle=palette[goal];ctx.fillRect(x0,y0,x1-x0,y1-y0);ctx.globalAlpha=1;
    if(socket||gem!==goal)stamp(ctx,goal,kind,x,y,step);
@@ -273,44 +283,67 @@ function mount({host,board,shelf,activate,onIdle}){
   for(const animation of flight.node.getAnimations({subtree:true}))animation.cancel();
   flight.node.remove();flight=null;boardDirty=true;
  }
- function transfer(move,origin){
-  if(!move||motion.matches||!size)return;
+ function transfer(main,origins){
+  if(!main||motion.matches||!size)return;
   const node=document.createElement("div");node.className="grain-flight";node.setAttribute("aria-hidden","true");
   host.append(node);
-  const arriving=move.destination==="shelf"?beltPoints(move.color):null;
-  const n=Math.min(FLIGHT_LIMIT,move.arrivals.length);
-  for(let sample=0;sample<n;sample++){
-   const i=Math.floor(sample*move.arrivals.length/n);
-   const a=origin?port(origin,move.departures[i]):boardPoint(move.departures[i]);
-   const b=arriving?port(arriving,move.arrivals[i]):boardPoint(move.arrivals[i]);
-   const jewel=document.createElement("i");styleSprite(jewel,move.color);
-   jewel.style.cssText+=`left:${a.x}px;top:${a.y}px;width:${a.size}px;height:${a.size}px`;
-   node.append(jewel);
-   const x=b.x-a.x,y=b.y-a.y,scale=b.size/a.size;
-   jewel.animate([
-    {transform:"translate(-50%,-65%) scale(1.15)"},
-    {transform:`translate(calc(-50% + ${x*.64}px),calc(-50% + ${y*.58-22}px)) scale(${1+(scale-1)*.65})`,offset:.61},
-    {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale*1.13})`,offset:.9},
-    {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale})`}
-   ],{duration:350,delay:sample*6,fill:"both",easing:"ease-out"});
+  const hidden=new Set();
+  let duration=0;
+  const trips=[main,...(main.returns||[])];
+  let budget=FLIGHT_LIMIT;
+  for(const [index,trip] of trips.entries()){
+   const move=trip,origin=origins.get(trip);
+   const delay=trip===main?0:main.destination==="shelf"&&trip.color===main.color?490:145;
+   if(move.destination==="board")for(const cell of move.arrivals)hidden.add(cell);
+   const arriving=move.destination==="shelf"?beltPoints(move.color):null;
+   const n=Math.min(Math.floor(budget/(trips.length-index)),move.arrivals.length);
+   budget-=n;
+   for(let sample=0;sample<n;sample++){
+    const i=Math.floor(sample*move.arrivals.length/n);
+    const a=origin?port(origin,move.departures[i]):boardPoint(move.departures[i]);
+    const b=arriving?port(arriving,move.arrivals[i]):boardPoint(move.arrivals[i]);
+    const jewel=document.createElement("i");styleSprite(jewel,move.color);
+    jewel.style.cssText+=`left:${a.x}px;top:${a.y}px;width:${a.size}px;height:${a.size}px`;
+    node.append(jewel);
+    const x=b.x-a.x,y=b.y-a.y,scale=b.size/a.size;
+    jewel.animate([
+     {transform:"translate(-50%,-65%) scale(1.15)"},
+     {transform:`translate(calc(-50% + ${x*.64}px),calc(-50% + ${y*.58-22}px)) scale(${1+(scale-1)*.65})`,offset:.61},
+     {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale*1.13})`,offset:.9},
+     {transform:`translate(calc(-50% + ${x}px),calc(-50% + ${y}px)) scale(${scale})`}
+    ],{duration:350,delay:delay+sample*6,fill:"both",easing:"ease-out"});
+   }
+   duration=Math.max(duration,delay+365+n*6);
   }
-  flight={node,hidden:new Set(move.destination==="board"?move.arrivals:[]),timer:setTimeout(()=>{
+  flight={node,hidden,timer:setTimeout(()=>{
    stopFlight();schedule();onIdle();
-  },365+n*6)};
+  },duration)};
  }
- function update(next,nextTarget,nextPalette,selected,move){
+ function update(next,nextTarget,nextPalette,selected,move,imageURL){
   if(puzzle!==next){
    puzzle=next;target=nextTarget;palette=colorsFor(nextPalette);atlas=makeAtlas(palette);
    atlasURL='url("'+atlas.toDataURL()+'")';
+   painting=null;
+   if(imageURL){
+    const image=new Image();
+    image.onload=()=>{
+     if(puzzle!==next)return;
+     painting=image;painted?.fill(-1);boardDirty=true;schedule();
+    };
+    image.src=imageURL;
+   }
    cursor=Math.max(0,puzzle.board.findIndex((color,i)=>color>=0&&color!==target[i]));
    size=0;
   }
   selection=selected;
-  const origin=move?.source==="shelf"?beltPoints(move.color):null;
+  const origins=new Map();
+  if(move)for(const trip of [move,...(move.returns||[])]){
+   if(trip.source==="shelf")origins.set(trip,beltPoints(trip.color));
+  }
   if(move){stopFlight();liftAnimation?.cancel();}
   groups();
   if(move&&(move.source==="shelf"||move.destination==="shelf"))runBelt();
-  transfer(move,origin);
+  transfer(move,origins);
   boardDirty=true;schedule();
  }
  shelf.addEventListener("click",event=>{
@@ -357,7 +390,7 @@ function mount({host,board,shelf,activate,onIdle}){
  });
  return {show(){observer.observe(board);observer.observe(shelf);resize();},update,busy:()=>Boolean(flight),
   dispose(){
-   observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();clearTimeout(beltTimer);
+   puzzle=null;observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();clearTimeout(beltTimer);
    motion.removeEventListener("change",setMotion);
    for(const {animation} of beltAnimations.values())animation?.cancel();
    beltAnimations.clear();base.canvas.width=lift.canvas.width=1;

@@ -99,3 +99,23 @@
 
 /* Shared station panel must never override its hidden state. */
 [data-grain-queue][hidden],.grain-active [data-grain-queue] { display:none!important }
+
+/* Keep the full height for the mosaic on landscape tablets. */
+@media (orientation:landscape) and (min-width:900px) and (min-height:540px){
+ .grain-active[open]{max-width:none;width:calc(100vw - 12px)}
+ .grain-active .grain-diamond-table{
+  display:grid;container-type:size;
+  grid-template-columns:minmax(0,1fr) clamp(270px,28vw,390px);
+  grid-template-rows:1fr auto auto auto auto auto auto 1fr;
+  gap:8px 14px;justify-items:center;
+ }
+ .grain-active .grain-play-layout{display:contents}
+ .grain-active .grain-board{grid-column:1;grid-row:1/-1;width:min(100%,99cqh)}
+ .grain-active .grain-diamond-table h3{grid-column:2;grid-row:2}
+ .grain-progress{grid-column:2;grid-row:3}
+ .grain-color-checklist{grid-column:2;grid-row:4}
+ .grain-active .grain-shelf{grid-column:2;grid-row:5;width:100%;height:112px}
+ .grain-tools{grid-column:2;grid-row:6}
+ .grain-tools button{min-height:42px}
+ .grain-notice{grid-column:2;grid-row:7;white-space:normal;text-align:center}
+}

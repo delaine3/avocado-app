@@ -907,8 +907,24 @@ function grainShuffle(target,seed,fixed=[]){
  const board=target.slice(),locked=new Set(fixed),indices=target.map((_,i)=>i).filter(i=>!locked.has(i));
  let rng=seed>>>0;
  if(target.length===2304&&!fixed.length){
- const moving=indices.filter(i=>((Math.floor(i/48/6)+Math.floor(i%48/6))%3===0));
- for(let i=moving.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[moving[i]],board[moving[j]]]=[board[moving[j]],board[moving[i]]];}return board;
+  // Shuffle all jewels, then swap each fixed point with a compatible cell.
+  // Every colour occupies less than half the grid, so a partner always exists.
+  const random=n=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng%n;};
+  for(let i=board.length-1;i>0;i--){
+   const j=random(i+1);
+   [board[i],board[j]]=[board[j],board[i]];
+  }
+  for(const i of indices){
+   if(board[i]!==target[i])continue;
+   let j=random(board.length);
+   for(let n=0;n<board.length;n++,j=(j+1)%board.length){
+    if(board[j]!==target[i]&&target[j]!==board[i]){
+     [board[i],board[j]]=[board[j],board[i]];
+     break;
+    }
+   }
+  }
+  return board;
  }
  if(target.length===576&&!fixed.length){
   // Shuffle compact 3x3 groups, retaining useful clusters rather than hundreds of isolated jewels.
@@ -1019,12 +1035,30 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
   else {const remove=new Set(moved);puzzle.shelf=puzzle.shelf.filter((_,i)=>!remove.has(i));}
   arrivals=cells.slice(0,count);for(const i of arrivals)puzzle.board[i]=color;
  }else return fail("Choose the board or shelf.");
+ // Resolve every available conveyor match before calculating colour rewards.
+ const openings=new Map(),returns=new Map();
+ for(let i=0;i<target.length;i++)if(puzzle.board[i]===-1){
+  const c=target[i];
+  if(!openings.has(c))openings.set(c,[]);
+  openings.get(c).push(i);
+ }
+ puzzle.shelf=puzzle.shelf.filter((c,slot)=>{
+  const cells=openings.get(c);
+  if(!cells?.length)return true;
+  const cell=cells.pop();
+  puzzle.board[cell]=c;
+  if(!returns.has(c))returns.set(c,{color:c,source:"shelf",destination:"board",departures:[],arrivals:[]});
+  const trip=returns.get(c);
+  trip.departures.push(slot);
+  trip.arrivals.push(cell);
+  return false;
+ });
  const paid=puzzle.rewardedColors??=[],rewards=[];
  for(const c of grainCompletedColors(puzzle))if(!paid.includes(c)){
   paid.push(c);rewards.push(grainDispatch(farm,puzzle,puzzle.count,"signature"));
  }
  const message=rewards.length?"Color complete! "+rewards.reduce((n,r)=>n+r.market,0)+" premium units sent to market"+(rewards.some(r=>r.holding)?" · Overflow in delivery bay":"")+" · +"+rewards.reduce((n,r)=>n+r.xp,0)+" XP":"";
- return {ok:true,count,message,rewards,grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals}};
+ return {ok:true,count,message,rewards,grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals,returns:[...returns.values()]}};
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
