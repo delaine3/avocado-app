@@ -26,7 +26,8 @@
   ...Object.keys(window.SunpatchJuicery.FRUIT),...Object.keys(window.SunpatchJuicery.PRODUCTS),
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","chocolate","milk","butter","eggs","cream","gold",
-  "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
+  "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake",
+  "greekYoghurtCake","cheddarScones","mascarponeBerryTart","culturedButterShortbread"
  ]);
 
  const bakeryArt=window.SunpatchBakeryArt;
@@ -45,7 +46,7 @@
   if(!iconNames.has(id)&&!candy(id))return null;
   const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
-  if(pastry)bakeryArt.use(image,pastry,resourcePath(id));
+  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
