@@ -80,11 +80,11 @@ test("clean completion keeps the existing premium reward and collects exactly on
  assert.equal(jobOf(restored),undefined);
  assert.equal(restored.bakery.sandProgress.completed,1);
  const receipt=restored.bakery.sandProgress.receipt;
- assert.deepEqual(receipt,{art:"crescent-moon",pantry:rules.artisan.total(restored,"pantry","sugar"),
-  market:rules.artisan.total(restored,"market","sugar"),grade:"premium",designation:"signature",xp:100});
+ assert.deepEqual(receipt,{art:"crescent-moon",bonus:37,pantry:8,market:7,grade:"premium",designation:"signature",xp:100});
+ assert.equal(rules.artisan.total(restored,"pantry","sugar")+rules.artisan.total(restored,"market","sugar"),52);
  assert.ok(receipt.pantry>0&&receipt.market>0);
- assert.equal(receipt.pantry+receipt.market,job.count);
- assert.equal(rules.artisan.lots(restored,"market","sugar")[0].grade,"premium");
+ assert.equal(receipt.pantry+receipt.market,job.count*3);
+ assert.equal(rules.artisan.lots(restored,"market","sugar").some(lot=>lot.grade==="premium"),true);
  assert.equal(restored.artisan.xp,100);
  assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
  bakery.tick(restored,1000,Date.now(),false,"sugarworks");
@@ -164,12 +164,12 @@ test("completed artwork waits for room and awards once after storage is freed",(
  assert.equal(bakery.startSandBatch(farm).ok,false);
  const restored=reload(farm);
  assert.equal(sand.engine(jobOf(restored).sand).status,"won");
- restored.bakery.pantry.sugar-=job.count;
+ restored.bakery.pantry.sugar-=job.count*3+job.sandBonus;
  const prior=restored.bakery.pantry.sugar;
  bakery.tick(restored,1000,Date.now(),false,"sugarworks");
  assert.equal(restored.bakery.pantry.sugar,prior);
- assert.equal(rules.artisan.total(restored,"pantry","sugar"),job.count);
- assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",pantry:job.count,market:0,grade:"premium",designation:"signature",xp:100});
+ assert.equal(rules.artisan.total(restored,"pantry","sugar"),52);
+ assert.deepEqual(restored.bakery.sandProgress.receipt,{art:"crescent-moon",bonus:37,pantry:job.count*3,market:0,grade:"premium",designation:"signature",xp:100});
  assert.equal(restored.bakery.sandProgress.destination,"pantry");
  assert.equal(bakery.collectProcess(restored,"sugarworks").ok,false);
 });
@@ -212,4 +212,31 @@ test("noninteractive production remains available, and already-finished paid job
  assert.equal(saved.market.stock.sugarcane,cane);
  assert.equal(bakery.collectProcess(saved,"sugarworks").ok,false);
  assert.equal(saved.bakery.sandProgress.completed,0);
+});
+
+test("restart and reload cannot pay the same container twice",()=>{
+ const farm=estate();
+ assert.ok(bakery.startSandBatch(farm,"pantry").ok);
+ const job=play(farm,winning.slice(0,6));
+ assert.ok(job.sandBonus>0);
+ assert.ok(bakery.sandAction(farm,"restart").ok);
+ const saved=reload(farm);
+ play(saved,winning);
+ assert.equal(rules.artisan.total(saved,"pantry","sugar"),37);
+ assert.equal(saved.market.stock.sugarcane,197);
+});
+test("all paintings pay by container, colour and a triple finish at each tier",()=>{
+ for(const item of sand.catalog)for(const base of [5,6,7]){
+  const result=bakery.sandYield(item,base);
+  assert.equal(result.total,item.containers.length*(base-4)+(item.palette.length-1+3)*base);
+ }
+});
+
+test("milestones go to holding when both destinations fill during play",()=>{
+ const farm=estate();
+ assert.ok(bakery.startSandBatch(farm,"split").ok);
+ farm.bakery.pantry.sugar=rules.production.inventory(farm,"sugar","pantry").capacity;
+ farm.market.stock.sugar=rules.production.inventory(farm,"sugar","market").capacity;
+ play(farm,winning);
+ assert.equal(rules.artisan.total(reload(farm),"holding","sugar"),37);
 });

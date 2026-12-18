@@ -26,6 +26,8 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   const quote=bakery.factoryQuote(farm,"sugar"),level=sand.upcoming(progress.completed),destination=progress.destination;
   const reason=bakery.processingBlock(farm,"sugar",destination,false,handmade);
   const blocker=reason?.kind==="funds"?reason.reason+" · "+rules.affordability(farm,quote.price).shortfall.toLocaleString()+" gold short":reason?.reason;
+  const base=job?.count||quote.count;
+  const reward=bakery.sandYield(level,base);
   const signature=JSON.stringify(["start",job?.id,job?.ready,job?.ready?bakery.factoryCollectionBlockers(farm,"sugarworks"):null,level.id,progress.completed,quote.count,quote.price,blocker,destination,message,handmade]);
   if(last===signature)return;
   last=signature;
@@ -35,7 +37,8 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   content.innerHTML=`<section class="sugarworks-welcome"><div class="sugarworks-intro">
    <small>Level ${progress.completed+1}</small><h3>${level.name}</h3>
    <img class="sugarworks-preview" src="${artPath(level.id)}" alt="">
-   <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${quote.count} sugar</p>
+   <p>${Object.entries(quote.crops).map(([id,n])=>n+" "+rules.CROPS[id].name).join(" + ")} · ${quote.price.toLocaleString()} gold · ${job?.ready?base:reward.total} sugar</p>
+   ${job?.ready?"":`<p>+${reward.perBin} per container · +${base} per colour · +${3*base} to finish</p>`}
    <label>Deliver to <select data-sand-destination><option value="split" ${destination==="split"?"selected":""}>Pantry and Market</option><option value="pantry" ${destination==="pantry"?"selected":""}>Pantry first</option></select></label>
    ${!job&&rules.artisan.total(farm,"market","sugarcane")?btn("handmade",handmade?"Handcrafted cane allowed":"Allow handcrafted cane"):""}
    ${job?`<p>${job.ready?"Your paid batch is ready to collect.":"Your existing paid batch can be used at the sand table."}</p>${job.ready?btn("collect","Collect finished sugar",bakery.factoryCollectionBlockers(farm,"sugarworks").length>0)+btn("stock","Storage options")+(job.sand?btn("recover","Recover paid batch"):""):btn("recover","Resume paid batch")}`:btn("start","Play a batch",Boolean(reason))}
@@ -62,11 +65,12 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
    content.querySelector(".sugar-complete h3").focus({preventScroll:true});
   }
   const delivery=receipt?[receipt.pantry?`${receipt.pantry} to Pantry`:"",receipt.market?`${receipt.market} to Market`:""].filter(Boolean).join(" · "):targetName(job.destination);
-  const count=receipt?receipt.pantry+receipt.market:job.count;
+  const count=receipt?receipt.pantry+receipt.market:job.count*3;
+  const bonus=receipt?.bonus||job?.sandBonus||0;
   const handmade=receipt?.designation?rules.artisan.DESIGNATIONS[receipt.designation]:null;
   const blocked=paused?"Sugarworks is paused. Resume it to finish.":broken?"Sugarworks needs service before this batch can finish.":
    job?.ready?blockers[0]||"Ready to deliver.":"The batch is finishing.";
-  content.querySelector(".sugar-completion-result").innerHTML=`<p><strong>${count} ${(receipt?.grade||job?.grade||"standard")} sugar</strong> · ${delivery}${handmade?" · "+handmade.name+" · +"+receipt.xp+" XP":""}</p>
+  content.querySelector(".sugar-completion-result").innerHTML=`<p><strong>${bonus+count} sugar total</strong> · ${bonus} earned during play</p><p>Final batch · <strong>${count} ${(receipt?.grade||job?.grade||"standard")} sugar</strong> · ${delivery}${handmade?" · "+handmade.name+" · +"+receipt.xp+" XP":""}</p>
    ${pending?`<p>${blocked||"Waiting for storage."}</p>`:""}
    <div class="sugar-completion-actions">${pending&&(paused||broken||job?.ready)?btn(paused?"manage":broken?"service":"stock",
     paused?"Open Sugarworks management":broken?"Service Sugarworks":"Free up storage"):""}
@@ -88,6 +92,8 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
   if(!engine){showBatch(farm,job,progress);return;}
   if(!controller){
    content.replaceChildren();
+   const counter=document.createElement("span");
+   counter.textContent="+"+(job.sandBonus||0)+" sugar";
    controller=window.SunpatchSandView.mount(content,engine,{
     level:sand.levelFor(run),
     decide(verb,id){
@@ -95,13 +101,22 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
      if(result.ok)onProgress();
      return result.ok;
     },
-    step:()=>bakery.stepSandBatch(getFarm(),job),
+    step:()=>{
+     const before=job.sandBonus||0;
+     const changed=bakery.stepSandBatch(getFarm(),job);
+     if(job.sandBonus>before){
+      counter.textContent="+"+job.sandBonus+" sugar";
+      onProgress();
+     }
+     return changed;
+    },
     blocked:()=>bakery.sandWorkBlocked(getFarm())?"Resume or service the Sugarworks to continue.":"",
     isVisible:()=>visible&&isVisible(),
     lockedWin:true,
     onProgress,
     onComplete:render,
    });
+   controller.actions.parentElement.querySelector("h1").append(" · ",counter);
    controller.actions.append(toggle);
    // No alternate manual production line: the paid batch stays at the sand table.
   }

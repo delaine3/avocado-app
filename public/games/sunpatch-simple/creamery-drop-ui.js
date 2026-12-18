@@ -3,6 +3,32 @@
 "use strict";
 const E=window.SunpatchCreameryDrop,C=window.SunpatchCreameryCatalog,B=window.SunpatchBakery,reduce=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// One sheet per collection. Only load a sheet once the player uses it.
+const sheets=new Map(),tiles=new Map();
+for(const [collection,group] of Object.entries(C.collections)){
+ group.products.forEach((product,index)=>tiles.set(product.id,{collection,index}));
+}
+function paintedFood(ctx,product){
+ const tile=tiles.get(product.id);
+ if(!tile)return false;
+ const {collection,index}=tile;
+ let image=sheets.get(collection);
+ if(!image){
+  image=new Image();
+  sheets.set(collection,image);
+  image.src="/games/sunpatch-simple/sprites/creamery/"+collection+".webp";
+ }
+ if(!image.complete||!image.naturalWidth)return false;
+ const w=image.naturalWidth/3,h=image.naturalHeight/3;
+ ctx.save();
+ ctx.beginPath();ctx.arc(0,0,.99,0,Math.PI*2);ctx.clip();
+ ctx.imageSmoothingQuality="high";
+ ctx.drawImage(image,index%3*w+1,Math.floor(index/3)*h+1,w-2,h-2,-1,-1,2,2);
+ ctx.restore();
+ ctx.beginPath();ctx.arc(0,0,.975,0,Math.PI*2);
+ ctx.strokeStyle="#a2758390";ctx.lineWidth=.036;ctx.stroke();
+ return true;
+}
 function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  host.className="creamery-drop";host.hidden=true;
  host.innerHTML='<header><div><small>Sunpatch Creamery</small><h2>Creamery Drop</h2></div><div><button type="button" data-pause>Pause</button> <button type="button" data-exit>Back</button></div></header><div class="cd-layout"><div class="cd-board"><canvas class="cd-canvas" tabindex="0" aria-label="Drop dairy products into the cabinet. Use arrow keys to aim, Space to drop."></canvas></div><aside class="cd-sidebar"><section class="cd-card"><strong data-collection></strong><div class="cd-round-status" data-round-status role="status"></div><div class="cd-stats"><div><small>Score</small><strong data-score>0</strong></div><div><small>Merges</small><strong data-merges>0</strong></div><div><small>Next</small><strong data-next></strong></div></div><div class="cd-guide" data-goal></div><div class="cd-chain" data-chain></div></section><section class="cd-card cd-claim"><strong>Optional extra batches</strong><small class="cd-production-state" data-production-state>Merge to earn dairy products.</small><select data-product aria-label="Discovered product"></select><select data-batches aria-label="Number of production batches"><option value="auto">Maximum affordable</option></select><select data-route aria-label="Output destination"><option value="split">Automatic · ingredients split, finished goods to Market</option><option value="pantry">Pantry first</option></select><label><input type="checkbox" data-handmade checked> Allow handcrafted ingredients</label><div class="cd-quote" data-quote></div><button type="button" class="cd-primary" data-claim disabled>Make batch</button><p class="cd-notice" data-notice role="status"></p></section><section class="cd-card"><small class="cd-guide">Drag to aim, release to drop. Match identical dairy products. Bigger products can roll and push others. Keep the stack below the dotted line. Merges unlock recipes, not free inventory. Manual batches yield twice the normal quantity. Every three merges earns another batch (up to eight). Winning the challenge earns one extra batch.</small><button type="button" data-discard>Finish without extra batches</button></section></aside></div><div class="cd-overlay" hidden><section class="cd-menu"><h3 data-menu-title></h3><p data-menu-copy></p><label data-mode-label>Mode <select data-mode><option value="endless">Endless</option><option value="orders">Customer challenge · 40 drops</option></select></label><div class="cd-collection" data-collections></div><div class="cd-receipt" data-receipt hidden></div><div class="cd-options"><button type="button" class="cd-primary" data-resume>Resume</button><button type="button" data-menu-back>Back</button></div></section></div>';
@@ -85,6 +111,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  }
  function food(product,x,y,r,a,ghost=false){
   const shape=product.shape,col=product.color;ctx.save();ctx.translate(x,y);ctx.rotate(a||0);ctx.scale(r,r);ctx.globalAlpha=ghost?.65:1;
+  if(paintedFood(ctx,product)){ctx.restore();return;}
   if(butterArt[product.id]||dairyBowls[product.id]){ctx.save();ctx.beginPath();ctx.arc(0,0,.98,0,Math.PI*2);ctx.clip();if(butterArt[product.id])butterFood(product);else dairyBowl(product);ctx.restore();ctx.beginPath();ctx.arc(0,0,.97,0,Math.PI*2);ctx.strokeStyle="#8e6c4566";ctx.lineWidth=.035;ctx.stroke();ctx.restore();return;}
   // Circular body silhouette matches physical contact geometry, with detailed surface features.
   circle(0,0,1,shade(col));ctx.save();ctx.beginPath();ctx.arc(0,0,.96,0,Math.PI*2);ctx.clip();
