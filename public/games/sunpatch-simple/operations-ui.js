@@ -180,14 +180,24 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    "<h3>Upcoming shifts</h3>"+(staffingGroups(upcoming,item)||"<p>No upcoming gaps.</p>")+
    (reports.length?lazyDetails("gap-operational-reports","Operational alerts · "+reports.length,()=>reports.map(entry=>managerReport(farm,entry)).join("")):"");
  }
+ function permanentPlacement(farm,slot,from,label){
+  if(slot.index!==0||slot.row.worker.hired||!from?.startsWith("reserve:"))return "";
+  const quote=ops.permanentReliefQuote(farm,from,slot.key);
+  return quote&&!quote.blockers.length?button("place-relief",from+"|"+slot.key,label+" · "+coin(quote.newWage)+"/day"):"";
+ }
  function quickGap(farm,entry){
   const {key,day,index,row}=entry,value=key+"|"+day+"|"+index;
   const available=entry.state==="uncovered"?ops.gapOptions(farm,entry,false).filter(o=>o.qualified&&!o.assigned&&!o.blockers.length):[];
-  const assignments=available.map(o=>button("book-gap",value+"|"+o.row.key,"Assign "+safe(ops.employeeName(farm,o.row.key)))).join("");
+  const assignments=available.map(o=>{
+   const name=safe(ops.employeeName(farm,o.row.key));
+   const permanent=permanentPlacement(farm,entry,o.row.key,"Assign "+name+" permanently");
+   return permanent+button("book-gap",value+"|"+o.row.key,(permanent?"Cover one shift · ":"Assign ")+name,false,permanent?"secondary":"");
+  }).join("");
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
   const agency=entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
   const primaryAgency=agency?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
-  const actions=assignments+recruit;
+  const booked=entry.relief||entry.booked;
+  const actions=(booked?permanentPlacement(farm,entry,booked,"Make "+safe(ops.employeeName(farm,booked))+" permanent"):"")+assignments+recruit;
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
    ${entry.state==="uncovered"?`<small>${available.length?available.length+" available employee"+(available.length===1?"":"s"):"No qualified staff available"}</small>`:""}
@@ -224,7 +234,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
    ${primaryAgency&&!agencyShown?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
-   ${bookings?button("release-gap",value,"Release booked relief",false,"secondary"):""}
+   ${bookings?permanentPlacement(farm,slot,bookings,"Make "+safe(ops.employeeName(farm,bookings))+" permanent")+button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Available for this shift · ${available.length}</h4>
     ${available.length?`<ul class="shift-candidates">${available.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
     <header><h4>Needs training · ${untrained.length}</h4>
@@ -244,11 +254,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  function shiftCandidate(farm,{row,blockers,qualified,assigned,course},slot,value){
   const key=row.key,record=ops.person(farm,key);
+  const permanent=!assigned?permanentPlacement(farm,slot,key,"Assign permanently"):"";
   const extra=blockers.filter(b=>!b.startsWith("Qualification missing"));
   const reason=assigned?"Booked":qualified?(blockers.length?blockers.join(" · "):"Qualified"):course?course.name+(extra.length?" · Not available for this shift":""):(extra.find(b=>b.startsWith("Training until"))||"Training not available now");
   return `<li data-item="${safe(key)}">${personHeading(row.spec.name,record.identity,"","")}
   <small>${safe(reason)}</small>
-  ${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,slot.relief?"Reassign":"Assign"):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
+  ${permanent}${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,permanent?"Cover one shift":slot.relief?"Reassign":"Assign",false,permanent?"secondary":""):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
   ${qualified&&blockers.length?lazyDetails("shift-employee:"+value+":"+key,"Schedule",()=>button("alert","reliefPool|"+key,"Review relief schedule")+reliefBookingLinks(farm,key,"shift-jump")):""}</li>`;
  }
  function vacancyOptions(farm,entry,row,context=false,quick=false){
@@ -466,6 +477,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${button("alert","laneBuildings","Individual homes",false,"secondary")}</div>
    </section>`;
  }
+ function bulkHousingCard(farm){
+  if(!farm.neighborhood.open)return "";
+  const plan=lane.bulkMovePlan(farm),count=plan.moves.length;
+  const preview=plan.moves.map(item=>`<li>${safe(item.name)} → ${safe(item.home)} · ${coin(item.rent)}/day</li>`).join("");
+  const unmatched=plan.unmatched.map(item=>`<li>${safe(item.name)} · ${safe(item.reason)}</li>`).join("");
+  return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} can move · ${plan.unmatched.length} unmatched. Uses existing vacant private homes, without new construction or relocation fees.</small>
+   ${count?`<details><summary>Preview ${count} moves</summary><ul>${preview}</ul></details>`:""}
+   ${unmatched?`<details><summary>Households still needing housing</summary><ul>${unmatched}</ul></details>`:""}`,
+   count?button("bulk-housing",plan.signature,"Confirm "+count+" housing move"+(count===1?"":"s")):"","bulk-housing");
+ }
  function renderNeighborhood(farm,view="neighborhood"){
   const district=farm.neighborhood,offer=lane.districtQuote(farm);
   const rows=ops.roster(farm),active=lane.active(farm,rows),resident=active.filter(entry=>entry.household.home!=="commute");
@@ -482,7 +503,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ()=>people.map(entry=>residenceCard(farm,entry,rows)).join("")||"<small>No occupants</small>",Boolean(query)||target==="bunk",group);
    }).join("");
    return `${target==="bunk"?card("Farmhouse bunks",`<small>Bunk capacity: ${rules.housingCapacity(farm)} people · ${rules.housingUsed(farm)} / ${rules.housingCapacity(farm)} bunks occupied</small>`,
-    button("go-station","house","Farmhouse upgrades")+button("alert","neighborhood","Willow Lane housing")):""}<h3>Who lives where?</h3><label>Resident name <input type="search" data-resident-search value="${safe(residentSearch)}"></label>
+    button("go-station","house","Farmhouse upgrades")+button("alert","neighborhood","Willow Lane housing")):""}<h3>Who lives where?</h3>${bulkHousingCard(farm)}<label>Resident name <input type="search" data-resident-search value="${safe(residentSearch)}"></label>
     <label>Housing <select data-resident-beds>${[["","All housing"],["bunk","Farmhouse bunks"],["commute","Commuters"],...["1","2","3","4"].map(b=>[b,bedrooms(Number(b))])].map(([id,label])=>
     `<option value="${id}" ${id===residentBeds?"selected":""}>${label}</option>`).join("")}</select></label>
     ${results||"<p>No matching households.</p>"}
@@ -564,7 +585,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
    `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
    admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
-  return summary+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  return summary+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }
@@ -1702,6 +1723,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const [key,index]=value.split("|");
    result=(op==="cover"?ops.hireCoverage:ops.dismissCoverage)(farm,key,Number(index));
   }
+  if(op==="place-relief"){const [from,to]=value.split("|");result=ops.placeRelief(farm,from,to);}
   if(op==="employee-transfer"){const [key,to,confirmation]=value.split("|");result=ops.transferEmployee(farm,key,to,confirmation==="confirm");}
   if(op==="transfer-request")result=ops.decideRequest(farm,value,"approve","confirm");
   if(op==="develop")result=ops.startDevelopment(farm,...value.split("|"));
@@ -1968,6 +1990,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    result=lane.upgradeHomes(farm,developmentRequest(),developmentPreview);
    developmentComplete=result.ok;
   }
+  if(op==="bulk-housing")result=lane.bulkMove(farm,value);
   if(op==="home-move")result=lane.move(farm,...value.split("|"));
   if(op==="home-allowance")result=lane.allowance(farm,value);
   if(op==="service-build")result=lane.buildService(farm,value);
