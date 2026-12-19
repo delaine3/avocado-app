@@ -315,7 +315,7 @@ function create(rules){
   const planterVacancy=row&&key.startsWith("planter:")&&row.status!=="locked";
    if(!row||row.worker.hired||!(row.status==="available"||planterVacancy||facility||relief||civic))return [];
   const site=department(key),bakery=root.SunpatchBakery;
-  const skill=topics(farm,key)[0];
+  const requiredTopics=roleTopics(farm,key),skill=requiredTopics[0]||topics(farm,key)[0];
   const products=!bakery?[]:site==="bakery"&&key==="bakery:baker"?Object.keys(bakery.RECIPES).filter(id=>farm.bakery?.licenses[id]):
    site==="creamery"?["cream","butter",...bakery.FACILITIES.creamery.products.filter(id=>!["cream","butter"].includes(id)&&root.SunpatchCreameryCatalog?.unlocked(farm,id))]:bakery.FACILITIES[site]?.products||(key==="bakery:processor"?Object.keys(bakery.PROCESSING).filter(product=>farm.bakery?.factories[bakery.PROCESSING[product].facility].tier):[]);
   return [0,1].flatMap(index=>{
@@ -327,8 +327,11 @@ function create(rules){
    const previous=index?"Worked on a neighboring estate":"Seasonal work across two farms";
    const referral=index===1?roster(farm).find(other=>other.worker.hired&&other.key!==key&&qualifies(farm,other.key,key)):null;
    const minimum=index&&profile.negotiation==="flexible"?Math.ceil(row.spec.dailyWage*1.1):wage;
-   return [{id:index,identity:identity.id,name,profile,previous,minimum,referral:referral?.spec?.name||"",fee,wage,experience:index?12:2,levels:{[skill]:index?2:1},qualifications,
-    missing:products.filter(product=>!qualifications.includes(product)),strength:index?"Faster trained work and broader qualifications":"Lower hiring and payroll cost"}];
+   const levelTopics=index?requiredTopics:requiredTopics.slice(0,1);
+   return [{id:index,identity:identity.id,name,profile,previous,minimum,referral:referral?.spec?.name||"",fee,wage,experience:index?12:2,
+    levels:Object.fromEntries(levelTopics.map(topic=>[topic,index?2:1])),qualifications,
+    missing:[...requiredTopics.filter(topic=>!levelTopics.includes(topic)).map(topic=>SKILLS[topic]),...products.filter(product=>!qualifications.includes(product)).map(product=>bakery.qualificationName(product))],
+    strength:index?"Current-role prerequisites plus broader production qualifications":"Lower hiring and payroll cost"}];
   });
  }
  function costFailure(farm,cost,reasons=[]){
@@ -768,10 +771,11 @@ function create(rules){
   };
   return rows.filter(other=>free(other)&&canArrive(other)).flatMap(other=>{
    const relevant=site==="juicery"&&qualifies(farm,other.key,key)?["equipment"]:site?qualifiedProducts(farm,other.key).filter(skill=>bakery.PROCESSING[skill]?.facility===site):[];
-   const samePen=["dairy","coop"].includes(target)&&department(other.key)===target&&bakery.staffing(farm,target).required<2;
-   const fieldHarvest=/^(field|relief):/.test(key)&&/^(field|relief):/.test(other.key)&&station(other.key)===station(key);
-   const dedicatedSpare=site&&relevant.length&&department(other.key)&&farm.business.suspended[department(other.key)];
-   const freeFloater=site&&relevant.length&&other.key==="bakery:processor"&&
+   const qualified=qualifies(farm,other.key,key);
+   const samePen=["dairy","coop"].includes(target)&&department(other.key)===target&&bakery.staffing(farm,target).required<2&&qualified;
+   const fieldHarvest=/^(field|relief):/.test(key)&&/^(field|relief):/.test(other.key)&&station(other.key)===station(key)&&qualified;
+   const dedicatedSpare=site&&relevant.length&&department(other.key)&&farm.business.suspended[department(other.key)]&&qualified;
+   const freeFloater=site&&relevant.length&&other.key==="bakery:processor"&&qualified&&
     !Object.entries(bakery.FACILITIES).some(([facility,spec])=>facility!==site&&
      (other.assignment.some(skill=>spec.products.includes(skill))||farm.production.delegated[facility])&&
      farm.bakery.factories[facility].tier&&!farm.business.suspended[facility]&&
@@ -2605,8 +2609,9 @@ function create(rules){
   return root.SunpatchBakery.trainingSuites(farm).flatMap(suite=>{
    const items=suite.products.map(id=>byProduct.get(id)).filter(Boolean);
    if(items.length<2)return [];
-   const price=items.reduce((sum,item)=>sum+item.price,0),duration=items.reduce((sum,item)=>sum+item.duration,0);
-   return [{kind:"suite",id:suite.id,name:suite.name+" suite",level:0,price,duration,study:items.reduce((sum,item)=>sum+(item.study||0),0),
+   const price=items.reduce((sum,item)=>sum+item.price,0),study=items.reduce((sum,item)=>sum+(item.study||0),0);
+   const duration=study?bakeryTrainingTime(farm,row.key,study):items.reduce((sum,item)=>sum+item.duration,0);
+   return [{kind:"suite",id:suite.id,name:suite.name+" suite",level:0,price,duration,study,
     impact:"Adds "+items.length+" production qualifications in one enrollment",cross:items.flatMap(item=>item.cross||[]),
     products:items.map(item=>item.id),items}];
   });
