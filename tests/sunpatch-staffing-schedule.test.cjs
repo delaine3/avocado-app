@@ -21,7 +21,7 @@ function local(farm,key){
 
 test("20 relief employees show requested-date qualifications, notice, rest, training and competing bookings",()=>{
  const farm=estate(),key="market";
- for(let i=0;i<7;i++)ops.person(farm,"reserve:"+i).levels.customers=1;
+ for(let i=0;i<7;i++)ops.person(farm,"reserve:"+i).certifications=["customers","retail","safety"];
  for(const index of [0,1,2,3,4])local(farm,"reserve:"+index);
  Object.assign(ops.person(farm,"reserve:1"),{leaveFrom:DAY,leaveUntil:2*DAY});
  ops.person(farm,"reserve:2").skillUntil=DAY+5000;
@@ -54,7 +54,7 @@ test("20 relief employees show requested-date qualifications, notice, rest, trai
 test("overnight and evening relief survive reload and serve real market orders",()=>{
  let farm=estate();
  const overnight="reserve:0",evening="reserve:1";
- for(const key of [overnight,evening]){ops.person(farm,key).levels.customers=2;local(farm,key);}
+ for(const key of [overnight,evening]){ops.person(farm,key).certifications=["customers","retail","safety"];local(farm,key);}
  assert.ok(ops.setReliefShift(farm,overnight,2).ok);
  assert.ok(ops.setReliefShift(farm,evening,1).ok);
  assert.ok(ops.bookGap(farm,"market",2,2,overnight).ok);
@@ -88,6 +88,8 @@ test("expansion retains multiple field and production qualifications without aut
  assert.ok(bakery.upgradeFactory(farm,"mill").ok);
  assert.ok(bakery.upgradeFactory(farm,"creamery").ok);
  assert.ok(ops.startDevelopment(farm,key,"topic","equipment").ok);
+ farm.dayClock=ops.person(farm,key).skillUntil+1;ops.finishTraining(farm);
+ assert.ok(ops.startDevelopment(farm,key,"topic","safety").ok);
  for(const id of ["cream","flour"]){
   farm.dayClock=ops.person(farm,key).skillUntil+1;ops.finishTraining(farm);
   assert.ok(ops.startDevelopment(farm,key,"crossProduct",id).ok);
@@ -107,6 +109,7 @@ test("briefing reports eligible relief and the schedule accounts for training co
  assert.ok(market.hire(farm).ok);
  Object.assign(ops.person(farm,"market"),{leaveFrom:DAY,leaveUntil:2*DAY});
  const key="reserve:0";
+ ops.person(farm,key).certifications=["retail","safety"];
  assert.ok(ops.startDevelopment(farm,key,"topic","customers").ok);
  const now=ops.gapOptions(farm,ops.gapAt(farm,"market",2,0),false).find(item=>item.row.key===key);
  assert.deepEqual(now.blockers,[]);

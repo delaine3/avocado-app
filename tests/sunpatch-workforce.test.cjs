@@ -273,6 +273,7 @@ test("farm roles enforce complete prerequisite checklists and grandfather existi
  assert.deepEqual(ops.roleRequirement(farm,"market").topics,["customers","retail","safety"]);
  assert.deepEqual(ops.roleRequirement(farm,"bakery:dairy").topics,["animals","safety"]);
  assert.deepEqual(ops.roleRequirement(farm,"bakery:creamOperator").topics,["equipment","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"bakery:processor").topics,["equipment","safety"]);
  assert.deepEqual(ops.roleRequirement(farm,"restaurant:host").topics,["customers"]);
  assert.deepEqual(ops.roleRequirement(farm,"restaurant:chef").topics,["equipment","allergens","safety"]);
  assert.deepEqual(ops.roleRequirement(farm,"restaurant:cashier").topics,["customers","retail"]);
@@ -422,7 +423,9 @@ test("future leave finds cover after training and rejects overlapping internal b
  for(const key of [mill,cream,floater])farm.operations.staff[key].shifts=8;
  farm.bakery.staff.processor.skills=["flour","cream"];
  farm.bakery.staff.creamOperator.skills=["cream"];
- farm.operations.workforce.people[floater]={skill:"equipment",skillUntil:DAY+10000};
+ const floaterRecord=ops.person(farm,floater);
+ floaterRecord.certifications=floaterRecord.certifications.filter(topic=>topic!=="equipment");
+ Object.assign(floaterRecord,{skill:"equipment",skillUntil:DAY+10000});
  assert.deepEqual(ops.coverSuggestions(farm,mill),[]);
  assert.equal(ops.laterCoverage(farm,mill).from,2*DAY);
  assert.ok(ops.decideRequest(farm,mill+"|leave","approve","later").ok);

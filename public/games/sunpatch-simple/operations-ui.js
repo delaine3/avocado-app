@@ -808,9 +808,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${["three","four","five"].includes(current)?button("schedule-stagger",key,"Shift rest days by one day"):""}</details>`;
  }
  function reliefQualifications(farm,key){
-  const skills=Object.entries(ops.person(farm,key).levels||{}).filter(([id])=>Object.hasOwn(ops.SKILLS,id))
+  const record=ops.person(farm,key);
+  const skills=Object.entries(record.levels||{}).filter(([id])=>Object.hasOwn(ops.SKILLS,id))
    .map(([id,level])=>ops.SKILLS[id]+" L"+level);
-  return [...skills,...ops.qualifiedProducts(farm,key).map(bakery.qualificationName)].join(" · ")||"No cross-qualifications yet";
+  const certificates=ops.certifiedTopics(record).filter(id=>!((record.levels||{})[id]>0)).map(id=>ops.SKILLS[id]+" · certified");
+  return [...certificates,...skills,...ops.qualifiedProducts(farm,key).map(bakery.qualificationName)].join(" · ")||"No cross-qualifications yet";
  }
  function reliefBookingLinks(farm,key,action="shift-jump"){
   const current=ops.clock(farm).index,today=rules.dayNumber(farm.dayClock),rows=ops.roster(farm);
@@ -1224,11 +1226,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   function academyTranscript(farm,row){
    const record=ops.person(farm,row.key),skills=record.levels||{},products=ops.qualifiedProducts(farm,row.key);
+   const certificates=ops.certifiedTopics(record).filter(id=>!(skills[id]>0));
    const entries=[...Object.entries(rules.business.coursePortfolio(farm,row.key)).map(([name,level])=>name+" course L"+level),
     ...Object.entries(skills).filter(([id])=>Object.hasOwn(ops.SKILLS,id)).map(([id,level])=>ops.SKILLS[id]+" L"+level),
     ...products.map(id=>bakery.qualificationName(id)+" L"+(skills[id]||1))];
    const missing=ops.roleMissing(farm,row.key);
    return "<small>Work practice L"+(farm.operations.staff[row.key]?.trained||0)+"/2 · "+(farm.operations.staff[row.key]?.shifts||0)+" shifts</small>"+
+    (certificates.length?"<small><b>Entry certificates:</b> "+safe(certificates.map(id=>ops.SKILLS[id]).join(" · "))+"</small>":"")+
     (missing.length?"<small class=\"academy-missing\"><b>Current post needs:</b> "+safe(ops.roleRequirement(farm,row.key)?.topics.filter(id=>missing.includes(id)).map(id=>ops.SKILLS[id]).join(" · ")||"Production qualification")+"</small>":"<small class=\"academy-ready\">Current post prerequisites complete.</small>")+
     (entries.length?"<small>"+safe(entries.join(" · "))+"</small>":"<small>No formal qualifications recorded yet.</small>")+
     "<small>Additional eligible posts: "+safe(ops.qualifiedRoles(farm,row.key).map(role=>role.role+" · "+role.workplace).join(", ")||"None yet")+"</small>";

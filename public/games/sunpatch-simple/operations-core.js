@@ -2073,6 +2073,7 @@ function create(rules){
   else if(/^(field|planter|relief):/.test(key))topics=["crops"];
   else if(key.startsWith("civic:")&&rules.neighborhood.SERVICES[key.slice(6)]?.skill)topics=[rules.neighborhood.SERVICES[key.slice(6)].skill];
   else if(key==="bakery:baker"){topics=["allergens"];products=Object.keys(farm.bakery.licenses);}
+  else if(key==="bakery:processor")topics=["equipment"];
   else if(key==="bakery:juiceOperator")topics=["equipment"];
   else if(site==="logistics"){
    topics=id==="fertilizerCoordinator"?["crops","logistics"]:id==="harvestCoordinator"?["crops","logistics"]:["logistics"];
