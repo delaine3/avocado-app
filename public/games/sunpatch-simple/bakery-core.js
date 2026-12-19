@@ -608,6 +608,19 @@ function staffName(farm,id){
  return cover?(cover.name||`${STAFF[id].role} · ${rules.operations.clock(farm).name} cover`):rules.operations.person(farm,key).name||STAFF[id].name;
 }
 function qualifications(farm,id){return assignedProducts(farm.bakery.staff[id]);}
+function trainingSuites(farm){
+ const creamery=Object.entries(dairyCatalog.collections).map(([id,collection])=>({
+  id:"creamery:"+id,name:collection.name,facility:"creamery",
+  products:collection.products.map(product=>product.id).filter(product=>dairyCatalog.unlocked(farm,product))
+ }));
+ const bakeryMenu={id:"bakery:licensed",name:"Licensed bakery menu",facility:"bakery",
+  products:Object.keys(RECIPES).filter(id=>farm.bakery.licenses[id])};
+ const workshop=[
+  {id:"mill:essentials",name:"Grain mill essentials",facility:"mill",products:["flour","cornmeal"]},
+  {id:"confectionery:collection",name:"Confectionery collection",facility:"chocolateFactory",products:Object.keys(confectionery.FAMILIES)}
+ ];
+ return [...creamery,bakeryMenu,...workshop].filter(suite=>suite.products.length>1);
+}
 function productTrainingTerms(id,level=0){
  const recipe=RECIPES[id],formula=PROCESSING[id];
  if(!recipe&&!formula)return null;
@@ -2187,7 +2200,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
+const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,butterPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
