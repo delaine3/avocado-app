@@ -851,7 +851,7 @@ function create(rules){
  function normalizeWorkforce(raw,farm,state,saveVersion=Infinity){
   if(!raw)return;
   state.workforce.identities=identities.registry.restore(raw.identities);
-  const legacyFoodSafety=saveVersion<22||!raw.foodSafetyRevision,legacyQualifications=saveVersion<22||!raw.qualificationRevision;
+  const legacyFoodSafety=saveVersion<21||!raw.foodSafetyRevision,legacyQualifications=saveVersion<21||!raw.qualificationRevision;
   state.workforce.foodSafetyRevision=1;state.workforce.qualificationRevision=1;
   const bakery=root.SunpatchBakery,known=id=>Boolean(Object.hasOwn(SKILLS,id)||Object.hasOwn(bakery?.RECIPES||{},id)||Object.hasOwn(bakery?.PROCESSING||{},id));
   const restoredRoleCredential=(key,value)=>typeof value==="string"&&value===key?value:
