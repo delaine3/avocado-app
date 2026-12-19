@@ -491,9 +491,10 @@ function create(rules){
    rooms.set(home.id,rooms.get(home.id)-1);
    if(rooms.has(h.home))rooms.set(h.home,rooms.get(h.home)+1);
    if(h.home==="commute"){used.people+=h.adults+h.children;used.young+=h.young;used.children+=h.children;}
-   moves.push({id:entry.id,name,from:h.home,to:home.id,home:home.name,rent:home.rent});
+   moves.push({id:entry.id,name,from:h.home,to:home.id,home:home.name,rent:home.rent,needs:{beds:h.beds,quality:h.minQuality,budget:housingBudget(farm,h,entry),essentials:{...h.essentials}},assigned:{beds:home.beds,quality:home.quality}});
   }
-  return {moves,unmatched,signature:JSON.stringify(moves.map(({id,from,to,rent})=>[id,from,to,rent]))};
+  const availability=homes.map(home=>({id:home.id,name:home.name,beds:home.beds,quality:home.quality,vacant:vacancies(farm,home.id,rows),rent:home.rent}));
+  return {moves,unmatched,availability,signature:JSON.stringify(moves.map(({id,from,to,rent})=>[id,from,to,rent]))};
  }
  function bulkMove(farm,signature){
   const plan=bulkMovePlan(farm);
