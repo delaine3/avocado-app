@@ -482,14 +482,17 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const plan=lane.bulkMovePlan(farm),count=plan.moves.length;
   const requirement=item=>{const n=item.needs,services=serviceList(n.essentials);return `Needs ${bedrooms(n.beds)} · Quality ${n.quality}+ · Up to ${coin(n.budget)}/day${services?" · "+safe(services):""}`;};
   const preview=plan.moves.map(item=>`<li><strong>${safe(item.name)}</strong><br><small>${requirement(item)}</small><br>${safe(item.home)} · ${bedrooms(item.assigned.beds)} · Quality ${item.assigned.quality} · ${coin(item.rent)}/day${item.assigned.beds>item.needs.beds?` <small class="action-blockers">· ${item.assigned.beds-item.needs.beds} spare bedroom${item.assigned.beds-item.needs.beds===1?"":"s"} because no smaller suitable vacancy is being used.</small>`:""}</li>`).join("");
+  const repair=lane.rightSizePlan(farm);
+  const repairPreview=repair.moves.map(item=>`<li>${safe(item.name)} · ${safe(item.fromName)} → ${safe(item.toName)} · ${safe(item.reason)}</li>`).join("");
   const unmatched=plan.unmatched.map(item=>`<li>${safe(item.name)} · ${safe(item.reason)}</li>`).join("");
   const availability=plan.availability.filter(home=>home.vacant).sort((a,b)=>a.beds-b.beds||a.quality-b.quality||a.name.localeCompare(b.name))
    .map(home=>`<li>${safe(home.name)} · ${bedrooms(home.beds)} · Quality ${home.quality} · <strong>${home.vacant} vacant</strong> · ${coin(home.rent)}/day</li>`).join("");
-  return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} can move · ${plan.unmatched.length} unmatched. Uses the smallest suitable vacant home first; a larger home is used when a smaller suitable one is unavailable.</small>
+  return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} can move · ${plan.unmatched.length} unmatched. Automatic assignments require the exact bedroom count. Larger residences are available only through individual assignment.</small>
    <details open><summary>Available housing</summary><ul>${availability||"<li>No vacant private homes.</li>"}</ul></details>
    ${count?`<details><summary>Preview ${count} moves & requirements</summary><ul>${preview}</ul></details>`:""}
-   ${unmatched?`<details><summary>Households still needing housing</summary><ul>${unmatched}</ul></details>`:""}`,
-   count?button("bulk-housing",plan.signature,"Confirm "+count+" housing move"+(count===1?"":"s")):"","bulk-housing");
+   ${unmatched?`<details><summary>Households still needing housing</summary><ul>${unmatched}</ul></details>`:""}
+   ${repair.moves.length?`<details><summary>Oversized assignments to correct · ${repair.moves.length}</summary><ul>${repairPreview}</ul></details>`:""}`,
+   (count?button("bulk-housing",plan.signature,"Confirm "+count+" housing move"+(count===1?"":"s")):"")+(repair.moves.length?button("right-size-housing",repair.signature,"Reassign oversized housing ("+repair.moves.length+")"):""),"bulk-housing");
  }
  function renderNeighborhood(farm,view="neighborhood"){
   const district=farm.neighborhood,offer=lane.districtQuote(farm);
@@ -2000,6 +2003,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    developmentComplete=result.ok;
   }
   if(op==="bulk-housing")result=lane.bulkMove(farm,value);
+  if(op==="right-size-housing")result=lane.rightSizeHousing(farm,value);
   if(op==="home-move")result=lane.move(farm,...value.split("|"));
   if(op==="home-allowance")result=lane.allowance(farm,value);
   if(op==="service-build")result=lane.buildService(farm,value);
