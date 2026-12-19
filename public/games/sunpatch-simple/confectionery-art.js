@@ -79,7 +79,35 @@ function unproject(x,y){
  const half=tray.lower/(1+strength*(1-v));
  return {x:.5+(x-.5)/(2*half),y:v};
 }
-const api={path,stockIcon,stockFallback,load,prepare,request,retry,failed,revision:()=>revision,project,unproject,tray};
+
+// Reserve space above the back rail for tall packages, including merge animations.
+// The tray itself keeps its original perspective and aspect ratio.
+const HEADROOM=.20;
+function canvasProject(u,v){
+ const p=project(u,v);
+ return {x:p.x,y:HEADROOM+(1-HEADROOM)*p.y};
+}
+function canvasUnproject(x,y){return unproject(x,(y-HEADROOM)/(1-HEADROOM));}
+function spriteGeometry(data,x,y,r,width,height,pop=0,loaded=true,aspect=1){
+ const p=canvasProject(x,y+r*.38/aspect),left=canvasProject(x-r,y),right=canvasProject(x+r,y);
+ const diameter=(right.x-left.x)*width*(1.12+pop),cx=p.x*width,cy=p.y*height;
+ if(!loaded){
+  const radius=Math.max(3,diameter*.43);
+  return {x:cx-radius,y:cy-2*radius,width:2*radius,height:2*radius,radius};
+ }
+ const scale=diameter/Math.max(data.contentWidth,data.contentHeight),w=data.width*scale,h=data.height*scale;
+ const rect={x:cx-w*data.contactAnchor[0],y:cy-h*data.contactAnchor[1],width:w,height:h};
+ // Exclude the approximate transparent margin from the primary tap target.
+ const insetX=Math.max(0,(data.width-data.contentWidth)*scale/2),insetY=Math.max(0,(data.height-data.contentHeight)*scale/2);
+ return {...rect,hit:{x:rect.x+insetX,y:rect.y+insetY,width:w-2*insetX,height:h-2*insetY}};
+}
+function pickSprite(hits,x,y,padding=8){
+ const contains=(r,pad)=>x>=r.x-pad&&x<=r.x+r.width+pad&&y>=r.y-pad&&y<=r.y+r.height+pad;
+ // Drawn back-to-front: first select the visible foreground object, then allow a forgiving edge tap.
+ const front=[...hits].reverse();
+ return (front.find(entry=>contains(entry.rect.hit||entry.rect,0))||front.find(entry=>contains(entry.rect.hit||entry.rect,padding)))?.id??null;
+}
+const api={HEADROOM,canvasProject,canvasUnproject,spriteGeometry,pickSprite,path,stockIcon,stockFallback,load,prepare,request,retry,failed,revision:()=>revision,project,unproject,tray};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectioneryArt=api;
 })(typeof window==="undefined"?globalThis:window);

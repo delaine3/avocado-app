@@ -114,11 +114,14 @@ function create(rules,api){
   if(api().isCafeOrder?.(order))return api().cafeQuote(farm,order);
   const available={},items={},expired=!order||order.dueAt<=farm.bakery.clock;
   if(expired)return {count:0,earned:0,complete:false,items,available,picks:{}};
-  const picks={},requested=production.sum(order.items);
+  const picks={},artisanPicks=[],requested=production.sum(order.items);
   for(const [id,qty] of Object.entries(order.items)){
    const portion=pick(farm,id,qty,{fresh:order.kind==="premium"});
    picks[id]=portion;
-   if(count(portion)){items[id]=count(portion);available[id]=items[id];}
+   const normal=count(portion),handmade=rules.artisan.orderStock(farm,id,qty-normal,order.kind==="premium"?"premium":"standard","baked");
+   artisanPicks.push(...handmade);
+   const supplied=normal+handmade.reduce((sum,lot)=>sum+lot.count,0);
+   if(supplied){items[id]=supplied;available[id]=supplied;}
   }
   const total=production.sum(items),complete=total===requested;
   if(!complete&&(!order.partial||total<Math.ceil(requested*.5)))return {count:0,earned:0,complete,items:{},available,picks:{}};
@@ -130,9 +133,10 @@ function create(rules,api){
    const ratio=value(id,portion,1),standard=portion.reduce((n,{qty,stage})=>n+Math.floor(production.unit(id)*factors[stage])*qty,0);
    earned+=Math.round(standard*factor)+Math.max(0,ratio-standard);
   }
-  if(complete&&!hasOlder)earned=order.reward+Object.entries(picks).reduce((bonus,[id,portion])=>
+  if(complete&&!hasOlder&&!artisanPicks.length)earned=order.reward+Object.entries(picks).reduce((bonus,[id,portion])=>
    bonus+Math.max(0,value(id,portion,1)-production.unit(id)*count(portion)),0);
-  return {items,available,picks,count:total,earned,complete,hasOlder};
+  earned+=artisanPicks.reduce((sum,lot)=>sum+lot.earned,0);
+  return {items,available,picks,artisanPicks,count:total,earned,complete,hasOlder};
  }
  function surplus(farm,olderOnly=false){
   const held={},items={},picks={};

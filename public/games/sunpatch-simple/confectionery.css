@@ -13,7 +13,7 @@
 }
 .production-room.confectionery-playing .inventory-scroll {
  overflow:clip;scrollbar-gutter:auto;padding:0 var(--confection-right) var(--confection-bottom) var(--confection-left);
- display:flex;flex-direction:column;
+ display:flex;flex-direction:column;flex:1 1 0;
 }
 .confectionery-playing .bakery-notice,.confectionery-playing .sunpatch-shift-strip button {display:none;}
 .production-room [data-production=options] {display:none;}
@@ -60,9 +60,9 @@
  box-shadow:0 5px 20px #62412a70;
 }
 .confectionery-playing:not(.confectionery-options-open) .station-actions {display:none;}
-.confectionery-table {flex:1;min-height:0;min-width:0;color:#512b1b;}
+.confectionery-table {flex:1 1 0;min-height:0;min-width:0;color:#512b1b;display:flex;flex-direction:column;}
 .confection-workbench {
- block-size:100%;min-height:0;display:grid;
+ flex:1 1 0;min-height:0;display:grid;
  grid-template:"play play" minmax(0,1fr) "tray launcher" auto "receipts receipts" auto /
   minmax(0,1fr) minmax(0,1fr);
  gap:3px 8px;align-items:center;padding:0 3px 4px;
@@ -70,14 +70,16 @@
 .confection-play-slot {grid-area:play;align-self:stretch;justify-self:stretch;min-width:0;min-height:0;display:grid;place-items:end center;container-type:size;}
 .confection-play {
  position:relative;isolation:isolate;align-self:stretch;justify-self:center;
- min-height:0;width:min(96%,calc(100dvh * 1.43));overflow:clip;
+ min-height:0;width:min(96%,calc(100dvh * 1.43));aspect-ratio:1.4512;overflow:clip;
 }
+.confection-board-layer {position:absolute;inset:20% 0 0;overflow:hidden;pointer-events:none;}
 .confection-board-art {
  position:absolute;top:-18.92%;left:0;width:100%;height:138.12%;max-width:none;
  pointer-events:none;user-select:none;filter:drop-shadow(0 7px 5px #39201255);
 }
 .confection-board-art:not([src]) {display:none;}
 .confection-play canvas {display:block;width:100%;height:100%;touch-action:none;position:relative;}
+.confection-play canvas.confection-packing {cursor:pointer;}
 .confection-play [data-retry] {position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);}
 .confectionery-playing :is(button,select,canvas):focus-visible {outline:3px solid #713013;outline-offset:2px;}
 .confection-play canvas:focus-visible {outline-offset:-5px;}
@@ -101,10 +103,11 @@
  border:0;box-shadow:none;
 }
 .confectionery-table [data-pack] {
- width:51px;min-height:48px;color:transparent;background:transparent url("sprites/confectionery-v3/optional-ui-reference/pack-button.webp") center/102% 118% no-repeat;
- border:0;border-radius:10px;box-shadow:none;
+ min-width:80px;min-height:44px;padding:5px 12px;
+ color:#512b1b;background:#ffdb8e;border:2px solid #a86e3d;border-radius:22px;
+ box-shadow:0 2px 4px #72452458;font-weight:800;white-space:nowrap;
 }
-.confectionery-table [data-pack][aria-pressed=true] {outline:2px solid #8a3b51;outline-offset:1px;}
+.confectionery-table [data-pack][aria-pressed=true] {background:#83305d;color:#fff7e8;border-color:#e9b57a;}
 .confection-next {
  display:grid;grid-template-columns:34px auto;align-items:center;column-gap:4px;
  padding:3px 9px;color:#fff7e8;background:#83305d;border:2px solid #e9b57a;border-radius:30px;
@@ -126,7 +129,7 @@
 @media (prefers-reduced-motion:reduce) {.confection-totals.confection-credit {animation:none;}}
 .confection-feedback:empty {display:none;}
 .confection-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
-.confectionery-table [hidden] {display:none!important;}
+.confectionery-table[hidden],.confectionery-table [hidden] {display:none!important;}
 @media (max-width:630px) {
  .confection-workbench {grid-template:"play" minmax(0,1fr) "tray" auto "launcher" auto "receipts" auto / minmax(0,1fr);}
 }
@@ -134,7 +137,7 @@
  .confection-play {width:min(85%,calc(100dvh * 1.45));}
 }
 
-/* Preserve the projected table artwork's cropped 1426:786 aspect ratio. */
+/* Preserve the cropped 1426:786 tray ratio, reserving 20% of the canvas above it. */
 @supports (width: 1cqw) {
- .confection-play {align-self:end;width:min(96cqw,181.4cqh);height:min(100cqh,52.92cqw);}
+ .confection-play {align-self:end;width:min(96cqw,145.12cqh);height:min(100cqh,66.15cqw);}
 }

@@ -581,7 +581,7 @@ function normalize(raw,now=Date.now(),onStage){
  onStage?.("Restore Willow Lane layout and workforce");
  neighborhood.restoreLayout(raw.neighborhood,s);
  s.restaurant=restaurant.normalize(raw.restaurant);
- s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
+ s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s,previousVersion);
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  onStage?.("Restore finances and employee households");
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);

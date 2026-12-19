@@ -226,7 +226,7 @@ function normalize(raw){
  state.coopUpkeepDay=integer(raw.coopUpkeepDay,0,1e8,0);
  state.nextMilkAt=integer(raw.nextMilkAt,0,limit,state.clock);
  state.nextEggAt=integer(raw.nextEggAt,0,limit,state.clock);
- state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,3,0):0;
+ state.milkRunBonus=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunBonus,0,1e9,0):0;
  state.milkRunRecovered=state.nextMilkAt&&state.dairyLevel?integer(raw.milkRunRecovered,0,1e9,null):null;
  const prepared=raw.dairyPrepared;
  if(state.dairyLevel&&!state.nextMilkAt&&LIVESTOCK.dairy.feed.includes(prepared?.crop)&&production.GRADES.includes(prepared.grade)&&Number.isSafeInteger(prepared.count)&&prepared.count>0&&prepared.count<=1000&&Number.isSafeInteger(prepared.animals)&&prepared.animals>0&&prepared.animals<=1000)state.dairyPrepared={crop:prepared.crop,count:prepared.count,grade:prepared.grade,animals:prepared.animals};
@@ -245,7 +245,7 @@ function normalize(raw){
  state.nextProcessId=integer(raw.nextProcessId,1,limit,1);
  const savedSand=raw.sandProgress;
  const progress=state.sandProgress;
- state.grainGallery=Array.from({length:GRAIN_GALLERY.length},(_,i)=>i).filter(i=>Array.isArray(raw.grainGallery)&&raw.grainGallery.includes(i));
+ state.grainGallery=Array.from({length:FAIRY_GALLERY.length},(_,i)=>i).filter(i=>Array.isArray(raw.grainGallery)&&raw.grainGallery.includes(i));
  state.grainGallery=state.grainGallery.filter((v,i)=>v===i);
  const puzzle=raw.grainPuzzle;
  if(puzzle&&["flour","cornmeal"].includes(puzzle.product)&&Number.isSafeInteger(puzzle.count)&&puzzle.count>0&&puzzle.count<=7&&Number.isSafeInteger(puzzle.seed)&&puzzle.seed>0){
@@ -257,7 +257,7 @@ function normalize(raw){
  const receipt=savedSand?.receipt;
  if(receipt&&sand?.artwork(receipt.art)&&Number.isInteger(receipt.pantry)&&Number.isInteger(receipt.market)&&
     Math.min(receipt.pantry,receipt.market)>=0&&receipt.pantry+receipt.market>0&&receipt.pantry+receipt.market<=1000){
-  progress.receipt={art:receipt.art,pantry:receipt.pantry,market:receipt.market,
+  progress.receipt={bonus:integer(receipt.bonus,0,1000,0),art:receipt.art,pantry:receipt.pantry,market:receipt.market,
    grade:production.GRADES.includes(receipt.grade)?receipt.grade:"standard"};
   if(Object.hasOwn(rules.artisan.DESIGNATIONS,receipt.designation)){
    progress.receipt.designation=receipt.designation;
@@ -361,12 +361,14 @@ function normalize(raw){
    if(!Object.hasOwn(PROCESSING,job?.product)||!spec.products.includes(job.product))continue;
    const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
-   const count=integer(job.count,1,PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus,0);
+   const earnedBatches=id==="creamery"&&job.manual===true&&job.handcrafted===true?integer(job.creameryBatches,1,8,0):0;
+   const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1),0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
-   const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:job.destination==="split"?"split":"pantry"};
+   const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:["split","market"].includes(job.destination)?job.destination:"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
    if(job.manual===true)restored.manual=true;
    if(job.handcrafted===true&&!restored.operator)restored.handcrafted=true;
+   if(earnedBatches)restored.creameryBatches=earnedBatches;
    if(factory.parallel&&job.sideLine===true)restored.sideLine=true;
    if(id==="mill")restored.grainLine=integer(job.grainLine,0,3,job.sideLine?1:0);
    if(job.ready===true&&dueAt<=state.clock)restored.ready=true;
@@ -378,6 +380,9 @@ function normalize(raw){
      const validRun=sand.normalize(job.sand);
       if(validRun||!restored.ready){
        restored.sand=validRun||sand.create(old?.retries,sand.upcoming(progress.completed).id);
+       const puzzle=sand.engine(restored.sand);
+       restored.sandPaid=puzzle.containers.map(bin=>bin.id).filter(i=>Array.isArray(job.sandPaid)&&job.sandPaid.includes(i));
+       restored.sandBonus=sandYield(puzzle,restored.count,restored.sandPaid).bonus;
        restored.manual=true;restored.heat=true;delete restored.waitingHeat;
        if(sand.engine(restored.sand)?.status!=="won")delete restored.ready;
       }
@@ -521,8 +526,9 @@ function process(farm,id){
 }
 
 // Purchased wheat remains pantry stock. Use delivered farm wheat first, then top up from the pantry.
-function processInputs(farm,id){
- const formula=PROCESSING[id];
+function processInputs(farm,id,batches=1){
+ const base=PROCESSING[id],scale=items=>Object.fromEntries(Object.entries(items).map(([key,n])=>[key,n*batches]));
+ const formula=batches===1?base:{...base,price:base.price*batches,crops:scale(base.crops),ingredients:scale(base.ingredients)};
  const crops={...formula.crops},ingredients={...formula.ingredients},reserve={};
  if(formula.facility==="creamery"){
   // Ordinary stock first. Handcrafted stock is only consumed when explicitly enabled.
@@ -607,6 +613,19 @@ function staffName(farm,id){
  return cover?(cover.name||`${STAFF[id].role} · ${rules.operations.clock(farm).name} cover`):rules.operations.person(farm,key).name||STAFF[id].name;
 }
 function qualifications(farm,id){return assignedProducts(farm.bakery.staff[id]);}
+function trainingSuites(farm){
+ const creamery=Object.entries(dairyCatalog.collections).map(([id,collection])=>({
+  id:"creamery:"+id,name:collection.name,facility:"creamery",
+  products:collection.products.map(product=>product.id).filter(product=>dairyCatalog.unlocked(farm,product))
+ }));
+ const bakeryMenu={id:"bakery:licensed",name:"Licensed bakery menu",facility:"bakery",
+  products:Object.keys(RECIPES).filter(id=>farm.bakery.licenses[id])};
+ const workshop=[
+  {id:"mill:essentials",name:"Grain mill essentials",facility:"mill",products:["flour","cornmeal"]},
+  {id:"confectionery:collection",name:"Confectionery collection",facility:"chocolateFactory",products:Object.keys(confectionery.FAMILIES)}
+ ];
+ return [...creamery,bakeryMenu,...workshop].filter(suite=>suite.products.length>1);
+}
 function productTrainingTerms(id,level=0){
  const recipe=RECIPES[id],formula=PROCESSING[id];
  if(!recipe&&!formula)return null;
@@ -667,7 +686,7 @@ function operator(farm,facility,product=farm.bakery.factories[facility]?.jobs[0]
 function operatorWork(farm,id,activeDepartment){
  const worker=workingEmployee(farm,id),state=farm.bakery;
  const shift=staffStatus(farm,id);
- if(shift!=="working")return {reason:({training:"In training",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
+ if(shift!=="working")return {reason:({training:"In training",unqualified:"Required training missing",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
  const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
  const need=product=>Math.max(0,state.orders.reduce((sum,o)=>sum+(o.items[product]||0),0)-cafeStock(farm,product,100000).reduce((sum,p)=>sum+p.count,0)-(state.factories[PROCESSING[product]?.facility]?.jobs||[]).filter(j=>j.product===product).reduce((sum,j)=>sum+j.count,0));
  const products=assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a));
@@ -694,9 +713,11 @@ function operatorWork(farm,id,activeDepartment){
  return blocked||{reason:id==="processor"?"Available for delegated requests":"Choose a product"};
 }
 
-function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false){
+function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false,quoteOverride=null){
+ destination=production.retailRoute(product,destination);
  if(!dairyCatalog.unlocked(farm,product))return {reason:"Discover this recipe in Creamery Drop first"};
- const quote=factoryQuote(farm,product);
+ if(Object.hasOwn(confectionery.FAMILIES,product)&&!confectionery.unlocked(farm,product))return {reason:"Unlock this recipe at the Confectionery merge table first"};
+ const quote=quoteOverride||factoryQuote(farm,product);
  if(!quote)return {reason:"Not a factory product"};
  const {tier,building}=factoryInfo(farm,quote.facility);
  if(!tier)return {reason:"Workshop not built"};
@@ -715,19 +736,23 @@ function processingBlock(farm,product,destination="split",automated=false,handma
 }
 function productSpeed(level){return 1-Math.max(0,level-1)*.08;}
 function speedForSkill(farm,key,product){return productSpeed(rules.operations.proficiency(farm,key,product));}
-function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bakery.pantryLevel}={}){
+function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bakery.pantryLevel,creameryBatches=0}={}){
  if(!Object.hasOwn(PROCESSING,product))return null;
- const formula=processInputs(farm,product),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
- return {...formula,count:formula.quantity+(tier?.bonus||0),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
+ const batches=PROCESSING[product].facility==="creamery"&&Number.isInteger(creameryBatches)&&creameryBatches>=1&&creameryBatches<=8?creameryBatches:0;
+ const formula=processInputs(farm,product,batches||1),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
+ return {...formula,count:(formula.quantity+(tier?.bonus||0))*(batches?2*batches:1),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
   (tier?.bonus===3&&!staff?1.2:1)*(staff?rules.operations.trainedRate(farm,"bakery:"+staff)*speedForSkill(farm,"bakery:"+staff,product):1))};
 }
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
 }
-function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false){
- const quote=factoryQuote(farm,product,manual?"":worker);
+function startProcess(farm,product,now=Date.now(),manual=false,worker,destination="split",handmade=false,grainTable=false,creameryTable=false,creameryBatches=1){
+ destination=production.retailRoute(product,destination);
+ const isCreamery=creameryTable&&manual&&!worker&&PROCESSING[product]?.facility==="creamery";
+ if(isCreamery&&(!Number.isInteger(creameryBatches)||creameryBatches<1||creameryBatches>creameryDrop.batchCapacity(farm.bakery.creameryRound)))return fail("Earn these batches in Creamery Drop first.");
+ const quote=factoryQuote(farm,product,manual?"":worker,{creameryBatches:isCreamery?creameryBatches:0});
  if(!quote)return fail("Choose an ingredient to make.");
- const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,(grainTable&&quote.facility==="mill"||creameryTable&&quote.facility==="creamery")&&manual&&!worker);
+ const block=processingBlock(farm,product,destination,Boolean(worker),handmade&&manual&&!worker,(grainTable&&quote.facility==="mill"||creameryTable&&quote.facility==="creamery")&&manual&&!worker,quote);
  if(block)return fail(block.reason);
  const {building}=factoryInfo(farm,quote.facility);
  const inputs={};
@@ -754,6 +779,7 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  if(quote.facility==="mill")job.grainLine=grainLine;
  if(grade!=="standard")job.grade=grade;
  if(manual)job.manual=true;
+ if(isCreamery)job.creameryBatches=creameryBatches;
  if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
   .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
  building.jobs.push(job);
@@ -802,25 +828,58 @@ function creameryStartRound(farm,collection,mode="endless",seed=Date.now()){
  farm.bakery.creameryRound=creameryDrop.create(collection,mode,seed);
  return {ok:true,message:"Creamery Drop started."};
 }
-function creameryClaimQuote(farm,product,destination="split",handmade=true){
+// Only fresh physics events credit stock. Saved boards never replay prior merges.
+function stepCreamery(farm,seconds,destination="pantry"){
+ const bakery=farm.bakery,round=bakery.creameryRound;
+ if(!round||!bakery.factories.creamery.tier||farm.business.suspended.creamery||rules.operations.condition(farm,"creamery").broken)return [];
+ const products=dairyCatalog.collections[round.collection].products;
+ creameryDrop.step(round,seconds);
+ const events=round.events.splice(0);
+ for(const event of events){
+  const id=products[event.tier].id;
+  const fresh=!dairyCatalog.unlocked(farm,id);
+  if(fresh)bakery.creameryDiscoveries.push(id);
+  event.bonus=fresh?event.tier:0;
+  event.units=2+event.bonus;
+  event.product=id;
+  for(const [product,count] of [[products[0].id,1],[id,1+event.bonus]]){
+   const plan=production.distributionQuote(farm,product,count,production.retailRoute(product,destination==="split"?"split":"pantry"));
+   if(plan.next)farm.production.splitNext[product]=true;
+   else delete farm.production.splitNext[product];
+   const held=count-plan.storage-plan.market;
+   for(const [location,n] of [["pantry",plan.storage],["market",plan.market],["holding",held]]){
+    rules.artisan.put(farm,location,product,"signature","standard",n);
+   }
+   round.held+=held;
+  }
+  round.produced+=event.units;
+  const row=farm.artisan.professions.creamery??=rules.artisan.entry(farm,"creamery");
+  row.products+=event.units;
+ }
+ return events;
+}
+function creameryClaimQuote(farm,product,destination="split",handmade=true,batches=1){
+ destination=production.retailRoute(product,destination);
  const round=farm.bakery.creameryRound;
  if(!creameryDrop.choices(round).some(p=>p.id===product))return {ok:false,reason:"Merge to discover this product first."};
- const q=factoryQuote(farm,product,"");
+ const capacity=creameryDrop.batchCapacity(round);
+ if(!Number.isInteger(batches)||batches<1||batches>capacity)return {ok:false,reason:"Earn more batches by merging products."};
+ const q=factoryQuote(farm,product,"",{creameryBatches:batches});
  // Validate the same factory conditions and costs without mutating discovery state.
  const {tier}=factoryInfo(farm,"creamery");
  const inputs=[["market",q.crops],["pantry",q.ingredients],["reserve",q.reserve]].flatMap(([from,items])=>Object.entries(items).map(([id,count])=>({from,id,count,available:(production.stock(farm,from)[id]||0)+(handmade?rules.artisan.total(farm,from,id):0)})));
  const lack=inputs.find(i=>i.available<i.count),room=production.outputRooms(farm,product);
  const reason=!tier?"Build the Creamery first.":farm.business.suspended.creamery?"Workshop paused":rules.operations.condition(farm,"creamery").broken?"Equipment broken":lack?"Need "+(lack.count-lack.available)+" more "+(rules.CROPS[lack.id]?.name||INGREDIENTS[lack.id].name)+" in "+lack.from:!enoughCoins(farm,q.price)?"Insufficient batch funds":(destination==="pantry"?room.storage:room.storage+room.market)<q.count?"Not enough output storage":"";
  const plan=production.distributionQuote(farm,product,q.count,destination);
- return {ok:!reason,reason,count:q.count,cost:q.price,inputs,pantry:plan.storage,market:plan.market,unitValue:production.unit(product)};
+ return {ok:!reason,reason,count:q.count,cost:q.price,inputs,pantry:plan.storage,market:plan.market,unitValue:production.unit(product),batches,capacity,manualMultiplier:2};
 }
-function creameryClaim(farm,product,destination="split",handmade=true){
- const q=creameryClaimQuote(farm,product,destination,handmade);
+function creameryClaim(farm,product,destination="split",handmade=true,batches=1){
+ const q=creameryClaimQuote(farm,product,destination,handmade,batches);
  if(!q.ok)return fail(q.reason);
  const round=farm.bakery.creameryRound,previous=farm.bakery.creameryDiscoveries.slice();
  const discoveries=creameryDrop.choices(round).map(p=>p.id);
  farm.bakery.creameryDiscoveries=[...new Set([...previous,...discoveries])];
- const started=startProcess(farm,product,undefined,true,undefined,destination,handmade,false,true);
+ const started=startProcess(farm,product,undefined,true,undefined,destination,handmade,false,true,batches);
  if(!started.ok){farm.bakery.creameryDiscoveries=previous;return started;}
  // The puzzle is the production work. Use the existing paid, graded factory job and collection path.
  started.job.handcrafted=true;
@@ -829,9 +888,9 @@ function creameryClaim(farm,product,destination="split",handmade=true){
  rules.operations.use(farm,"creamery",2,farm.bakery.factories.creamery.tier>=3?.75:1);
  const result=collectProcess(farm,"creamery",started.job.id);
  const newly=discoveries.filter(id=>!previous.includes(id)&&!dairyCatalog.unlocked({bakery:{creameryDiscoveries:previous}},id));
- if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
+ if(!result.ok)return {ok:true,message:"Batch finished and stored in the queue. Collect when space is available.",product,spent:started.spent,discoveries:newly,creameryReceipt:{batches,count:started.job.count,queued:started.job.count,pantry:0,market:0,marketValue:0}};
  const a=result.artisan;
- const receipt={count:result.count,pantry:a?.storage||0,market:a?.market||0,queued:0,grade:a?.grade,designation:a?.designation,marketValue:a?.market?rules.artisan.price({id:product,grade:a.grade,designation:a.designation,count:a.market}):0};
+ const receipt={batches,count:result.count,pantry:a?.storage||0,market:a?.market||0,queued:0,grade:a?.grade,designation:a?.designation,marketValue:a?.market?rules.artisan.price({id:product,grade:a.grade,designation:a.designation,count:a.market}):0};
  return {...result,spent:started.spent,discoveries:newly,creameryReceipt:receipt,message:result.message+" · recipe discoveries saved."};
 }
 function stageFactory(farm,building,product=FACILITIES[building]?.products[0],destination="split",handmade=false){
@@ -871,7 +930,16 @@ const GRAIN_ART=[
  ["00011000","00211200","02211220","22233222","02233220","00444400","00455400","00044000"]
 ];
 const GRAIN_GALLERY=[{"name":"Sunflower","palette":["#17653a","#fc9b01","#a54208","#7f2ad0","#381e58","#e36c00","#ffcc11","#354410","#0f262d","#5d921d","#712a0b","#853671"],"pixels":"8833334487678808a54b8078833bb3480a66750761809998843b3b19751661216699000444333b16151665566697708448844751661661666551662499255a516611116611666180995611166615511111661200807156661155255511155708808a5161515aaa255511665887555261522222aa25166661211115515a2a4b22a516612aa21166152aa4bb42a511528087251615aaa44442a2515557997a22512a2aa4a2a2166658785525615aa2222aa516661587a25666612aaaaa225555229977516665a222a511522577097a511522561655666122a0880a5a7a55166611511178888899787a55511651122123004099977727a11525124bb33080099990877a52aa5743bb34889900880778aa7877b3bb348008887778877777978333b8"},{"name":"Butterfly","palette":["#67d0e8","#903632","#243028","#d99692","#a94fc8","#b88231","#5e1a6e","#0b4055","#c43a49","#a5237e","#1b7ee3","#656453"],"pixels":"22222bb77b7777bb7777772211852257b337775577775811881955773337777777b58888186643577bb77777753461898669444371177b573444969888940aaab22b7b75aaa048881894000aab7bb7baa0003381289400aaa4bbb73aaaa049822169300aaa1551aaa003998778933000aa6556aaa004398776869400aa7556aa00496917728643bbb62152615939982777211116aa7157aa61111177332216400a7157a0049122b7357194000a6556a00049873322289400aa91564a00498bb55528636aa4b1164aa63981255521898444122644438982222222868969277799986113b722821896817bb7286188b333763121881272552211813553726228222337255b2211b33372b2889b23372552b518b32b2b33813b2222222251282222"},{"name":"Cherry Pair","palette":["#0f2b33","#e2061d","#834b17","#f7c5cd","#dd8999","#940410","#95b609","#78576a","#1a5f3d","#477f0b","#f44a4a","#352e1e"],"pixels":"b00000969980089022bb4700b080b989999000022b724707b008669980898022003a7b97b0b669999969222b0b743787b09699666660022922b74444096966666900b2b66733aa47b996666690b02bb96933aa47b96669880b02202066b73334b998000098820020969737b7b80000008822882b09692bbbb0b00555b82888220b2699bb77801aa1162888828009690077011a4a52118802b25bb207b0711434a111521221115b07b4a111a44a151a1521411b88b715111111151a3aa4a11100b0515111115511434a115508b8b15551555511111111550874ba15555551151111155108b7335115111b5555155515087444745515b0515555511b08734a43bb000805111111b088b44a47b6b08900b55550088024443bb9bb8bbbbbbbbbb880"},{"name":"Cupcake","palette":["#f17189","#2a3e1b","#e47c07","#7b2d70","#fbc7a3","#92380d","#d62123","#23214b","#6c9214","#f7a736","#3763c7","#d63e6c"],"pixels":"173777337177777882177771733177b017566581711773373319877117606557777bb00733188871366b656b7730b6b077188870465660b6073bb6b3811111b04406666694730b07888113b2200406669443333788110b6b2b0040444440711118110492b992944499943188111bb0403b9944996b4403111130bb002440300440404411773bbbb9400b004440444418bb3bb040bb044400044400113b33333bbb00b000440b03771711556655556bb6666657048811555552522222222253607811155552222222922277337111155552222992922218881771115522292992929518887aaa115522292999922111817aaa71555222292992218877777aaa3552222922225188877777aaa15552222255188887335777777711111111111117"},{"name":"Moon & Stars","palette":["#d596ae","#072491","#ca5f14","#374265","#fdd454","#aa6bb1","#f88a06","#81573d","#743f9b","#09145e","#ca9a62","#f6cdc3"],"pixels":"99997a99999999999999999993997a937aaa2318199799399a79932444679991193693399739766462999139132673999997664629171113374b473131966446993481132644667919266467911711119766631193264469111111113376331197264469111115a1313211339726446911113a431193111182264463111113311113119152264440b3851111111313a38226644a5bbbb111911113a3372264b45555b59805113131872266b4a885555bbb5a7111582226644a88850588a6001155722266444a8888a4650081888abb266444444462abbb50885b0bb2266666662ab055050b0850b0a26666277b000850800800050a7777008505585588888885bb0390bb08888588938888855500005850588833999888888880555888888399"},{"name":"Grape Cluster","palette":["#929104","#3b2421","#9217bb","#617309","#0e282c","#3b1164","#c846cd","#3b550d","#8c2159","#690f8d","#c5c30c","#ed74fb"],"pixels":"14547074a3473347100003471410aa033a373443031443771430aa0373743700144744071944700377333007447004371570a0300700404374371707140a00aaa33378b63943001447000aaa000412bb265477444300aa0a1006192259295434173a03455592899252b664441303452b25256256b26285441714592b26b2599269988303144459995262625988588700854449995992b2118681777415944452226292699881700018a37426259692b699873a003a0774995951922281473007113747552b65529981444433155407452229665984477447154304452995625917773341155835545996999177030015156644541259591433a000448989457311529814733a0358891592301492817744400756195569114418144774443755"}];
-const FAIRY_GALLERY=[{"name":"Wisteria Cottage","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"403403340340034000000000000000004033403403340340344003344003344000000000000000040033340033440033003333334444400000000000000000000003333334444400444443333333000000000000000000030000000444444333330044330044330000000000000000033000443300443300043304300430043040000000000000043304300430443043430404304304043000000000000000664303043043030430303030303030304000000000000000666303030303030303034340343403000000000000000000666660403434030340403340340340111111111111111111666666340334034034334403344003111111111111111111666666033440034400000033334441111111111111111111666666600000333344433333333331111111111111111111666666633333333300300443330111111131111111111131166666666443330044043004301411111333111111111333116666666104330433114bb4b14111113333311111113333311111111111114bb41414b4b11111113333311111333333311111111111114b4b414bbbb4141113333333113333333333111111114141bbb4111bbbb1111133333333333333333333311111111111bbbb222bbbb2222233333333333333333333322222222222bbbb222bbbb2222333333333333333333333332222222222bbbb222bbbb2222255553333333333333333333222222222bbbb22bbbb2222225533333333333333333333333222222bbbb222bbbb2222225333333333333333333333333322222bbbb288bbbb2222233333333333333333333333333333222bbbb288bbbb2222225555555555555555555555555222222bbbb888bbbb2222225555555555555555555555555822222bbbb88bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb88bbbb8888888855555555555bbbbb5555555559998bbbb888bbbb8888888855555555555bbbbb5555555559999bbbb888bbbb8888888955555555555bbbbb5555555559999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bb4b9a9999699699499a9999699699499a99a96996bb499a4bbb699969996999699969996a996a996a996a996abbba99bb649999994a999994a999996a99999649999964abbbb94a9999999999999999999996664444aaa999999999999999996999999999a46699999999aa46999999999a4469999999999934999349999a6999a4999349999a6999a6999349999a693699499a993699499a9996994993699499a993699499a99399493994939969a9969a9969a996949999493994939949a99696969699999999393939a9a9a949494949696969999999a9699499a9699499a9699499a9699499a96994993969949994999a99639943994999a99639949994999a99639949994999964399994a99996a999964399994a99996a99996439999","size":48},{"name":"Moonlit Castle","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"003403340340334000000030000000004034003403340340340003340033340030000333000000040033440033440033033333344444000000003333300000000003333334444400444444333333300000003333300000033000000044444433330044330004433000033333330000033300443300443300044304330430043040333333333000043304330430043043430430304304303000333333333000664304043043040430303030303030404003333333333300666303030303030404034340303403000000555555555000666633403034030340403400340340111111555555555111666333340340034034334003344003311111555555555111663333033440334400000033334443311111555555555111663333300003333344443333333333331111555666555111633333333333333333300444330333333111555666555111333333333444330004043004303433333111555666555111333333333104330433114bb4b3433333331155566655511333333333341111bbb41414bbb55555555111555666555111555555555111414b4b414bbbb4545555511155555555511155555555511141bbb4111bbbb5555555511155555555511155555555511111bbbb222bbbb5555555522255555555522255555555522222bbbb222bbbb5566655528855555555522255566655522222bbbb222bbbb5566655588855555555522255566655522222bbbb22bbbb5556665558885555555552225556665552222bbbb822bbbb5556665558885555555558225556665552222bbbb822bbbb5556665558885555555558885556665552222bbbb822bbbb5555555558885555555558885555555552228bbbb822bbbb5555555558885555555558885555555552888bbbb88bbbb8555555555888555555555888555555555888bbbb888bbbb8555555555888555555555888555555555888bbbb888bbbb8555bbb555888555bbb555888555bbb555888bbbb888bbbb8555bbb555888555bbb555888555bbb555888bbbb88bbbb88555bbb555999555bbb555888555bbb55598bbbb888bbbb88555bbb555999555bbb555888555bbb55599bbbb888bbbb88555bbb555999555bbb555888555bbb55599bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbab9a9999699499a99a9999699499499a99996994bb499a4bbb4999499949994999699969996999699969996abb6a99bb6a99999649999964a999994a999996a99999649bbbb64999999999999999999999666444aaaa9999999999999999996999999999aa46999999999a466999999999a4699999999999349999a6999a6999349999a6999a699934999946999a693699499a999699a993699499a993699499a993699499a9996949999493994939949a9969a9969a9969a9999493994939949496969699999999993939a9a9a9a94949496969699999a9699499396994993969949939699a9939699a9939699a999a996a9963994999a996a9963994999a996a9963994999a99996a399964399994a99996a999964399994a99996a99996","size":48},{"name":"Enchanted Waterfall","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"003403400340334000000000000000004034003403440340440033440033440030000000000000040033440033440033333333444440000000000000000000000033333344444000044444433333330000000000000000033300000004444443330004333004433000000000000000043300443300443330004304330430043000000000000000004304330430043044430430304304303000000000000000664304303043043030303030303040404000000000000000666303030303040404030340303403000000000000000000666663403034030340403400340340111111111111111111666666340340034034334003340033111111111111111111666666033400334400000333344441111111111111111111666666600003333444444433333331111111111111111111666666633333333333300044330111111111111111111111166666666044330004043004301411111111111111111111116666666104330433111bb4b1411111111111111111111111111111141111bbb41414bbb11111111111111111111111111111111111414b4b114bbbb4141111111111111111111111111111111141bbbb111bbbb1111111111111111111111111111111111111bbbb222bbbb2222222222222221116666111222222222222bbbb222bbbb2222888888882211166661112222222222222bbbb222bbbb2288888888888211166661122222222222288bbbb22bbbb2288888888888811166661112222222222288bbbb822bbbb2888888888888111666611122222222222888bbbb822bbbb8888888888881116666111122222222288888bbbb822bbbb8888888888811116666111222222222888888bbbb822bbbb8888888888811166661118222222288888888bbbb88bbbb8888888888811116666111888888888888888bbbb888bbbb8888888888111166661111888888888888888bbbb888bbbb8888888888111166661118888888888888888bbbb888bbbb8888888881111666611118888888888888888bbbb88bbbb8888888809111166600111888888889999998bbbb888bbbb8888888890111106661011888888899999999bbbb888bbbb8888888999011066061118888888999999999bbbb888bbbb8888889901011160661111088889999999999bbbb888bbbb8888899991111106060111888999999999999bbbb888bbab999699499411a1666611619499a99996996994bba99a4bbb4999499949114166461141994999499969996bbb6999bb4a999996a99911646666164a199994a999996a9bbbb6a99999999999999911116666444aaa9999999999999999999946999999999a46611116666aa46199999999a4469999999999946999a699934111346666a611134999349999a6999a499499a993699499a913611466a1116994993699499a99369969a9969a999949391413164631161a9969a9969a999949399494949696969999911111363631a1a9a94949496969696939699a9939699a9939411a1636411a1139499a9699499a969a99639949994999a91631146664111a9963994999a996a99996a99996a399994391114a66666a311964399994a99996","size":48},{"name":"Butterfly Garden","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"03340340034034400000000000000000403403340340034044003344003344003000000000000004003344003344003333333344444000000000000000000000033333344444000004444443333333000000000000000003333000000044444433300443300443300000000000000004330044330004433000430443043304300000000000000000430443043304300443043040430430400000000000000066430430304304303030303040404040400000000000000066630303030404040403034030340400000000000000000066666340303404034040340334034011111111111111111166666634034033403434400334003311111444441111444446666603340033400300033334444441114444444114444444666440003333344444444333333444144444444444444444464444433333333330004433344444144444444444444444464444404433300404330433545444b444555444444555444b44455504430443411bb4b5455544b445555544445555544b4455545444bbbb141bbbb5555544b445555544445555544b44555544444bbb114bbbb5545544b445555544445555544b44555554444bbb111bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb22bbbb44555334b433555444444555334b433555444bbbb828bbbb43333333b333333344443333333b333333344bbbb888bbbb33333333b333333334433333333b333333334bbbb888bbbb33333333b333333332233333333b333333338bbbb888bbbb33333333b333333332233333333b333333338bbbb88bbbb833333333b333333338833333333b33333333bbbb888bbbb833333333b333333338833333333b33333333bbbb888bbbb833333333b333333338833333333b33333333bbbb888bbbb8333333333333333338833333333333333333bbbb88bbbb8883333333933333338888333333383333333bbbb888bbbb8888333339993333388888833333899333339bbbb888bbbb8888888999999999988888888888999999999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbab699699499a99a9999699499a99a99996994994bba999abbba999a99949994999499949994999499949994bbb4999b64a999994a999996a999996499999649999994a9bbbb4a9999999999999999996664444aaa99999999999999999999946999999999aa46999999999a466999999999a4699999999999a6999a4999349999a6999a6999349999a6999a69993499499a993699499a999699a993699499a993699499a99369969a9969a9969a999949399493994939969a9969a9969a9969a9494949696969699999999393939a9a9a949494949696939499a9699499a9699499a9699499a9699499a96994993966a9963994999a996a9963994999a99639943994999a996399994a99996a999964399994399996a99996a399994399994","size":48},{"name":"Fairy Lantern Grove","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"034403403340340000000000000000000034033403400340440033440033440030000000000000000033400333400334333334444400000030000000000000000333333444440000004444443333333000000000000000033330000000044444433004433004433000000000000000043300044330044330304300430433043300000000000000004300430433043004030430430304304300000000000000664304304043043040303040404040404000000000000000666303040404040404040340403434b00000000000b00000666663b04034040343403403400340b11111111111b11111666666b40340340034344003440033b11111111111b11111666666b34400334003003333444401b11111111111b11111666666b00033334444444444333331b11111111111b11111666666b44433333333330044333111b11111111111b11111166666b66044333000043304331411b11111111111b11111116666b66100430043411bbbb14111b11111111111b11111111111b1141141b4bb141bbbb11111b11111111111b11111111111b14141414bbb114b4bb11411b11111111111b11111111111b11111414bbb111bbbb11111b11111111111b11111111111b1111111bbbb222bbbb22222b22222222222b22222222222b2222222bbbb888bbbb82222b22222222222b22222222288b8888222bbbb888bbbb8885555522222225555522222885555588882bbbb88bbbb8888555552222222555552228888555558888bbbb288bbbb8885566655222225566655288885566655888bbbb288bbbb8885566655222225566655888885566655888bbbb288bbbb8885566655222225566655888885566655888bbbb888bbbb8885566655822225566655888885566655888bbbb88bbbb8888556665588888556665588888556665588bbbb888bbbb8888556665588888556665588888556665588bbbb888bbbb8888556665588888556665588888556665588bbbb888bbbb8888855555888888855555888888855555888bbbb88bbbb8888885555599998885555588888885555598bbbb888bbbb8888888899999999888888888888899999999bbbb888bbbb8888888999999999988888888888999999999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbbb699499499a9999699499499a9999699699499abbb969abb6a999a999a999a999a999a9994999499949994bbb4999b64b999964a999994a999996a999996a999996499bbb64a99999999999999999666444aaaa9999999999999999999999446999999999a46699999999aa46999999999a4469999999999a6999349999a6999a699934999946999a6999349993499499a999499a993699499a993699499a99969949936994994939969a9969a9969a996949999493994939949a9969a9969a9a9494949496969699999999993939a9a9a9a94949496999499a9699499396994993969949939699a9939699a99396639949994999a9963994999a996a9963994999a996a996399964399994a99996a999964399994a99996a999964399994","size":48},{"name":"Crystal Lake","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"0340034033403400000000000000000000340340034033404000334000334003300000000000000003344003344003343333444440000003300000000000000033333344444000000004444443333333000000000000000333330000000444444330044330004433000000000000000433300443300443303043004300430433000000000000000043004304430433040304304303043043000000000000006603043043030430433040404040434340000000000000006663040404040404340403434034340000000000000000006666634340343403034034034033401111111111111111116666663403403400343400334400331111111111111111116666663344003440030033334444011111111111111111116666666003333344444444444433311111111111111111116666666444433333333300044331111111111111111111111666666660044330000443044314111111111111111111111166666641004300434114bbb1411111111111111111111111111111141141b4bb111bbbb1411111111111111111111111111111414141bbbb114b4bb11411111111111111111111111111111111114bbb111bbbb1111111111111111111111111111111111111bbbb222bbbb2222222222222222226666222222222222222bbbb888bbbb2222222222222222266668888888822222222bbbb888bbbb2222222222222222266668888888888222222bbbb88bbbb2222222222222222266668888888888882222bbbb288bbbb8222222222222222666688888888888888222bbbb288bbbb8882222222222226666888888888888888882bbbb288bbbb8888222222222226666888888888888888888bbbb288bbbb8888882222222866668888888888888888888bbbb28bbbb8888888888888816666888888888888888888bbbb888bbbb8888888888881166661188888888888888888bbbb888bbbb8888888888811166661188888888888888888bbbb888bbbb8888888881111666611118888888888888888bbbb88bbbb8888888800111166660011188888889999998bbbb888bbbb8888888111011160661111118888899999999bbbb888bbbb8888881111011166661101101888999999999bbbb888bbbb8888811101111060661101111189999999999bbbb888bbbb8888111111111166660101011111999999999bbbb888b6bb699411a11a1611666411a11a1111699499a99abbb969bbb6a916a116a116a166a611a111a111a199a999abbb4999b6ab91116411111641666614a111114a111196a99bbb6499999911111111116666444aaa111111111111119999999999a46111111111aa46111666611a466111111111a46999999999934111341111a611134666341111a6111a4111349999a69a113611411a113611411a666611a113611411a113699499493114131141a1161a1166a6661a111141311413114139969a1a1a1a1414141616161166661111313131a1a1a141414991a1131611a1131611a1131466a1131411a1131411a1611463114111a11631143114111a66631141114111a116311411116a311164311114a11116a166664311114a11116a111164","size":48}];
+const FAIRY_GALLERY=[{"name":"Wisteria Cottage","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"403403340340034000000000000000004033403403340340344003344003344000000000000000040033340033440033003333334444400000000000000000000003333334444400444443333333000000000000000000030000000444444333330044330044330000000000000000033000443300443300043304300430043040000000000000043304300430443043430404304304043000000000000000664303043043030430303030303030304000000000000000666303030303030303034340343403000000000000000000666660403434030340403340340340111111111111111111666666340334034034334403344003111111111111111111666666033440034400000033334441111111111111111111666666600000333344433333333331111111111111111111666666633333333300300443330111111131111111111131166666666443330044043004301411111333111111111333116666666104330433114bb4b14111113333311111113333311111111111114bb41414b4b11111113333311111333333311111111111114b4b414bbbb4141113333333113333333333111111114141bbb4111bbbb1111133333333333333333333311111111111bbbb222bbbb2222233333333333333333333322222222222bbbb222bbbb2222333333333333333333333332222222222bbbb222bbbb2222255553333333333333333333222222222bbbb22bbbb2222225533333333333333333333333222222bbbb222bbbb2222225333333333333333333333333322222bbbb288bbbb2222233333333333333333333333333333222bbbb288bbbb2222225555555555555555555555555222222bbbb888bbbb2222225555555555555555555555555822222bbbb88bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb888bbbb888888855555555555bbbbb55555555588888bbbb88bbbb8888888855555555555bbbbb5555555559998bbbb888bbbb8888888855555555555bbbbb5555555559999bbbb888bbbb8888888955555555555bbbbb5555555559999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bb4b9a9999699699499a9999699699499a99a96996bb499a4bbb699969996999699969996a996a996a996a996abbba99bb649999994a999994a999996a99999649999964abbbb94a9999999999999999999996664444aaa999999999999999996999999999a46699999999aa46999999999a4469999999999934999349999a6999a4999349999a6999a6999349999a693699499a993699499a9996994993699499a993699499a99399493994939969a9969a9969a996949999493994939949a99696969699999999393939a9a9a949494949696969999999a9699499a9699499a9699499a9699499a96994993969949994999a99639943994999a99639949994999a99639949994999964399994a99996a999964399994a99996a99996439999","size":48},{"name":"Moonlit Castle","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"003403340340334000000030000000004034003403340340340003340033340030000333000000040033440033440033033333344444000000003333300000000003333334444400444444333333300000003333300000033000000044444433330044330004433000033333330000033300443300443300044304330430043040333333333000043304330430043043430430304304303000333333333000664304043043040430303030303030404003333333333300666303030303030404034340303403000000555555555000666633403034030340403400340340111111555555555111666333340340034034334003344003311111555555555111663333033440334400000033334443311111555555555111663333300003333344443333333333331111555666555111633333333333333333300444330333333111555666555111333333333444330004043004303433333111555666555111333333333104330433114bb4b3433333331155566655511333333333341111bbb41414bbb55555555111555666555111555555555111414b4b414bbbb4545555511155555555511155555555511141bbb4111bbbb5555555511155555555511155555555511111bbbb222bbbb5555555522255555555522255555555522222bbbb222bbbb5566655528855555555522255566655522222bbbb222bbbb5566655588855555555522255566655522222bbbb22bbbb5556665558885555555552225556665552222bbbb822bbbb5556665558885555555558225556665552222bbbb822bbbb5556665558885555555558885556665552222bbbb822bbbb5555555558885555555558885555555552228bbbb822bbbb5555555558885555555558885555555552888bbbb88bbbb8555555555888555555555888555555555888bbbb888bbbb8555555555888555555555888555555555888bbbb888bbbb8555bbb555888555bbb555888555bbb555888bbbb888bbbb8555bbb555888555bbb555888555bbb555888bbbb88bbbb88555bbb555999555bbb555888555bbb55598bbbb888bbbb88555bbb555999555bbb555888555bbb55599bbbb888bbbb88555bbb555999555bbb555888555bbb55599bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbab9a9999699499a99a9999699499499a99996994bb499a4bbb4999499949994999699969996999699969996abb6a99bb6a99999649999964a999994a999996a99999649bbbb64999999999999999999999666444aaaa9999999999999999996999999999aa46999999999a466999999999a4699999999999349999a6999a6999349999a6999a699934999946999a693699499a999699a993699499a993699499a993699499a9996949999493994939949a9969a9969a9969a9999493994939949496969699999999993939a9a9a9a94949496969699999a9699499396994993969949939699a9939699a9939699a999a996a9963994999a996a9963994999a996a9963994999a99996a399964399994a99996a999964399994a99996a99996","size":48},{"name":"Enchanted Waterfall","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"003403400340334000000000000000004034003403440340440033440033440030000000000000040033440033440033333333444440000000000000000000000033333344444000044444433333330000000000000000033300000004444443330004333004433000000000000000043300443300443330004304330430043000000000000000004304330430043044430430304304303000000000000000664304303043043030303030303040404000000000000000666303030303040404030340303403000000000000000000666663403034030340403400340340111111111111111111666666340340034034334003340033111111111111111111666666033400334400000333344441111111111111111111666666600003333444444433333331111111111111111111666666633333333333300044330111111111111111111111166666666044330004043004301411111111111111111111116666666104330433111bb4b1411111111111111111111111111111141111bbb41414bbb11111111111111111111111111111111111414b4b114bbbb4141111111111111111111111111111111141bbbb111bbbb1111111111111111111111111111111111111bbbb222bbbb2222222222222221116666111222222222222bbbb222bbbb2222888888882211166661112222222222222bbbb222bbbb2288888888888211166661122222222222288bbbb22bbbb2288888888888811166661112222222222288bbbb822bbbb2888888888888111666611122222222222888bbbb822bbbb8888888888881116666111122222222288888bbbb822bbbb8888888888811116666111222222222888888bbbb822bbbb8888888888811166661118222222288888888bbbb88bbbb8888888888811116666111888888888888888bbbb888bbbb8888888888111166661111888888888888888bbbb888bbbb8888888888111166661118888888888888888bbbb888bbbb8888888881111666611118888888888888888bbbb88bbbb8888888809111166600111888888889999998bbbb888bbbb8888888890111106661011888888899999999bbbb888bbbb8888888999011066061118888888999999999bbbb888bbbb8888889901011160661111088889999999999bbbb888bbbb8888899991111106060111888999999999999bbbb888bbab999699499411a1666611619499a99996996994bba99a4bbb4999499949114166461141994999499969996bbb6999bb4a999996a99911646666164a199994a999996a9bbbb6a99999999999999911116666444aaa9999999999999999999946999999999a46611116666aa46199999999a4469999999999946999a699934111346666a611134999349999a6999a499499a993699499a913611466a1116994993699499a99369969a9969a999949391413164631161a9969a9969a999949399494949696969999911111363631a1a9a94949496969696939699a9939699a9939411a1636411a1139499a9699499a969a99639949994999a91631146664111a9963994999a996a99996a99996a399994391114a66666a311964399994a99996","size":48},{"name":"Butterfly Garden","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"03340340034034400000000000000000403403340340034044003344003344003000000000000004003344003344003333333344444000000000000000000000033333344444000004444443333333000000000000000003333000000044444433300443300443300000000000000004330044330004433000430443043304300000000000000000430443043304300443043040430430400000000000000066430430304304303030303040404040400000000000000066630303030404040403034030340400000000000000000066666340303404034040340334034011111111111111111166666634034033403434400334003311111444441111444446666603340033400300033334444441114444444114444444666440003333344444444333333444144444444444444444464444433333333330004433344444144444444444444444464444404433300404330433545444b444555444444555444b44455504430443411bb4b5455544b445555544445555544b4455545444bbbb141bbbb5555544b445555544445555544b44555544444bbb114bbbb5545544b445555544445555544b44555554444bbb111bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb222bbbb5555544b445555544445555544b4455555444bbbb22bbbb44555334b433555444444555334b433555444bbbb828bbbb43333333b333333344443333333b333333344bbbb888bbbb33333333b333333334433333333b333333334bbbb888bbbb33333333b333333332233333333b333333338bbbb888bbbb33333333b333333332233333333b333333338bbbb88bbbb833333333b333333338833333333b33333333bbbb888bbbb833333333b333333338833333333b33333333bbbb888bbbb833333333b333333338833333333b33333333bbbb888bbbb8333333333333333338833333333333333333bbbb88bbbb8883333333933333338888333333383333333bbbb888bbbb8888333339993333388888833333899333339bbbb888bbbb8888888999999999988888888888999999999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbab699699499a99a9999699499a99a99996994994bba999abbba999a99949994999499949994999499949994bbb4999b64a999994a999996a999996499999649999994a9bbbb4a9999999999999999996664444aaa99999999999999999999946999999999aa46999999999a466999999999a4699999999999a6999a4999349999a6999a6999349999a6999a69993499499a993699499a999699a993699499a993699499a99369969a9969a9969a999949399493994939969a9969a9969a9969a9494949696969699999999393939a9a9a949494949696939499a9699499a9699499a9699499a9699499a96994993966a9963994999a996a9963994999a99639943994999a996399994a99996a999964399994399996a99996a399994399994","size":48},{"name":"Fairy Lantern Grove","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"034403403340340000000000000000000034033403400340440033440033440030000000000000000033400333400334333334444400000030000000000000000333333444440000004444443333333000000000000000033330000000044444433004433004433000000000000000043300044330044330304300430433043300000000000000004300430433043004030430430304304300000000000000664304304043043040303040404040404000000000000000666303040404040404040340403434b00000000000b00000666663b04034040343403403400340b11111111111b11111666666b40340340034344003440033b11111111111b11111666666b34400334003003333444401b11111111111b11111666666b00033334444444444333331b11111111111b11111666666b44433333333330044333111b11111111111b11111166666b66044333000043304331411b11111111111b11111116666b66100430043411bbbb14111b11111111111b11111111111b1141141b4bb141bbbb11111b11111111111b11111111111b14141414bbb114b4bb11411b11111111111b11111111111b11111414bbb111bbbb11111b11111111111b11111111111b1111111bbbb222bbbb22222b22222222222b22222222222b2222222bbbb888bbbb82222b22222222222b22222222288b8888222bbbb888bbbb8885555522222225555522222885555588882bbbb88bbbb8888555552222222555552228888555558888bbbb288bbbb8885566655222225566655288885566655888bbbb288bbbb8885566655222225566655888885566655888bbbb288bbbb8885566655222225566655888885566655888bbbb888bbbb8885566655822225566655888885566655888bbbb88bbbb8888556665588888556665588888556665588bbbb888bbbb8888556665588888556665588888556665588bbbb888bbbb8888556665588888556665588888556665588bbbb888bbbb8888855555888888855555888888855555888bbbb88bbbb8888885555599998885555588888885555598bbbb888bbbb8888888899999999888888888888899999999bbbb888bbbb8888888999999999988888888888999999999bbbb888bbbb8888889999999999999888888889999999999bbbb888bbbb8888899999999999999988888999999999999bbbb888bbbb699499499a9999699499499a9999699699499abbb969abb6a999a999a999a999a999a9994999499949994bbb4999b64b999964a999994a999996a999996a999996499bbb64a99999999999999999666444aaaa9999999999999999999999446999999999a46699999999aa46999999999a4469999999999a6999349999a6999a699934999946999a6999349993499499a999499a993699499a993699499a99969949936994994939969a9969a9969a996949999493994939949a9969a9969a9a9494949496969699999999993939a9a9a9a94949496999499a9699499396994993969949939699a9939699a99396639949994999a9963994999a996a9963994999a996a996399964399994a99996a999964399994a99996a999964399994","size":48},{"name":"Crystal Lake","palette":["#e9d9f7","#a4d9e9","#647cc8","#7352a8","#ed91ba","#f9d29c","#fff0d2","#69bda0","#328c80","#b7df91","#d35e91","#465d9c"],"pixels":"0340034033403400000000000000000000340340034033404000334000334003300000000000000003344003344003343333444440000003300000000000000033333344444000000004444443333333000000000000000333330000000444444330044330004433000000000000000433300443300443303043004300430433000000000000000043004304430433040304304303043043000000000000006603043043030430433040404040434340000000000000006663040404040404340403434034340000000000000000006666634340343403034034034033401111111111111111116666663403403400343400334400331111111111111111116666663344003440030033334444011111111111111111116666666003333344444444444433311111111111111111116666666444433333333300044331111111111111111111111666666660044330000443044314111111111111111111111166666641004300434114bbb1411111111111111111111111111111141141b4bb111bbbb1411111111111111111111111111111414141bbbb114b4bb11411111111111111111111111111111111114bbb111bbbb1111111111111111111111111111111111111bbbb222bbbb2222222222222222226666222222222222222bbbb888bbbb2222222222222222266668888888822222222bbbb888bbbb2222222222222222266668888888888222222bbbb88bbbb2222222222222222266668888888888882222bbbb288bbbb8222222222222222666688888888888888222bbbb288bbbb8882222222222226666888888888888888882bbbb288bbbb8888222222222226666888888888888888888bbbb288bbbb8888882222222866668888888888888888888bbbb28bbbb8888888888888816666888888888888888888bbbb888bbbb8888888888881166661188888888888888888bbbb888bbbb8888888888811166661188888888888888888bbbb888bbbb8888888881111666611118888888888888888bbbb88bbbb8888888800111166660011188888889999998bbbb888bbbb8888888111011160661111118888899999999bbbb888bbbb8888881111011166661101101888999999999bbbb888bbbb8888811101111060661101111189999999999bbbb888bbbb8888111111111166660101011111999999999bbbb888b6bb699411a11a1611666411a11a1111699499a99abbb969bbb6a916a116a116a166a611a111a111a199a999abbb4999b6ab91116411111641666614a111114a111196a99bbb6499999911111111116666444aaa111111111111119999999999a46111111111aa46111666611a466111111111a46999999999934111341111a611134666341111a6111a4111349999a69a113611411a113611411a666611a113611411a113699499493114131141a1161a1166a6661a111141311413114139969a1a1a1a1414141616161166661111313131a1a1a141414991a1131611a1131611a1131466a1131411a1131411a1611463114111a11631143114111a66631141114111a116311411116a311164311114a11116a166664311114a11116a111164","size":48},
+{"name":"Secret Greenhouse","image":"/games/sunpatch-simple/grain-art/7.webp","palette":["#f4ebd8","#eacf9b","#a1cbc7","#bfaf88","#f593b1","#cbaf45","#95916c","#679496","#ea6a89","#7c7840","#d64965","#b02d40","#397167","#4b5b26","#25462e","#102a1c"],"pixels":"edeffe59eeaaba888adddd32950007300000011105996d99ffeeef9ddebabaa84455999235002c720020001533556d95efeddeedd9dbbaaa845519d30307cccc207200555159dd66eeeedeed9936bbaaa39522630277772277c301535511959eeeedeee9050cfbbba450c60027722001106100111503916defd3efee9109d3ab80007700233276223363005001155599ff93dfeefc1620011000c60277ccccc6c7c6001000010155fe7deeeeed9369301027c777cc6373113336300000010555fedeeeeeedddd9933777cc222777c77777c7221000115159fffecffeeddde922720c27c0222cc7777c77273311115659f966869869ddde72207c2277222227772721223001273959e4484448439eed7727c2222c222222721720200002202279e8a848a8843eede22c222227c22222227c20110112722727eaa48ba448886dc27c22777ce530002cccc0010122272272baa4bb8aaa8883cceecceedcc99967c99996231272071277aaa4ba48bba888cecc666677c67ccd553136dcccdccccddeaba48a888bba883ccc633327c73c9635333169c6c77c9dddaa884aa848aa4843cc116202e32c6156673315c2c7279addbb488aa8848a4843c601734ab17c336966931397c3069adebb848aaaa88aa4469300213dd6c63911111633ccc1189ed9abaa44aaa8ab8443c7236389eddc910001009963c35b9dd6bbba844aaa884444761166a9e69c510101106533c79ddddcfeebaaa8aab84444763199de98c7111101106111e99d9dd6fddbbbbabbbaa836c63335addac6100001156333c9569ddddfbaabbbaaaa84c9553668adf996110015556331c31699eeeedaaabbbb8444959dd9669d9596111115556131c61339edeeeb888abfd6cfddd9dd6adda4c3111155556331e63666cdeeffaaaabeeeefdddddd966dd5c3111555559633c63638aaefffbbabefec9edddd99d9a9d993551115559331c6536b9affffffeeffd8846efd99dded93c3595415516333cc38bddaeeeeffff644488469a86ddefa4c6bb6513306663d959d8beeeeefeee448aa84444846eedd599ddd953316663dc59ddeeeeeeea8b44aa4884448a8dddd996999513559663dd9ddfeeecec44aa48ba8b888888848bd6c6995569559663eedddd9dfff944aa8aba88abaaa8488bd579da5399959766ccde666dfffd84ab8aa884abbba8848e99c6d959999b9ccccefc3369edfb448baa88a48abba8841996c9d956999b9cccceee999ddddd8488aba8a8488ab84406d6c6995111116cccceefe69fdddee8844ba8aa888aaa844de993331000003cccceed6369cceefb8a44aa48aaaaba44889ed53311311369cccfed6999cccefbaba44aa8aaaa8448a449363100101311677ce969defecffbabbb88baaaabbba8844d313655300131336776deddffeeffbabbbbabbbbbba84444636dd9ddd613111336deebafffffffbba8aabbbba8444a8ad99d9dddd311311377769cdfffeeeffffa448aaaa8a8a88eededded6301131337776de9eeeddeefffda84448bdbbbe77eefeeee91133773113ddcebefddddeffeeeaa8848bffffeccff99fee11377731169eeeeffdddeeefdffeba8889efeeff37fd3def773116336d9dfee"},
+{"name":"Celestial Library","image":"/games/sunpatch-simple/grain-art/8.webp","palette":["#fad9a5","#d9a288","#e7a6e8","#c28aeb","#9d72cd","#c67c46","#a06d7f","#704fa5","#9a5c43","#6e4c6c","#6c3e41","#4a3156","#483a80","#25235e","#412333","#1b132e"],"pixels":"dbdedfeefffbdbdddda8b9cccddddcccd77447cfddfeafffbdbefdeedefbbbdddbbab9cdddddccdc43443737dddfaeffbdeeeddedbffbdddb9b8dbcddddccdc4334447334ddfeeefbdeeedddcbffbdbf9998dbddddccc7443344433347ddefefdbbeededccdfacbb98bbc9dddc7cc33434777432737dbdefdbfdbdbefbdfbcb96afed9ddd7cc433374344477433cbddecbffbbbbeeddbcb66ddefbddc7c72237433343374227bbdecafdfd9daafeaa859ddafadd7c743243310013337334aade9adbefdb85afaa858dd9dbdccc424442000344337434559ba9ddaafe85afdda85cd9deb77c323421003334334741005bb88bbbaafabefdd58dd9dac7c7234300023334324733118b9ae88d99befddd95ddd9b567c422431003333444473349db9afa868998efddb6dcd98006c43342000344443337334ddd9a98e859cabedd96dcc99117733442000233343337323cdd99c88aa66abddd96dcc8b97cc44442000023343334323cdddc9869ba869edc96d98169ccc33342000002233224334cddccd96999b869dd96dc50197c722343000000000024733cddbcccc97679e88c96cc501b77722343300000000337333cddffc7cc7679ba9569c776cc777322433320000133343237dffffb7ccc769ab98597cccc777333423443322433344227ddaeffdbc7cc79b996669ccc477344732343333333243237ddaeafffdc7777966c96667c777333432243333332243226cdab8effeabc777767666666777223433343322432236147cb8bacbee5efdc7477466696147222432343222322249624cc9a8dbea8fffffc74474666614222422343222343348816ccfb9c9eb9dbdffffdc744464412224223443323322196116cbffb9bc9dccabffe8bc744446134432233222332643336699deaffc99cc9b9ea8fffc744412242223223233143111168ccc8ee99e99999ea8bfffbc7442242222323231330001668ccc9bac9efeb99bc8bbbe8ed7422423233222312200001189c98cbc99a8ddfd98b99b9dddc224222332223410000001bbb969b9cca89c9b9aebbb9bbbc234222333334410115119cffffbb99988bc9b9699bb9bcc43343223322233218ee86ccaaeeed9bb96679bc6999977c423242222322223233aa49ccb9988d9aeffebbb769779677422343222324616144a87cccbc9a8d9889b8aab79b97767743223222237c95889aa88aa899958d999c989997661000144220000002699aaaeea8bb9a99b606668c989661000000004200000000000aab9666669fcbb91121196810000000000000000000000000ae666799dfddb966968bb6011110000000000000000000001faa99aaddaa88585559600000000000000000011111000000bebbbbfd898aa555510001155555551000055555888551100bfdeefdaaaaa5551115888855555581005555555588888551bffffdeeaea5a655888555558855551555558885885555551aeeefeeeeea655555588aaeeeaa55aa55aaababbbbba558888aaaaa88a9888aaabeeeeeefffeaeeaefaedddbbbb8555588aa8885588aabbbbbbbbaabba88515888abaeebeeea8aaaabebbffffeffffeeeeeeeeeeeeeaeeeeeeeeeeeeeefffffffffff"},
+{"name":"Fairy Tea Party","image":"/games/sunpatch-simple/grain-art/9.webp","palette":["#f0d3cb","#f4b7a1","#eba966","#cbacb7","#ee8f8a","#e09326","#b18a84","#938e30","#ea6466","#887361","#ba7352","#ba2524","#606447","#6c6a15","#425221","#243515"],"pixels":"ceeefff96979ec36ccc7222217de77eda822440277dda488deeeeef99999996ceccccc7127d77eea4844411adddd6414eeceeddceec9997ddecc9c7a52727ed4144141424ad9cda9e6ceeeeecc97779d79ec222255522d76144114841139ddeee69eecc9977d7a9c62cc77722572521842221441111ddddcc9ce99c6ce5244a9969725d7257ca44485525211101eeeeecce999cacb81448d779772aee77c9114225552112a9f946eeec99b66db84888b8a79c77eee77201422555247ddd94414cec366003bbb844bb8a77eecef77616885221147dda14444ce60301101bbb84abb899cecee79eea841000117eea44844c30331401003388000009cceccc97c44141114ad77a44444c33311411011014444849eeeecdd77844ac444d848842228c6611664848888888882cefec55dedd24efeccd888882528c641aa88888888888822cecc757ddd77cceeec884425555293136a84844444144110cf9ed7d7cc7cc7dded4444255554e630141104a8001bb800ceef77cceeeeed77dda448855224e63348404b8b81b88b44aace7ceeccefd7777effa8828100741348b4888888888222bb26cffeccfedcdeeffe8841841131414a222421222222224b806eccceeeffffffe748444a443333322122222218822100001333333669cceedda8444ee9a6330160430488014000000003330041444469dfe84affdeaa96666666348640000014444888aaa88444449fffeeeeedcdaaaaa2aaaa2252012255a848bbbb88bbb844afeeefeceeeeeeedc7aaa5277aa5528aaaaab814444bb222eea216aceefffeffffcaa2aff96aaaaaaaaaaa22622a2213e57dd55eeefffeffeffaa2cffc68844444222244114441015dfffd5efeffffffffcaaa9fff68b844644144441169201a57fffe5efeffefffff96661cff64b811a96188888846404575eeed5dc7ffffffc69666119f6464116c64888b8844614cfeeefd5e72fffff96996613006a14c94664884488844603fffffe5dffdc969c79966603332244966964884448841616fece757feef6999c9ddaa92033334844c94448888886311112555effdde6999966666240003334a8849c944884496141155146ccc6699773633610140003334a8add96a69c21145555101112000d776000a3344100033334aa9a4aa22721155011148811200edc0306636884000033316aaa41111111151010488841210ec30003a336666300333119960144111400004448441150030339366a63366633033111006a84111aa101141100123306366fd7697a446300000110366633441240000010122100066eefddc99caa24100036309baaaaa210000112212630000ceefbbb8acceec9aa22262666a644441101222aaa6661000cffdbb848acceefccc96aaa22aa222aaa22aa9c9aa200011eeebbb88889ceeddeeccc9999999999999c9c9a996100000ffbbbbbb889eed777dccccccec9cccc96103633300031000febbbbbbb8dcd77796669996633666630099600313010069fffbbbbbb8bcccefee6333330333003069ec99000000069aefffbbbbbbbc999ceec0300333330003aaaac9a66696a966effffffbbbcccc9669d99963000039999969966999996633"},
+{"name":"Underwater Palace","image":"/games/sunpatch-simple/grain-art/10.webp","palette":["#e1e5e5","#a0d9e5","#d8d4ae","#9caab3","#6cc5dc","#35c0d0","#4f9bb7","#11a7bd","#e18ab5","#75748e","#e06690","#b44077","#1086a7","#046b94","#125177","#2e414a"],"pixels":"dedcdd777c741114555554441141101114457545cdccccc7eddddddcc757741177545511114441110145547cc7cccdccdcdeedd5577555575555545540441111145557c77cc7cccdddeeeddc57c744577555514540044414145557c7cdc75cddeeeeeddccc7555777555455540005414415577cc9966cdddeeeeedccdcc557cc7777447533001545545777622a99ddddeeeeddcddc755dcc7cc74577400005557557773399ddde99eeeecddedc75cdc77dc546760000017575477777cddceefeeee88deedc7cddc7cd771172333220557757c77cc63299eeee9a8deedc7ddd77dc742266322022755757c36773a99eeeee9a9e9dcccddd7ddc764163100000415777667c7cdcdeeeeaaa9b86ccdddcccdccc1060100000001777cccc96dcdeeee9a89a86cdeddcd6d46c1111110000013677ccc69cddceee9ebaaacddeddddd47136111111000020666ccccccccdeeeea9ba8eddeeddddc04414111100023346c46ccccddccdeeeeaaba9e96edddddc1664441002333411cc00ccc6dddcdeeeefba89da8e86ddd644444102333330007622cd64dddcdee98eba9eea39a8ddc454441026613223016c11d601cddddee989ba89ea8a89c64454440266412222144311c1114ddddee888baa8eba8ddcc6101432336312222141211c64546dde6ee88aba39a8eddddd6144323236220022332116c144ddee89e9bab8ab83e98cddc5455332140000000000101146cd9e8998bba8baa8db8d3cc7557420000100023333331155dd8889e8baaaa9ee9a3989c4751101111023666666666315dd988899baba9f9eaa8a3dc441001111236666c636c66647dddd9a98bba3eb8ebaa86d61111143026c5114762376664146c63aa8baa9aa8baa9896441443323c51101144216c4104ddd38aa8aa9baaaaa3cc7444444226654103111101651147eddee9aba8abaa99aa864544443236541033321124544567de38e88bb8aaaffed9654564432365441232230144555567ed9a98b9baba9ee96cc55564323c642413322224445545746c98aae3bba9b83a86314443326634241332222434745cc38788ab9bbba9aa8a8888845554641101132202212477dc8888cd8a9aa828aaaa8aaa835775475121022002211147cc98aa999ab8339933aa88ba8a8ddc44c74102200020114554668a888abafffffff9aaba8a8dc6847c7440000012455676888aa8aaabfffffeeeaaaaa9c666333c7541000011545cdd3a9aa8bbabfffffffebaaa838866336744110001155cddddddc9a8abbbfffffffeabbbaaa8354111110014157cddc33cc888088bbafffffff9aba38aaa85545444114457cddc388888aa8aa888fffffff99aa8aaa344382454444447ccc888a888ba8aba8bffffffccc63abaaa2888821444444455c38888a8ababbaabfffffee9fff93666663a88845554155543363aaa8bbbb8bbfffeefff996777cdffff9380441114441336c3888aabbbbbfffff99666ceeefffffef64441100111414411abbbbabbbbffffec6ceeffffffffffe66666c667ccc6638839bbbbbbbbfffecc99efffffffffff9333696777ccc768aba99bbbbbbbfeccdefffffffffffffe6eeefffc5776553aabbbbbbbbbbb"},
+{"name":"Floating Islands","image":"/games/sunpatch-simple/grain-art/11.webp","palette":["#fbe1c2","#f9c9b2","#e6bfdb","#c6b468","#d7a4c8","#f1adb0","#bdadeb","#d0bf25","#ae90cd","#9f9296","#8792e7","#a39a1f","#7c7172","#737220","#5b5a4c","#414822"],"pixels":"aaa999dc398b73939aaaaaaaaaaaaaaaaa6aa65222666666aaadfeddb9cdbbdb7568a9aaaaaaaaaaa666645112662666aacffffdeedbddbb7337773aaaaaaaaa6666221121221226ceeffffffedddb7777db7773aaaaaa666266111840022666effffefffdddddb77bdb77778aa666666622048a42202212effeeffffddfddb7bb77bb73266666662200088822242012ffeefffffddfddb7db77bb7733266662008888a8028a4220feccfdfffddffdbbddb77b77b776622286aaaa8488a85442eefefdfffdffdddbddb7bb77b771222aa8a8a888aaa88688effffddfefeedbbbfdb7bd77db716aaaaacd788428aaaa66effffdddcfdc3cdbebb7bdbbd773aaaacceec34856602626ffeefdcc3ffecfddebbb3d77d779aa6acecc999c33122266ffceedcf39fffdb3cdb73db73774aaaccccc99ccbcc42222fffdcd39ecffb3339db33db773746669ccccaccc99922222eefd9c49ffdb353389b3bd777332666699ccacc912226646ecdc4ccffdd966446934dd737316a66224cc89c92222666699922efefd9666446936c37373166222229c8952226666664499effdfb22266664469371311228c52224694266aa6666cceffffddf3595266666497131228cc999426426aaa66666fffffdddffffd926426211701128ccc89c39666aa6202262edfddbddfdddbdccc52111301024cccacc98266662000005fedb33bbb7bbbbddec344255100049ca9942226611111001eec7b3513777bb7777bb3522110224c89966666455511000fdddfdbb7731193777777b32212222489200662152555111effebbbb7bb392213bb7bb73210000264110011542442511fffeeffdddebb71000bdbdd3211100022221155466420000eefeefffdbdfdbb0929fddc011111152226444426641100055cfefeffdefffe4989eeb51511221224512666662111111414e9ceefeeeeee4a99dd3154226229995111664501151105122209eeecceee6a99d30112222999cccbc3989933551114512401eee3ceec6984d52222668cccc9993523bb37333118441515ceecceec4421c666666669ccc3377333137bdd311444555109ecece9222242266226689bddddbdec8eeccc154444455559eeccc22662222222126ceeeeeeeeecacc35454444455115ccece8226604662262224ceccccceccacc5444445511110009eec8826208866886266899cccccec89444454445115510009c6862620888aaaa666668eccccc9684500014155455110099646262288888aaaa6221ceecc96224000001114455111012002222241101888822112cccc920000110005445555511110002200111000444242229cc841125111100444445451111100001115511054866666699001445121101444888455500011115555111000666866664144645445111488888454451105555555551110440066666444444484154888844888451115555545551100110018888452000044444888888884555555554445510110001118844420000002444888888884444444548445511551101551000210100002224888888884888845548445454455511111100001511100002888888888884445484444484455111101111111555110010"},
+{"name":"Enchanted Carousel","image":"/games/sunpatch-simple/grain-art/12.webp","palette":["#f9d8ba","#e6aba1","#f2bd6d","#b49585","#db9051","#e87c97","#b3706b","#7d6377","#e55979","#b86636","#c54061","#9e3a4e","#9164b9","#5c56a7","#782344","#323b6e"],"pixels":"e9e9888888999888888888494444488aa96942249966aa88e9ee981589994855555584440024488556351202ee439a88b4ff999499694025555529e9224ee40555112424ee96498849ee99999659902255529eee99eeee92334229beeee9224444eb8999414be944469beeeb94beeeeeb999eeeeeeb99220b4b98422229bbbeebbbeeeeb94eeeeeeeebeeebeee99942099a8842024bbbbbbb9beeebb92beeebbbb36eebbeeb922999488849499abbbba99bbebbb92beb5116a505b156bb9229b648849b994aaaa889bbbbbbb94bb68a858a105aa15ba99bb12449494244844449abbb66692bbbabaa888551a81bb699a0047b99602644644498aa66694bb8558aaa88500856a699655cd79dd6452244224644666925515beba51513018542444cccc74ddd742247993344642428858bbb10101300a5424b4dccc64cccccccdd67320214294ab85ab501100000122767dccdc74cddcddddd6ddc3333692abe8181014211000cdd67dccffc4dfddfddcd6dddddc5594bbeb8810027d3110cdd67dccdf79dfddffdcd6cdddc555928bba8810017ddc21ddd67dfddf72fffffddcc3cddd586b94a8888810003dddcddcc36cdfff74ffffffccd6cccc87ce92b88aa100001dddddccd66cdfff74fffffddff6cccdc7cb928aee4000000cdcccccc455ffff74ff711113d67dccccca948be94200000ccccc55536cffff747555885156fdccccca92ba744420000cccccccc36cffff7455aaaaaa557dc43d7e99b73642422222ccccc5565cffff7458558aabb81007713d733233442224483cc155546ff77f78515aeebeb1000374211116731022229861000f746ff32f7515bbeeee3002333f7433773300000044000007f67f7627755bbabee712443d733777d33320000000013103f66d7768a55aaaebe6431173d73d3137320000000011110cd66df78ab85a8abb6310247733337734410100000143110dd67d77af7ba888aa9924444344443341101111111666300cd66d7c6776e8858abb11024411014431114410137dd30003d66d5115bbe8588aba000410021142154367636dddd10030d63d55118a558a8abb1001002667996777dd7ddd76710130166daa815558a8aab7100000666fb9bd77ddd7dd62001730c66dbeea55888abbe1000003667d926d77dddcd74203dd11d63deb8aa888aba310000036377d947d77cddcd7447d710cd63cb58beebbba10000013333d7d926d7dddddd77dd7300dd66c88beeaabbb1001333337dd7d927d6dcdffdfff72013dd66d88beeaa77d10277337dddd7d947d7cddffffff621dfdd667aaaeeb8b77003f716fddcd7d923d7dffffffff66ffd77622aa8aa88a7700ff317fdddd7d947d77333333ffffff7770266aa888a87303f7137776336794773446642227f77367244676aaaab77007f116699994239246996555666277242446617777b677100773699635569494996511301566449902465176636bbb30166696511111499246511565101664494446156b76496101996b65155511499299536888533566b6946517b779993006ebb633aaaa816694655778a887315666666117bbbb6b3247eb6636aaaaa5159215537a8863115666665113"},
+{"name":"Midnight Conservatory","image":"/games/sunpatch-simple/grain-art/13.webp","palette":["#f1caae","#d2a6e2","#9e8ef3","#6583f5","#6c5dde","#7f939c","#346df8","#84814a","#4b4eb4","#323e8d","#406b78","#43592e","#1b3a67","#234542","#0c2845","#0a2226"],"pixels":"889cffffdeec99b88eeccd848e94489848ee98e9899ceeec8988cfffde999cb49da7bb77ac8448449ee98499c899e9ee99889cffde888badbbaba9cbb5548844cecc84998898998e988894dfdfc4dbbb949eb7efbba53449ec48c894212884489849849face9b7a949eecba98889a99ec4448e4211128448c99c999fa9ebba9849eca866666388ce944889921111488eaefffdcdccbbbbb58ee96633336329ec899944941112489955cffeadfbbffee78ec86336666668ec848844184128e989a55dffddb7ceffeb7c9666366333669c84888424c49cc99cea55effb7de8ceed7e9666333322338c83844444c98e99eeeeaaaed7bffd9defbe96663322212232463448888c844eefefdaaebbb7bd7ced7ac6663211221112663448822c88ceeceedacb7fb7bca9bb77a66322100111243238844249eeccc9eeddd7bfffe99cdc9db663220000112222244449ecc988ceefddbbfcccaaa866669a332210000011112489ceccc89c98efdbbfc55abd66366666222200000011a889ee999cc9e944feabbcaaadf666366663232000000000ccccc9949ec98488fdbbdbbdffc666666333342100000005dc98999c89cc4388fcbbbdffff6666666636221110005007cc8cc99999e94889eb7bfffffe6663333632125b0005dbaacc9c84448cc84888d7bffefeec633332264634ffd75bdddcccc448444cc94844b7ffefece9332211222364fdefddedadcea4444449c82449bbecfdcee4221110111234fbdfeeee88cc44850549c84949bda5a34932122200011124fdcefdac94cc84850148c82ee9bddaa36632444200011122eeccdbaadaaa89824448c948eeffffd333444200000011122a5afedbad7acc84484579ec8cfdfffa2322210010000443663aeebca9d7598998400a8e9cbfb7bf8222221110000242334dadfffca832ccc8457c9eeeff70bfdd9ca11100111122229ebbfef963633d7848cefcceffbbfdbffee110001551122ceeb7cce633666ab948ee98cefffffbdfefec51005eea4adefd8a58c6322368e889cc49fcffffbbfedddde85bfece9dcf9666359832112233c9cc4ce8ffffbfeddaa5acfdec99ed8c6333639821000128c9ac4998ffdbddddaa7755aeefc8d99963336633110001acc9ac449cfdaaaa55ab777777eceeccf932223684550057bcccec999ecccdaccaaaa777705ceffdc32201238ccdadeaa83889cc9edccddddeaccd70000ceef933210012339e9ecada5335aeecffddddddddccc0000aefe94420000123ce9cdfee99aaaceeffffdddcdddcca5777ec89dc81050a98cc9accccccecaccefffffbaaaadccea777dc9cf8ccac9cc9cedd9cc8d7becaccffffffdaaaacceaaa7decadab7755555cebfeefe707cecccffdbbffd55aacccaaaeaabbbaa5550005aeeeccc707ece9cfdddfffdfedaaccaaabbfffffba55555a55cddaaaaceefccfddfffddffffbbcaaadfffdffffd55aaacaadfddaaccefecdefeefbdfffffbdaadfffedddeefea55aaccadddcaaacefcdffefdbfffffffbaafefedddeeeeceedaaacacffffecccecffeffbdffffeefbacfeeeedeffeefffffdaaaaeffeffecceffffdbfffffeefdaefededdffeffffffffdaaaefeeffffce"},
+{"name":"Dragon’s Garden","image":"/games/sunpatch-simple/grain-art/14.webp","palette":["#efc9cc","#f2cb95","#e8bd4b","#b6b259","#c6ab8b","#af9033","#809160","#78752a","#a85fc3","#4f7150","#bf305d","#633c94","#495821","#29493c","#1b331e","#82163f"],"pixels":"777eeec7edc7ecceeec9c7223799c7751122357775777cdc77cddddeefaaa7ceee7cc7572139cc7c7212377264877dcc5cedddccaaaaaacc7755755551257757740255224888ec7c7eedefaffaaaaaa677625225c5225515732232228bb8bcceceeeeaaffaaaaaaaffa2335eecc73211732122200bb809eccdccccfffffffaaffffa77cecc753122323423400bb80bc5ecc7ccfaaffffff5afaffdc77c97511133332348bbbb06cceeeecfaaaffffaa5afaffcc9cecc775111233348bbbb86c6deeffffaaafff55ffaaaffeddd6377731233334bb8888940ddefffaaaffff57fffaaaadd9de966422334844bb848800beefaaffaaafefffffaaa4222444669c22338804888880088eedffffaaaaffeffafff7575575314661218888888800888ddefafaaaaaaafffaaffffdd77ecc734434bbb8488000088ceeddeefaaaaaaaaaaffffddd79dded73466888088080008cddeeeeefeffaafffffff7eede9d999dc649648080088000ddb8bdbffeffffaff57a57cc7ed99997997369948088800bbd888888befff55f5577ccc77ed9999669973469688b808b88888888bbdff2777c9dded9eee96666669693469988b8888bb8888888be72779ddd9dddeee66633636666346998880088b808888887729ddddd56ddded663333336636346998888bb88b8888d75c219d36ec29dde635cdec723655324696bbbb8888b88bd75d721352772499d67eedeeec5eeec524669998bb888bbbce36c55139635253dcedcdd9999dddee723669c8bbb8bbbceec2222514d952639eccd34666999dddec2469cbbbbbbbbcdeee7552536696336ecc636699999d9dde7449edbbbbbdecdedd96c7576666633cec6699999ddc999de516dcdeebbdeccdc5557ccc96336636eec99ddddd77669ddc347c77eee6006ede7257c996633337eedccdedd756699dd7727e7346c00004cc77777966735333cceeed723333699dd7c757c4000000006966e77753376341ce7555336366699d75ee5d9004000000440006c7c75223325522333336999dcd57ee7d901110111100000099ccc775573333669999999cc757eee061110110111000000049977c76697976997777c7557ceb9441110100111110000004d97979777773377cc77557ecb88114211100121111000004cc77977c5212225522257ddb888101211111222211100006cccc7772222255557ccd88888bb1011211112222211101066ceee5222522225ceeeb8b8888b40111000121222210010104de5577522222deeeb8888888b94141000111122211110000dcceee522557ede88b88888bbe64421000011210001110009eedc7227eccdceb8bbb88bbbcc644411401100000440004dd99952ceedccc9b88bbbbbbbceee775111111111440004dd99de57ed984988bdbbbbbbbbee7557c52111121241147c99ddee5dd8888888bdbbbbbb88cccccc73522244114444433239999c9888b888b8bbbbbbbbccccccc443555410014004c31339cbb8888888b88bdb8bddcc9ceec614444761000000ec7757b888b888888bbbbdbddbcccee7ce641106e944004c77c7cc78bbbb888bbbbbbbbbbbcceec7eecc6406cee9966ecc75ce9bbbbbb8bbbbbbbbdedd"},
+{"name":"Celestial Palace","image":"/games/sunpatch-simple/grain-art/15.webp","palette":["#fae9dc","#f8d5c7","#f6c69e","#d29c7e","#e1c6e4","#f2b7c7","#b9b2e3","#64dadd","#d9a2cb","#bf8ed6","#9f8fc4","#2f99d1","#766fce","#4a5bb7","#1b4aa0","#10277d"],"pixels":"ffffffffeedddddeddededdcccc9cdfffffffffffffeeeeefffffffedddddbbedddddddcc99cdefffffffffffffeeeeeffffffedddbdbbbbbbbbcca999ceffffffdfffffffebeeeefffffedddbbbbbbbbbb77769cdffffffff3ffffffeebeeeeffeffeddbbbb77777777bddffffffffefe3dffffebebbeedffeeedbb7bb77777bbeeffffffffffeca333deffebbbbdddffffebbb77777cdeeffffffffeeefed1022333dedbb7bdcdfffebbb77bbbddeeefffffffeedeee322333333db77adcdffffeb777bddcddeefffeeeffeeeeed332223333c76cdeefffffe77bbccccddeeefeeeefeeeaeee32114583376ceffefffffe77bcccccddddeeeeeeeeee3eeea000548887adeeeeeefffe7769c99cdccbeeeeeeeeee2deea04460a8ad3eeeedeeeffed6449889cccbbeeeeeeeee4dca21044064ce6deed3eeeededd904449ccccbbbbeeeead4a0233314044ad8deec3dedddddeeda404998ccbbbbeed2d422223320144833ddec1aecccccdefeba444499bbbbbbb6c21144448015102333dd4ada9a9cceeddbb76049bbbbbcc6a10010446522222333cc4adbca6aaddbbb77b749bbbbdaa6600235446852210483334adddbb77b777777776caccca2a11013324469688144581446addbb77777767cccddcdda0221005322546a6998444846666db777bc6aacdccccdadd2212200522254466666846aa6586dc77cca9cccccdddc3dc1044000522250266284266a12244ccc604114addddddc2cc4000120120111564444464402144cc64552100cddadca1c6000101111001015214000011114446455221116ca3aca4a1012851100000019888540110155555555555110a92ca6151888495100155146668640001555588558885104aa46104554444444004968666444588888aaa5889988584046001148344444000445686441588889aaaaa889998884510000180aa444400044444125554486aaa6aaa98889999111155106066444000441111101038446a23aaa89a9999885511585100664000044111103105aa64a1118a819a9998898885588440460000444011023803a546a1155a85a9aa9989a98888884400001444011318a81a8158a1145a859aa444008aa988446644004000011318aa1a8518a5588688a6400000049984666644000111151828aa1a85549584015894411100004969996600110155551858aa1a854180100144441222111049999444011152158818489a18888010445446112222211014044000111555551118188a18990040488446222222221100000155145558555518188918a60448998899585252225551110144884589888818159a18a40449aa9999888555255885110000488899999958158004004159999aaa99855511588555501004989999995845000004688851888a88855885188888515514a966694444000011148881015458558889985589984855114666444400001155558550154885888888985555899985511066666600111258885011155888888988988881599985555146640001221558511158558888889899999988589989855511000111558588115188888888999989999988858899885551111115588855155555888888"}];
 function grainPattern(seed,size=8,art=0){
  if(size===48)return [...FAIRY_GALLERY[art].pixels].map(v=>parseInt(v,16));
  if(size===24)return [...GRAIN_GALLERY[art].pixels].map(v=>parseInt(v,16));
@@ -885,14 +953,30 @@ function grainTarget(puzzle){
  return target;
 }
 function grainPalette(puzzle){return puzzle?.size===48?FAIRY_GALLERY[puzzle.art].palette:puzzle?.size===24?GRAIN_GALLERY[puzzle.art].palette:["#2563eb","#ee295f","#14b878","#9a45e4","#ffc529","#06c9de"];}
-function grainUnlocked(farm,id){return Number.isInteger(id)&&id>=0&&id<GRAIN_GALLERY.length&&id<=(farm.bakery.grainGallery||[]).length;}
-function grainNext(farm){return Math.min((farm.bakery.grainGallery||[]).length,GRAIN_GALLERY.length-1);}
+function grainUnlocked(farm,id){return Number.isInteger(id)&&id>=0&&id<FAIRY_GALLERY.length&&id<=(farm.bakery.grainGallery||[]).length;}
+function grainNext(farm){return Math.min((farm.bakery.grainGallery||[]).length,FAIRY_GALLERY.length-1);}
 function grainShuffle(target,seed,fixed=[]){
  const board=target.slice(),locked=new Set(fixed),indices=target.map((_,i)=>i).filter(i=>!locked.has(i));
  let rng=seed>>>0;
  if(target.length===2304&&!fixed.length){
- const moving=indices.filter(i=>((Math.floor(i/48/6)+Math.floor(i%48/6))%3===0));
- for(let i=moving.length-1;i>0;i--){rng=(Math.imul(rng,1664525)+1013904223)>>>0;const j=rng%(i+1);[board[moving[i]],board[moving[j]]]=[board[moving[j]],board[moving[i]]];}return board;
+  // Shuffle all jewels, then swap each fixed point with a compatible cell.
+  // Every colour occupies less than half the grid, so a partner always exists.
+  const random=n=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng%n;};
+  for(let i=board.length-1;i>0;i--){
+   const j=random(i+1);
+   [board[i],board[j]]=[board[j],board[i]];
+  }
+  for(const i of indices){
+   if(board[i]!==target[i])continue;
+   let j=random(board.length);
+   for(let n=0;n<board.length;n++,j=(j+1)%board.length){
+    if(board[j]!==target[i]&&target[j]!==board[i]){
+     [board[i],board[j]]=[board[j],board[i]];
+     break;
+    }
+   }
+  }
+  return board;
  }
  if(target.length===576&&!fixed.length){
   // Shuffle compact 3x3 groups, retaining useful clusters rather than hundreds of isolated jewels.
@@ -922,14 +1006,15 @@ function grainProgress(puzzle){
 }
 function grainCompletedColors(puzzle){return grainProgress(puzzle).completedColors;}
 function restoreGrainPuzzle(raw){
- const size=raw.size===48?48:raw.size===24?24:raw.size===8?8:6,art=integer(raw.art,0,GRAIN_GALLERY.length-1,0),target=grainPattern(raw.seed,size,art);
+ const size=raw.size===48?48:raw.size===24?24:raw.size===8?8:6,art=integer(raw.art,0,(size===48?FAIRY_GALLERY:GRAIN_GALLERY).length-1,0),target=grainPattern(raw.seed,size,art);
  const base={product:raw.product,count:raw.count,seed:raw.seed,size,...(size>=24?{art}:{}),destination:raw.destination==="pantry"?"pantry":"split",grade:production.GRADES.includes(raw.grade)?raw.grade:"standard"};
- const validGem=n=>Number.isInteger(n)&&n>=0&&n<(size>=24?12:6);
+ const colorCount=grainPalette(base).length;
+ const validGem=n=>Number.isInteger(n)&&n>=0&&n<(colorCount);
  if(Array.isArray(raw.board)&&raw.board.length===target.length&&raw.board.every(n=>n===-1||validGem(n))&&Array.isArray(raw.shelf)&&raw.shelf.every(validGem)){
   const candidate={...base,board:raw.board.slice(),shelf:raw.shelf.slice()};
   candidate.rewardedColors=Array.isArray(raw.rewardedColors)?[...new Set(raw.rewardedColors.filter(validGem))]:grainCompletedColors(candidate);
   const all=[...candidate.board.filter(n=>n!==-1),...candidate.shelf];
-  if(all.length===target.length&&Array.from({length:size>=24?12:6},(_,i)=>i).every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
+  if(all.length===target.length&&Array.from({length:colorCount},(_,i)=>i).every(c=>all.filter(n=>n===c).length===target.filter(n=>n===c).length)&&candidate.shelf.length<=grainProgress(candidate).capacity)return candidate;
  }
  // Keep paid legacy batches and their completed cells; convert remaining tiles into movable jewels.
  const fixed=Array.isArray(raw.filled)?raw.filled.filter(i=>Number.isInteger(i)&&i>=0&&i<target.length):[];
@@ -1002,12 +1087,30 @@ function moveGrainJewels(farm,source,index,destination,at,single=false){
   else {const remove=new Set(moved);puzzle.shelf=puzzle.shelf.filter((_,i)=>!remove.has(i));}
   arrivals=cells.slice(0,count);for(const i of arrivals)puzzle.board[i]=color;
  }else return fail("Choose the board or shelf.");
+ // Resolve every available conveyor match before calculating colour rewards.
+ const openings=new Map(),returns=new Map();
+ for(let i=0;i<target.length;i++)if(puzzle.board[i]===-1){
+  const c=target[i];
+  if(!openings.has(c))openings.set(c,[]);
+  openings.get(c).push(i);
+ }
+ puzzle.shelf=puzzle.shelf.filter((c,slot)=>{
+  const cells=openings.get(c);
+  if(!cells?.length)return true;
+  const cell=cells.pop();
+  puzzle.board[cell]=c;
+  if(!returns.has(c))returns.set(c,{color:c,source:"shelf",destination:"board",departures:[],arrivals:[]});
+  const trip=returns.get(c);
+  trip.departures.push(slot);
+  trip.arrivals.push(cell);
+  return false;
+ });
  const paid=puzzle.rewardedColors??=[],rewards=[];
  for(const c of grainCompletedColors(puzzle))if(!paid.includes(c)){
   paid.push(c);rewards.push(grainDispatch(farm,puzzle,puzzle.count,"signature"));
  }
  const message=rewards.length?"Color complete! "+rewards.reduce((n,r)=>n+r.market,0)+" premium units sent to market"+(rewards.some(r=>r.holding)?" · Overflow in delivery bay":"")+" · +"+rewards.reduce((n,r)=>n+r.xp,0)+" XP":"";
- return {ok:true,count,message,rewards,grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals}};
+ return {ok:true,count,message,rewards,grainMove:{color,source,destination,departures:indices.slice(0,count),arrivals,returns:[...returns.values()]}};
 }
 function finishGrainPuzzle(farm){
  const puzzle=farm.bakery.grainPuzzle;
@@ -1019,10 +1122,41 @@ function finishGrainPuzzle(farm){
  const unlocked=puzzle.size>=24&&!completed.includes(puzzle.art)&&puzzle.art===completed.length;
  if(unlocked)completed.push(puzzle.art);
  const name=puzzle.size===48?FAIRY_GALLERY[puzzle.art].name:puzzle.size===24?GRAIN_GALLERY[puzzle.art].name:"Mosaic";
- const next=unlocked&&completed.length<GRAIN_GALLERY.length;
+ const next=unlocked&&completed.length<FAIRY_GALLERY.length;
  delete farm.bakery.grainPuzzle;rules.operations.use(farm,"mill",2);
  return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:name+" complete! "+artisan.message+(next?" · New artwork unlocked!":""),artwork:name,unlocked:next};
 }
+function sandYield(level,base,paid=null){
+ const bins=level.containers,colors=new Set(),pending=new Set();
+ let full=0;
+ for(let i=0;i<bins.length;i++){
+  colors.add(bins[i].color);
+  if(!paid||paid.includes(i))full++;
+  else pending.add(bins[i].color);
+ }
+ const perBin=Math.max(1,base-4),bonus=full*perBin+(colors.size-pending.size)*base;
+ return {perBin,bonus,total:bonus+base*3};
+}
+function creditSand(farm,job,puzzle){
+ const paid=job.sandPaid??=[];
+ const before=paid.length;
+ for(const bin of puzzle.containers){
+  if(puzzle.filled[bin.id]===bin.capacity&&!paid.includes(bin.id))paid.push(bin.id);
+ }
+ if(before===paid.length)return;
+ const earned=sandYield(puzzle,job.count,paid).bonus;
+ const count=earned-sandYield(puzzle,job.count,paid.slice(0,before)).bonus;
+ const plan=production.distributionQuote(farm,"sugar",count,job.destination,false);
+ if(plan.next)farm.production.splitNext.sugar=true;else delete farm.production.splitNext.sugar;
+ const overflow=count-plan.storage-plan.market;
+ for(const [place,n] of [["pantry",plan.storage],["market",plan.market],["holding",overflow]]){
+  rules.artisan.put(farm,place,"sugar","signature",job.grade||"standard",n);
+ }
+ const row=farm.artisan.professions.sugarworks??=rules.artisan.entry(farm,"sugarworks");
+ row.products+=count;
+ job.sandBonus=earned;
+}
+function collectionCount(job){return job.sand&&job.product==="sugar"?job.count*3:job.count;}
 function startSandBatch(farm,destination="split",handmade=false){
  const site=farm.bakery.factories.sugarworks;
  if(site.jobs.length)return fail("Finish or collect the current batch first.");
@@ -1063,10 +1197,7 @@ function sandAction(farm,verb,id){
  const puzzle=sand.engine(job.sand);
  if(!puzzle)return recoverSandBatch(farm);
  if(puzzle.status==="won")return fail("This artwork is already complete.");
- if(verb==="normal"){
-  delete job.sand;
-  return {ok:true,message:"Batch transferred to the normal production line."};
- }
+ if(verb==="normal")return fail("Finish the paid batch at the sand table.");
  if(sandWorkBlocked(farm))return fail("Resume or repair the Sugarworks first.");
  if(!sand.decide(job.sand,verb,id))return fail("That container cannot enter the conveyor right now.");
  return {ok:true,action:"sand-"+verb};
@@ -1076,6 +1207,7 @@ function stepSandBatch(farm,job){
  const run=job.sand,puzzle=sand.engine(run);
  if(!puzzle||puzzle.status!=="running")return false;
  const changed=sand.step(run);
+ creditSand(farm,job,puzzle);
  if(puzzle.status==="won"){
   job.handcrafted=true;
   if(!run.retries&&(!job.grade||job.grade==="standard"))job.grade="premium";
@@ -1100,23 +1232,25 @@ function factoryCollectionBlockers(farm,id,jobId){
  if(job.sand&&sand&&sand.engine(job.sand)?.status!=="won")return ["Finish the sand puzzle first"];
  if(job.dueAt>farm.bakery.clock||!job.ready)return ["Wait for the finished batch"];
  const room=production.outputRooms(farm,job.product,"pantry",false),free=room.storage+room.market;
- return free<job.count?["Pantry and market need "+(job.count-free)+" more spaces"]: [];
+ const required=collectionCount(job);
+ return free<required?["Pantry and market need "+(required-free)+" more spaces"]: [];
 }
 function collectProcess(farm,id,jobId){
  const building=farm.bakery.factories[id],index=jobId===undefined?0:building?.jobs.findIndex(job=>job.id===jobId),job=building?.jobs[index];
  const blockers=factoryCollectionBlockers(farm,id,jobId);
  if(blockers.length)return fail(blockers.join(" · "));
  building.jobs.splice(index,1);
+ const count=collectionCount(job);
  const grade=job.grade||"standard";
  const room=production.outputRooms(farm,job.product,"pantry",false);
- const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,job.count,grade,"pantry",
-  {route:job.destination||"pantry",bonusRoom:room.storage+room.market-job.count}):null;
- const delivery=artisan||production.distribute(farm,job.product,job.count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
+ const artisan=job.handcrafted?rules.artisan.finish(farm,id,job.product,count,grade,"pantry",
+  {route:job.destination||"pantry",bonusRoom:room.storage+room.market-count}):null;
+ const delivery=artisan||production.distribute(farm,job.product,count,qty=>({[grade]:qty}),"pantry",job.destination||"pantry",false);
  if(id==="sugarworks"&&job.sand&&sand){
   const progress=farm.bakery.sandProgress;
   progress.completed++;
   progress.destination=job.destination;
-  progress.receipt={art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade:artisan?.grade||grade,...(artisan&&{designation:artisan.designation,xp:artisan.xp})};
+  progress.receipt={bonus:job.sandBonus||0,art:sand.levelFor(job.sand).id,pantry:delivery.storage,market:delivery.market,grade:artisan?.grade||grade,...(artisan&&{designation:artisan.designation,xp:artisan.xp})};
  }
  return {ok:true,type:"processed",facility:id,product:job.product,count:artisan?.count||job.count,
   artisan,message:artisan?.message||`${job.count} ${INGREDIENTS[job.product].name.toLowerCase()} stored.`};
@@ -1528,19 +1662,22 @@ function serve(farm,orderId,now=Date.now(),staff="",handcrafted=false){
  if(!order||order.dueAt<=state.clock)return fail("This bakery customer has left.");
  const mixed=isCafeOrder(order),selected=!mixed&&handcrafted&&!staff?artisanOrder(farm,order):null;
  const quote=mixed?cafeQuote(farm,order,!staff,handcrafted&&!staff):selected||trade.quoteOrder(farm,order);
- if((!mixed&&handcrafted&&!selected)||!quote.count)return fail("This customer needs more eligible stock.");
+ if((!mixed&&handcrafted&&!selected)||!quote.count)return fail(mixed?"This customer needs more eligible stock.":"This customer needs more eligible baked stock.");
  if(mixed){
   for(const [id,picks] of Object.entries(quote.picks))trade.remove(farm,id,picks);
   for(const p of quote.external){const stock=production.stock(farm,p.from);production.removeGrades(farm,p.from,p.id,{[p.grade]:p.count});stock[p.id]-=p.count;if(!stock[p.id])delete stock[p.id];}
   if(quote.artisan.length)rules.artisan.orderRevenue(farm,quote.artisan);
  }else if(selected)rules.artisan.orderRevenue(farm,selected.picks);
- else for(const [id,picks] of Object.entries(quote.picks))trade.remove(farm,id,picks);
+ else {
+  for(const [id,picks] of Object.entries(quote.picks))if(picks.length)trade.remove(farm,id,picks);
+  if(quote.artisanPicks?.length)rules.artisan.orderRevenue(farm,quote.artisanPicks);
+ }
  state.orders=state.orders.filter(candidate=>candidate!==order);
  state.nextOrderAt=Math.min(state.nextOrderAt,state.clock+6000);
  state.sold++;
  const lines=Object.entries(quote.items).map(([id,count])=>count+" × "+orderItemName(id));
  const served={...order,items:quote.items};
- rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(mixed?"Estate café order · ":selected?"Handcrafted bakery order · ":staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
+ rules.recordCoins(farm,quote.earned,"revenue",{category:"bakery",label:(mixed?"Estate café order · ":selected||quote.artisanPicks?.length?"Handcrafted bakery order · ":staff?staff+" sold ":"Bakery order · ")+lines.join(", "),product:Object.keys(quote.items)[0]});
  trade.record(farm,quote.complete?"served":"partial",{gold:quote.earned,units:quote.count,customer:order.customer,
   score:quote.complete?(quote.hasOlder ? .25 : .5):.25});
  return {ok:true,action:"serveBakery",order:served,earned:quote.earned,message:`${quote.complete?"Served":"Part order for"} ${order.name} · ${quote.earned} gold`};
@@ -1779,7 +1916,7 @@ function milkRunQuote(farm,destination="split",score=null){
  }else if(destination==="market")market=Math.min(spaces.market,wanted);
  else if(destination==="reserve")reserve=Math.min(spaces.storage,wanted);
  else pantry=Math.min(spaces.storage,wanted);
- return {base,recovered,lost,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:Math.ceil(settings.total*.75),containers:settings.total,feedPrepared:Boolean(quote.prepared),feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
+ return {base,recovered,lost,precision,maxPrecision,mastery,quantity,grade,designation,unitPrice,marketValue:market*unitPrice,pantry,market,reserve,remaining:quantity-pantry-market-reserve,perfectNeeded:settings.total,containers:settings.total,feedPrepared:Boolean(quote.prepared),feedCount:quote.feedCount,feedName:rules.CROPS[quote.crop]?.name||""};
 }
 function finishMilkRun(farm,destination,score){
  const engine=root.SunpatchMilkRun||(typeof require==="function"?require("./milk-run-core"):null);
@@ -1796,7 +1933,7 @@ function finishMilkRun(farm,destination,score){
 }
 function collectAnimals(farm,id,{destination=farm.production.routing[id],limit=Infinity,player=true}={}){
  const {spec,pen}=livestockInfo(farm,id),product=spec.product;
- const lot=player?rules.artisan.lots(farm,"pen:"+id)[0]:null;
+ const lot=rules.artisan.lots(farm,"pen:"+id)[0];
  if(lot){
   const target=destination==="manual"?"reserve":destination;
   const room=production.outputRooms(farm,product,target==="reserve"?"reserve":"pantry");
@@ -1858,7 +1995,7 @@ function tickLivestock(farm,id,events,now,activeDepartment){
  const crew=staffing(farm,id),assistant=id+"Hand";
  const noteSupport=()=>{if(staff!==assistant&&staffStatus(farm,assistant,now)==="working")
   rules.operations.noteAction(farm,"bakery:"+assistant,"Supported "+(id==="dairy"?"dairy":"coop")+" care");};
- if(pen.stored&&collectAnimals(farm,id,{destination:"split",player:false}).ok){
+ if((pen.stored||rules.artisan.total(farm,"pen:"+id))&&collectAnimals(farm,id,{destination:"split",player:false}).ok){
   if(id==="coop")rules.business.recordTask(farm,"bakery:"+staff,{asset:id,understaffed:crew.working<crew.required,action:"Collected eggs"});
   else rules.operations.noteAction(farm,"bakery:"+staff,"Collected milk");
   noteSupport();
@@ -1920,6 +2057,8 @@ function assignStaff(farm,id,value){
  if(!staff?.hired||id!=="baker"&&!operatorIds().includes(id)||!validAssignment(id,value))return fail("Choose a valid work assignment.");
  if(value&&id==="baker"&&!farm.bakery.licenses[value])return fail("Unlock this recipe to assign it.");
  if(value&&operatorIds().includes(id)&&!farm.bakery.factories[STAFF[id].facility||PROCESSING[value].facility].tier)return fail("Build this factory to assign it.");
+ const record=rules.operations.person(farm,"bakery:"+id);
+ record.products=[...new Set([...(record.products||[]),...assignedProducts(staff)])];
  staff.assignment=value;
  staff.skills=value==="cream+butter"?["cream","butter"]:value?[value]:[];
  if(id==="creamOperator"){
@@ -1938,6 +2077,32 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
   }
  }
  return events.length>prior;
+}
+// Walk-ins purchase available goods at retail, not wholesale, when no queued order is ready.
+function bakeryWalkIn(farm,staff){
+ const state=farm.bakery;
+ if(!trade.accepting(farm)||farm.business.suspended.bakery)return null;
+ const held={};
+ for(const order of state.orders)if(order.dueAt>state.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
+ const ids=[...new Set([...Object.keys(state.products),...rules.artisan.lots(farm,"baked").map(l=>l.id)])].filter(id=>Object.hasOwn(RECIPES,id));
+ const candidates=ids.map(id=>{
+  const ordinary=trade.stockInfo(farm,id).saleable,handmade=rules.artisan.total(farm,"baked",id);
+  // Keep enough ordinary + artisan stock to cover waiting customers; advance stock is protected by trade.pick.
+  const advance=state.trade.advance;
+  const advanceNeed=advance?.reserve?Math.max(0,(advance.items[id]||0)-trade.line(farm,advance,id)):0;
+  return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed),handmade};
+ }).filter(row=>row.available>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
+ const row=candidates[0];if(!row)return null;
+ const qty=Math.min(3,row.available),picks=rules.artisan.orderStock(farm,row.id,qty,"standard","baked"),crafted=picks.reduce((n,p)=>n+p.count,0);
+ const ordinary=trade.pick(farm,row.id,qty-crafted),count=crafted+trade.count(ordinary);
+ if(!count)return null;
+ const earned=trade.value(row.id,ordinary,1)+picks.reduce((n,p)=>n+p.earned,0);
+ if(ordinary.length)trade.remove(farm,row.id,ordinary);
+ if(picks.length)rules.artisan.orderRevenue(farm,picks);
+ rules.recordCoins(farm,earned,"revenue",{category:"bakery",label:staff+" · Walk-in sale · "+count+" "+RECIPES[row.id].name,product:row.id});
+ trade.record(farm,"served",{gold:earned,units:count});
+ state.sold++;
+ return {ok:true,type:"bakery-retail",recipe:row.id,count,earned,message:"Walk-in sale · "+count+" "+RECIPES[row.id].name+" · "+earned+" gold"};
 }
 function staffOrder(farm){
  return farm.bakery.orders.find(order=>{
@@ -1965,6 +2130,7 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  if(id==="counter"){
   const order=staffOrder(farm);
   if(order)staffBakerySale(farm,id,order,now,events);
+  else {const sale=bakeryWalkIn(farm,staffName(farm,id));if(sale){rules.operations.noteAction(farm,"bakery:"+id,sale.message);events.push(sale);}}
   return;
  }
  if(operatorIds().includes(id)){
@@ -2000,14 +2166,16 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
   events.push({type:"staff-tended",staff:id,recipe:oven.recipe});
   return;
  }
+ const walkIn=bakeryWalkIn(farm,staffName(farm,id));
+ if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
  const candidates=assignedProducts(worker).filter(recipe=>state.licenses[recipe]&&canBake(farm,recipe,true));
  const commitment=state.trade.advance;
  const deficit=recipe=>state.orders.reduce((sum,order)=>sum+(order.items[recipe]||0),0)+
   (commitment?.reserve&&commitment.items[recipe]?Math.max(0,commitment.items[recipe]-trade.line(farm,commitment,recipe))*2:0)
-  -trade.stockInfo(farm,recipe).saleable-state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
+  -trade.stockInfo(farm,recipe).saleable-rules.artisan.total(farm,"baked",recipe)-state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
  const rotation=(worker.rotation||0)%Math.max(candidates.length,1);
  const assignment=candidates.slice(rotation).concat(candidates.slice(0,rotation)).filter(recipe=>{
-  const spare=trade.stockInfo(farm,recipe).saleable+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
+  const spare=trade.stockInfo(farm,recipe).saleable+rules.artisan.total(farm,"baked",recipe)+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
   return deficit(recipe)>0||trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
  }).sort((a,b)=>Math.max(0,deficit(b))-Math.max(0,deficit(a)))[0];
  if(assignment){
@@ -2103,15 +2271,15 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,
- FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
+ FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,butterPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,wholesaleDetails,wholesale};
+ canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,bakeryWalkIn,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);

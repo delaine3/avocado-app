@@ -74,7 +74,7 @@ test("good and failed batches consume feed and persist their actual recovered yi
   assert.equal(q.recovered,milk.recovered(q.base,score,settings.total));
   assert.equal(q.lost,q.base-q.recovered);
   if(fill===0){assert.equal(q.quantity,0);assert.equal(q.marketValue,0);}
-  if(fill===.75){assert.equal(q.precision,0);assert.ok(q.recovered<q.base);}
+  if(fill===.75){assert.equal(q.precision,milk.bonus(q.base,score,settings.total));assert.ok(q.recovered<q.base);}
   assert.ok(bakery.finishMilkRun(farm,"market",score).ok);
   assert.equal(farm.market.stock.wheat,10);
   farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
@@ -126,4 +126,12 @@ test("staff can use prepared feed without a second charge or an artisan reward",
  bakery.tick(farm,bakery.livestockCycle(farm,"dairy",{assisted:true}).interval,farm.dayClock,false,"dairy");
  assert.ok(farm.bakery.livestock.dairy.stored>0);
  assert.equal(rules.artisan.total(farm,"pen:dairy","milk"),0);
+});
+
+test("perfect fills double normal milk output while good fills earn smaller bonuses",()=>{
+ const score=(perfect,good,missed)=>({done:true,total:10,perfect,good,missed});
+ assert.equal(milk.bonus(12,score(10,0,0),10),12);
+ assert.equal(milk.bonus(12,score(0,10,0),10),3);
+ assert.equal(milk.bonus(12,score(5,5,0),10),7);
+ assert.equal(milk.bonus(12,score(0,0,10),10),0);
 });

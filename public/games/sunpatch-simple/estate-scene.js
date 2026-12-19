@@ -26,7 +26,9 @@
   ...Object.keys(window.SunpatchJuicery.FRUIT),...Object.keys(window.SunpatchJuicery.PRODUCTS),
   "carrot","strawberry","blueberry","watermelon","corn","sugarcane","pineapple","wheat",
   "flour","sugar","cornmeal","chocolate","milk","butter","eggs","cream","gold",
-  "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake"
+  ...Object.keys(window.SunpatchCreameryCatalog?.products||{}),
+  "carrotCake","strawberryShortcake","blueberryPie","cornCustard","celebrationCake","pineappleTart","cornbread","pineappleCreamCake",
+  "greekYoghurtCake","cheddarScones","mascarponeBerryTart","culturedButterShortbread"
  ]);
 
  const bakeryArt=window.SunpatchBakeryArt;
@@ -43,9 +45,19 @@
  }
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
+  const dairy=window.SunpatchCreameryCatalog?.tile(id);
+  if(dairy){
+   const tile=document.createElement("span");
+   tile.className="estate-icon creamery-ingredient-icon";
+   tile.dataset.resource=id;
+   tile.setAttribute("aria-hidden","true");
+   tile.style.cssText=`display:inline-block;flex:none;width:${size}px;height:${size}px;border-radius:50%;
+    background:url("${dairy.sheet}") ${(dairy.index%3)*50}% ${Math.floor(dairy.index/3)*50}% / 300% 300% no-repeat`;
+   return tile;
+  }
   const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
-  if(pastry)bakeryArt.use(image,pastry,resourcePath(id));
+  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";

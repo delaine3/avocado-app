@@ -242,6 +242,15 @@ function create(rules){
   farm.production.reserveLevel=(farm.production.reserveLevel||0)+1;
   return ok(q.name+" opened · "+q.capacity+" units per product.");
  }
+ function reusable(id){
+  if(["milk","eggs","butter","cream","saltedButter","seaSaltButter","culturedButter","whippedButter","flour","cornmeal","sugar","chocolate"].includes(id))return true;
+  const bakery=specs();
+  return [...Object.values(bakery?.RECIPES||{}),...Object.values(bakery?.PROCESSING||{})].some(r=>Object.hasOwn(r.ingredients||{},id))||
+   Object.values(confectionery.FAMILIES).some(r=>Object.hasOwn(r.inputs,id));
+ }
+ function retailRoute(id,destination="split"){
+  return destination==="split"&&Object.hasOwn(MARKET_INGREDIENTS,id)&&!reusable(id)?"market":destination;
+ }
  function splitPlan(count,storageRoom,marketRoom,storageFirst=false,destination="split"){
   count=Math.min(count,storageRoom+marketRoom);
   const half=Math.floor(count/2)+Number(storageFirst&&count%2===1);
@@ -577,7 +586,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,reusable,retailRoute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;

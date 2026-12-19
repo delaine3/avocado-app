@@ -266,7 +266,7 @@ test("a qualified existing relief employee actually runs the restaurant kitchen"
  farm.farmhouse=4;
  assert.ok(ops.reserveHire(farm,0).ok);
  const reserve=ops.person(farm,"reserve:0");
- reserve.levels.equipment=1;
+ reserve.certifications=["equipment","allergens","safety"];
  const booking=ops.bookGap(farm,"restaurant:chef",2,0,"reserve:0");
  assert.ok(booking.ok,booking.message);
  farm.dayClock=rules.dayEnd(farm.dayClock);

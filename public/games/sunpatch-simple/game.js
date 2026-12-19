@@ -262,7 +262,11 @@ const operationsUI=window.SunpatchOperationsUI.mount({
   if(back)returnFromStaff=back;
   operationsUI.open(view,id,Boolean(back));
  },
- onChange(){save();scene?.drawBeds();renderHUD();},
+ onChange(_result,{decision=false}={}){
+  save();
+  if(decision)requestAnimationFrame(()=>{scene?.drawBeds();renderHUD();});
+  else{scene?.drawBeds();renderHUD();}
+ },
  onClose(){
   const back=returnFromStaff;returnFromStaff=null;
   if(back)back();

@@ -407,3 +407,8 @@
 }
 
 .kitchen-value-preview{position:relative;font-size:clamp(.65rem,1.1cqw,.85rem);font-weight:700;min-width:0}.kitchen-value-preview summary{cursor:pointer;color:#416339;white-space:normal}.kitchen-value-preview[open] p{position:absolute;top:100%;left:0;z-index:6;width:min(260px,45vw);margin:3px 0;padding:10px;background:#fff7df;border:1px solid #b79d76;border-radius:8px;color:#433b2f;font-weight:500;line-height:1.4;box-shadow:0 3px 9px #553a2640}.kitchen-fallback-icon{font-size:1.4rem}
+
+/* Match the actual service quote. A ready bubble stays green even near expiry. */
+#kitchenRoom .kitchen-customer[data-ready="true"][data-partial="false"] .kitchen-order {background-image:linear-gradient(#d8f4cbdf,#d8f4cbdf),url("sprites/bakery/bubble.webp");background-size:100% 100%;border-radius:12px;outline:2px solid #69a44e;outline-offset:-2px;color:#244d2a;}
+#kitchenRoom .kitchen-customer[data-partial="true"] .kitchen-order {background-image:linear-gradient(#ffefb8dd,#ffefb8dd),url("sprites/bakery/bubble.webp");border-radius:12px;outline:2px solid #c5a34b;outline-offset:-2px;}
+#kitchenRoom .kitchen-order [data-missing="true"] b {color:#a54b30;}

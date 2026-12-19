@@ -83,3 +83,70 @@ test("manual bakery and recipe guidance recognize and consume handcrafted butter
  assert.ok(bakery.cancelPrep(f));
  assert.equal(rules.artisan.total(f,"pantry","butter"),1);
 });
+
+test("manual merge performance unlocks larger paid batches without changing employee yields",()=>{
+ const f=estate(),normal=bakery.factoryQuote(f,"whippedButter","").count;
+ assert.ok(bakery.creameryStartRound(f,"traditional","endless",42).ok);
+ const round=f.bakery.creameryRound;
+ // Build a round result with twelve completed merges, including tier five.
+ Object.assign(round,{merges:12,best:4,drops:24,score:1200});
+ assert.equal(E.batchCapacity(round),5);
+ const one=bakery.creameryClaimQuote(f,"whippedButter","split",true,1);
+ const five=bakery.creameryClaimQuote(f,"whippedButter","split",true,5);
+ assert.ok(one.ok,one.reason);assert.ok(five.ok,five.reason);
+ assert.equal(one.count,normal*2);assert.equal(five.count,normal*10);
+ assert.equal(five.cost,C.products.whippedButter.price*5);
+ assert.equal(five.inputs.filter(i=>i.id==="milk").reduce((n,i)=>n+i.count,0),C.products.whippedButter.milk*5);
+ assert.equal(bakery.creameryClaimQuote(f,"whippedButter","split",true,6).ok,false);
+ const milk=f.bakery.pantry.milk,cash=f.coins;
+ const made=bakery.creameryClaim(f,"whippedButter","split",true,5);
+ assert.ok(made.ok,made.message);
+ assert.equal(made.count,five.count);
+ assert.equal(made.creameryReceipt.batches,5);
+ assert.equal(f.bakery.pantry.milk,milk-20);assert.equal(f.coins,cash-five.cost);
+ assert.equal(bakery.factoryQuote(f,"whippedButter","").count,normal);
+ assert.equal(bakery.creameryClaim(f,"whippedButter","split",true,5).ok,false);
+});
+test("batch capacity is bounded and winning earns another batch",()=>{
+ assert.equal(E.batchCapacity({merges:0}),0);
+ assert.equal(E.batchCapacity({merges:1}),1);
+ assert.equal(E.batchCapacity({merges:6}),3);
+ assert.equal(E.batchCapacity({merges:6,status:"won"}),4);
+ assert.equal(E.batchCapacity({merges:99}),8);
+});
+
+test("merges deliver immediately in every collection and discovery bonuses pay once",()=>{
+ for(const [id,col] of Object.entries(C.collections)){
+  let f=estate();
+  const coins=f.coins;
+  f.bakery.pantry.milk=0;
+  for(let pass=0;pass<2;pass++){
+   assert.ok(bakery.creameryStartRound(f,id,"endless",42).ok);
+   const s=f.bakery.creameryRound,events=[];
+   for(let j=0;j<2;j++){
+    s.next=1;assert.ok(E.drop(s,180));
+    for(let k=0;k<20;k++)events.push(...bakery.stepCreamery(f,.1));
+   }
+   assert.equal(events.length,1);
+   assert.equal(s.produced,pass?2:4);
+   assert.equal(f.coins,coins);
+   f=rules.normalize(JSON.parse(JSON.stringify(f)));
+   assert.deepEqual(bakery.stepCreamery(f,.1),[]);
+   assert.equal(f.bakery.creameryRound.produced,pass?2:4);
+   assert.ok(C.unlocked(f,col.products[2].id));
+   assert.equal(rules.artisan.total(f,"pantry",col.products[0].id),pass+1);
+   assert.equal(rules.artisan.total(f,"pantry",col.products[2].id),pass?4:3);
+   f.bakery.creameryRound=null;
+  }
+ }
+});
+
+test("Creamery UI guards native cancel and requires confirmation to leave",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ const ui=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/creamery-drop-ui.js"),"utf8");
+ const production=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/production-ui.js"),"utf8");
+ assert.match(ui,/data-exit\]"\)\.onclick=\(\)=>\{if\(round\(\)\)showMenu\("exit"\)/);
+ assert.match(ui,/dialog\.addEventListener\("cancel",e=>\{if\(!open\)return;e\.preventDefault\(\);if\(round\(\)&&!paused\)showMenu\("pause"\);\}\)/);
+ assert.doesNotMatch(ui,/addEventListener\("cancel"[\s\S]{0,180}hide\(\)/);
+ assert.match(production,/if\(creamery\.isOpen\(\)\)\{event\.preventDefault\(\);creamery\.pause\(\);return;\}/);
+});

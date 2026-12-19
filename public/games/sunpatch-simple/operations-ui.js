@@ -39,12 +39,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let peopleFilter="",staffingReport=null,residentSearch="",residentBeds="";
  let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0,coverageDayOffset=0;
  let reliefSearch="",preferredRelief="";
-  let academyView="overview",academyDepartment="",academyCourse="",academyPercent=25;
+  let academyView="overview",academyDepartment="",academyFamily="required",academyCourse="",academyPercent=25;
  const development={type:"",beds:"",quality:"",occupancy:"",kind:"quality",target:"3",mode:"percent",priority:"quality"};
  const developmentAmounts={percent:"25",count:"1",budget:"10000"};
  let developmentPreview="",developmentComplete=false;
  const developmentRequest=()=>({...development,amount:developmentAmounts[development.mode]});
  const expandedDetails=new Map(),pressedPointers=new Set();
+ let decisionPending=false;
+ const decisionActions=new Set(["workforce-request","leave-approve","transfer-request","estate-request","community",
+  "academy-enroll","gap-train-all","replace-cover","book-gap","coverage-agency","temp-hire","cover",
+  "bulk-housing","right-size-housing","development-confirm","home-move","workforce-hire"]);
  const contextualRead=(farm,read)=>ops.withRoster(farm,()=>lane.withSnapshot(farm,read,ops.roster(farm)));
  const detailKey=(key,type)=>key+":"+type;
  function lazyDetails(key,label,body,initiallyOpen=false,item=""){
@@ -180,14 +184,24 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    "<h3>Upcoming shifts</h3>"+(staffingGroups(upcoming,item)||"<p>No upcoming gaps.</p>")+
    (reports.length?lazyDetails("gap-operational-reports","Operational alerts · "+reports.length,()=>reports.map(entry=>managerReport(farm,entry)).join("")):"");
  }
+ function permanentPlacement(farm,slot,from,label){
+  if(slot.index!==0||slot.row.worker.hired||!from?.startsWith("reserve:"))return "";
+  const quote=ops.permanentReliefQuote(farm,from,slot.key);
+  return quote&&!quote.blockers.length?button("place-relief",from+"|"+slot.key,label+" · "+coin(quote.newWage)+"/day"):"";
+ }
  function quickGap(farm,entry){
   const {key,day,index,row}=entry,value=key+"|"+day+"|"+index;
   const available=entry.state==="uncovered"?ops.gapOptions(farm,entry,false).filter(o=>o.qualified&&!o.assigned&&!o.blockers.length):[];
-  const assignments=available.map(o=>button("book-gap",value+"|"+o.row.key,"Assign "+safe(ops.employeeName(farm,o.row.key)))).join("");
+  const assignments=available.map(o=>{
+   const name=safe(ops.employeeName(farm,o.row.key));
+   const permanent=permanentPlacement(farm,entry,o.row.key,"Assign "+name+" permanently");
+   return permanent+button("book-gap",value+"|"+o.row.key,(permanent?"Cover one shift · ":"Assign ")+name,false,permanent?"secondary":"");
+  }).join("");
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
   const agency=entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
-  const primaryAgency=agency?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
-  const actions=assignments+recruit;
+  const primaryAgency=agency?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
+  const booked=entry.relief||entry.booked;
+  const actions=(booked?permanentPlacement(farm,entry,booked,"Make "+safe(ops.employeeName(farm,booked))+" permanent"):"")+assignments+recruit;
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
    ${entry.state==="uncovered"?`<small>${available.length?available.length+" available employee"+(available.length===1?"":"s"):"No qualified staff available"}</small>`:""}
@@ -223,8 +237,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <small>Day ${day} · ${safe(slot.shift.name)} · ${slot.shift.label}</small></div>
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
-   ${primaryAgency&&!agencyShown?`<section class="agency-primary"><strong>No available internal cover · Agency relief</strong>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
-   ${bookings?button("release-gap",value,"Release booked relief",false,"secondary"):""}
+   ${primaryAgency&&!agencyShown?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
+   ${bookings?permanentPlacement(farm,slot,bookings,"Make "+safe(ops.employeeName(farm,bookings))+" permanent")+button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Available for this shift · ${available.length}</h4>
     ${available.length?`<ul class="shift-candidates">${available.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
     <header><h4>Needs training · ${untrained.length}</h4>
@@ -244,11 +258,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  function shiftCandidate(farm,{row,blockers,qualified,assigned,course},slot,value){
   const key=row.key,record=ops.person(farm,key);
+  const permanent=!assigned?permanentPlacement(farm,slot,key,"Assign permanently"):"";
   const extra=blockers.filter(b=>!b.startsWith("Qualification missing"));
   const reason=assigned?"Booked":qualified?(blockers.length?blockers.join(" · "):"Qualified"):course?course.name+(extra.length?" · Not available for this shift":""):(extra.find(b=>b.startsWith("Training until"))||"Training not available now");
   return `<li data-item="${safe(key)}">${personHeading(row.spec.name,record.identity,"","")}
   <small>${safe(reason)}</small>
-  ${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,slot.relief?"Reassign":"Assign"):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
+  ${permanent}${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,permanent?"Cover one shift":slot.relief?"Reassign":"Assign",false,permanent?"secondary":""):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
   ${qualified&&blockers.length?lazyDetails("shift-employee:"+value+":"+key,"Schedule",()=>button("alert","reliefPool|"+key,"Review relief schedule")+reliefBookingLinks(farm,key,"shift-jump")):""}</li>`;
  }
  function vacancyOptions(farm,entry,row,context=false,quick=false){
@@ -466,6 +481,23 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${button("alert","laneBuildings","Individual homes",false,"secondary")}</div>
    </section>`;
  }
+ function bulkHousingCard(farm){
+  if(!farm.neighborhood.open)return "";
+  const plan=lane.bulkMovePlan(farm),count=plan.moves.length;
+  const requirement=item=>{const n=item.needs,services=serviceList(n.essentials);return `Needs ${bedrooms(n.beds)} · Quality ${n.quality}+ · Up to ${coin(n.budget)}/day${services?" · "+safe(services):""}`;};
+  const preview=plan.moves.map(item=>`<li><strong>${safe(item.name)}</strong><br><small>${requirement(item)}</small><br>${safe(item.home)} · ${bedrooms(item.assigned.beds)} · Quality ${item.assigned.quality} · ${coin(item.rent)}/day${item.assigned.beds>item.needs.beds?` <small class="action-blockers">· ${item.assigned.beds-item.needs.beds} spare bedroom${item.assigned.beds-item.needs.beds===1?"":"s"} because no smaller suitable vacancy is being used.</small>`:""}</li>`).join("");
+  const repair=lane.rightSizePlan(farm);
+  const repairPreview=repair.moves.map(item=>`<li>${safe(item.name)} · ${safe(item.fromName)} → ${safe(item.toName)} · ${safe(item.reason)}</li>`).join("");
+  const unmatched=plan.unmatched.map(item=>`<li>${safe(item.name)} · ${safe(item.reason)}</li>`).join("");
+  const availability=plan.availability.filter(home=>home.vacant).sort((a,b)=>a.beds-b.beds||a.quality-b.quality||a.name.localeCompare(b.name))
+   .map(home=>`<li>${safe(home.name)} · ${bedrooms(home.beds)} · Quality ${home.quality} · <strong>${home.vacant} vacant</strong> · ${coin(home.rent)}/day</li>`).join("");
+  return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} can move · ${plan.unmatched.length} unmatched. Automatic assignments require the exact bedroom count. Larger residences are available only through individual assignment.</small>
+   <details open><summary>Available housing</summary><ul>${availability||"<li>No vacant private homes.</li>"}</ul></details>
+   ${count?`<details><summary>Preview ${count} moves & requirements</summary><ul>${preview}</ul></details>`:""}
+   ${unmatched?`<details><summary>Households still needing housing</summary><ul>${unmatched}</ul></details>`:""}
+   ${repair.moves.length?`<details><summary>Oversized assignments to correct · ${repair.moves.length}</summary><ul>${repairPreview}</ul></details>`:""}`,
+   (count?button("bulk-housing",plan.signature,"Confirm "+count+" housing move"+(count===1?"":"s")):"")+(repair.moves.length?button("right-size-housing",repair.signature,"Reassign oversized housing ("+repair.moves.length+")"):""),"bulk-housing");
+ }
  function renderNeighborhood(farm,view="neighborhood"){
   const district=farm.neighborhood,offer=lane.districtQuote(farm);
   const rows=ops.roster(farm),active=lane.active(farm,rows),resident=active.filter(entry=>entry.household.home!=="commute");
@@ -482,7 +514,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ()=>people.map(entry=>residenceCard(farm,entry,rows)).join("")||"<small>No occupants</small>",Boolean(query)||target==="bunk",group);
    }).join("");
    return `${target==="bunk"?card("Farmhouse bunks",`<small>Bunk capacity: ${rules.housingCapacity(farm)} people · ${rules.housingUsed(farm)} / ${rules.housingCapacity(farm)} bunks occupied</small>`,
-    button("go-station","house","Farmhouse upgrades")+button("alert","neighborhood","Willow Lane housing")):""}<h3>Who lives where?</h3><label>Resident name <input type="search" data-resident-search value="${safe(residentSearch)}"></label>
+    button("go-station","house","Farmhouse upgrades")+button("alert","neighborhood","Willow Lane housing")):""}<h3>Who lives where?</h3>${bulkHousingCard(farm)}<label>Resident name <input type="search" data-resident-search value="${safe(residentSearch)}"></label>
     <label>Housing <select data-resident-beds>${[["","All housing"],["bunk","Farmhouse bunks"],["commute","Commuters"],...["1","2","3","4"].map(b=>[b,bedrooms(Number(b))])].map(([id,label])=>
     `<option value="${id}" ${id===residentBeds?"selected":""}>${label}</option>`).join("")}</select></label>
     ${results||"<p>No matching households.</p>"}
@@ -564,7 +596,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
    `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
    admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
-  return summary+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  return summary+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }
@@ -674,7 +706,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      <small>${breakdown(entry.cargo)}</small><small>${safe(entry.receiving)} · ${entry.delegated?"Automatic collection":safe(ops.DRIVERS[entry.tier]?.name||"Contractor")} · Trip capacity ${entry.capacity} (actual pickup shown above)</small></div>`).join("")||"<small>Detailed pickups no longer retained for this day.</small>"}</details></details>`).join(""):"<small>No collections recorded yet.</small>"}`,"","collection-history");
  }
  function renderLogistics(farm){
-  const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm);
+  const state=farm.logistics,current=logistics.tier(farm),offer=logistics.quote(farm),hours=current?ops.hoursQuote(farm,"logistics"):null;
+  const dispatchHours=current?`<small>${safe(hoursSummary(farm,"logistics"))}</small>`+(hours?priced(farm,"hours","logistics",`Open ${safe(hours.label)} ${coin(hours.price)}`,hours.price,hours.blockers):"<small>Dispatch office is open for every available shift.</small>"):"";
   const stock=Object.entries(state.warehouse).filter(([,count])=>count);
   const transfers=stock.map(([id,count])=>{
    const qty=production.transferQuote(farm,id,"logistics-warehouse","market").max;
@@ -696,7 +729,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    (offer?priced(farm,"logistics-upgrade","","Build "+offer.next.name+" · "+coin(offer.next.price),offer.next.price,offer.blockers)+
     `<small>Storage ${current?.capacity||0} → ${offer.next.capacity} · Units per employee ${current?.work||0} → ${offer.next.work} · Paid dispatch positions ${current?.staff||0} → ${offer.next.staff}</small>`+
      (offer.next.staff===1?"<small>Also unlocks an ingredient distributor and a warehouse keeper.</small>":""):"")+
-   (current?button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
+   (current?dispatchHours+button("department-staff","logistics","Hire and manage dispatch staff"):"")+routes);
   const reserveNext=production.reserveQuote(farm),reserveCap=production.reserveCapacity(farm);
   const reserveCard=card("Managed reserve",`<small>${reserveCap} units per product · ${Object.values(farm.production.reserve).reduce((a,b)=>a+b,0)} total stored</small>
    <small>On-duty market staff replenish shelves. Dispatch staff supply production and fulfill stock requests.</small>
@@ -752,11 +785,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${id==="baker"&&!farm.bakery.licenses[product]?button("training-license",key+"|"+product,"Open recipe license"):""}
     ${priced(farm,"skill",id+"|"+product+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
   }).join("");
+  const requiredTopics=ops.roleRequirement(farm,key)?.topics||[];
   const topicRows=ops.topics(farm,key).map(topic=>{
    const quote=ops.topicQuote(farm,key,topic,index);
-   if(!quote)return "";
-   const name=ops.SKILLS[topic],next=quote.level>=quote.limit?quote.level:quote.level+1;
-   return `<div class="workforce-slot"><small>${safe(name)} · Level ${quote.level}/${Math.max(quote.level,quote.limit)}</small>
+   if(!quote)return null;
+   const name=ops.SKILLS[topic],next=quote.level>=quote.limit?quote.level:quote.level+1,required=requiredTopics.includes(topic);
+   return {required,level:quote.level,html:`<div class="workforce-slot ${required&&!quote.level?"academy-prerequisite":""}"><small>${required?"<b>Required for current role</b> · ":""}${safe(name)} · Level ${quote.level}/${Math.max(quote.level,quote.limit)}</small>
     ${trainingEffects(quote.current,quote.next)}
     ${quote.qualification?"<small>Level 1 qualifies this employee to operate the service.</small>":""}
     ${quote.supervision?"<small>Qualifies for supervisor appointment.</small>":""}
@@ -764,8 +798,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${expanded?qualificationGuideMarkup(farm,"topic",topic):""}
     ${expanded&&index===undefined&&quote.cross.length?`<small><b>Newly eligible after this course:</b> ${safe(quote.cross.map(role=>role.role+" · "+role.workplace).join(", "))}</small>`:""}
     <small>${trainingDuration(farm,quote)}</small>
-    ${priced(farm,"role-train",key+"|"+topic+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`;
-  }).join("");
+    ${priced(farm,"role-train",key+"|"+topic+suffix,"Train "+trainingLevel(name,quote.level,next)+" "+coin(quote.price),quote.price,quote.blockers)}</div>`};
+  }).filter(Boolean).sort((a,b)=>Number(b.required&&!b.level)-Number(a.required&&!a.level)||Number(b.required)-Number(a.required)).map(entry=>entry.html).join("");
   return (productRows?`<details ${expanded?"open":""}><summary>Product qualifications</summary>${productRows}</details>`:"")+
    (topicRows?`<details ${expanded?"open":""}><summary>Role skills &amp; cross-department training</summary>${topicRows}</details>`:"");
  }
@@ -778,9 +812,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${["three","four","five"].includes(current)?button("schedule-stagger",key,"Shift rest days by one day"):""}</details>`;
  }
  function reliefQualifications(farm,key){
-  const skills=Object.entries(ops.person(farm,key).levels||{}).filter(([id])=>Object.hasOwn(ops.SKILLS,id))
+  const record=ops.person(farm,key);
+  const skills=Object.entries(record.levels||{}).filter(([id])=>Object.hasOwn(ops.SKILLS,id))
    .map(([id,level])=>ops.SKILLS[id]+" L"+level);
-  return [...skills,...ops.qualifiedProducts(farm,key).map(bakery.qualificationName)].join(" · ")||"No cross-qualifications yet";
+  const certificates=ops.certifiedTopics(record).filter(id=>!((record.levels||{})[id]>0)).map(id=>ops.SKILLS[id]+" · certified");
+  return [...certificates,...skills,...ops.qualifiedProducts(farm,key).map(bakery.qualificationName)].join(" · ")||"No cross-qualifications yet";
  }
  function reliefBookingLinks(farm,key,action="shift-jump"){
   const current=ops.clock(farm).index,today=rules.dayNumber(farm.dayClock),rows=ops.roster(farm);
@@ -870,19 +906,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
        }).join("")}</tr>`).join("")}</tbody>`).join("")}
    </table>${groups.size?"":"<p>No shifts match these filters.</p>"}`;
  }
- function residentProjects(farm){
+ function residentProjects(farm,historyVisible=true,blockedOnly=false){
   const history=farm.operations.workforce.life.history;
   const names=new Map(ops.roster(farm).map(row=>[ops.person(farm,row.key).identity,row.spec.name]));
-  const cards=ops.estateRequests(farm).map(entry=>card(personHeading(entry.row.spec.name,entry.identity,entry.row.role,entry.row.workplace)+
+  const cards=ops.estateRequests(farm).filter(entry=>blockedOnly?!ops.estateApprovalReady(farm,entry):historyVisible||ops.estateApprovalReady(farm,entry)).map(entry=>card(personHeading(entry.row.spec.name,entry.identity,entry.row.role,entry.row.workplace)+
    `<small>${safe(entry.name)}</small>`,`<p>${safe(entry.detail)}</p><small>${safe(entry.profile.ambition)} · Open until Day ${entry.ends}</small>`,
    priced(farm,"estate-request",entry.code+"|approve",entry.kind==="retirement"?"Agree to retirement":"Approve "+(entry.fee?coin(entry.fee):""),entry.fee)+
    button("estate-request",entry.code+"|defer","Defer")+button("estate-request",entry.code+"|decline","Decline"),entry.code,"person-card")).join("");
-  return cards+(history.length?lazyDetails("resident-decisions","Resident decision history",()=>history.slice(0,16).map(entry=>
+  return cards+(historyVisible&&history.length?lazyDetails("resident-decisions","Resident decision history",()=>history.slice(0,16).map(entry=>
    `<small>Day ${entry.day} · ${safe(names.get(entry.identity)||"Former employee")} · ${safe(entry.kind)} · ${safe(entry.decision)}</small>`).join("")):"");
  }
- function housingRequests(farm){
+ function housingRequests(farm,actionableOnly=false,blockedOnly=false){
   const title={local:"Move closer to work",privacy:"Private home request",move:"Move to a different home",share:"Shared home request",split:"Separate homes request"};
-  return lane.communityRequests(farm).map(request=>{
+  return lane.communityRequests(farm).filter(request=>(!actionableOnly&&!blockedOnly)||Boolean(!request.serviceBlocks.length&&!request.capacity.length&&(request.kind==="split"?request.divided?.options.length:request.options.length))!==blockedOnly).map(request=>{
    const {entry,second,shared,divided,options}=request,h=shared?.household||entry.household;
    const name=member=>safe(member.row.spec.name);
    const current=member=>member.household.home==="commute"?"Commutes":member.household.home==="bunk"?"Farmhouse bunk":lane.homeInfo(farm,member.household.home)?.name;
@@ -991,7 +1027,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    return card(name,`<small>${safe(hoursSummary(farm,id))}</small>`,
     (quote?priced(farm,"hours",id,`Open ${quote.label} ${coin(quote.price)}`,quote.price,quote.blockers):"")+managerCard(farm,id),id);
   }).join("");
-  const requestsByKey=new Map(ops.requests(farm).map(request=>[request.key,request]));
+  const requests=showPeople||showRequests?ops.requests(farm):[];
+  const requestsByKey=showPeople?new Map(requests.map(request=>[request.key,request])):null;
   const people=!showPeople?"":rows.map(row=>{
    const {key,spec,role,workplace,assignment}=row,record=ops.person(farm,key);
    const business=ops.staffingSite(key),hours=business?ops.opening(farm,business):null;
@@ -1065,27 +1102,31 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
       <small>${worker.skills?.map(bakery.qualificationName).join(" · ")||"Core duties"}</small>${trainingProgress(farm,row.key,Number(index))}${trainingControls(farm,row.key,Number(index))}
       ${button("cover-dismiss",row.key+"|"+index,"Release cover")}`)}`,"","shift:"+row.key+":"+index,"person-card");
    }).join("");
-  const inbox=!showRequests?"":ops.requests(farm).filter(request=>matches(request.key)).map(request=>{
+  const requestCards=blockedOnly=>!showRequests?"":requests.filter(request=>matches(request.key)).filter(request=>view!=="requests"||ops.approvalReady(farm,request)!==blockedOnly).map(request=>{
    const row=all.find(row=>row.key===request.key),record=ops.person(farm,row.key),training=farm.operations.staff[row.key];
-   const suggestions=request.kind==="leave"?ops.coverSuggestions(farm,row.key):[];
-   const agency=request.kind==="leave"?ops.agencyQuote(farm,row.key):null,later=request.kind==="leave"?ops.laterCoverage(farm,row.key):null;
-   const futureAgency=agency&&!later?ops.agencyQuote(farm,row.key,rules.dayEnd(farm.dayClock)):null;
-   const compare=suggestions.map((candidate,i)=>`<div class="workforce-slot"><strong>${i===0?(candidate.missing.length?"Best partial cover · ":"Best qualified cover · "):""}${safe(candidate.name)}</strong>
-    <small>${safe(candidate.workplace)} · ${candidate.availability} · ${candidate.efficiency}% of regular action pace</small>
-    <small>Qualified: ${candidate.relevant.map(bakery.qualificationName).join(", ")||"Core duties"} · Missing: ${candidate.missing.map(bakery.qualificationName).join(", ")||"None"}</small>
-    ${button("leave-approve",request.code+"|"+candidate.key,i?"Approve with this employee":"Approve with suggested cover")}</div>`).join("");
-   const leave=request.kind==="leave"?`<small>${safe(row.workplace||"Farm")} · ${safe(row.role)}
-    · Paid leave now through Day ${rules.dayNumber(farm.dayClock)+1} at close</small>
-    <small>Work practice ${training?.trained||0} · Role course ${farm.business.courses[row.key]?.level||0} · ${[...row.assignment.map(skill=>bakery.qualificationName(skill)+" L"+(record.levels?.[skill]||1)),...Object.entries(record.levels||{}).filter(([skill])=>Object.hasOwn(ops.SKILLS,skill)).map(([skill,level])=>ops.SKILLS[skill]+" L"+level)].join(", ")||"Core duties"}</small>
-    ${suggestions.length>1?"<small>Choose a replacement below.</small>":""}${compare||"<small>No qualified replacement can cover at short notice. Commuters need a booking for a future day.</small>"}`:"";
-   const temporary=agency?`<div class="workforce-slot"><strong>Temporary agency cover</strong>
-    <small>${agency.shifts} shifts · ${agency.skills.map(bakery.qualificationName).join(", ")||"Core duties"} · Entry-level pace</small>
-    ${priced(farm,"leave-approve",request.code+"|agency","Approve with agency "+coin(agency.price),agency.price,agency.blockers)}</div>`:"";
-   const scheduled=later?`<div class="workforce-slot"><small>Day ${rules.dayNumber(later.from)} · ${safe(later.candidate.name)} ·
-    ${later.candidate.missing.length?"Missing "+later.candidate.missing.map(bakery.qualificationName).join(", "):"Fully qualified"}</small>
-    ${button("leave-approve",request.code+"|later","Schedule with this cover")}</div>`:futureAgency?
-    `<div class="workforce-slot"><small>Day ${rules.dayNumber(farm.dayClock)+1} · Temporary agency · 2 shifts</small>
-    ${priced(farm,"leave-approve",request.code+"|agency-later","Schedule with agency "+coin(futureAgency.price),futureAgency.price,futureAgency.blockers)}</div>`:"";
+   const leave=request.kind==="leave"?lazyDetails(detailKey(request.code,"cover"),"Review leave coverage",()=>{
+    const suggestions=ops.coverSuggestions(farm,row.key);
+    const agency=ops.agencyQuote(farm,row.key),later=ops.laterCoverage(farm,row.key);
+    const futureAgency=agency&&!later?ops.agencyQuote(farm,row.key,rules.dayEnd(farm.dayClock)):null;
+    const compare=suggestions.map((candidate,i)=>`<div class="workforce-slot"><strong>${i===0?(candidate.missing.length?"Best partial cover · ":"Best qualified cover · "):""}${safe(candidate.name)}</strong>
+     <small>${safe(candidate.workplace)} · ${candidate.availability} · ${candidate.efficiency}% of regular action pace</small>
+     <small>Qualified: ${candidate.relevant.map(bakery.qualificationName).join(", ")||"Core duties"} · Missing: ${candidate.missing.map(bakery.qualificationName).join(", ")||"None"}</small>
+     ${button("leave-approve",request.code+"|"+candidate.key,i?"Approve with this employee":"Approve with suggested cover")}</div>`).join("");
+    const leave=`<small>${safe(row.workplace||"Farm")} · ${safe(row.role)}
+     · Paid leave now through Day ${rules.dayNumber(farm.dayClock)+1} at close</small>
+     <small>Work practice ${training?.trained||0} · Role course ${farm.business.courses[row.key]?.level||0} · ${[...row.assignment.map(skill=>bakery.qualificationName(skill)+" L"+(record.levels?.[skill]||1)),...Object.entries(record.levels||{}).filter(([skill])=>Object.hasOwn(ops.SKILLS,skill)).map(([skill,level])=>ops.SKILLS[skill]+" L"+level)].join(", ")||"Core duties"}</small>
+     ${suggestions.length>1?"<small>Choose a replacement below.</small>":""}${compare||"<small>No qualified replacement can cover at short notice. Commuters need a booking for a future day.</small>"}`;
+    const temporary=agency?`<div class="workforce-slot"><strong>Temporary agency cover</strong>
+     <small>${agency.shifts} shifts · ${agency.skills.map(bakery.qualificationName).join(", ")||"Core duties"} · Entry-level pace</small>
+     ${priced(farm,"leave-approve",request.code+"|agency","Approve with agency "+coin(agency.price),agency.price,agency.blockers)}</div>`:"";
+    const scheduled=later?`<div class="workforce-slot"><small>Day ${rules.dayNumber(later.from)} · ${safe(later.candidate.name)} ·
+     ${later.candidate.missing.length?"Missing "+later.candidate.missing.map(bakery.qualificationName).join(", "):"Fully qualified"}</small>
+     ${button("leave-approve",request.code+"|later","Schedule with this cover")}</div>`:futureAgency?
+     `<div class="workforce-slot"><small>Day ${rules.dayNumber(farm.dayClock)+1} · Temporary agency · 2 shifts</small>
+     ${priced(farm,"leave-approve",request.code+"|agency-later","Schedule with agency "+coin(futureAgency.price),futureAgency.price,futureAgency.blockers)}</div>`:"";
+    return leave+(!suggestions.length&&temporary?`<section class="agency-primary" aria-label="Immediate agency cover"><strong>${later?"Only immediate replacement":"Only replacement option"}</strong>${temporary}</section>`:"")+
+     (later?scheduled:"")+(suggestions.length&&temporary||!later&&scheduled?`<details class="agency-fallback"><summary>Agency cover alternatives</summary>${suggestions.length?temporary:""}${later?"":scheduled}</details>`:"");
+   }):"";
    const civicCover=request.kind==="leave"&&row.key.startsWith("civic:")&&farm.neighborhood.administrator;
    const coverNote=civicCover?`<small>Assign qualified relief after approving leave. Agency cover costs ${coin(ops.agencyShiftPrice(row.spec.dailyWage,0))} per covered shift.</small>`:"";
    const impact=request.kind==="leave"?ops.leaveImpact(farm,row.key):null;
@@ -1101,12 +1142,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <small>Action time ${promo.actionTime}% → ${promo.nextActionTime}% of base time</small>
     ${promo.risk!==promo.nextRisk?`<small>Routine error exposure ${promo.risk} → ${promo.nextRisk} per task</small>`:""}
     ${promo.supervision?"<small>Eligible for a supervisor appointment</small>":""}`:"";
-   return card(personHeading(request.employee,record.identity||row.key,row.role,row.workplace)+`<small>${safe(request.label)}</small>`,`<small>${safe(request.description)}</small>${terms}${promotion}${effects}${leave}${coverNote}${!suggestions.length&&temporary?`<section class="agency-primary" aria-label="Immediate agency cover"><strong>${later?"Only immediate replacement":"Only replacement option"}</strong>${temporary}</section>`:""}${later?scheduled:""}${suggestions.length&&temporary||!later&&scheduled?`<details class="agency-fallback"><summary>Agency cover alternatives</summary>${suggestions.length?temporary:""}${later?"":scheduled}</details>`:""}`,
+   return card(personHeading(request.employee,record.identity||row.key,row.role,row.workplace)+`<small>${safe(request.label)}</small>`,`<small>${safe(request.description)}</small>${terms}${promotion}${effects}${leave}${coverNote}`,
     (request.kind==="leave"?button("leave-approve",request.code+"|",civicCover?"Approve · review coverage":"Approve short-staffed")+`<details><summary>Emergency option</summary>${button("leave-approve",request.code+"|personal","Approve and cover personally")}</details>`:transfer?button("transfer-request",request.code,transfer.critical?"Approve transfer and open vacancy":"Approve transfer",Boolean(transfer.blockers.length)):
      development?priced(farm,"workforce-request","approve|"+request.code,"Approve training "+coin(development.price),development.price):
      button("workforce-request","approve|"+request.code,"Approve"))+
     ["decline","defer"].map(action=>button("workforce-request",action+"|"+request.code,action[0].toUpperCase()+action.slice(1))).join(""),request.code);
   }).join("");
+  const inbox=requestCards(false);
   const urgent=new Set(showVacancies?ops.uncovered(farm).filter(entry=>entry.current).map(entry=>entry.key):[]);
   const blocked=new Set(!showVacancies?[]:ops.managerReports(farm,"",true).filter(report=>["staff","orders","inactivity"].includes(report.kind)).map(report=>report.workplace));
   const priority=row=>Number(urgent.has(row.key))+(urgent.has(row.key)&&blocked.has(ops.department(row.key))?1:0);
@@ -1121,7 +1163,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     button("cover-dismiss",row.key+"|"+index,"Release booking · no refund"),"booking:"+row.key+":"+index))).join("");
 
   const heading=`<h3 data-workforce-clock>${clock.text} · ${clock.name} shift</h3>`;
-  if(view==="requests")return (inbox+residentProjects(farm)+housingRequests(farm))||"<p>No pending approvals.</p>";
+  if(view==="requests")return ((inbox+residentProjects(farm,false)+housingRequests(farm,true))||"<p>No actionable approvals.</p>")+lazyDetails("blocked-approvals","Waiting for prerequisites",()=>requestCards(true)+residentProjects(farm,false,true)+housingRequests(farm,false,true)||"<p>No blocked requests.</p>");
   if(view==="recruitment"&&target==="reserve")return choices.filter(row=>row.key.startsWith("reserve:"))
    .slice(0,1).map(row=>card("Permanent relief recruitment",`<small>Salaried standby between assignments. Train for additional roles and cover staff absences.</small>`+interview(farm,row,true))).join("")||
    "<p>Relief recruitment needs Orchard manor and an open position.</p>";
@@ -1167,8 +1209,23 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function academyRows(farm){
    return ops.roster(farm).filter(row=>row.worker.hired&&(!academyDepartment||row.workplace===academyDepartment));
   }
+  function academyOptionFamily(farm,option){
+   if(option.kind==="suite")return "suites";
+   if(["product","crossProduct"].includes(option.kind))return "production";
+   if(option.kind==="topic"&&option.level===0&&ops.qualificationGuide(farm,option.kind,option.id).length)return "required";
+   return "development";
+  }
+  const academyFamilies={
+   required:["Required qualifications","Skills that open jobs and make employees eligible for their current posts."],
+   suites:["Course suites","Train a related production collection in one enrollment."],
+   production:["Individual recipes","Train one recipe or production qualification at a time."],
+   development:["Advanced development","Work practice, role courses and higher skill levels."]
+  };
   function academyOptions(farm){
-   return academyRows(farm).flatMap(row=>ops.developmentOptions(farm,row).map(option=>({row,option,code:[option.kind,option.id,option.name,option.level].join("|")})));
+   return academyRows(farm).flatMap(row=>[
+    ...ops.developmentOptions(farm,row),
+    ...ops.trainingSuites(farm,row)
+   ].map(option=>({row,option,family:academyOptionFamily(farm,option),code:[option.kind,option.id,option.name,option.level].join("|")})));
   }
   function academyPlan(farm,options=academyOptions(farm)){
    const candidates=options.filter(entry=>entry.code===academyCourse);
@@ -1178,43 +1235,72 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   function academyTranscript(farm,row){
    const record=ops.person(farm,row.key),skills=record.levels||{},products=ops.qualifiedProducts(farm,row.key);
+   const certificates=ops.certifiedTopics(record).filter(id=>!(skills[id]>0));
    const entries=[...Object.entries(rules.business.coursePortfolio(farm,row.key)).map(([name,level])=>name+" course L"+level),
     ...Object.entries(skills).filter(([id])=>Object.hasOwn(ops.SKILLS,id)).map(([id,level])=>ops.SKILLS[id]+" L"+level),
     ...products.map(id=>bakery.qualificationName(id)+" L"+(skills[id]||1))];
+   const missing=ops.roleMissing(farm,row.key);
    return "<small>Work practice L"+(farm.operations.staff[row.key]?.trained||0)+"/2 · "+(farm.operations.staff[row.key]?.shifts||0)+" shifts</small>"+
+    (certificates.length?"<small><b>Entry certificates:</b> "+safe(certificates.map(id=>ops.SKILLS[id]).join(" · "))+"</small>":"")+
+    (missing.length?"<small class=\"academy-missing\"><b>Current post needs:</b> "+safe(ops.roleRequirement(farm,row.key)?.topics.filter(id=>missing.includes(id)).map(id=>ops.SKILLS[id]).join(" · ")||"Production qualification")+"</small>":"<small class=\"academy-ready\">Current post prerequisites complete.</small>")+
     (entries.length?"<small>"+safe(entries.join(" · "))+"</small>":"<small>No formal qualifications recorded yet.</small>")+
     "<small>Additional eligible posts: "+safe(ops.qualifiedRoles(farm,row.key).map(role=>role.role+" · "+role.workplace).join(", ")||"None yet")+"</small>";
+  }
+  function academyFilterBar(places){
+   return '<div class="academy-filter"><small><b>Department</b></small><div class="academy-chip-row">'+
+    button("academy-filter","","All",false,!academyDepartment?"academy-chip is-selected":"academy-chip")+
+    places.map(place=>button("academy-filter",place,place,false,academyDepartment===place?"academy-chip is-selected":"academy-chip")).join("")+"</div></div>";
+  }
+  function academyCourseGuide(farm,option){
+   if(option.kind==="suite")return "<small><b>Includes</b></small>"+option.products.map(id=>"<small>"+safe(bakery.qualificationName(id))+"</small>").join("")+
+    "<small>Same total tuition and study time as the included first-level courses. The suite only removes repeated enrollment clicks.</small>";
+   return qualificationGuideMarkup(farm,option.kind,option.id);
   }
   function trainingDashboard(farm){
    const all=ops.roster(farm).filter(row=>row.worker.hired),rows=academyRows(farm),places=[...new Set(all.map(row=>row.workplace))].sort();
    const requests=new Map(ops.requests(farm).filter(request=>request.kind==="develop").map(request=>[request.key,request]));
-   const navBar='<h3>Sunpatch Academy</h3><div class="dialog-actions">'+[["overview","Overview"],["courses","Enroll by course"],["people","Qualifications"]].map(([id,label])=>button("academy-view",id,label,false,academyView===id?"secondary":"")).join("")+button("artisan","field","Player development")+"</div>"+
-    '<label>Department <select data-academy-department><option value="">All departments</option>'+places.map(place=>'<option value="'+safe(place)+'" '+(academyDepartment===place?"selected":"")+'>'+safe(place)+'</option>').join("")+'</select></label>';
+   const navBar='<h3>Sunpatch Academy</h3><div class="dialog-actions academy-main-tabs">'+[["overview","Overview"],["courses","Courses"],["people","People"]].map(([id,label])=>button("academy-view",id,label,false,academyView===id?"secondary":"")).join("")+button("artisan","field","Player development")+"</div>"+
+    academyFilterBar(places);
    if(academyView==="overview"){
-    const active=rows.filter(row=>ops.activeTraining(farm,row.key).length).length;
-    return navBar+card("Workforce development","<small>"+rows.length+" employees · "+active+" studying · "+rows.filter(row=>requests.has(row.key)).length+" training requests</small>",button("academy-view","courses","Enroll employees")+button("alert","requests","Review requests"))+
+    const active=rows.filter(row=>ops.activeTraining(farm,row.key).length).length,unqualified=rows.filter(row=>ops.roleMissing(farm,row.key).length).length;
+    return navBar+card("Workforce development","<small>"+rows.length+" employees · "+active+" studying · "+unqualified+" need current-role training · "+rows.filter(row=>requests.has(row.key)).length+" training requests</small>",
+      button("academy-view","courses","Open courses")+button("alert","requests","Review requests"))+
      (places.filter(place=>!academyDepartment||place===academyDepartment).map(place=>{
       const team=rows.filter(row=>row.workplace===place),open=ops.roster(farm).filter(row=>row.workplace===place&&row.status!=="locked"&&!row.worker.hired);
-      return card(safe(place),"<small>"+team.length+" employed · "+team.filter(row=>ops.activeTraining(farm,row.key).length).length+" studying · "+open.length+" listed vacancies</small>",
-       button("academy-department",place,"View qualifications"),place);
+      const gaps=team.filter(row=>ops.roleMissing(farm,row.key).length).length;
+      return card(safe(place),"<small>"+team.length+" employed · "+gaps+" need prerequisites · "+team.filter(row=>ops.activeTraining(farm,row.key).length).length+" studying · "+open.length+" listed vacancies</small>",
+       button("academy-department",place,"View people"),place);
      }).join("")||"<p>No employees yet.</p>");
    }
    if(academyView==="courses"){
     const options=academyOptions(farm),groups=new Map();
     for(const entry of options){const group=groups.get(entry.code)||[];group.push(entry);groups.set(entry.code,group);}
-    const groupList=[...groups].sort((a,b)=>a[1][0].option.name.localeCompare(b[1][0].option.name)||a[1][0].option.level-b[1][0].option.level);
+    const familyCounts=Object.fromEntries(Object.keys(academyFamilies).map(id=>[id,[...groups.values()].filter(entries=>entries[0].family===id).length]));
+    const familyNav='<div class="academy-family-grid">'+Object.entries(academyFamilies).map(([id,[label,help]])=>
+     '<button type="button" class="academy-family '+(academyFamily===id?"is-selected":"")+'" data-op="academy-family" data-value="'+id+'"><strong>'+label+'</strong><small>'+familyCounts[id]+' courses · '+help+'</small></button>').join("")+'</div>';
+    const groupList=[...groups].filter(([,entries])=>entries[0].family===academyFamily).sort((a,b)=>{
+     const aa=a[1][0].option,bb=b[1][0].option;
+     return aa.level-bb.level||b[1].length-a[1].length||aa.name.localeCompare(bb.name);
+    });
+    const courseGrid='<div class="academy-course-grid">'+groupList.map(([code,entries])=>{
+     const option=entries[0].option,selected=academyCourse===code,unlocks=option.level===0&&option.kind!=="suite"?ops.qualificationGuide(farm,option.kind,option.id).length:0;
+     const detail=option.kind==="suite"?option.products.length+" recipes in one enrollment":
+      "L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible"+(unlocks?" · opens "+unlocks+" pathways":"");
+     return '<article class="academy-course-card '+(selected?"is-selected":"")+'"><div><strong>'+safe(option.name)+'</strong><small>'+safe(detail)+'</small></div>'+
+      button("academy-course",code,selected?"Selected":"Open course",false,selected?"secondary":"")+"</article>";
+    }).join("")+"</div>";
     const plan=academyPlan(farm,options);
-    return navBar+'<label>Course <select data-academy-course><option value="">Select course and level</option>'+groupList.map(([code,entries])=>{
-      const option=entries[0].option;return '<option value="'+safe(code)+'" '+(academyCourse===code?"selected":"")+'>'+safe(option.name+" L"+option.level+" → L"+(option.level+1)+" · "+entries.length+" eligible")+'</option>';
-     }).join("")+'</select></label>'+
-     (plan.candidates.length?card("What this course qualifies staff for",
-      qualificationGuideMarkup(farm,plan.candidates[0].option.kind,plan.candidates[0].option.id))+
-      card("Bulk enrollment","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
+    const selectedPanel=plan.candidates.length?(()=>{
+     const option=plan.candidates[0].option;
+     return card(option.name,academyCourseGuide(farm,option))+
+      card("Enroll staff","<small>"+plan.candidates.length+" eligible · "+plan.selected.length+" selected · "+plan.affected+" currently working posts affected</small>"+
       '<div class="dialog-actions">'+[25,50,75,100].map(n=>button("academy-percent",String(n),n+"%",false,academyPercent===n?"secondary":"")).join("")+'</div>'+
-      (plan.affected?"<small>Starting now removes these workers from their posts until training ends. Arrange coverage or use smaller groups.</small>":"")+
+      (plan.affected?"<small>Training takes these employees off their posts until it finishes.</small>":"")+
       "<small>Selected: "+safe(plan.selected.map(entry=>entry.row.spec.name).join(", "))+"</small>",
       priced(farm,"academy-enroll",academyCourse,"Start "+plan.selected.length+" · "+coin(plan.total),plan.total))+
-      plan.candidates.map(({row,option})=>developmentCard(farm,row,option)).join(""):"<p>Select a course to see eligible employees and total cost.</p>");
+      plan.candidates.map(({row,option})=>developmentCard(farm,row,option)).join("");
+    })():"<p class=\"academy-hint\">Open a course above to see who can take it, what it unlocks and the total tuition.</p>";
+    return navBar+familyNav+(groupList.length?courseGrid:"<p>No courses in this family for the current department filter.</p>")+selectedPanel;
    }
    return navBar+(rows.map(row=>card(personHeading(row.spec.name,ops.person(farm,row.key).identity,row.role,row.workplace),
     trainingProgress(farm,row.key)+academyTranscript(farm,row)+(requests.has(row.key)?"<small>"+safe(requests.get(row.key).description)+"</small>":""),
@@ -1242,7 +1328,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    card(safe(current.course)+" course",`${trainingEffects(current,next)}
     <small>${trainingDuration(farm,info)} · Completed L${current.level}/2</small>`,
     priced(farm,"course",row.key,"Start "+trainingLevel(current.course+" course",current.level,next.level)+" "+coin(cost),cost,business.courseBlockers(farm,row,info)))+
-   trainingControls(farm,row.key,undefined,true)+ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>card(safe(option.name),qualificationGuideMarkup(farm,option.kind,option.id)+developmentAction(farm,row,option),"",row.key)).join("");
+   trainingControls(farm,row.key,undefined,true)+
+   ops.trainingSuites(farm,row).map(option=>card(safe(option.name),academyCourseGuide(farm,option)+developmentAction(farm,row,option),"",row.key,"academy-suite-card")).join("")+
+   ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>card(safe(option.name),qualificationGuideMarkup(farm,option.kind,option.id)+developmentAction(farm,row,option),"",row.key)).join("");
  }
  function renderIncidents(farm){
   const reports=[...farm.business.reports].reverse().filter(report=>!target||/^\d+$/.test(target)||report.worker===target);
@@ -1529,14 +1617,15 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  let lastRefresh=-Infinity;
  let interactionUntil=0;
  function render(immediate=false){
-  if(!dialog.open)return;
+  if(!dialog.open||decisionPending&&!immediate)return;
   const now=performance.now(),farm=getFarm();
   const clockNode=content.querySelector("[data-workforce-clock]");
   if(clockNode){
    const clock=ops.clock(farm),label=clock.text+" · "+clock.name+" shift";
    if(clockNode.textContent!==label)clockNode.textContent=label;
   }
-  if(!immediate&&(pressedPointers.size||now<interactionUntil||now-lastRefresh<2000))return;
+  if(!immediate&&(pressedPointers.size||now<interactionUntil))return;
+  if(!immediate&&now-lastRefresh<(tab==="requests"?5000:2000))return;
   lastRefresh=now;
   contextualRead(farm,()=>renderContent(farm));
  }
@@ -1677,6 +1766,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  });
  function workforceAction(farm,op,value){
   let result;
+  if(op==="development-confirm"&&!developmentComplete){
+   result=lane.upgradeHomes(farm,developmentRequest(),developmentPreview);
+   developmentComplete=result.ok;
+  }
+  if(op==="bulk-housing")result=lane.bulkMove(farm,value);
+  if(op==="right-size-housing")result=lane.rightSizeHousing(farm,value);
+  if(op==="home-move")result=lane.move(farm,...value.split("|"));
   if(op==="course")result=business.train(farm,value);
   if(op==="hours")result=ops.upgradeHours(farm,value);
   if(op==="market-counter")result=window.SunpatchMarket.expandCounter(farm);
@@ -1685,6 +1781,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const [key,index]=value.split("|");
    result=(op==="cover"?ops.hireCoverage:ops.dismissCoverage)(farm,key,Number(index));
   }
+  if(op==="place-relief"){const [from,to]=value.split("|");result=ops.placeRelief(farm,from,to);}
   if(op==="employee-transfer"){const [key,to,confirmation]=value.split("|");result=ops.transferEmployee(farm,key,to,confirmation==="confirm");}
   if(op==="transfer-request")result=ops.decideRequest(farm,value,"approve","confirm");
   if(op==="develop")result=ops.startDevelopment(farm,...value.split("|"));
@@ -1756,7 +1853,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  const localRefresh=new WeakMap();
  function renderLocal(immediate=false){
   const now=performance.now();
-  if(!immediate&&(pressedPointers.size||now<interactionUntil))return;
+  if(!immediate&&(decisionPending||pressedPointers.size||now<interactionUntil))return;
   const farm=getFarm();
   for(const host of document.querySelectorAll("dialog[open] [data-local-workforce]")){
    if(!host.dataset.localWorkforce||host.closest("[hidden]")||host.closest("details:not([open])"))continue;
@@ -1802,7 +1899,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(key&&details.open!==expandedDetails.get(key)){
    expandedDetails.set(key,details.open);
    if(expandedDetails.size>512)expandedDetails.delete(expandedDetails.keys().next().value);
-   if(dialog.contains(details))render(true);
+   if(dialog.contains(details)){if(!decisionPending)render(true);}
    else renderLocal(true);
   }
   if(details.open&&details.querySelector("[data-local-workforce]"))renderLocal(true);
@@ -1828,11 +1925,38 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    else openManagerRequirement(getFarm(),value);
    return;
   }
+  if(decisionActions.has(op)){queueDecision(button,true);return;}
   const result=workforceAction(getFarm(),op,value);
   if(!result)return;
   if(result.ok)onChange(result);
   decisionFeedback(result);renderLocal(true);
  });
+ function queueDecision(button,local=false){
+  if(decisionPending)return;
+  decisionPending=true;
+  const {op,value}=button.dataset,farm=getFarm(),label=button.innerHTML;
+  button.disabled=true;
+  button.setAttribute("aria-busy","true");
+  button.textContent="Processing…";
+  // Give touch or keyboard input one paint before working on the farm.
+  requestAnimationFrame(()=>setTimeout(()=>{
+   try{
+    const result=farm===getFarm()?workforceAction(farm,op,value):{ok:false,message:"The farm changed. Review the latest request."};
+    if(!result)return;
+    if(result.ok)onChange(result,{decision:true});
+    decisionFeedback(result);
+   }finally{
+    decisionPending=false;
+    if(button.isConnected){
+     button.disabled=false;
+     button.removeAttribute("aria-busy");
+     button.innerHTML=label;
+    }
+    if(local)renderLocal(true);
+    else render(true);
+   }
+  },0));
+ }
  function decisionFeedback(result){
   const action=!result.ok?(result.shortfall?{label:"Open Finance",run:()=>open("finance")}:
    result.scheduling?{label:"Review staffing",run:()=>open("gaps")}:undefined):undefined;
@@ -1852,10 +1976,14 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const el=event.target.closest("[data-op]");
   if(!el||el.disabled)return;
   const {op,value}=el.dataset,farm=getFarm();
+  if(decisionActions.has(op)){queueDecision(el);return;}
   if(op==="close"){dialog.close();return;}
   if(op==="artisan"){const origin=[tab,target];dialog.close();onArtisan(value,...origin);return;}
-  if(op==="academy-view"){academyView=value;render(true);return;}
+  if(op==="academy-view"){academyView=value;academyCourse="";render(true);return;}
    if(op==="academy-department"){academyDepartment=value;academyView="people";academyCourse="";render(true);return;}
+   if(op==="academy-filter"){academyDepartment=value;academyCourse="";render(true);return;}
+   if(op==="academy-family"){academyFamily=value;academyCourse="";render(true);return;}
+   if(op==="academy-course"){academyCourse=value;render(true);return;}
    if(op==="academy-percent"){academyPercent=Number(value);render(true);return;}
    if(op==="tab"){select(value);return;}
   if(op==="field-planter"){dialog.close();onPlanter(Number(value));return;}
@@ -1947,11 +2075,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    render(true);return;
   }
   if(op==="development-plan"){developmentComplete=false;render(true);return;}
-  if(op==="development-confirm"&&!developmentComplete){
-   result=lane.upgradeHomes(farm,developmentRequest(),developmentPreview);
-   developmentComplete=result.ok;
-  }
-  if(op==="home-move")result=lane.move(farm,...value.split("|"));
+
+
   if(op==="home-allowance")result=lane.allowance(farm,value);
   if(op==="service-build")result=lane.buildService(farm,value);
   if(op==="service-expand")result=lane.expandService(farm,value);
@@ -2003,10 +2128,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   if(!result)return;
   decisionFeedback(result);
-  if(result.ok){
-   onChange(result);
-
-  }
+  if(result.ok)onChange(result);
   render(true);
  });
  return {open,render,renderLocal,isOpen:()=>dialog.open,close:()=>{if(dialog.open)dialog.close();}};

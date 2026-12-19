@@ -39,16 +39,16 @@ test("training recommendations are useful, include cross-role outcomes, and trac
  const options=ops.developmentOptions(farm,row(farm,key));
  assert.ok(options.some(option=>option.kind==="practice"&&option.impact.includes("action time")));
  assert.ok(options.some(option=>option.kind==="course"&&option.impact.includes("error")));
- const customer=options.find(option=>option.id==="customers");
- assert.ok(customer.cross.some(role=>role.key==="market"));
- assert.equal(ops.qualifies(farm,key,"market"),false);
- assert.ok(ops.startDevelopment(farm,key,"topic","customers").ok);
+ const animals=options.find(option=>option.id==="animals");
+ assert.ok(animals.cross.some(role=>role.key==="bakery:dairy"));
+ assert.equal(ops.qualifies(farm,key,"bakery:dairy"),false);
+ assert.ok(ops.startDevelopment(farm,key,"topic","animals").ok);
  assert.equal(ops.activeTraining(farm,key).length,1);
  farm=reload(farm);
  const time=ops.activeTraining(farm,key)[0].remaining;
  rules.advanceDay(farm,time,true);ops.finishTraining(farm);
- assert.equal(ops.qualifies(farm,key,"market"),true);
- assert.ok(ops.qualifiedRoles(farm,key).some(role=>role.key==="market"));
+ assert.equal(ops.qualifies(farm,key,"bakery:dairy"),true);
+ assert.ok(ops.qualifiedRoles(farm,key).some(role=>role.key==="bakery:dairy"));
  farm.operations.staff[key].trained=2;
  assert.ok(!ops.developmentOptions(farm,row(farm,key)).some(option=>option.kind==="practice"));
 });
@@ -64,7 +64,7 @@ test("training requests can ask for practice, professional, or role development 
   const request=ops.requests(farm).find(item=>item.code===key+"|develop");
   if(!request)continue;
   kinds.add(request.value.kind);
-  if(request.value.cross.some(role=>role.key==="market"))kinds.add("cross");
+  if(request.value.cross.length)kinds.add("cross");
   assert.ok(ops.decideRequest(farm,request.code,"decline").ok);
   assert.ok(!ops.requests(farm).some(item=>item.code===request.code));
   assert.equal(farm.operations.workforce.inbox[request.code],date+2);
@@ -122,6 +122,7 @@ test("managers surface rest gaps and player-approved relief runs production with
  assert.ok(row(farm,"reserve:0").hire().ok);
  const reserve=id(farm,"reserve:0");
  solo(farm,"reserve:0","bunk");
+ ops.person(farm,"reserve:0").certifications=["retail","safety","allergens"];
  assert.ok(ops.startDevelopment(farm,"reserve:0","topic","customers").ok);
  rules.advanceDay(farm,60000,true);ops.finishTraining(farm);
  assert.ok(ops.qualifies(farm,"reserve:0","market"));
@@ -215,11 +216,13 @@ test("reserve staff cross-train into licensed bakery and workshop duties, using 
  let farm=estate(),key="reserve:0";
  farm.bakery.licenses.carrotCake=true;
  assert.ok(row(farm,key).hire().ok);
- for(const [foundation,product,target] of [["safety","carrotCake","bakery:baker"],["equipment","cream","bakery:creamOperator"]]){
+ for(const [foundations,product,target] of [[["safety","allergens"],"carrotCake","bakery:baker"],[["equipment"],"cream","bakery:creamOperator"]]){
   assert.equal(ops.startDevelopment(farm,key,"crossProduct",product).ok,false);
-  assert.ok(ops.startDevelopment(farm,key,"topic",foundation).ok);
-  rules.advanceDay(farm,ops.activeTraining(farm,key)[0].remaining,true);
-  ops.finishTraining(farm);
+  for(const foundation of foundations){
+   assert.ok(ops.startDevelopment(farm,key,"topic",foundation).ok);
+   rules.advanceDay(farm,ops.activeTraining(farm,key)[0].remaining,true);
+   ops.finishTraining(farm);
+  }
   assert.ok(ops.startDevelopment(farm,key,"crossProduct",product).ok);
   assert.equal(ops.qualifies(farm,key,target),false);
   farm=reload(farm);
@@ -234,7 +237,7 @@ test("a commuting relief worker needs an advance booking, while local relief can
  assert.ok(market.hire(farm).ok);
  assert.ok(ops.appointManager(farm,"market").ok);
  assert.ok(row(farm,"reserve:0").hire().ok);
- const relief=ops.person(farm,"reserve:0");relief.levels.customers=1;
+ const relief=ops.person(farm,"reserve:0");relief.certifications=["customers","retail","safety"];
  assert.ok(ops.setSchedule(farm,"market","four",4).ok);
  ops.tickRota(farm);
  assert.equal(ops.coverIdentity(farm,"market"),"");
@@ -333,16 +336,17 @@ test("Academy explains service pathways and prerequisites before enrollment",()=
  const farm=estate();
  const roles=(kind,id)=>ops.qualificationGuide(farm,kind,id);
  const equipment=roles("topic","equipment");
- assert.ok(equipment.some(post=>post.key==="bakery:juiceOperator"&&!post.requires));
- assert.ok(equipment.some(post=>post.key==="bakery:creamOperator"&&post.requires.includes("Butter")&&post.requires.includes("Cream")));
- assert.ok(roles("topic","safety").some(post=>post.key==="bakery:baker"&&post.requires==="Any licensed bakery recipe"));
+ assert.ok(equipment.some(post=>post.key==="bakery:juiceOperator"&&post.requires.includes("Food safety")));
+ assert.ok(equipment.some(post=>post.key==="bakery:creamOperator"&&post.requires.includes("Food safety")&&post.requires.includes("Butter")&&post.requires.includes("Cream")));
+ assert.ok(roles("topic","safety").some(post=>post.key==="bakery:baker"&&post.requires.includes("Allergen handling")&&post.requires.includes("Any licensed bakery recipe")));
  assert.ok(roles("topic","education").some(post=>post.key==="civic:school"));
  assert.ok(roles("topic","health").some(post=>post.key==="civic:fire"));
  assert.ok(roles("topic","customers").some(post=>post.key==="market"));
  assert.ok(roles("topic","logistics").some(post=>post.key==="bakery:storageKeeper"));
  assert.ok(roles("topic","supervision").some(post=>post.key==="manager"));
- assert.ok(roles("crossProduct","flour").some(post=>post.key==="bakery:millOperator"&&post.requires==="Equipment operation"));
- assert.deepEqual(roles("topic","allergens"),[]);
+ assert.ok(roles("crossProduct","flour").some(post=>post.key==="bakery:millOperator"&&post.requires.includes("Equipment operation")&&post.requires.includes("Food safety")));
+ assert.ok(roles("topic","allergens").some(post=>post.key==="bakery:baker"));
+ assert.ok(roles("topic","allergens").some(post=>post.key==="restaurant:chef"));
  assert.deepEqual(roles("course",""),[]);
  assert.deepEqual(roles("practice",""),[]);
 });

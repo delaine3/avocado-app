@@ -15,11 +15,13 @@ const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
  {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]}
 ];
+const UNLOCK_ORDER=COLLECTIONS.flatMap(c=>c.ids),UNLOCK_MERGES=5;
 const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;
 const SPEED=920,DRAG=1.5,REBOUND=.73,STEP=1/120,ORDER_COUNT=5,ORDER_STAGE=3;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),valid=(x,a,b,d)=>Number.isFinite(x)?clamp(x,a,b):d;
 const blank=()=>({pieces:[],next:0,goals:{},orders:{},prepared:{},earned:0,shots:0,serial:1});
-const initial=()=>({layout:2,selected:0,boards:COLLECTIONS.map(blank)});
+const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,boards:COLLECTIONS.map(blank)});
+const unlocked=(farm,id)=>id==="chocolate"||UNLOCK_ORDER.indexOf(id)>=0&&UNLOCK_ORDER.indexOf(id)<(farm.confectionery?.unlockedCount||1);
 function shotVector(aimX,aimY,startX){
  const x=clamp(startX,RADII[0],W-RADII[0]);
  const dx=clamp(aimX,0,W)-x,dy=Math.min(-38,aimY-LAUNCH),len=Math.hypot(dx,dy);
@@ -88,6 +90,19 @@ function normalize(raw){
    if(!adjusted)break;
   }
  }
+ // Legacy saves retain every family with paid pieces or earned progress, and its predecessors.
+ let count=raw?.progression===1?Math.floor(valid(raw.unlockedCount,1,UNLOCK_ORDER.length,1)):1;
+ for(const [i,id] of UNLOCK_ORDER.entries()){
+  const b=state.boards[COLLECTIONS.findIndex(c=>c.ids.includes(id))];
+  if(b.prepared[id]||b.goals[id]||b.orders[id]?.count||b.orders[id]?.completed||b.pieces.some(p=>p.family===id))count=Math.max(count,i+1);
+ }
+ while(count<UNLOCK_ORDER.length){
+  const id=UNLOCK_ORDER[count-1],b=state.boards[COLLECTIONS.findIndex(c=>c.ids.includes(id))];
+  if((b.goals[id]||0)<UNLOCK_MERGES)break;count++;
+ }
+ state.unlockedCount=count;
+ if(!COLLECTIONS[state.selected].ids.some(id=>UNLOCK_ORDER.indexOf(id)<count))state.selected=0;
+ for(const [i,b] of state.boards.entries())if(UNLOCK_ORDER.indexOf(COLLECTIONS[i].ids[b.next])>=count)b.next=0;
  return state;
 }
 function create(rules){
@@ -95,6 +110,7 @@ function create(rules){
  const state=farm=>farm.confectionery??=(initial());
  const board=farm=>state(farm).boards[state(farm).selected];
  const family=farm=>COLLECTIONS[state(farm).selected].ids[board(farm).next];
+ function progression(farm){const s=state(farm),count=s.unlockedCount||1,id=UNLOCK_ORDER[count-1],b=s.boards[COLLECTIONS.findIndex(c=>c.ids.includes(id))];return {count,total:UNLOCK_ORDER.length,current:id,next:UNLOCK_ORDER[count]||null,merges:Math.min(UNLOCK_MERGES,b.goals[id]||0),target:UNLOCK_MERGES};}
  const sources=["pantry","reserve","logistics-warehouse","market"];
  function ingredientLots(farm,id){
   const contract=farm.production.commercial?.order;
@@ -129,6 +145,7 @@ function create(rules){
   const blocker=equipmentBlock(farm);
   if(blocker)return blocker;
   if(!COLLECTIONS[state(farm).selected].ids.includes(id))return "Choose a recipe on this table.";
+  if(!unlocked(farm,id))return "Complete "+UNLOCK_MERGES+" merges of "+FAMILIES[progression(farm).current].name+" to unlock the next recipe.";
   if(remaining(farm,id))return "Play the remaining pieces first.";
   const short=missing(farm,id,handmade);
   return short.length?"Need "+short.map(x=>(x.need-x.have)+" "+(prod.product(x.id)?.name||x.id)).join(" · "):"";
@@ -161,9 +178,9 @@ function create(rules){
   board(farm).prepared[id]=BATCH_SIZE;
   return {ok:true,count:BATCH_SIZE};
  }
- function ready(farm,id){return equipmentBlock(farm)||(remaining(farm,id)?"":"Prepare this recipe to load the launcher.");}
+ function ready(farm,id){return equipmentBlock(farm)||(!unlocked(farm,id)?"Recipe locked.":remaining(farm,id)?"":"Prepare this recipe to load the launcher.");}
  function choose(farm,index){
-  if(!Number.isInteger(index)||!COLLECTIONS[index])return false;
+  if(!Number.isInteger(index)||!COLLECTIONS[index]||!COLLECTIONS[index].ids.some(id=>unlocked(farm,id)))return false;
   state(farm).selected=index;return true;
  }
  function advanceNext(farm){
@@ -172,7 +189,7 @@ function create(rules){
   for(let i=1;i<=ids.length;i++){const n=(b.next+i)%ids.length;if(!ready(farm,ids[n])){b.next=n;return;}}
 
  }
- function selectNext(farm,id){const n=COLLECTIONS[state(farm).selected].ids.indexOf(id);if(n<0)return false;board(farm).next=n;return true;}
+ function selectNext(farm,id){const n=COLLECTIONS[state(farm).selected].ids.indexOf(id);if(n<0||!unlocked(farm,id))return false;board(farm).next=n;return true;}
  function launch(farm,aimX,aimY,startX=aimX){
   const b=board(farm),id=family(farm),error=ready(farm,id);
   if(error)return {ok:false,message:error};
@@ -188,17 +205,19 @@ function create(rules){
  function receive(farm,id,stage,handcrafted){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
-  const grade=stage>=ORDER_STAGE?"premium":"standard";
+  const grade=stage>=ORDER_STAGE?"premium":"standard",route=prod.retailRoute(id,"split");
   if(handcrafted){
-   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route:"split",bonusRoom:room.storage+room.market-1});
+   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route,bonusRoom:room.storage+room.market-1});
    return {pantry:artisan.storage,market:artisan.market,grade:artisan.grade,artisan};
   }
-  const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry","split");
+  const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry",route);
   return deposit.count===1?{pantry:deposit.storage,market:deposit.market,grade}:null;
  }
  function reward(farm,b,id,stage,handcrafted){
   const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);
   b.earned++;b.goals[id]=(b.goals[id]||0)+1;
+  const progress=progression(farm);let discovered=null;
+  if(id===progress.current&&progress.next&&progress.merges>=UNLOCK_MERGES){state(farm).unlockedCount=progress.count+1;discovered=progress.next;}
   const bonus=count===ticket.target&&best>=ticket.stage?ticket.reward:0;
   const previous=b.orders[id],crafted=Math.min(ticket.target,(previous?.crafted||0)+Number(Boolean(handcrafted)));
   const craftedBest=Math.max(previous?.craftedBest||0,handcrafted?stage:0);
@@ -207,7 +226,7 @@ function create(rules){
    crafted:mastered?0:crafted,craftedBest:mastered?0:craftedBest};
   const award=mastered?rules.artisan.complete(farm,"confectionery"):null;
   if(bonus)rules.recordCoins(farm,bonus,"revenue",{category:"otherRevenue",label:"Confectionery tasting order · "+FAMILIES[id].name,product:id});
-  return {bonus,award};
+  return {bonus,award,discovered};
  }
  function step(farm,seconds){
   const b=board(farm),events=[];
@@ -231,7 +250,7 @@ function create(rules){
        const result={id:b.serial++,family:a.family,level:stage,...(handcrafted&&{handcrafted:true}),x,y,vx:(a.vx+c.vx)*.44,vy:(a.vy+c.vy)*.44};
        keepOnTable(result);pieces.push(result);
       }
-      events.push({family:a.family,x,y,level:stage,bonus:tasting.bonus,deposit});
+      events.push({family:a.family,x,y,level:stage,bonus:tasting.bonus,discovered:tasting.discovered,deposit});
       break outer;
      }
      const {nx,ny}=hit,relative=(c.vx-a.vx)*nx+(c.vy-a.vy)*ny;
@@ -265,9 +284,9 @@ function create(rules){
   // Merges already credited their goods. Packing clears space without producing extra units.
   b.pieces.splice(i,1);return true;
  }
- return {state,board,family,available,missing,ready,choose,selectNext,launch,step,pack,prepare,batchBlock,remaining,order:(farm,id)=>order(board(farm),id),guide};
+ return {state,board,family,progression,unlocked,available,missing,ready,choose,selectNext,launch,step,pack,prepare,batchBlock,remaining,order:(farm,id)=>order(board(farm),id),guide};
 }
-const api={FAMILIES,IDS,COLLECTIONS,W,H,LAUNCH,RADII,BATCH_SIZE,initial,normalize,create};
+const api={FAMILIES,IDS,COLLECTIONS,UNLOCK_ORDER,UNLOCK_MERGES,unlocked,W,H,LAUNCH,RADII,BATCH_SIZE,initial,normalize,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectionery=api;
 })(typeof window==="undefined"?globalThis:window);

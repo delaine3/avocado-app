@@ -134,9 +134,9 @@ test("manual batch commits real graded intake, persists each pour, bottles exact
  assert.equal(rules.artisan.lots(farm,"market",product)[0].grade,"premium");
  assert.equal(farm.artisan.xp,75);
  farm.market.orders=[{id:900,items:{[product]:12},reward:420,dueAt:999999,grade:"premium"}];
- assert.equal(market.serve(farm,900).ok,false);
+ assert.equal(market.canServe(farm,900),true);
  const cashBeforeSale=farm.coins;
- const result=market.serve(farm,900,"",true);
+ const result=market.serve(farm,900);
  assert.ok(result.ok);
  assert.equal(farm.coins-cashBeforeSale,result.earned);
  assert.equal(rules.artisan.total(farm,"market",product),0);
@@ -306,4 +306,16 @@ test("commercial rush identifies contract juice and permits one batch without an
  assert.ok(press.startArtisan(farm,"carrotJuice","rush","").ok);
  assert.equal(farm.juicery.run.queue.length,0);
  assert.equal(restore(farm).juicery.run.committed,quote.committed);
+});
+
+test("Juicery bottle renderer anchors rows to the painted counters and keeps fizz restrained",()=>{
+ const fs=require("node:fs"),path=require("node:path");
+ const press=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/artisan-press.js"),"utf8");
+ const css=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/juicery.css"),"utf8");
+ assert.match(press,/imageHeight\*\.45/);
+ assert.match(press,/imageHeight\*\.735/);
+ assert.match(press,/const rearH=Math\.max\(100/);
+ assert.doesNotMatch(press,/if\(matteReady\(\)\)\{matteGlass/);
+ assert.match(press,/for\(let b=0;b<6;b\+\+\)/);
+ assert.match(css,/\.artisan-glasses \{[\s\S]*inset:0;[\s\S]*height:100%/);
 });
