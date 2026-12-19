@@ -327,11 +327,11 @@ function create(rules){
    const previous=index?"Worked on a neighboring estate":"Seasonal work across two farms";
    const referral=index===1?roster(farm).find(other=>other.worker.hired&&other.key!==key&&qualifies(farm,other.key,key)):null;
    const minimum=index&&profile.negotiation==="flexible"?Math.ceil(row.spec.dailyWage*1.1):wage;
-   const levelTopics=index?requiredTopics:requiredTopics.slice(0,1);
+   const levelTopics=requiredTopics;
    return [{id:index,identity:identity.id,name,profile,previous,minimum,referral:referral?.spec?.name||"",fee,wage,experience:index?12:2,
     levels:Object.fromEntries(levelTopics.map(topic=>[topic,index?2:1])),qualifications,
-    missing:[...requiredTopics.filter(topic=>!levelTopics.includes(topic)).map(topic=>SKILLS[topic]),...products.filter(product=>!qualifications.includes(product)).map(product=>bakery.qualificationName(product))],
-    strength:index?"Current-role prerequisites plus broader production qualifications":"Lower hiring and payroll cost"}];
+    missing:products.filter(product=>!qualifications.includes(product)).map(product=>bakery.qualificationName(product)),
+    strength:index?"Higher entry skill levels and broader production qualifications":"Lower hiring and payroll cost"}];
   });
  }
  function costFailure(farm,cost,reasons=[]){
