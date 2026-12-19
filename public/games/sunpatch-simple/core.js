@@ -11,7 +11,7 @@ const businessModule=root.SunpatchBusiness||require("./business-core.js");
 const neighborhoodModule=root.SunpatchNeighborhood||require("./neighborhood-core.js");
 const operationsModule=root.SunpatchOperations||require("./operations-core.js");
 const STARTER_TOTAL=6, GROW_MS=6500, HARVEST_VALUE=12, SEED_COST=2;
-const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=21, BASKET_LIMIT=6;
+const START_COINS=12, START_SEEDS=0, FIELD_PRICE=250, SAVE_VERSION=22, BASKET_LIMIT=6;
 const CROP_SAVE_VERSION=5, EGGPLANT_PATCH_TOTAL=9, EGGPLANT_PATCH_GROW_MS=8500;
 const CREW_SAVE_VERSION=7, FIELD_SAVE_VERSION=8, MARKET_SAVE_VERSION=9, BAKERY_SAVE_VERSION=10, LEGACY_CRATE_CAPACITY=18;
 const HOUSE_SAVE_VERSION=11, ESTATE_SAVE_VERSION=12, LEGACY_FIELD_COUNT=4;
@@ -581,7 +581,7 @@ function normalize(raw,now=Date.now(),onStage){
  onStage?.("Restore Willow Lane layout and workforce");
  neighborhood.restoreLayout(raw.neighborhood,s);
  s.restaurant=restaurant.normalize(raw.restaurant);
- s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s);
+ s.operations=operations.normalize(previousVersion>=15?raw.operations:null,s,previousVersion);
  if(previousVersion<18)for(const dose of Object.values(s.operations.fertilizer))if(dose.blend==="estate")dose.blend="legacyEstate";
  onStage?.("Restore finances and employee households");
  s.business=business.normalize(previousVersion>=16?raw.business:null,s);
