@@ -2110,7 +2110,9 @@ function create(rules){
    if(topic==="crops"&&/^(field|relief):/.test(source)&&/^(field|relief):/.test(destination))return true;
    return topic==="equipment"&&existingWorkshop;
   };
-  return req.topics.every(topicReady)&&(!req.products?.length||req.products.some(product=>products.includes(product)||product===learning));
+  const productReady=destination==="bakery:baker"?req.products.length>0&&req.products.some(product=>products.includes(product)||product===learning):
+   !req.products?.length||req.products.some(product=>products.includes(product)||product===learning);
+  return req.topics.every(topicReady)&&productReady;
  }
  // Course catalogue derived from the same requirements used for staff coverage.
  // Includes future services even when their buildings or individual posts are not yet open.
@@ -2130,7 +2132,7 @@ function create(rules){
    const req=roleRequirement(farm,key);
    if(topic&&!req?.topics.includes(id)||product&&!req?.products?.includes(id))return [];
    const otherTopics=req.topics.filter(skill=>!topic||skill!==id).map(skill=>SKILLS[skill]);
-   const productRequirement=req.products?.length?(key==="bakery:baker"?"Any licensed bakery recipe":req.products.map(bakery.qualificationName).join(" or ")):"";
+   const productRequirement=key==="bakery:baker"?"Any licensed bakery recipe":req.products?.length?req.products.map(bakery.qualificationName).join(" or "):"";
    const requires=topic?[...otherTopics,productRequirement].filter(Boolean).join(" · "):
     req.topics.map(skill=>SKILLS[skill]).join(" · ");
    return [{key,role,workplace,requires}];
