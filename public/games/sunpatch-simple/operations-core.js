@@ -2091,7 +2091,7 @@ function create(rules){
   return missing;
  }
  function roleReady(farm,key,record=person(farm,key),worker=workerAt(farm,key)){return !roleMissing(farm,key,record,worker).length;}
- function foodSafetyReady(farm,key,record=person(farm,key)){return !foodSafetyRequired(key)||(record?.levels?.safety||0)>0;}
+ function foodSafetyReady(farm,key,record=person(farm,key)){return !foodSafetyRequired(key)||hasTopic(record,"safety");}
  function qualifies(farm,source,destination,learning=""){
   const req=roleRequirement(farm,destination);
   if(!req||source===destination)return false;
@@ -2563,9 +2563,9 @@ function create(rules){
  function crossProductQuote(farm,row,id){
   const bakery=root.SunpatchBakery,formula=bakery.PROCESSING[id],recipe=bakery.RECIPES[id];
   if(qualifiedProducts(farm,row.key).includes(id))return null;
-  const skills=person(farm,row.key).levels||{};
-  const eligible=recipe?farm.bakery.licenses[id]&&skills.safety&&!row.key.startsWith("civic:"):
-   formula&&farm.bakery.factories[formula.facility].tier&&skills.equipment&&!row.key.startsWith("civic:");
+  const record=person(farm,row.key);
+  const eligible=recipe?farm.bakery.licenses[id]&&hasTopic(record,"safety")&&!row.key.startsWith("civic:"):
+   formula&&farm.bakery.factories[formula.facility].tier&&hasTopic(record,"equipment")&&!row.key.startsWith("civic:");
   if(!eligible)return null;
   const {price,duration:base}=bakery.productTrainingTerms(id);
   const duration=recipe?bakeryTrainingTime(farm,row.key,base):base;
