@@ -315,7 +315,7 @@ function create(rules){
   const planterVacancy=row&&key.startsWith("planter:")&&row.status!=="locked";
    if(!row||row.worker.hired||!(row.status==="available"||planterVacancy||facility||relief||civic))return [];
   const site=department(key),bakery=root.SunpatchBakery;
-  const requiredTopics=roleTopics(farm,key),skill=requiredTopics[0]||topics(farm,key)[0];
+  const skill=topics(farm,key)[0];
   const products=!bakery?[]:site==="bakery"&&key==="bakery:baker"?Object.keys(bakery.RECIPES).filter(id=>farm.bakery?.licenses[id]):
    site==="creamery"?["cream","butter",...bakery.FACILITIES.creamery.products.filter(id=>!["cream","butter"].includes(id)&&root.SunpatchCreameryCatalog?.unlocked(farm,id))]:bakery.FACILITIES[site]?.products||(key==="bakery:processor"?Object.keys(bakery.PROCESSING).filter(product=>farm.bakery?.factories[bakery.PROCESSING[product].facility].tier):[]);
   return [0,1].flatMap(index=>{
@@ -327,11 +327,8 @@ function create(rules){
    const previous=index?"Worked on a neighboring estate":"Seasonal work across two farms";
    const referral=index===1?roster(farm).find(other=>other.worker.hired&&other.key!==key&&qualifies(farm,other.key,key)):null;
    const minimum=index&&profile.negotiation==="flexible"?Math.ceil(row.spec.dailyWage*1.1):wage;
-   const levelTopics=requiredTopics;
-   return [{id:index,identity:identity.id,name,profile,previous,minimum,referral:referral?.spec?.name||"",fee,wage,experience:index?12:2,
-    levels:Object.fromEntries(levelTopics.map(topic=>[topic,index?2:1])),qualifications,
-    missing:products.filter(product=>!qualifications.includes(product)).map(product=>bakery.qualificationName(product)),
-    strength:index?"Higher entry skill levels and broader production qualifications":"Lower hiring and payroll cost"}];
+   return [{id:index,identity:identity.id,name,profile,previous,minimum,referral:referral?.spec?.name||"",fee,wage,experience:index?12:2,levels:{[skill]:index?2:1},qualifications,
+    missing:products.filter(product=>!qualifications.includes(product)),strength:index?"Faster trained work and broader qualifications":"Lower hiring and payroll cost"}];
   });
  }
  function costFailure(farm,cost,reasons=[]){
@@ -362,7 +359,7 @@ function create(rules){
   if(wage&&department(key)==="restaurant")rules.restaurant.reportWage(farm,wage);
   const who=farm.operations.workforce.people[key]??={};
   Object.assign(who,{name:candidate.name,experience:candidate.experience,
-   baseWage:candidate.wage,hiredAt:Math.floor(farm.dayClock),levels:candidate.levels});
+   baseWage:candidate.wage,hiredAt:Math.floor(farm.dayClock),levels:candidate.levels,roleCredential:key});
   if(terms==="development"){
    const today=rules.dayNumber(farm.dayClock),life=farm.operations.workforce.life;
    life.pending[who.identity+":"+today]={identity:who.identity,kind:"study",started:today,ends:today+10};
@@ -839,8 +836,7 @@ function create(rules){
   const blocked=costFailure(farm,q.fee,q.blockers);
   if(blocked)return blocked;
   spend(farm,q.fee,{label:SHIFTS[index].name+" cover · "+key});
-  const levels=Object.fromEntries(roleTopics(farm,key).map(topic=>[topic,1]));
-  const cover={name:q.name,identity:acceptIdentity(farm,q.slot).id,hired:true,paidUntil:0,nextAt:0,rotation:0,skills:q.skills,levels,
+  const cover={name:q.name,identity:acceptIdentity(farm,q.slot).id,hired:true,paidUntil:0,nextAt:0,rotation:0,skills:q.skills,levels:{},roleCredential:key,
    ...(key.startsWith("planter:")?{cursor:0,bedCursor:0}:{})};
   (farm.operations.workforce.extra[key]??={})[index]=cover;
   rules.neighborhood.enroll(farm,"shift:"+key+":"+index,cover,0,q.wage,"bunk",true);
@@ -858,12 +854,8 @@ function create(rules){
   const legacyFoodSafety=!raw.foodSafetyRevision,legacyQualifications=!raw.qualificationRevision;
   state.workforce.foodSafetyRevision=1;state.workforce.qualificationRevision=1;
   const bakery=root.SunpatchBakery,known=id=>Boolean(Object.hasOwn(SKILLS,id)||Object.hasOwn(bakery?.RECIPES||{},id)||Object.hasOwn(bakery?.PROCESSING||{},id));
-  const restoredRoleLevels=(key,rawLevels)=>{
-   const value=levels(rawLevels);
-   if(legacyQualifications)for(const topic of roleTopics(farm,key))value[topic]=Math.max(1,value[topic]||0);
-   else if(legacyFoodSafety&&foodSafetyRequired(key))value.safety=Math.max(1,value.safety||0);
-   return value;
-  };
+  const restoredRoleCredential=(key,value)=>typeof value==="string"&&value===key?value:
+   legacyQualifications||legacyFoodSafety&&foodSafetyRequired(key)?key:"";
   for(const id of [...Object.keys(BUSINESS),"hauler",...rules.FIELDS.map((_,index)=>"field:"+index)])
    if(raw.hours?.[id]&&(businessTier(farm,id)||extraHoursSite(farm,id)))state.workforce.hours[id]=bound(raw.hours[id],2);
   for(const [id,worker] of Object.entries(raw.civic||{}))if(rules.neighborhood.SERVICES[id]?.skill&&farm.neighborhood.services[id]&&worker?.hired===true)
@@ -873,8 +865,8 @@ function create(rules){
 
    const key=row.key,person=raw.people?.[key],civicSkill=key.startsWith("civic:")?rules.neighborhood.SERVICES[key.slice(6)].skill:"";
    if(person&&row.worker.hired){
-    const restoredLevels=restoredRoleLevels(key,person.levels);
-    state.workforce.people[key]={levels:restoredLevels,...(workerAt(farm,person.substitute)?.hired?{substitute:person.substitute}:{}),promotion:bound(person.promotion,2),
+    const roleCredential=restoredRoleCredential(key,person.roleCredential);
+    state.workforce.people[key]={levels:levels(person.levels),...(roleCredential?{roleCredential}:{}),...(workerAt(farm,person.substitute)?.hired?{substitute:person.substitute}:{}),promotion:bound(person.promotion,2),
     ...(Object.hasOwn(SCHEDULES,person.schedule)?{schedule:person.schedule,scheduleOffset:bound(person.scheduleOffset,6)}:{}),
     ...(Array.isArray(person.products)&&person.products.length?{products:levelsForProducts(person.products)}:{}),
     ...(person.crossProduct&&(Object.hasOwn(bakery?.PROCESSING||{},person.crossProduct)||Object.hasOwn(bakery?.RECIPES||{},person.crossProduct))?{crossProduct:person.crossProduct}:{}),morale:mood(person.morale),fatigue:bound(person.fatigue,6),
@@ -882,7 +874,8 @@ function create(rules){
     promotionDelays:bound(person.promotionDelays,1000),serviceMoraleDay:bound(person.serviceMoraleDay,1e8),retentionSince:bound(person.retentionSince,1e8),leaveFrom:bound(person.leaveFrom,1e12),leaveUntil:bound(person.leaveUntil,1e12),
     ...(person.agency?.hired&&person.leaveUntil>farm.dayClock?{agency:{identity:typeof person.agency.identity==="string"?person.agency.identity.slice(0,80):"",name:typeof person.agency.name==="string"?person.agency.name.slice(0,60):"Agency cover",hired:true,paidUntil:bound(person.leaveUntil,1e12),
      nextAt:bound(person.agency.nextAt,1e12),rotation:bound(person.agency.rotation,100),
-     skills:Array.isArray(person.agency.skills)?person.agency.skills.filter(known):[],levels:restoredRoleLevels(key,person.agency.levels??(civicSkill?{[civicSkill]:1}:{}))}}:{}),
+     skills:Array.isArray(person.agency.skills)?person.agency.skills.filter(known):[],levels:levels(person.agency.levels??(civicSkill?{[civicSkill]:1}:{})),
+     ...(restoredRoleCredential(key,person.agency.roleCredential)?{roleCredential:key}:{})}}:{}),
     ...(person.restOnLeave===true?{restOnLeave:true}:{}),
     ...(person.overtimeDay>=rules.dayNumber(farm.dayClock)&&person.overtimeDay<=rules.dayNumber(farm.dayClock)+1?{overtimeDay:bound(person.overtimeDay,1e8)}:{}),
     ...(known(person.skill)?{skillUntil:bound(person.skillUntil,1e12),skill:person.skill}:{}),
@@ -900,7 +893,8 @@ function create(rules){
     ...(identities.validId(action.identity)?{identity:action.identity}:{}),name:typeof action.name==="string"?action.name.slice(0,70):""};
    for(const index of [0,1,2]){
     const e=raw.extra?.[key]?.[index];
-    if(e?.hired===true&&(e.until>farm.dayClock||!e.until&&staffingSite(key)&&(row.worker.hired||Number(index)>0)))(state.workforce.extra[key]??={})[index]={name:typeof e.name==="string"?e.name.slice(0,60):"",levels:restoredRoleLevels(key,e.levels),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
+    if(e?.hired===true&&(e.until>farm.dayClock||!e.until&&staffingSite(key)&&(row.worker.hired||Number(index)>0)))(state.workforce.extra[key]??={})[index]={name:typeof e.name==="string"?e.name.slice(0,60):"",levels:levels(e.levels),
+     ...(restoredRoleCredential(key,e.roleCredential)?{roleCredential:key}:{}),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
      ...(e.until>farm.dayClock?{from:bound(e.from,1e12),until:bound(e.until,1e12),
      ...(Array.isArray(e.crops)?{crops:e.crops.filter(id=>rules.hasCrop(farm,id)).slice(0,11)}:{})}:{}),
      ...(key.startsWith("planter:")?{cursor:bound(e.cursor,10),bedCursor:bound(e.bedCursor,5)}:{})};
@@ -1938,7 +1932,7 @@ function create(rules){
   if(blocked)return blocked;
   rules.recordCoins(farm,-q.price,"expenses",{category:"otherExpense",label:"Temporary "+q.shift.name+" cover · "+q.name});
   (farm.operations.workforce.extra[key]??={})[index]={name:q.name,identity:acceptIdentity(farm,q.slot).id,hired:true,paidUntil:q.until,from:q.from,until:q.until,
-   skills:q.skills,levels:Object.fromEntries((q.topics?.length?q.topics:[q.skill]).filter(Boolean).map(topic=>[topic,1])),crops:q.crops,rotation:0,cursor:0,bedCursor:0,nextAt:0};
+   skills:q.skills,levels:{},roleCredential:key,crops:q.crops,rotation:0,cursor:0,bedCursor:0,nextAt:0};
   return success(q.name+" booked for "+q.shift.label+".");
  }
  const SCHEDULES={standard:{name:"Standard",work:7},five:{name:"5-on / 2-off",work:5},four:{name:"4-on / 3-off",work:4},three:{name:"3-on / 4-off",work:3},pool:{name:"Relief pool",work:7}};
@@ -2082,6 +2076,9 @@ function create(rules){
  function roleMissing(farm,key,record=person(farm,key),worker=workerAt(farm,key),learning=""){
   const req=roleRequirement(farm,key);
   if(!req)return [];
+  // A specialist recruited directly into a post already holds that post's entry credential.
+  // Old/manual states with a hired worker but no personnel identity are treated the same way.
+  if(record?.roleCredential===key||worker?.hired&&!(record?.identity||record?.hiredAt))return [];
   const levels=record?.levels||{},products=recordProducts(record,worker);
   const missing=req.topics.filter(topic=>!(levels[topic]>0||learning===topic));
   if(req.products?.length&&!req.products.some(product=>products.includes(product)||learning===product))missing.push("product");
@@ -2499,7 +2496,7 @@ function create(rules){
   if(workforce.managers[site]?.worker===key)releaseManager(farm,site);
   replaceWorker(farm,target,{hired:true,paidUntil:worker.paidUntil,skills:products,nextAt:0,rotation:0,crops:[],cursor:0,bedCursor:0});
   replaceWorker(farm,key,{hired:false,paidUntil:0,skills:[],assignment:"",nextAt:0,rotation:0,crops:[],cursor:0,bedCursor:0});
-  workforce.people[target]={...record,products,baseWage:quote.newBase,name:record.name||quote.source.spec.name};
+  workforce.people[target]={...record,products,roleCredential:target,baseWage:quote.newBase,name:record.name||quote.source.spec.name};
   if(target.startsWith("reserve:")&&schedule(farm,target)==="standard")workforce.people[target].schedule="pool";
   if(!target.startsWith("reserve:")&&workforce.people[target].schedule==="pool")workforce.people[target].schedule="standard";
   delete workforce.people[key];
@@ -2846,7 +2843,7 @@ function create(rules){
      const agency=acceptIdentity(farm,slot);
      spend(farm,quote.price,{category:"otherExpense",label:"Agency cover · "+key});
      record.agency={name:agency.name,identity:agency.id,hired:true,paidUntil:until,nextAt:0,rotation:0,skills:quote.skills,
-      levels:Object.fromEntries(roleTopics(farm,key).map(topic=>[topic,1]))};
+      levels:{},roleCredential:key};
     }else delete record.agency;
     record.leaveFrom=Math.floor(from);record.leaveUntil=until;
     const impact=leaveImpact(farm,key);
@@ -2904,11 +2901,7 @@ function create(rules){
  function startEmployment(farm,key){
   farm.operations.staff[key]={shifts:1,trained:0,trainingUntil:0};
   const who=farm.operations.workforce.people[key]??=employeeRecord();
-  const required=roleRequirement(farm,key);
-  if(required?.topics?.length){
-   const value=who.levels??={};
-   for(const topic of required.topics)value[topic]=Math.max(1,value[topic]||0);
-  }
+  if(roleRequirement(farm,key))who.roleCredential=key;
   who.hiredAt=Math.floor(farm.dayClock);
   const row=roster(farm).find(row=>row.key===key);
   const slot=hiring.get(farm)||directSlot(key);
