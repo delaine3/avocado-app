@@ -279,16 +279,18 @@ test("farm roles enforce complete prerequisite checklists and grandfather existi
 
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  const key="bakery:creamOperator",employee=ops.person(farm,key);
- assert.deepEqual(ops.roleMissing(farm,key),["equipment","safety"]);
+ assert.equal(employee.levels.equipment,1);
+ assert.equal(employee.levels.safety,1);
+ assert.deepEqual(ops.roleMissing(farm,key),[]);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+ delete employee.levels.equipment;
+ assert.deepEqual(ops.roleMissing(farm,key),["equipment"]);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"unqualified");
- for(const topic of ["equipment","safety"]){
-  const quote=ops.topicQuote(farm,key,topic);
-  assert.equal(quote.level,0);
-  assert.ok(ops.trainTopic(farm,key,topic).ok);
-  assert.equal(bakery.staffStatus(farm,"creamOperator"),"training");
-  farm.dayClock+=quote.duration;
-  assert.ok(ops.finishTraining(farm,farm.dayClock));
- }
+ const equipment=ops.topicQuote(farm,key,"equipment");
+ assert.equal(equipment.level,0);
+ assert.ok(ops.trainTopic(farm,key,"equipment").ok);
+ farm.dayClock+=equipment.duration;
+ assert.ok(ops.finishTraining(farm,farm.dayClock));
  assert.deepEqual(ops.roleMissing(farm,key),[]);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
 
