@@ -2803,7 +2803,6 @@ function create(rules){
  function startEmployment(farm,key){
   farm.operations.staff[key]={shifts:1,trained:0,trainingUntil:0};
   const who=farm.operations.workforce.people[key]??=employeeRecord();
-  if(foodSafetyRequired(key))(who.levels??={}).safety=Math.max(1,who.levels?.safety||0);
   who.hiredAt=Math.floor(farm.dayClock);
   const row=roster(farm).find(row=>row.key===key);
   const slot=hiring.get(farm)||directSlot(key);
