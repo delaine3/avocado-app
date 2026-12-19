@@ -2904,6 +2904,11 @@ function create(rules){
  function startEmployment(farm,key){
   farm.operations.staff[key]={shifts:1,trained:0,trainingUntil:0};
   const who=farm.operations.workforce.people[key]??=employeeRecord();
+  const required=roleRequirement(farm,key);
+  if(required?.topics?.length){
+   const value=who.levels??={};
+   for(const topic of required.topics)value[topic]=Math.max(1,value[topic]||0);
+  }
   who.hiredAt=Math.floor(farm.dayClock);
   const row=roster(farm).find(row=>row.key===key);
   const slot=hiring.get(farm)||directSlot(key);
