@@ -848,10 +848,10 @@ function create(rules){
   delete farm.operations.workforce.extra[key][index];
   return success("Shift cover released.");
  }
- function normalizeWorkforce(raw,farm,state){
+ function normalizeWorkforce(raw,farm,state,saveVersion=Infinity){
   if(!raw)return;
   state.workforce.identities=identities.registry.restore(raw.identities);
-  const legacyFoodSafety=!raw.foodSafetyRevision,legacyQualifications=!raw.qualificationRevision;
+  const legacyFoodSafety=saveVersion<22||!raw.foodSafetyRevision,legacyQualifications=saveVersion<22||!raw.qualificationRevision;
   state.workforce.foodSafetyRevision=1;state.workforce.qualificationRevision=1;
   const bakery=root.SunpatchBakery,known=id=>Boolean(Object.hasOwn(SKILLS,id)||Object.hasOwn(bakery?.RECIPES||{},id)||Object.hasOwn(bakery?.PROCESSING||{},id));
   const restoredRoleCredential=(key,value)=>typeof value==="string"&&value===key?value:
@@ -1394,7 +1394,7 @@ function create(rules){
   }
   return result;
  }
- function normalize(raw,farm){
+ function normalize(raw,farm,saveVersion=Infinity){
   const state=initial();
   const until=bound(raw?.rental?.until,1e12);
   if(until&&!rules.ownsCarrier(farm,4))state.rental={until,warned:raw.rental.warned===true,notified:raw.rental.notified===true};
@@ -1471,7 +1471,7 @@ function create(rules){
      ...(saved.busy?{busy:bound(saved.busy,1000000),busyDay:bound(saved.busyDay,1e8),busyToday:bound(saved.busyToday,1000000),busyPrior:bound(saved.busyPrior,1000000)}:{})};
    }
   }
-  normalizeWorkforce(raw?.workforce,farm,state);
+  normalizeWorkforce(raw?.workforce,farm,state,saveVersion);
   for(const [key,target] of Object.entries(raw?.workforce?.backups||{}))
    if(/^reserve:\d+$/.test(key)&&workerAt(farm,key)?.hired&&workerAt(farm,target)&&typeof target==="string")state.workforce.backups[key]=target;
   const rota=raw?.workforce?.rota,day=rules.dayNumber(farm.dayClock);
