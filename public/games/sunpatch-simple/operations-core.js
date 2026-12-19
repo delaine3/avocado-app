@@ -167,6 +167,13 @@ function create(rules){
   const employed=new Set(entries.map(entry=>entry.record.identity).filter(Boolean));
   for(const [slot,id] of Object.entries(identityState(farm).offers))if(employed.has(id))acceptIdentity(farm,slot);
   const assigned=identities.registry.repair(identityState(farm),entries);
+  for(const row of roster(farm))if(row.worker.hired){
+   const record=workforce.people[row.key]??=employeeRecord();
+   const required=roleTopics(farm,row.key);
+   if(required.length&&!certifiedTopics(record).length&&
+    !required.some(topic=>(record.levels?.[topic]||0)>0))
+    record.certifications=[...required];
+  }
   const former=new Map();
   for(const manager of workforce.managerHistory){
    const incumbent=manager.identity&&identityFor(farm,manager.identity);
@@ -1936,7 +1943,7 @@ function create(rules){
   if(blocked)return blocked;
   rules.recordCoins(farm,-q.price,"expenses",{category:"otherExpense",label:"Temporary "+q.shift.name+" cover · "+q.name});
   (farm.operations.workforce.extra[key]??={})[index]={name:q.name,identity:acceptIdentity(farm,q.slot).id,hired:true,paidUntil:q.until,from:q.from,until:q.until,
-   skills:q.skills,levels:{},certifications:roleTopics(farm,key),crops:q.crops,rotation:0,cursor:0,bedCursor:0,nextAt:0};
+   skills:q.skills,levels:key.startsWith("civic:")?{[q.skill]:1}:{},certifications:roleTopics(farm,key),crops:q.crops,rotation:0,cursor:0,bedCursor:0,nextAt:0};
   return success(q.name+" booked for "+q.shift.label+".");
  }
  const SCHEDULES={standard:{name:"Standard",work:7},five:{name:"5-on / 2-off",work:5},four:{name:"4-on / 3-off",work:4},three:{name:"3-on / 4-off",work:3},pool:{name:"Relief pool",work:7}};
@@ -2849,7 +2856,7 @@ function create(rules){
      const agency=acceptIdentity(farm,slot);
      spend(farm,quote.price,{category:"otherExpense",label:"Agency cover · "+key});
      record.agency={name:agency.name,identity:agency.id,hired:true,paidUntil:until,nextAt:0,rotation:0,skills:quote.skills,
-      levels:{},certifications:roleTopics(farm,key)};
+      levels:key.startsWith("civic:")?{[roleTopics(farm,key)[0]]:1}:{},certifications:roleTopics(farm,key)};
     }else delete record.agency;
     record.leaveFrom=Math.floor(from);record.leaveUntil=until;
     const impact=leaveImpact(farm,key);
