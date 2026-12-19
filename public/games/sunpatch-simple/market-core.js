@@ -212,7 +212,7 @@ function tradeAvailability(farm,now=farm.dayClock){
  if(!hours.open)return {open:false,code:"outside-hours",hours,label:"Closed · opens at "+hours.next};
  if(hours.shift.index===0||status(farm,now)==="working")return {open:true,code:"open",hours,label:"Open"};
  const duty=status(farm,now);
- const reason=({unpaid:"Shift wages unpaid",training:"Attendant in training",commute:"Attendant commuting",leave:"Attendant on leave",rest:"Attendant resting",covering:"Attendant covering another post"})[duty]||"No attendant on duty";
+ const reason=({unpaid:"Shift wages unpaid",training:"Attendant in training",unqualified:"Food safety training required",commute:"Attendant commuting",leave:"Attendant on leave",rest:"Attendant resting",covering:"Attendant covering another post"})[duty]||"No attendant on duty";
  return {open:false,code:"staffing",hours,duty,reason,label:"Temporarily closed · "+reason+" ("+hours.shift.name.toLowerCase()+" shift)"};
 }
 function openForTrade(farm,now=farm.dayClock){

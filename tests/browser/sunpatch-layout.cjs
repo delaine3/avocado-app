@@ -2062,9 +2062,9 @@ async function managementResponseJourney(page,name){
  assert.equal((await state()).promotion,1);
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem("avolog-sunpatch-simple-guest-v1")).operations.workforce.people[key].promotion===1,key);
  await page.evaluate(()=>window.layoutAudit.open("operations","training"));
- await office.getByRole("button",{name:"Enroll by course",exact:true}).tap();
- const course=office.locator("[data-academy-course]");
- await course.selectOption({index:1});
+ await office.getByRole("button",{name:"Courses",exact:true}).tap();
+ await office.locator('[data-op="academy-family"][data-value="development"]').tap();
+ await office.locator('[data-op="academy-course"][data-value="practice||Work Practice|0"]').tap();
  const enroll=office.locator('[data-op="academy-enroll"]');
  const priceText=await enroll.textContent();
  const [,places,listedPrice]=priceText.match(/Start (\d+) · ([\d,]+)/);

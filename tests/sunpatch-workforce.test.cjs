@@ -265,6 +265,79 @@ test("personal leave coverage counts stations once and expires or can be release
  assert.equal(ops.personalStations(farm).size,0);
 });
 
+
+test("farm roles enforce complete prerequisite checklists and grandfather existing staff",()=>{
+ let farm=estate();
+ assert.deepEqual(ops.roleRequirement(farm,"field:0").topics,["crops"]);
+ assert.deepEqual(ops.roleRequirement(farm,"hauler").topics,["logistics","equipment"]);
+ assert.deepEqual(ops.roleRequirement(farm,"market").topics,["customers","retail","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"bakery:dairy").topics,["animals","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"bakery:creamOperator").topics,["equipment","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"bakery:processor").topics,["equipment","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"restaurant:host").topics,["customers"]);
+ assert.deepEqual(ops.roleRequirement(farm,"restaurant:chef").topics,["equipment","allergens","safety"]);
+ assert.deepEqual(ops.roleRequirement(farm,"restaurant:cashier").topics,["customers","retail"]);
+
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ const key="bakery:creamOperator",employee=ops.person(farm,key);
+ assert.deepEqual(employee.certifications.sort(),["equipment","safety"]);
+ assert.deepEqual(ops.roleMissing(farm,key),[]);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+ employee.certifications=[];
+ assert.deepEqual(ops.roleMissing(farm,key),["equipment","safety"]);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"unqualified");
+ for(const topic of ["equipment","safety"]){
+  const quote=ops.topicQuote(farm,key,topic);
+  assert.equal(quote.level,0);
+  assert.ok(ops.trainTopic(farm,key,topic).ok);
+  farm.dayClock+=quote.duration;
+  assert.ok(ops.finishTraining(farm,farm.dayClock));
+ }
+ assert.deepEqual(ops.roleMissing(farm,key),[]);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+
+ const safetyRoles=new Set(ops.qualificationGuide(farm,"topic","safety").map(row=>row.key));
+ for(const required of ["market","bakery:baker","bakery:creamOperator","bakery:juiceOperator","bakery:processor","restaurant:chef","restaurant:server","restaurant:dishwasher"])
+  assert.ok(safetyRoles.has(required),required+" should be listed under Food safety");
+ for(const exempt of ["field:0","restaurant:host","restaurant:cashier","restaurant:cleaner"])
+  assert.equal(safetyRoles.has(exempt),false,exempt+" should not require Food safety");
+
+ const legacy=JSON.parse(JSON.stringify(farm));
+ delete legacy.operations.workforce.foodSafetyRevision;
+ delete legacy.operations.workforce.qualificationRevision;
+ delete legacy.operations.workforce.people[key].certifications;
+ legacy.operations.workforce.people[key].levels={};
+ farm=rules.normalize(legacy);
+ assert.deepEqual(ops.person(farm,key).certifications.sort(),["equipment","safety"]);
+ assert.deepEqual(ops.person(farm,key).levels,{});
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
+});
+
+test("production suites bundle related recipes while individual courses remain available",()=>{
+ let farm=estate();
+ farm.bakery.creameryDiscoveries=["saltedButter","culturedButter"];
+ assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+ const key="bakery:creamOperator",row=ops.roster(farm).find(row=>row.key===key);
+ assert.ok(ops.developmentOptions(farm,row).some(option=>option.id==="butter"),"individual butter course remains available");
+ const suite=ops.trainingSuites(farm,row).find(option=>option.id==="creamery:traditional");
+ assert.ok(suite,"traditional creamery suite should be offered");
+ assert.ok(suite.products.includes("butter"));
+ assert.ok(suite.products.includes("saltedButter"));
+ assert.ok(suite.products.includes("culturedButter"));
+ assert.equal(suite.products.includes("cream"),false,"already-known cream is not charged again");
+ assert.equal(suite.price,suite.items.reduce((sum,item)=>sum+item.price,0));
+ const result=ops.startTrainingSuite(farm,key,suite.id);
+ assert.ok(result.ok);
+ const until=ops.person(farm,key).suite.until;
+ farm=rules.normalize(JSON.parse(JSON.stringify(farm)));
+ assert.equal(ops.person(farm,key).suite.id,"creamery:traditional");
+ assert.equal(ops.activeTraining(farm,key).some(item=>item.name.includes("Traditional creamery")),true);
+ farm.dayClock=until;
+ assert.ok(ops.finishTraining(farm,farm.dayClock));
+ for(const product of suite.products)assert.ok(bakery.qualifications(farm,"creamOperator").includes(product),product);
+ assert.equal(ops.person(farm,key).suite,undefined);
+});
+
 test("repeat training raises only the chosen skill, and food safety changes real incident risk",()=>{
  const farm=estate(),key="bakery:baker";
  farm.bakery.licenses={strawberryShortcake:true};
@@ -350,7 +423,9 @@ test("future leave finds cover after training and rejects overlapping internal b
  for(const key of [mill,cream,floater])farm.operations.staff[key].shifts=8;
  farm.bakery.staff.processor.skills=["flour","cream"];
  farm.bakery.staff.creamOperator.skills=["cream"];
- farm.operations.workforce.people[floater]={skill:"equipment",skillUntil:DAY+10000};
+ const floaterRecord=ops.person(farm,floater);
+ floaterRecord.certifications=floaterRecord.certifications.filter(topic=>topic!=="equipment");
+ Object.assign(floaterRecord,{skill:"equipment",skillUntil:DAY+10000});
  assert.deepEqual(ops.coverSuggestions(farm,mill),[]);
  assert.equal(ops.laterCoverage(farm,mill).from,2*DAY);
  assert.ok(ops.decideRequest(farm,mill+"|leave","approve","later").ok);

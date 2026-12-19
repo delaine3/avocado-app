@@ -21,7 +21,7 @@ test("vacant post converts relief bookings to permanent employment and retains i
  let farm=estate(),from="reserve:0",to="market";
  local(farm,from);
  const employee=ops.person(farm,from),identity=employee.identity;
- employee.levels.customers=1;
+ employee.certifications=["customers","retail","safety"];
  assert.ok(ops.bookGap(farm,to,2,0,from).ok);
  assert.ok(ops.bookGap(farm,to,3,0,from).ok);
  assert.equal(ops.permanentReliefQuote(farm,from,to).blockers.length,0);
@@ -29,7 +29,7 @@ test("vacant post converts relief bookings to permanent employment and retains i
  assert.equal(farm.market.worker.hired,true);
  assert.equal(farm.operations.workforce.reserve[0].hired,false);
  assert.equal(ops.person(farm,to).identity,identity);
- assert.equal(ops.person(farm,to).levels.customers,1);
+ assert.deepEqual(ops.person(farm,to).certifications.sort(),["customers","retail","safety"]);
  assert.equal(ops.reliefBookings(farm,from).length,0);
  assert.equal(lane.householdFor(farm,identity).home,"bunk");
  farm=rules.normalize(JSON.parse(JSON.stringify(farm)));

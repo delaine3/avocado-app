@@ -185,7 +185,7 @@ test("relief offices open permanent positions and backup preferences require pla
  assert.equal(ops.reliefCapacity(farm),10);
  assert.ok(ops.reserveHire(farm,6).ok);
  assert.equal(ops.assignBackup(farm,"reserve:6","market").ok,false);
- ops.person(farm,"reserve:6").levels={customers:2};
+ ops.person(farm,"reserve:6").certifications=["customers","retail","safety"];
  assert.ok(ops.setSchedule(farm,"market","four",0).ok);
  assert.ok(ops.setSchedule(farm,"reserve:6","three",3).ok);
  assert.ok(ops.assignBackup(farm,"reserve:6","market").ok);
