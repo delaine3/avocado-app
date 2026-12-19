@@ -38,7 +38,6 @@
  const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
  const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
- const creameryTile=id=>{const p=window.SunpatchCreameryCatalog?.products?.[id];if(!p)return null;const group=Object.entries(window.SunpatchCreameryCatalog.collections).find(([,g])=>g.products.some(item=>item.id===id));if(!group)return null;return {sheet:path+"creamery/"+group[0]+".webp",index:group[1].products.findIndex(item=>item.id===id)};};
  function resourcePath(id){
   const dessert=["cornCustard","pineappleTart"].indexOf(id);
   if(dessert>=0&&window.SunpatchDessertAtlas)return "data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="${dessert*72} 0 72 72"><image href="${window.SunpatchDessertAtlas}" width="144" height="72"/></svg>`);
@@ -46,15 +45,19 @@
  }
  function icon(id,size=24){
   if(!iconNames.has(id)&&!candy(id))return null;
-  const image=document.createElement("img");
-  const dairy=creameryTile(id);
+  const dairy=window.SunpatchCreameryCatalog?.tile(id);
   if(dairy){
-   const position=dairy.index%3+" "+Math.floor(dairy.index/3);
-   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 100 100"><defs><clipPath id="c"><circle cx="50" cy="50" r="49"/></clipPath></defs><image href="${dairy.sheet}" x="${-(dairy.index%3)*100}" y="${-Math.floor(dairy.index/3)*100}" width="300" height="300" preserveAspectRatio="none" clip-path="url(#c)"/></svg>`;
-   image.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);image.style.objectFit="contain";
+   const tile=document.createElement("span");
+   tile.className="estate-icon creamery-ingredient-icon";
+   tile.dataset.resource=id;
+   tile.setAttribute("aria-hidden","true");
+   tile.style.cssText=`display:inline-block;flex:none;width:${size}px;height:${size}px;border-radius:50%;
+    background:url("${dairy.sheet}") ${(dairy.index%3)*50}% ${Math.floor(dairy.index/3)*50}% / 300% 300% no-repeat`;
+   return tile;
   }
+  const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
-  if(dairy){}else if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
+  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";

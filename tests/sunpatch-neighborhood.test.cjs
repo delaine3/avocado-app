@@ -792,11 +792,18 @@ test("bedroom expansion uses comparable plans and keeps property IDs, occupants,
 
 test("bulk housing never auto-assigns more bedrooms than the household needs",()=>{
  const farm=estate();farm.neighborhood.open=true;
- for(const id of ["cottage","orchard"])assert.ok(lane.buildHome(farm,id).ok);
- const key="field:0";assert.ok(rules.hireFieldWorker(farm,0).ok);
- const who=ops.person(farm,key);const h=lane.enroll(farm,key,who,0,100,"commute",true);
- Object.assign(h,{beds:1,minQuality:1,commute:true,budget:1000});
- farm.neighborhood.homes.cottage=0;
+ assert.ok(lane.buildHome(farm,"orchard").ok);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(rules.hireFieldWorker(farm,0).ok);
+ const key="field:0",who=ops.person(farm,key),h=lane.enroll(farm,key,who,0,100,"commute",true);
+ Object.assign(h,{home:"commute",beds:1,minQuality:1,commute:true,allowance:100,essentials:{}});
+ const resident=lane.active(farm).find(entry=>entry.members.some(member=>member.id===who.identity));
+ assert.ok(resident);
  const plan=lane.bulkMovePlan(farm);
- assert.equal(plan.moves.some(move=>move.id===who.identity&&move.to==="orchard"),false);
+ assert.ok(plan.availability.some(home=>home.id==="orchard"&&home.beds===2&&home.vacant===1));
+ assert.ok(plan.unmatched.some(move=>move.id===resident.id&&/bedroom/.test(move.reason)));
+ assert.equal(plan.moves.some(move=>move.id===resident.id),false);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ const eligible=lane.bulkMovePlan(farm);
+ assert.ok(eligible.moves.some(move=>move.id===resident.id&&move.to==="cottage"),JSON.stringify(eligible));
 });

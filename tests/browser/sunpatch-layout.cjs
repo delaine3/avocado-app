@@ -109,6 +109,22 @@ async function routeAssets(context) {
         case "kitchen":kitchen.open(id||"carrotCake");break;
        }
       },
+      managementApprovalFixture(){
+       const key="field:0",later=ops.laterCoverage;
+       window.coveragePreviews=0;
+       ops.laterCoverage=(...args)=>{window.coveragePreviews++;return later(...args);};
+       for(const row of ops.roster(state).filter(row=>row.worker.hired)){
+        state.operations.staff[row.key]??={};
+        state.operations.staff[row.key].shifts=9;
+       }
+       state.operations.staff[key].shifts=12;
+       save();
+       return key;
+      },
+      approvedPromotion(key){
+       return {promotion:ops.person(state,key).promotion||0,previews:window.coveragePreviews,coins:state.coins,
+        studying:ops.roster(state).filter(row=>row.worker.hired&&ops.activeTraining(state,row.key).length).length};
+      },
       restaurantMapPoint(){
        const camera=scene.cameras.main,box=scene.game.canvas.getBoundingClientRect();
        return {x:box.x+camera.width/2+(RESTAURANT.x-camera.midPoint.x)*camera.zoom,
@@ -2025,6 +2041,63 @@ async function restaurantRooms(page,name,width,height){
   "browser save bytes",await page.evaluate(()=>new TextEncoder().encode(localStorage.getItem("avolog-sunpatch-simple-guest-v1")).length));
 }
 
+async function managementResponseJourney(page,name){
+ const key=await page.evaluate(()=>window.layoutAudit.managementApprovalFixture());
+ const state=()=>page.evaluate(key=>window.layoutAudit.approvedPromotion(key),key);
+ await page.evaluate(()=>window.layoutAudit.open("operations","requests"));
+ const office=page.locator(".operations-dialog");
+ const promote=office.locator('[data-op="workforce-request"][data-value="approve|'+key+'|promote"]');
+ await promote.waitFor();
+ assert.equal((await state()).previews,0,"Closed leave cards must not calculate the seven-day alternatives");
+ const leave=office.locator('[data-item="'+key+'|leave"] summary').getByText("Review leave coverage",{exact:true});
+ await leave.tap();
+ await page.waitForFunction(()=>window.coveragePreviews>0);
+ const during=await promote.evaluate((button,key)=>{
+  button.click();
+  button.click();
+  return {disabled:button.disabled,busy:button.getAttribute("aria-busy"),label:button.textContent,...window.layoutAudit.approvedPromotion(key)};
+ },key);
+ assert.ok(during.disabled&&during.busy==="true"&&during.label==="Processing…"&&during.promotion===0);
+ await promote.waitFor({state:"detached"});
+ assert.equal((await state()).promotion,1);
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem("avolog-sunpatch-simple-guest-v1")).operations.workforce.people[key].promotion===1,key);
+ await page.evaluate(()=>window.layoutAudit.open("operations","training"));
+ await office.getByRole("button",{name:"Courses",exact:true}).tap();
+ await office.locator('[data-op="academy-family"][data-value="development"]').tap();
+ await office.locator('[data-op="academy-course"][data-value="practice||Work Practice|0"]').tap();
+ const enroll=office.locator('[data-op="academy-enroll"]');
+ const priceText=await enroll.textContent();
+ const [,places,listedPrice]=priceText.match(/Start (\d+) · ([\d,]+)/);
+ const before=await state();
+ await enroll.evaluate(button=>{button.click();button.click();});
+ await page.getByText(new RegExp("Started "+places+" of "+places+" enrollments")).waitFor();
+ const after=await state();
+ assert.equal(after.coins,before.coins-Number(listedPrice.replaceAll(",","")));
+ assert.equal(after.studying,before.studying+Number(places));
+ const meals={
+  mascarponeBerryTart:["mascarpone","traditional",7],
+  pineappleCreamCake:["cream","traditional",1],
+  greekYoghurtCake:["greekYoghurt","cultured",4],
+  cheddarScones:["cheddar","cheese",7],
+  culturedButterShortbread:["culturedButter","traditional",3]
+ };
+ for(const [recipe,[ingredient,collection,index]] of Object.entries(meals)){
+  await page.evaluate(recipe=>window.layoutAudit.open("kitchen",recipe),recipe);
+  const chip=page.locator('#kitchenRoom .creamery-ingredient-icon[data-resource="'+ingredient+'"]');
+  await chip.waitFor();
+  const drawn=await chip.evaluate(async node=>{
+   const style=getComputedStyle(node),box=node.getBoundingClientRect(),img=new Image();
+   img.src=style.backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1];
+   await img.decode();
+   return {asset:new URL(img.src).pathname,square:box.width===box.height&&box.width>0,
+    position:style.backgroundPosition,scale:style.backgroundSize};
+  });
+  assert.deepEqual(drawn,{asset:"/games/sunpatch-simple/sprites/creamery/"+collection+".webp",square:true,
+   position:((index%3)*50)+"% "+(Math.floor(index/3)*50)+"%",scale:"300% 300%"});
+ }
+ console.log(name,"single-click approval and persisted promotion, lazy leave coverage, single-charge bulk training, and five Creamery-backed Bakery icons passed");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,...((process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_GRAIN)&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -2070,6 +2143,7 @@ async function run(browser, name) {
       if(process.env.SUNPATCH_RESTAURANT_ROOMS){await restaurantRooms(page,name,width,height);break;}
       if(process.env.SUNPATCH_RESTAURANT){await restaurantJourney(page,name,width,height);break;}
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_MANAGEMENT_RESPONSE){await managementResponseJourney(page,name);break;}
       if(bakeryFault){
         assert.deepEqual(earlyBakery,[]);
         await bakeryFallbackJourney(page,name);

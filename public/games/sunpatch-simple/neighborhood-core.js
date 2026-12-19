@@ -516,7 +516,8 @@ function create(rules){
   return {moves,signature:JSON.stringify(moves.map(({id,from,to})=>[id,from,to]))};
  }
  function rightSizeHousing(farm,signature){
-  const plan=rightSizePlan(farm);
+  const ops=rules.operations;
+  const plan=ops.withRoster(farm,()=>withSnapshot(farm,()=>rightSizePlan(farm),ops.roster(farm)));
   if(!plan.moves.length)return fail("No oversized automatic housing assignments can be corrected right now.");
   if(plan.signature!==signature)return fail("Housing availability changed. Review the refreshed plan before confirming.");
   for(const item of plan.moves){const h=householdFor(farm,item.id);h.home=item.to;h.essentialSince=0;h.notice=0;h.strain=0;}
@@ -524,7 +525,8 @@ function create(rules){
   return pass("Right-sized "+plan.moves.length+" household"+(plan.moves.length===1?"":"s")+".");
  }
  function bulkMove(farm,signature){
-  const plan=bulkMovePlan(farm);
+  const ops=rules.operations;
+  const plan=ops.withRoster(farm,()=>withSnapshot(farm,()=>bulkMovePlan(farm),ops.roster(farm)));
   if(!plan.moves.length)return fail("No suitable vacant housing is available.");
   if(plan.signature!==signature)return fail("Housing availability changed. Review the refreshed plan before confirming.");
   for(const item of plan.moves){

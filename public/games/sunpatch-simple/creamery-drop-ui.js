@@ -4,19 +4,16 @@
 const E=window.SunpatchCreameryDrop,C=window.SunpatchCreameryCatalog,B=window.SunpatchBakery,reduce=matchMedia("(prefers-reduced-motion: reduce)");
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // One sheet per collection. Only load a sheet once the player uses it.
-const sheets=new Map(),tiles=new Map();
-for(const [collection,group] of Object.entries(C.collections)){
- group.products.forEach((product,index)=>tiles.set(product.id,{collection,index}));
-}
+const sheets=new Map();
 function paintedFood(ctx,product){
- const tile=tiles.get(product.id);
+ const tile=C.tile(product.id);
  if(!tile)return false;
  const {collection,index}=tile;
  let image=sheets.get(collection);
  if(!image){
   image=new Image();
   sheets.set(collection,image);
-  image.src="/games/sunpatch-simple/sprites/creamery/"+collection+".webp";
+  image.src=tile.sheet;
  }
  if(!image.complete||!image.naturalWidth)return false;
  const w=image.naturalWidth/3,h=image.naturalHeight/3;
