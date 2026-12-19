@@ -282,11 +282,15 @@ test("food-handling roles require food safety while direct hires and legacy staf
 
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  const key="bakery:creamOperator",employee=ops.person(farm,key);
- assert.equal(employee.levels.safety,1,"direct food-production hires arrive with entry food-safety certification");
- assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
- delete employee.levels.safety;
+ assert.equal(employee.levels.safety,undefined,"new food-production hires are not pre-certified");
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"unqualified");
- employee.levels.safety=1;
+ const safety=ops.topicQuote(farm,key,"safety");
+ assert.equal(safety.level,0);
+ assert.ok(ops.trainTopic(farm,key,"safety").ok);
+ assert.equal(bakery.staffStatus(farm,"creamOperator"),"training");
+ farm.dayClock+=safety.duration;
+ assert.ok(ops.finishTraining(farm,farm.dayClock));
+ assert.equal(employee.levels.safety,1);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
 
  const safetyRoles=new Set(ops.qualificationGuide(farm,"topic","safety").map(row=>row.key));
