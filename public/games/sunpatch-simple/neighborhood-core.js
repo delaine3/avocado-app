@@ -289,7 +289,7 @@ function create(rules){
   const ops=rules.operations,worker=ops.civicWorker(farm,id),cover=ops.extraStaff(farm,key,
    ops.clock(farm).index===0?farm.dayClock:farm.dayClock-farm.dayClock%rules.WORKER_DAY_MS);
   const onDayShift=ops.clock(farm).index===0;
-  const qualified=ops.proficiency(farm,key,spec.skill)>0||(cover?.levels?.[spec.skill]||0)>0;
+  const qualified=ops.hasTopic(ops.person(farm,key),spec.skill)||ops.hasTopic(cover,spec.skill);
   const scheduled=Boolean(qualified&&((cover?.paidUntil>farm.dayClock&&!(cover.skillUntil>farm.dayClock))||
    (worker.hired&&worker.paidUntil>farm.dayClock&&!ops.onLeave(farm,key)&&!(ops.person(farm,key).skillUntil>farm.dayClock)&&
     !(farm.operations.staff[key]?.trainingUntil>farm.dayClock)&&!(farm.business.courses[key]?.until>farm.dayClock))));
