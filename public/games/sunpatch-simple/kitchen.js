@@ -173,12 +173,12 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   service.textContent=artisanSale?"Prefer handcrafted · On":"Prefer handcrafted";
   const quotes=state.orders.map(order=>bakery.orderQuote(farm,order,artisanSale));
   update(customers,JSON.stringify(state.orders.map((o,i)=>[o.id,portraits.get(o.id),quotes[i].count,quotes[i].complete,quotes[i].available])),()=>state.orders.length?state.orders.map((order,index)=>{
-   const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.RECIPES[id].name).join(", ");
+   const names=Object.entries(order.items).map(([id,qty])=>qty+" "+bakery.orderItemName(id)).join(", ");
    const quote=quotes[index],ready=quote.count>0;
    const button=touch("order",order.id,ready?`${quote.complete?"Serve":"Part order for"} ${order.name}, ${names}`:`${order.name} wants ${names}`,"kitchen-customer");
    button.dataset.ready=String(ready);
    button.title=ready?(quote.complete?"Ready to serve":"Partial order available"):
-    Object.entries(order.items).map(([id,n])=>bakery.RECIPES[id].name+": "+(quote.available?.[id]||0)+"/"+n+" eligible").join(" · ");
+    Object.entries(order.items).map(([id,n])=>bakery.orderItemName(id)+": "+(quote.available?.[id]||0)+"/"+n+" eligible").join(" · ");
    button.dataset.partial=String(ready&&!quote.complete);
    const look=portraits.get(order.id),person=make("img");
    person.alt="";person.draggable=false;
@@ -186,7 +186,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    person.className="kitchen-person";
    const bubble=make("span","kitchen-order");bubble.dataset.items=Object.keys(order.items).length;bubble.append(...Object.entries(order.items).map(([id,n])=>{
     const item=make("span","kitchen-quantity");const available=quote.complete?n:(quote.available?.[id]||0);
-    item.title=bakery.RECIPES[id].name+" · "+available+"/"+n+" available";item.dataset.missing=String(available<n);
+    item.title=bakery.orderItemName(id)+" · "+available+"/"+n+" available";item.dataset.missing=String(available<n);
     item.append(picture(id,26),make("b","","×"+n));return item;
    }));
    const patience=make("progress","kitchen-patience");
@@ -417,7 +417,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
     const missing=Object.entries(order.items).filter(([id,n])=>(quote.available?.[id]||0)<n);
     const recipe=missing[0]?.[0];
     if(known(recipe)&&phase==="ingredients"&&!mixing)choose(recipe);
-    note(missing.length?"Still needed: "+missing.map(([id,n])=>(n-(quote.available?.[id]||0))+" "+bakery.RECIPES[id].name).join(", ")+(order.kind==="premium"?" · Premium customer needs eligible stock.":""):"This order is not ready yet.");
+    const pantry=missing.some(([id])=>!Object.hasOwn(bakery.RECIPES,id));
+    note(missing.length?"Still needed: "+missing.map(([id,n])=>(n-(quote.available?.[id]||0))+" "+bakery.orderItemName(id)).join(", ")+(order.kind==="premium"?" · Premium customer needs eligible stock.":"")+(pantry?" · Check Pantry or Market.":""):"This order is not ready yet.");
    }
   }
   if(result){

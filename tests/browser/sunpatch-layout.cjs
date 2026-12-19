@@ -2098,6 +2098,24 @@ async function managementResponseJourney(page,name){
  console.log(name,"single-click approval and persisted promotion, lazy leave coverage, single-charge bulk training, and five Creamery-backed Bakery icons passed");
 }
 
+async function estateCafeJourney(page, name) {
+ await page.evaluate(()=>window.layoutAudit.open("kitchen","carrotCake"));
+ const room=page.locator("#kitchenRoom");
+ const missing=room.locator('[data-kitchen="order"][data-value="1"]');
+ assert.match(await missing.getAttribute("title"),/Bottle of milk: 0\/1 eligible/);
+ await missing.tap();
+ await room.getByText(/Still needed: 1 Bottle of milk.*Check Pantry or Market/).waitFor();
+ const ready=room.locator('[data-kitchen="order"][data-value="2"]');
+ assert.equal(await ready.getAttribute("data-ready"),"true");
+ await ready.tap();
+ await ready.waitFor({state:"detached"});
+ await page.waitForFunction(()=>{
+  const farm=JSON.parse(localStorage.getItem("avolog-sunpatch-simple-guest-v1"));
+  return farm.market.stock.turkishDelight===1&&!farm.bakery.orders.some(order=>order.id===2);
+ });
+ console.log(name,"mixed café orders display shortages and save real stock consumption");
+}
+
 async function run(browser, name) {
   const context=await browser.newContext({hasTouch:true,...((process.env.SUNPATCH_SUGARWORKS||process.env.SUNPATCH_GRAIN)&&{deviceScaleFactor:2}),reducedMotion:process.env.SUNPATCH_ANIMATIONS?"no-preference":"reduce"});
   await routeAssets(context);
@@ -2110,6 +2128,14 @@ async function run(browser, name) {
   });
   const external=process.env.SUNPATCH_ROUTE_SAVE;
   const fixture=estate();
+  if(process.env.SUNPATCH_ESTATE_CAFE){
+   fixture.bakery.pantry.milk=0;
+   fixture.market.stock.milk=0;
+   fixture.bakery.pantry.turkishDelight=0;
+   fixture.market.stock.turkishDelight=2;
+   fixture.bakery.orders=[{id:1,customer:0,items:{carrotCake:1,milk:1},createdAt:0,dueAt:80000},
+    {id:2,customer:1,items:{carrotCake:1,turkishDelight:1},createdAt:0,dueAt:80000}];
+  }
   if(process.env.SUNPATCH_RESTAURANT_ROOMS){
    rules.restaurant.build(fixture);
    for(const upgrade of ["seating","kitchen","booth","beverage","wash"])rules.restaurant.upgrade(fixture,upgrade);
@@ -2143,6 +2169,7 @@ async function run(browser, name) {
       if(process.env.SUNPATCH_RESTAURANT_ROOMS){await restaurantRooms(page,name,width,height);break;}
       if(process.env.SUNPATCH_RESTAURANT){await restaurantJourney(page,name,width,height);break;}
       await page.evaluate(()=>window.layoutAudit.pause());
+      if(process.env.SUNPATCH_ESTATE_CAFE){await estateCafeJourney(page,name);break;}
       if(process.env.SUNPATCH_MANAGEMENT_RESPONSE){await managementResponseJourney(page,name);break;}
       if(bakeryFault){
         assert.deepEqual(earlyBakery,[]);
