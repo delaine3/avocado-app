@@ -1988,6 +1988,8 @@ function assignStaff(farm,id,value){
  if(!staff?.hired||id!=="baker"&&!operatorIds().includes(id)||!validAssignment(id,value))return fail("Choose a valid work assignment.");
  if(value&&id==="baker"&&!farm.bakery.licenses[value])return fail("Unlock this recipe to assign it.");
  if(value&&operatorIds().includes(id)&&!farm.bakery.factories[STAFF[id].facility||PROCESSING[value].facility].tier)return fail("Build this factory to assign it.");
+ const record=rules.operations.person(farm,"bakery:"+id);
+ record.products=[...new Set([...(record.products||[]),...assignedProducts(staff)])];
  staff.assignment=value;
  staff.skills=value==="cream+butter"?["cream","butter"]:value?[value]:[];
  if(id==="creamOperator"){
