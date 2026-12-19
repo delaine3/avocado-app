@@ -519,7 +519,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const wage=coverage?Math.round(base*ops.clock(farm).premium):ops.workforceWage(farm,key,ops.payInfo(farm,key,base).currentWage);
    if(entry.heading.textContent!==bakery.staffName(farm,id))setText(entry.heading,bakery.staffName(farm,id));
    setText(entry.details,`Per farm day · ${gold(wage)}`);
-   const labels={working:"On shift",training:"Training",unqualified:"Food safety training required",closed:"Closed · opens at 09:00",offshift:"No employee on this shift",leave:"On leave",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
+   const labels={working:"On shift",training:"Training",unqualified:"Required training missing",closed:"Closed · opens at 09:00",offshift:"No employee on this shift",leave:"On leave",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
    setText(entry.status,labels[status]||status);
    entry.hire.hidden=worker.hired;
    entry.hire.disabled=!bakery.canHireStaff(farm,id);

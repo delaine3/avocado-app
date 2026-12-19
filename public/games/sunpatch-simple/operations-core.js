@@ -2095,7 +2095,6 @@ function create(rules){
   if(worker?.hired&&!(record?.identity||record?.hiredAt))return [];
   const products=recordProducts(record,worker);
   const missing=req.topics.filter(topic=>!(hasTopic(record,topic)||learning===topic));
-  if(req.products?.length&&!req.products.some(product=>products.includes(product)||learning===product))missing.push("product");
   return missing;
  }
  function roleReady(farm,key,record=person(farm,key),worker=workerAt(farm,key)){return !roleMissing(farm,key,record,worker).length;}
@@ -2154,35 +2153,6 @@ function create(rules){
  }
  // Course catalogue derived from the same requirements used for staff coverage.
  // Includes future services even when their buildings or individual posts are not yet open.
- function qualificationGuide(farm,kind,id){
-  const topic=kind==="topic",product=kind==="product"||kind==="crossProduct";
-  if(!topic&&!product)return [];
-  const bakery=root.SunpatchBakery;
-  const posts=[
-   ["field:0","Field worker","Fields"],["planter:0","Planter","Fields"],
-   ["hauler","Hauler","Transport"],["market","Market attendant","Market"],
-   ...Object.entries(bakery.STAFF).map(([key,spec])=>
-    ["bakery:"+key,spec.role,spec.workplace||({dairy:"Dairy",coop:"Chicken coop",baker:"Bakery",counter:"Bakery",processor:"Workshops"})[key]]),
-   ...Object.entries(root.SunpatchRestaurant?.catalog?.ROLES||{}).map(([key,spec])=>["restaurant:"+key,spec.name,"Sunpatch Restaurant"]),
-   ...Object.entries(rules.neighborhood.SERVICES).filter(([,spec])=>spec.skill).map(([key,spec])=>["civic:"+key,spec.role,spec.name])
-  ];
-  const result=posts.flatMap(([key,role,workplace])=>{
-   const req=roleRequirement(farm,key),safetyRole=topic&&id==="safety"&&foodSafetyRequired(key);
-   if(topic){
-    if(!safetyRole&&(!req||req.topic!==id))return [];
-   }else if(!req?.products?.includes(id))return [];
-   const productRequirement=req?.products?(key==="bakery:baker"?"Any licensed bakery recipe":req.products.map(bakery.qualificationName).join(" or ")):"";
-   const otherSkill=safetyRole&&req?.topic&&req.topic!=="safety"?SKILLS[req.topic]:"";
-   const requires=topic?[otherSkill,productRequirement].filter(Boolean).join(" · "):
-    [req?.topic&&SKILLS[req.topic],foodSafetyRequired(key)?"Food safety":""].filter(Boolean).join(" · ");
-   return [{key,role,workplace,requires}];
-  });
-  if(topic&&id==="supervision")result.push({key:"manager",role:"Internal departmental manager",workplace:"Estate businesses",requires:""});
-  return result;
- }
- function qualifiedRoles(farm,key,learning="",rows=roster(farm)){
-  return rows.filter(row=>stationOpen(farm,row)&&qualifies(farm,key,row.key,learning));
- }
  function personalAt(farm,key,now){
   return Object.entries(farm.operations.workforce.personal).some(([position,cover])=>station(position)===station(key)&&
    (typeof cover==="object"?cover.from<=now&&cover.until>now:cover>now));

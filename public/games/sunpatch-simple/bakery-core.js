@@ -681,7 +681,7 @@ function operator(farm,facility,product=farm.bakery.factories[facility]?.jobs[0]
 function operatorWork(farm,id,activeDepartment){
  const worker=workingEmployee(farm,id),state=farm.bakery;
  const shift=staffStatus(farm,id);
- if(shift!=="working")return {reason:({training:"In training",unqualified:"Food safety training required",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
+ if(shift!=="working")return {reason:({training:"In training",unqualified:"Required training missing",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
  const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
  const products=assigned.slice(offset).concat(assigned.slice(0,offset));
  const requests=Object.values(farm.production.delegated).filter(job=>job&&Object.hasOwn(PROCESSING,job.product)&&operator(farm,PROCESSING[job.product].facility,job.product,true)===id);

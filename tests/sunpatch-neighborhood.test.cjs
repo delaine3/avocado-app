@@ -793,7 +793,7 @@ test("bedroom expansion uses comparable plans and keeps property IDs, occupants,
 test("bulk housing never auto-assigns more bedrooms than the household needs",()=>{
  const farm=estate();farm.neighborhood.open=true;
  for(const id of ["cottage","orchard"])assert.ok(lane.buildHome(farm,id).ok);
- const key="field:0";assert.ok(ops.hireFieldWorker(farm,0).ok);
+ const key="field:0";assert.ok(rules.hireFieldWorker(farm,0).ok);
  const who=ops.person(farm,key);const h=lane.enroll(farm,key,who,0,100,"commute",true);
  Object.assign(h,{beds:1,minQuality:1,commute:true,budget:1000});
  farm.neighborhood.homes.cottage=0;

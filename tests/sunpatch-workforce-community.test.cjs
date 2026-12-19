@@ -122,7 +122,7 @@ test("managers surface rest gaps and player-approved relief runs production with
  assert.ok(row(farm,"reserve:0").hire().ok);
  const reserve=id(farm,"reserve:0");
  solo(farm,"reserve:0","bunk");
- ops.person(farm,"reserve:0").certifications=["retail","safety"];
+ ops.person(farm,"reserve:0").certifications=["retail","safety","allergens"];
  assert.ok(ops.startDevelopment(farm,"reserve:0","topic","customers").ok);
  rules.advanceDay(farm,60000,true);ops.finishTraining(farm);
  assert.ok(ops.qualifies(farm,"reserve:0","market"));
