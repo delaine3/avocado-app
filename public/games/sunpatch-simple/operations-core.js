@@ -2585,9 +2585,9 @@ function create(rules){
   }
   return true;
  }
- function requests(farm){
+ function requests(farm,employeeKey){
   const day=rules.dayNumber(farm.dayClock),bakery=root.SunpatchBakery;
-  return roster(farm).filter(row=>row.worker.hired).flatMap(row=>{
+  return roster(farm).filter(row=>row.worker.hired&&(!employeeKey||row.key===employeeKey)).flatMap(row=>{
    const key=row.key,id=key.slice(7),stats=farm.operations.staff[key]||{},record=person(farm,key);
    const choices=[],push=(kind,label,description,value="")=>{
     const code=key+"|"+kind;
@@ -2643,12 +2643,14 @@ function create(rules){
  }
  function laterCoverage(farm,key){
   const tomorrow=rules.dayEnd(farm.dayClock);
-  for(let offset=0;offset<7;offset++){
-   const from=tomorrow+offset*rules.WORKER_DAY_MS,until=from+2*rules.WORKER_DAY_MS;
-   const candidate=coverSuggestions(farm,key,from,until)[0];
-   if(candidate)return {from,candidate};
-  }
-  return null;
+  return withRoster(farm,()=>{
+   for(let offset=0;offset<7;offset++){
+    const from=tomorrow+offset*rules.WORKER_DAY_MS,until=from+2*rules.WORKER_DAY_MS;
+    const candidate=coverSuggestions(farm,key,from,until)[0];
+    if(candidate)return {from,candidate};
+   }
+   return null;
+  });
  }
  function approvalReady(farm,request){
   if(request.kind==="transfer")return !request.value.blockers.length;
@@ -2671,7 +2673,7 @@ function create(rules){
    !(entry.kind==="retirement"&&reservedDuty(farm,entry.row.key,end));
  }
  function decideRequest(farm,code,decision,replacement){
-  const request=requests(farm).find(item=>item.code===code);
+  const request=requests(farm,code.split("|")[0]).find(item=>item.code===code);
   if(!request||!["approve","decline","defer"].includes(decision))return failure("This request was already handled, deferred, or no longer applies.");
   const key=request.key,record=farm.operations.workforce.people[key]??=employeeRecord();
   let feedback="";

@@ -54,11 +54,15 @@ const collections={
   make("iceCreamBombe","Ice cream bombe","#dc9ab6","bombe",8,2,85,178,{sugar:2,chocolate:1}),
   make("iceCreamCake","Ice cream celebration cake","#e9b7c6","cake",10,2,100,220,{sugar:3,flour:2,eggs:2})]}
 };
+const tiles=new Map();
+for(const [collection,group] of Object.entries(collections))
+ group.products.forEach((product,index)=>tiles.set(product.id,{collection,index,sheet:"/games/sunpatch-simple/sprites/creamery/"+collection+".webp"}));
+const tile=id=>tiles.get(id);
 const products=Object.fromEntries(Object.values(collections).flatMap(c=>c.products).map(p=>[p.id,p]));
 const ids=Object.keys(products);
 const starter=new Set(["butter","cream",...Object.values(collections).map(c=>c.products[0].id)]);
 const formula=p=>({facility:"creamery",quantity:p.quantity,price:p.price,durationMs:14000+p.milk*900,crops:{...p.crops},ingredients:{...p.ingredients}});
 const unlocked=(farm,id)=>!products[id]||starter.has(id)||farm.bakery.creameryDiscoveries?.includes(id);
-const api={collections,products,ids,formula,unlocked};
+const api={collections,products,ids,tile,formula,unlocked};
 if(typeof module==="object"&&module.exports)module.exports=api;root.SunpatchCreameryCatalog=api;
 })(typeof window!=="undefined"?window:globalThis);
