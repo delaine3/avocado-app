@@ -279,10 +279,10 @@ test("farm roles enforce complete prerequisite checklists and grandfather existi
 
  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
  const key="bakery:creamOperator",employee=ops.person(farm,key);
- assert.equal(employee.roleCredential,key);
+ assert.deepEqual(employee.certifications.sort(),["equipment","safety"]);
  assert.deepEqual(ops.roleMissing(farm,key),[]);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
- delete employee.roleCredential;
+ employee.certifications=[];
  assert.deepEqual(ops.roleMissing(farm,key),["equipment","safety"]);
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"unqualified");
  for(const topic of ["equipment","safety"]){
@@ -304,10 +304,10 @@ test("farm roles enforce complete prerequisite checklists and grandfather existi
  const legacy=JSON.parse(JSON.stringify(farm));
  delete legacy.operations.workforce.foodSafetyRevision;
  delete legacy.operations.workforce.qualificationRevision;
- delete legacy.operations.workforce.people[key].roleCredential;
+ delete legacy.operations.workforce.people[key].certifications;
  legacy.operations.workforce.people[key].levels={};
  farm=rules.normalize(legacy);
- assert.equal(ops.person(farm,key).roleCredential,key);
+ assert.deepEqual(ops.person(farm,key).certifications.sort(),["equipment","safety"]);
  assert.deepEqual(ops.person(farm,key).levels,{});
  assert.equal(bakery.staffStatus(farm,"creamOperator"),"working");
 });
