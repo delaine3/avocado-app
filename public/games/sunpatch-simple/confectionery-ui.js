@@ -34,6 +34,7 @@ function mount({host,getFarm,onChange}){
    </div>
    <div class="confection-receipts">
     <p class="confection-feedback" role="status"></p>
+    <label><input type="checkbox" data-split-output> Split output 50/50 between Pantry and Market</label>
     <p class="confection-totals" aria-label="Session production totals"></p>
    </div>
   </div>`;
@@ -41,6 +42,7 @@ function mount({host,getFarm,onChange}){
  const canvas=find("canvas"),ctx=canvas.getContext("2d"),notice=find("[role=status]"),collection=find("[data-collection]");
  const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients");
  const next=find(".confection-next"),prepare=find("[data-prepare]"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
+ const splitOutput=find("[data-split-output]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
  let drawnHits=[];
@@ -52,6 +54,10 @@ function mount({host,getFarm,onChange}){
   totals.textContent=`Session ${session.count} · Pantry ${session.pantry} · Market ${session.market}`;
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
+ splitOutput.addEventListener("change",()=>{
+  game.state(getFarm()).splitOutput=splitOutput.checked;
+  save();
+ });
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
  function syncArtwork(){
   if(!assets)return;
@@ -234,7 +240,7 @@ function mount({host,getFarm,onChange}){
    for(const event of game.step(farm,1/60)){
     chain=now-latestMerge<700?chain+1:1;latestMerge=now;
     sparks.push({...event,chain,life:1});
-    const {pantry,market,grade}=event.deposit,where=pantry?"Pantry":"Market";
+    const {pantry,market,grade}=event.deposit,where=pantry&&market?`Pantry ${pantry} · Market ${market}`:pantry?"Pantry":"Market";
     session.count+=pantry+market;session.pantry+=pantry;session.market+=market;
     showTotals();
     say(`+${pantry+market} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
@@ -309,6 +315,7 @@ function mount({host,getFarm,onChange}){
   show(){
    if(visible)return;
    visible=true;last=0;acc=0;lastUI="";redraw=true;sparks=[];
+   splitOutput.checked=game.state(getFarm()).splitOutput===true;
    session={count:0,pantry:0,market:0};showTotals();
    if(assets)refresh();else preload();
    frame=requestAnimationFrame(tick);

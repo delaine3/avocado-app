@@ -58,6 +58,7 @@ function order(board,id){
 }
 function normalize(raw){
  const state=initial();
+ state.splitOutput=raw?.splitOutput===true;
  state.selected=Number.isInteger(raw?.selected)?clamp(raw.selected,0,COLLECTIONS.length-1):0;
  for(const [i,board] of state.boards.entries()){
   const saved=raw?.boards?.[i],ids=COLLECTIONS[i].ids;
@@ -205,7 +206,7 @@ function create(rules){
  function receive(farm,id,stage,handcrafted){
   const room=prod.outputRooms(farm,id,"pantry",true);
   if(room.storage+room.market<1)return false;
-  const grade=stage>=ORDER_STAGE?"premium":"standard",route=prod.retailRoute(id,"split");
+  const grade=stage>=ORDER_STAGE?"premium":"standard",route=state(farm).splitOutput?"split":prod.retailRoute(id,"split");
   if(handcrafted){
    const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route,bonusRoom:room.storage+room.market-1});
    return {pantry:artisan.storage,market:artisan.market,grade:artisan.grade,artisan};
