@@ -294,7 +294,7 @@
    }
    this.bakeryLabel.setVisible(Boolean(level||siteVisible)).setPosition(bakery.x,bakery.y-(level?154:50));
    this.bakeryLabel.setText(level>=3?"Sunpatch Bakehouse":level?"Bakery":"＋ Bakery");
-   setBuilding(this.bakery,level&&(level===1?"bakery":"bakery-grand"),[0,247,289,334,351,364][level]);
+   setBuilding(this.bakery,level&&(level===1?"bakery":"bakery-grand"),[0,247,289,334,351,364][Math.min(level,5)]);
    this.yard.setVisible(districtVisible);
    setBuilding(this.dairy,districtVisible&&(dairyLevel?"dairy":null),126+dairyLevel*8);
    setBuilding(this.coop,districtVisible&&(coopLevel?"coop":null),96+coopLevel*9);
