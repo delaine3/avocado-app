@@ -22,7 +22,7 @@ function gradeLine(farm,location,id){
 function mountInventory(host,getFarm,onChange){
  const labels={pantry:"Bakery pantry",market:"Market",reserve:"Reserve storage"};
  host.innerHTML=`<h3 data-inventory-title>Inventory</h3><dl class="inventory-balances"></dl>
-  <details class="artisan-row" data-protected-stock hidden><summary>Handcrafted stock</summary><div></div><small role="status"></small></details>
+  <details data-protected-stock hidden><summary>Handcrafted stock</summary><div></div><small role="status"></small></details>
   <section class="inventory-routing"><h3>Automatic distribution</h3>
    <div class="inventory-split"><span>50% · Bakery pantry</span><span>50% · Market</span></div>
    <small>Overflow goes where there is room. Odd units alternate when both destinations can accept them.</small>
@@ -92,14 +92,13 @@ function mountInventory(host,getFarm,onChange){
   const key=JSON.stringify(protectedLocations.map(place=>rules.artisan.lots(farm,place,id)))+window.SunpatchMarket.openForTrade(farm);
   protectedStock.hidden=!protectedLocations.some(place=>rules.artisan.total(farm,place,id));
   if(!protectedStock.hidden&&key!==protectedKey){
+   protectedRows.innerHTML=window.SunpatchArtisanUI.stock(farm,protectedLocations,id);
    protectedKey=key;
-   const next=document.createElement("div");
-   next.innerHTML=window.SunpatchArtisanUI.stock(farm,protectedLocations,id);
-   window.SunpatchPolish.syncControls(protectedRows,next);
   }
   const balances=Object.entries(locations).map(([location,label])=>{
    const item=production.inventory(farm,id,location);
-   return `<div><dt>${label}</dt><dd>${item.count} / ${item.capacity}</dd></div>`;
+   const handcrafted=rules.artisan.total(farm,location,id);
+   return `<div><dt>${label}</dt><dd>${item.count} / ${item.capacity}${handcrafted?` · ${handcrafted} handcrafted`:""}</dd></div>`;
   }).join("");
   const list=host.querySelector("dl");
   if(list.dataset.rows!==balances){list.dataset.rows=balances;list.innerHTML=balances;}
