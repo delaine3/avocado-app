@@ -2316,8 +2316,14 @@ class LittleFarm extends Phaser.Scene{
   const produce=Object.entries(inventory).filter(([,count])=>count>0)
    .sort((a,b)=>b[1]-a[1]).map(([crop])=>crop);
   if(!produce.length)produce.push("carrot");
-  const fill=quantity/capacity;
-  const count=Math.min(quantity,Math.max(Math.ceil(fill*3),Math.min(3,produce.length)));
+  // Cargo can exceed the currently equipped carrier's capacity after a save is restored.
+  // Clamp only the illustration, never the farm's actual inventory.
+  if(!Number.isFinite(quantity)||quantity<=0){
+   sprites.forEach(item=>item.setVisible(false));
+   return;
+  }
+  const fill=Number.isFinite(capacity)&&capacity>0?Math.min(1,quantity/capacity):1;
+  const count=Math.min(3,Math.ceil(quantity),Math.max(Math.ceil(fill*3),produce.length));
   const slots=count===3?[[0,-.12],[-.29,0],[.29,.025]]:count===2?[[-.19,0],[.19,.025]]:[[0,0]];
   const size=spot.height*(.67+Math.min(fill,1)*.33);
   sprites.forEach((item,i)=>{
