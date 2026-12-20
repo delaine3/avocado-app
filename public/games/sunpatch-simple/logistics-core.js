@@ -58,7 +58,7 @@ function create(rules){
  function quote(farm){
   const next=TIERS[farm.logistics.tier+1];
   if(!next)return null;
-  return {next,current:tier(farm),...rules.affordability(farm,next.price,[farm.unlocked<30?"Open 30 beds first":"",farm.farmhouse<4?"Build Orchard manor first":""].filter(Boolean))};
+  return {next,current:tier(farm),...rules.affordability(farm,next.price,(farm.logistics.tier===0?[farm.unlocked<=rules.FIELDS.find(field=>field.shortName==="Willowbank").start?"Open Willowbank Field first":""]:[farm.unlocked<30?"Open 30 beds first":"",farm.farmhouse<4?"Build Orchard manor first":""]).filter(Boolean))};
  }
  function upgrade(farm){
   const offer=quote(farm);

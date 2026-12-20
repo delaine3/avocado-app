@@ -57,3 +57,17 @@ test("expanded pantry, market, reserve and warehouse stock survives a round trip
  s=reload(s);assert.deepEqual([bakery.pantryCapacity(s),market.stockCapacity(s),prod.reserveCapacity(s),log.tier(s).capacity],caps);
  assert.equal(s.bakery.pantry.flour,caps[0]-1);assert.equal(s.market.stock.carrot,caps[1]-1);assert.equal(s.production.reserve.wheat,caps[2]-1);
 });
+
+
+test("Dispatch Office unlocks on opening Willowbank without Orchard manor",()=>{
+ const s=rules.initial();
+ s.coins=100000;s.farmhouse=1;
+ const start=rules.FIELDS.find(field=>field.shortName==="Willowbank").start;
+ s.unlocked=start;
+ assert.equal(log.quote(s).ok,false);
+ s.unlocked=start+1;
+ assert.equal(log.quote(s).ok,true);
+ assert.equal(log.upgrade(s).ok,true);
+ assert.equal(s.logistics.tier,1);
+ assert.equal(log.quote(s).ok,false);
+});
