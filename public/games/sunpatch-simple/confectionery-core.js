@@ -20,7 +20,7 @@ const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;
 const SPEED=920,DRAG=1.5,REBOUND=.73,STEP=1/120,ORDER_COUNT=5,ORDER_STAGE=3;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),valid=(x,a,b,d)=>Number.isFinite(x)?clamp(x,a,b):d;
 const blank=()=>({pieces:[],next:0,goals:{},orders:{},prepared:{},earned:0,shots:0,serial:1});
-const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,boards:COLLECTIONS.map(blank)});
+const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,splitOutput:false,boards:COLLECTIONS.map(blank)});
 const unlocked=(farm,id)=>id==="chocolate"||UNLOCK_ORDER.indexOf(id)>=0&&UNLOCK_ORDER.indexOf(id)<(farm.confectionery?.unlockedCount||1);
 function shotVector(aimX,aimY,startX){
  const x=clamp(startX,RADII[0],W-RADII[0]);
