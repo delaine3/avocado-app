@@ -27,6 +27,37 @@ test("physical drops collide and merge; same board resumes after reload",()=>{
  assert.equal(restored.score,s.score);assert.equal(restored.bodies[0].tier,1);assert.equal(restored.next,s.next);
  assert.equal(E.choices(restored)[1].id,"bocconcini");
 });
+test("touching tier-nine pieces disappear and credit one merge to the farm",()=>{
+ const f=estate();
+ assert.ok(bakery.creameryStartRound(f,"frozen","endless",42).ok);
+ const round=f.bakery.creameryRound,maxTier=E.R.length-1;
+ const piece=(id,tier,x,y)=>({id,tier,x,y,vx:0,vy:0,a:0,spin:0});
+ Object.assign(round,{drops:3,serial:4,best:maxTier,discovered:[maxTier],bodies:[
+  piece(1,maxTier,100,E.H-E.R[maxTier]),
+  piece(2,maxTier,260,E.H-E.R[maxTier]),
+  piece(3,0,180,220)
+ ]});
+ f.bakery.creameryDiscoveries.push("iceCreamCake");
+
+ const events=bakery.stepCreamery(f,1/120);
+ assert.deepEqual(round.bodies.map(p=>p.id),[3]);
+ assert.equal(round.status,"playing");
+ assert.equal(round.merges,1);
+ assert.equal(round.score,810);
+ assert.equal(E.choices(round).at(-1).id,"iceCreamCake");
+ assert.equal(round.best,maxTier);
+ assert.deepEqual(events.map(({product,units,bonus})=>({product,units,bonus})),[
+  {product:"iceCreamCake",units:2,bonus:0}
+ ]);
+ assert.equal(round.produced,2);
+ assert.equal(rules.artisan.total(f,"pantry","vanillaIceCream"),1);
+ assert.equal(rules.artisan.total(f,"pantry","iceCreamCake"),1);
+
+ const saved=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.deepEqual(saved.bakery.creameryRound.bodies.map(p=>p.id),[3]);
+ assert.deepEqual(bakery.stepCreamery(saved,.1),[]);
+ assert.equal(saved.bakery.creameryRound.produced,2);
+});
 test("one paid batch unlocks recipes and cannot be collected twice",()=>{
  let f=estate();assert.equal(C.unlocked(f,"bocconcini"),false);
  assert.ok(bakery.creameryStartRound(f,"cheese","endless",42).ok);mergeFirst(f.bakery.creameryRound);

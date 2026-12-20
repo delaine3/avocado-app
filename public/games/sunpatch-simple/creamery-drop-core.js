@@ -16,11 +16,20 @@ function drop(s,x){
  s.drops++;s.next=Math.floor(random(s)*3);s.cooldown=.62;return true;
 }
 function merge(s,a,b){
- const tier=a.tier+1;
- const n={id:s.serial++,tier,x:(a.x+b.x)/2,y:(a.y+b.y)/2,vx:(a.vx+b.vx)*.35,vy:Math.min(-36,(a.vy+b.vy)*.3),a:(a.a+b.a)/2,spin:(a.spin+b.spin)*.3};
- s.bodies=s.bodies.filter(p=>p.id!==a.id&&p.id!==b.id);s.bodies.push(n);
- s.merges++;s.best=Math.max(s.best,tier);if(!s.discovered.includes(tier))s.discovered.push(tier);
- const points=(tier+1)*(tier+1)*10;s.score+=points;s.events.push({x:n.x,y:n.y,tier,points});return n;
+ const tier=Math.min(a.tier+1,R.length-1);
+ const x=(a.x+b.x)/2,y=(a.y+b.y)/2;
+ s.bodies=s.bodies.filter(p=>p.id!==a.id&&p.id!==b.id);
+ // At the highest tier, the merge clears both pieces and earns that tier's reward.
+ if(tier>a.tier){
+  s.bodies.push({id:s.serial++,tier,x,y,vx:(a.vx+b.vx)*.35,
+   vy:Math.min(-36,(a.vy+b.vy)*.3),a:(a.a+b.a)/2,spin:(a.spin+b.spin)*.3});
+ }
+ s.merges++;
+ s.best=Math.max(s.best,tier);
+ if(!s.discovered.includes(tier))s.discovered.push(tier);
+ const points=(tier+1)*(tier+1)*10;
+ s.score+=points;
+ s.events.push({x,y,tier,points});
 }
 function step(s,seconds){
  if(!s||s.status!=="playing"||!Number.isFinite(seconds)||seconds<=0)return;
@@ -38,7 +47,7 @@ function step(s,seconds){
    outer:for(let i=0;i<s.bodies.length;i++)for(let j=i+1;j<s.bodies.length;j++){
     const a=s.bodies[i],b=s.bodies[j],dx=b.x-a.x,dy=b.y-a.y,min=R[a.tier]+R[b.tier],d=Math.hypot(dx,dy);
     if(d>=min)continue;
-    if(a.tier===b.tier&&a.tier<R.length-1){merge(s,a,b);fused=true;break outer;}
+    if(a.tier===b.tier){merge(s,a,b);fused=true;break outer;}
     const nx=d>1e-5?dx/d:1,ny=d>1e-5?dy/d:0;
     const ia=1/(R[a.tier]**2),ib=1/(R[b.tier]**2),sum=ia+ib,over=min-d;
     a.x-=nx*over*ia/sum;a.y-=ny*over*ia/sum;b.x+=nx*over*ib/sum;b.y+=ny*over*ib/sum;
