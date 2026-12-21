@@ -123,14 +123,14 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="confectionery-table" hidden></section><section class="sugarworks-table" hidden></section><section class="milk-market-summary" data-grain-queue hidden></section><section class="grain-diamond-table" hidden></section><section class="production-worktop"></section><div data-confection-stock hidden><label>Product <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <section class="confectionery-table" hidden></section><section class="sugarworks-table" hidden></section><section class="milk-market-summary" data-grain-queue hidden></section><section class="grain-diamond-table" hidden></section><section class="production-worktop"></section><label data-confection-routing hidden><input type="checkbox" data-split-output> Split output 50/50 between Bakery pantry and Market</label><div data-confection-stock hidden><label>Product <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  const milkHost=document.createElement("section"),creameryHost=document.createElement("section");dialog.append(milkHost,creameryHost);document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
  let mode="",previous="",destination="split",product="",manual=false,view="work",handmade=false;
  const milkRun=window.SunpatchMilkRunUI.mount({host:milkHost,dialog,getQuote:score=>bakery.milkRunQuote(getFarm(),destination,score),onFinish(score){const result=bakery.finishMilkRun(getFarm(),destination,score);if(result.ok){notice.textContent=result.message;onChange(result);}return result;},onExit(){render();}});
  const creamery=window.SunpatchCreameryDropUI.mount({host:creameryHost,dialog,getFarm,onChange,onProgress,destination:()=>destination,onExit(result){if(result?.message)notice.textContent=result.message;previous="";render();}});
- let grainPick=null,grainSingle=false,grainNotice="",grainPrevious="",grainArt=null,grainPuzzle=null,grainView=null,grainStat=null;
+ let grainPick=null,grainNotice="",grainPrevious="",grainArt=null,grainPuzzle=null,grainView=null,grainStat=null;
  const grainThumbs=new Map();
  const grainHost=dialog.querySelector(".grain-diamond-table"),grainQueue=dialog.querySelector("[data-grain-queue]");
  const stockChoice=dialog.querySelector("[data-confection-product]");
@@ -273,7 +273,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
      </div>
     </div>
     <div class="grain-tools">${action("grain-park","Load conveyor",true)}
-     ${action("grain-single","All matching jewels ✓")}${action("grain-clear","Clear selection",true)}</div>
+     ${action("grain-clear","Clear selection",true)}</div>
     <small id="grainHelp">Select a misplaced jewel, then a matching empty socket or Load conveyor. Conveyor jewels return automatically when matching sockets open. Use arrow keys and Enter on the board.</small>
     <p class="grain-notice" role="status"></p>`;
    grainView=window.SunpatchGrainBoard.mount({host:grainHost,
@@ -336,10 +336,9 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
     remaining[i]?'<span style="--swatch:'+color+'"><i></i>'+remaining[i]+'</span>':"").join("")+"<strong>"+(total-matched)+" left</strong>";
    grainHost.querySelector(".grain-shelf-head strong").textContent=puzzle.shelf.length+" / "+capacity;
   }
-  const sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index,grainSingle);
+  const sel=grainPick&&bakery.grainSelection(puzzle,grainPick.source,grainPick.index);
   grainHost.querySelector("[data-production=grain-park]").disabled=sel?.source!=="board"||puzzle.shelf.length>=grainStat.capacity;
   grainHost.querySelector("[data-production=grain-clear]").disabled=!sel;
-  grainHost.querySelector("[data-production=grain-single]").textContent=grainSingle?"Single jewel ✓":"All matching jewels ✓";
   grainHost.querySelector(".grain-notice").textContent=grainNotice;
   grainView.update(puzzle,bakery.grainTarget(puzzle),bakery.grainPalette(puzzle),sel,move,puzzle.size===48?bakery.FAIRY_GALLERY[puzzle.art].image:null);
   showGrainCompletion();
@@ -373,17 +372,16 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    result=bakery.finishGrainPuzzle(farm);
    if(result.ok)grainArt=null;
   }else if(grainPuzzle&&grainView){
-   if(verb==="grain-single")grainSingle=!grainSingle;
-   else if(verb==="grain-clear")grainPick=null;
+   if(verb==="grain-clear")grainPick=null;
    else {
     const source=verb.startsWith("grain-board:")?"board":"shelf",index=verb==="grain-park"?-1:Number(verb.split(":")[1]);
     const occupied=source==="board"?grainPuzzle.board[index]>=0:grainPuzzle.shelf[index]!==undefined;
     if(occupied&&verb!=="grain-park"){
      if(grainPick?.source===source&&grainPick.index===index)grainPick=null;
-     else if(bakery.grainSelection(grainPuzzle,source,index,grainSingle))grainPick={source,index};
+     else if(bakery.grainSelection(grainPuzzle,source,index))grainPick={source,index};
      else return;
     }else if(grainPick){
-     result=bakery.moveGrainJewels(farm,grainPick.source,grainPick.index,source,index,grainSingle);
+     result=bakery.moveGrainJewels(farm,grainPick.source,grainPick.index,source,index);
      if(result.ok)grainPick=null;
     }
    }
@@ -402,6 +400,9 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   if(mode==="mill"&&view==="batch")view="work";
   if(mode==="sugarworks"&&view!=="stock")view="work";
   const dairyWorkshop=mode==="creamery",confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
+  const routing=dialog.querySelector("[data-confection-routing]");
+  routing.hidden=!(confection&&view==="stock");
+  if(!routing.hidden)routing.firstElementChild.checked=rules.confectionery.state(farm).splitOutput===true;
   renderGrainQueue(farm,grain&&view==="stock");
   grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);else if(grainView)hideGrain();
   dialog.querySelector("[data-production=batch-view]").hidden=!confection;
@@ -449,6 +450,11 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
+  if(event.target.matches("[data-split-output]")&&mode==="chocolateFactory"&&view==="stock"){
+   rules.confectionery.state(getFarm()).splitOutput=event.target.checked;
+   onChange({ok:true,action:"confectionery-routing"});
+   return;
+  }
   if(event.target===stockChoice){product=stockChoice.value;render();return;}
   if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
@@ -517,7 +523,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   const farm=getFarm(),valid=livestock.includes(id)?bakery.livestockInfo(farm,id).tier:farm.bakery.factories[id].tier;
   if(!valid)return false;
   view=id==="mill"?(pane==="stock"?"stock":"work"):id==="sugarworks"?(pane==="stock"?"stock":"work"):id==="chocolateFactory"&&directed&&pane==="work"?"batch":pane;dialog.querySelector(".inventory-scroll").scrollTop=0;
-  mode=id;grainPrevious="";grainNotice="";grainPick=null;grainSingle=false;grainArt=null;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
+  mode=id;grainPrevious="";grainNotice="";grainPick=null;grainArt=null;handmade=false;manual=livestock.includes(id)||Boolean(directed);previous="";notice.textContent="";
   const staged=farm.production.staged[id];
   product=id==="creamery"&&directed&&bakery.FACILITIES.creamery.products.includes(requested)?requested:id==="mill"?(bakery.FACILITIES.mill.products.includes(requested)?requested:workshops.mill):bakery.FACILITIES[id]?.products.includes(staged)?staged:requested||workshops[id];
   dialog.classList.toggle("workshop-room",!livestock.includes(id));

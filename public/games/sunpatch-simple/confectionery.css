@@ -141,3 +141,19 @@
 @supports (width: 1cqw) {
  .confection-play {align-self:end;width:min(96cqw,145.12cqh);height:min(100cqh,66.15cqw);}
 }
+
+.confection-picker summary {
+ cursor:pointer;min-height:44px;padding:10px;border-radius:12px;
+ background:#ffebc3;color:#512b1b;font-weight:750;
+}
+.confection-picker[open] {
+ background:#ffebc3;border-radius:12px;padding:4px;max-inline-size:100%;
+}
+.confection-picker .confection-recipes {flex-wrap:wrap;}
+@media (orientation:landscape) and (min-width:631px) {
+ .confection-workbench {
+  grid-template:"play tray" minmax(0,1fr) "launcher launcher" auto "receipts receipts" auto /
+   minmax(0,1fr) clamp(105px,20vw,255px);
+ }
+ .confection-tray {align-self:center;}
+}

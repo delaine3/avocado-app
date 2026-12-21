@@ -119,3 +119,8 @@
  .grain-tools button{min-height:42px}
  .grain-notice{grid-column:2;grid-row:7;white-space:normal;text-align:center}
 }
+
+@media (prefers-reduced-motion:no-preference) {
+ .grain-active[open] .grain-rail {animation:grain-belt-roll .8s linear infinite;}
+}
+@keyframes grain-belt-roll {to {background-position:28.284px 0;}}

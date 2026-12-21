@@ -1,7 +1,7 @@
 (function(root){
 "use strict";
 const spec=root.SunpatchConfectionery,rules=root.SunpatchSimple,game=rules.confectionery;
-const {W,H,LAUNCH,RADII,FAMILIES,IDS,COLLECTIONS,BATCH_SIZE}=spec;
+const {W,H,LAUNCH,RADII,FAMILIES,IDS,COLLECTIONS}=spec;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=root.SunpatchConfectioneryArt;
 const make=(tag,className="",text="")=>Object.assign(document.createElement(tag),{className,textContent:text});
@@ -21,31 +21,29 @@ function mount({host,getFarm,onChange}){
     <canvas aria-label="Sliding merge table. Tap to aim, or activate Pack and tap sweets to clear them. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
     <button type="button" data-retry hidden>Retry artwork</button>
    </div></div>
-   <div class="confection-tray">
+   <div class="confection-tray"><details class="confection-picker"><summary>Recipes</summary>
     <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
     <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small>
+   </details>
+    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
    </div>
    <div class="confection-launcher">
     <div class="confection-next" aria-live="polite"></div>
     <div class="confection-ingredients" aria-label="Batch ingredients"></div>
-    <button type="button" data-prepare hidden></button>
     <button type="button" data-slide hidden>Slide</button>
-    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
    </div>
    <div class="confection-receipts">
     <p class="confection-feedback" role="status"></p>
-    <label><input type="checkbox" data-split-output> Split output 50/50 between Pantry and Market</label>
     <p class="confection-totals" aria-label="Session production totals"></p>
    </div>
   </div>`;
  const find=selector=>host.querySelector(selector);
  const canvas=find("canvas"),ctx=canvas.getContext("2d"),notice=find("[role=status]"),collection=find("[data-collection]");
  const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients");
- const next=find(".confection-next"),prepare=find("[data-prepare]"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
- const splitOutput=find("[data-split-output]");
+ const next=find(".confection-next"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
- let drawnHits=[];
+ let drawnHits=[],launcherReady=false;
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
  let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
@@ -54,10 +52,6 @@ function mount({host,getFarm,onChange}){
   totals.textContent=`Session ${session.count} · Pantry ${session.pantry} · Market ${session.market}`;
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
- splitOutput.addEventListener("change",()=>{
-  game.state(getFarm()).splitOutput=splitOutput.checked;
-  save();
- });
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
  function syncArtwork(){
   if(!assets)return;
@@ -117,6 +111,7 @@ function mount({host,getFarm,onChange}){
   const useHandcrafted=Boolean(!count&&ordinaryBlock&&!game.batchBlock(farm,id,true));
   const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key,useHandcrafted)]);
   const blocker=count?game.ready(farm,id):useHandcrafted?"":ordinaryBlock;
+  launcherReady=!blocker;
   const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack,useHandcrafted,progress.count,progress.merges]);
   if(key===lastUI)return;
   lastUI=key;redraw=true;
@@ -133,7 +128,7 @@ function mount({host,getFarm,onChange}){
    return btn;
   }));
   if(focused)recipes.querySelector(`[data-recipe="${focused}"]`)?.focus({preventScroll:true});
-  next.replaceChildren(icon(assets,id),make("span","",count?`Next · ${count} ready`:"Next batch"),make("strong","",assets.sprites[id][0].label));
+  next.replaceChildren(icon(assets,id),make("span","","Next"),make("strong","",assets.sprites[id][0].label));
   ingredients.replaceChildren(...parts.map(([key,need,have])=>{
    const name=rules.production.product(key)?.name||key;
    const el=make("span","confection-ingredient");
@@ -145,12 +140,7 @@ function mount({host,getFarm,onChange}){
    return el;
   }));
   ingredients.hidden=!!count;
-  prepare.hidden=!!count;
-  prepare.dataset.handcrafted=String(useHandcrafted);
-  prepare.textContent="Prepare "+BATCH_SIZE+" pieces"+(useHandcrafted?" with handcrafted stock":"");
-  prepare.disabled=!count&&!!blocker;
-  prepare.title=blocker;
-  slide.hidden=!count;
+  slide.hidden=false;
   slide.disabled=!!blocker||pack;
   slide.title=blocker;
   packButton.hidden=false;
@@ -160,7 +150,7 @@ function mount({host,getFarm,onChange}){
   canvas.classList.toggle("confection-packing",pack);
   if(pack)say("Tap sweets to clear space. Merged goods are already stored.");
   else if(blocker)say(blocker);
-  else if(!sparks.length)say(count?"Tap to aim · Start from the gold line to move the launcher.":"Prepare a tray to start.");
+  else if(!sparks.length)say("Tap to aim · Start from the gold line to move the launcher.");
  }
  function draw(){
   if(!assets||!width||!height)return;
@@ -184,8 +174,8 @@ function mount({host,getFarm,onChange}){
   }
   ctx.setLineDash([7,5]);ctx.lineWidth=2;ctx.strokeStyle="#fff2ca";
   line([{x:RADII[0],y:LAUNCH},{x:W-RADII[0],y:LAUNCH}]);
-  if(!pack&&game.remaining(farm,id)){
-   const target=aim||{x:startX,y:30},hint=game.guide(farm,target.x,target.y,startX);
+  if(!pack&&launcherReady){
+   const target=aim||{x:startX,y:30},hint=game.guide(farm,target.x,target.y,startX,true);
    ctx.strokeStyle="#755134c7";ctx.lineWidth=2;ctx.setLineDash([3,6]);ctx.lineCap="round";
    line(hint.points);
    ctx.setLineDash([]);
@@ -206,7 +196,7 @@ function mount({host,getFarm,onChange}){
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,Math.max(1,size),0,Math.PI*2);ctx.fill();ctx.restore();
    drawnHits.push({id:p.id,rect:sprite(p.family,p.level,p.x,p.y,r,pop)});
   }
-  if(game.remaining(farm,id)&&!pack)sprite(id,0,startX,LAUNCH,RADII[0]);
+  if(!pack&&launcherReady)sprite(id,0,startX,LAUNCH,RADII[0]);
   for(const s of sparks){
    const p=screen(s.x,s.y),age=1-s.life;
    ctx.save();ctx.globalAlpha=Math.min(1,s.life*2);
@@ -270,7 +260,7 @@ function mount({host,getFarm,onChange}){
  function moveLauncher(x){startX=Math.max(RADII[0],Math.min(W-RADII[0],x));}
  function fire(target){
   if(!assets||pack)return;
-  const result=game.launch(getFarm(),target.x,target.y,startX);
+  const result=game.launch(getFarm(),target.x,target.y,startX,true);
   if(result.ok){chain=0;latestMerge=0;save();lastUI="";refresh();}
   else say(result.message);
   draw();
@@ -279,11 +269,6 @@ function mount({host,getFarm,onChange}){
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;
   if(recipe&&game.selectNext(getFarm(),recipe)){save();refresh();}
- });
- prepare.addEventListener("click",()=>{
-  const result=game.prepare(getFarm(),undefined,prepare.dataset.handcrafted==="true");
-  if(result.ok){save();refresh();}
-  else say(result.message);
  });
  canvas.addEventListener("pointerdown",e=>{
   if(!visible||!assets||pointer!==null)return;
@@ -322,7 +307,6 @@ function mount({host,getFarm,onChange}){
   show(){
    if(visible)return;
    visible=true;last=0;acc=0;lastUI="";redraw=true;sparks=[];
-   splitOutput.checked=game.state(getFarm()).splitOutput===true;
    session={count:0,pantry:0,market:0};showTotals();
    if(assets)refresh();else preload();
    frame=requestAnimationFrame(tick);

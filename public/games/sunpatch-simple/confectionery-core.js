@@ -191,13 +191,18 @@ function create(rules){
 
  }
  function selectNext(farm,id){const n=COLLECTIONS[state(farm).selected].ids.indexOf(id);if(n<0||!unlocked(farm,id))return false;board(farm).next=n;return true;}
- function launch(farm,aimX,aimY,startX=aimX){
-  const b=board(farm),id=family(farm),error=ready(farm,id);
+ function launch(farm,aimX,aimY,startX=aimX,autoReload=false){
+  const b=board(farm),id=family(farm),reload=autoReload&&!remaining(farm,id);
+  const error=reload?batchBlock(farm,id,true):ready(farm,id);
   if(error)return {ok:false,message:error};
   if(![aimX,aimY,startX].every(Number.isFinite))return {ok:false,message:"Choose a point on the table."};
   if(b.pieces.length>=MAX)return {ok:false,message:"Table is full. Merge or pack away a piece first."};
   const shot=shotVector(aimX,aimY,startX);
   if(b.pieces.some(p=>Math.hypot(p.x-shot.x,p.y-shot.y)<RADII[p.level]+RADII[0]+2))return {ok:false,message:"Move the launch point to an open spot."};
+  if(reload){
+   const batch=prepare(farm,id,Boolean(batchBlock(farm,id)));
+   if(!batch.ok)return batch;
+  }
   b.pieces.push({id:b.serial++,family:id,level:0,handcrafted:true,...shot});
   if(!--b.prepared[id]){delete b.prepared[id];advanceNext(farm);}
   b.shots++;
