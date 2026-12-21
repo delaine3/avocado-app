@@ -12,7 +12,13 @@ while (TIERS.at(-1).capacity<1e9) {
  const previous=TIERS.at(-1),level=TIERS.length;
  TIERS.push({...previous,name:"Dispatch warehouse expansion "+level,capacity:Math.min(1e9,Math.ceil(previous.capacity*1.5/10)*10),price:previous.price+85000});
 }
-const STAPLES={chocolate:24,flour:36,sugar:36,milk:24,eggs:24,cream:14,butter:12,cornmeal:16,wheat:24};
+const PANTRY_STAPLES=["chocolate","flour","sugar","milk","eggs","cream","butter","cornmeal","wheat"];
+const AUTO_TRACTOR_SPEEDS=[
+ {name:"Standard automatic tractor",time:100,price:0,beds:0},
+ {name:"Automatic tractor engine tune",time:85,price:8500,beds:0},
+ {name:"Automatic tractor transmission",time:70,price:17500,beds:30},
+ {name:"Automatic tractor performance engine",time:55,price:35000,beds:48}
+];
 const AUTO_TRACTOR_BODIES=[
  {name:"Standard automatic tractor bed",capacity:18,price:0,beds:0},
  {name:"Extended automatic tractor bed",capacity:36,price:6500,beds:18},
@@ -25,7 +31,7 @@ const AUTO_TRACTOR_BODIES=[
  {name:"2,048-unit automatic tractor body",capacity:2048,price:320000,beds:48}
 ];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,autoTractor:0,collections:[],collectionDays:{},warehouse:{},policy:{...STAPLES},reserves:true,reservePolicySet:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
+const initial=()=>({tier:0,autoTractor:0,autoTractorSpeed:0,collections:[],collectionDays:{},warehouse:{},reserves:true,reservePolicySet:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){
@@ -35,8 +41,8 @@ function create(rules){
  function restore(raw){
   if(!raw||typeof raw!=="object")return initial();
   const state=initial();state.tier=valid(raw.tier,TIERS.length-1);state.autoTractor=valid(raw.autoTractor,AUTO_TRACTOR_BODIES.length-1);
+  state.autoTractorSpeed=valid(raw.autoTractorSpeed,AUTO_TRACTOR_SPEEDS.length-1);
   for(const [id,count] of Object.entries(raw.warehouse||{}))if(production.product(id)&&valid(count,1e9))state.warehouse[id]=valid(count,1e9);
-  for(const [id,amount] of Object.entries(raw.policy||{}))if(Object.hasOwn(STAPLES,id))state.policy[id]=valid(amount,250);
   for(const key of Object.keys(DELEGATES))state.delegation[key]=raw.delegation?.[key]!==false;
   for(const key of ["fields","spentFertilizer","spentFreight","delivered"])state.delegation[key]=valid(raw.delegation?.[key],1e12);
   const cargoOf=raw=>Object.fromEntries(Object.entries(raw||{}).filter(([id,n])=>Object.hasOwn(rules.CROPS,id)&&Number.isSafeInteger(n)&&n>0).map(([id,n])=>[id,Math.min(n,1e9)]));
@@ -80,6 +86,28 @@ function create(rules){
   farm.logistics.autoTractor++;
   return {ok:true,message:offer.name+" fitted · automatic collection now holds "+offer.capacity+" per trip."};
  }
+ function autoTractorSpeed(farm){return AUTO_TRACTOR_SPEEDS[farm.logistics?.autoTractorSpeed||0];}
+ function autoTractorSpeedQuote(farm){
+  const next=AUTO_TRACTOR_SPEEDS[(farm.logistics.autoTractorSpeed||0)+1];
+  if(!next)return null;
+  const blockers=[!farm.logistics.tier?"Build the dispatch office first":"",farm.unlocked<next.beds?"Open "+next.beds+" beds first":""].filter(Boolean);
+  return {...next,...rules.affordability(farm,next.price,blockers)};
+ }
+ function upgradeAutoTractorSpeed(farm){
+  const offer=autoTractorSpeedQuote(farm);
+  if(!offer||!offer.ok)return {ok:false,message:offer?.blockers.join(" · ")||(offer?.shortfall?offer.shortfall+" gold short":"Automatic tractor speed is fully upgraded.")};
+  rules.recordCoins(farm,-offer.price,"expenses",{category:"otherExpense",label:offer.name});
+  farm.logistics.autoTractorSpeed=(farm.logistics.autoTractorSpeed||0)+1;
+  return {ok:true,message:offer.name+" fitted · "+(100-offer.time)+"% shorter trips than standard."};
+ }
+ // Recipes are fixed for a game build. Build the eligible pantry list once.
+ let pantryInputs;
+ function pantryProducts(){
+  const bakery=root.SunpatchBakery;
+  if(!bakery)return PANTRY_STAPLES;
+  return pantryInputs??=[...new Set([...PANTRY_STAPLES,...[...Object.values(bakery.RECIPES),...Object.values(bakery.PROCESSING)]
+   .flatMap(recipe=>Object.keys(recipe.ingredients||{}))])];
+ }
  function recordCollection(farm,{field,cargo,capacity,receiving,tier,delegated}){
   const state=farm.logistics,day=rules.dayNumber(farm.dayClock);
   if(!rules.FIELDS[field]||!total(cargo))return false;
@@ -98,8 +126,6 @@ function create(rules){
   for(const key of Object.keys(DELEGATES))if(typeof settings[key]==="boolean")state.delegation[key]=settings[key];
   for(const key of ["auto","rare","reserves"])if(typeof settings[key]==="boolean")state[key]=settings[key];
   if(typeof settings.reserves==="boolean")state.reservePolicySet=true;
-  if(Object.hasOwn(STAPLES,settings.product)&&Number.isInteger(settings.amount)&&settings.amount>=0&&settings.amount<=250)
-   state.policy[settings.product]=settings.amount;
   return {ok:true,message:"Dispatch policies saved."};
  }
  function record(farm,message,warning=false){
@@ -154,7 +180,7 @@ function create(rules){
   const target=Math.min(36,market.MARKET_TIERS[farm.market.tier].bulk);
   for(const id of Object.keys({...farm.production.reserve,...farm.logistics.warehouse})){
    if(moved>=limit)break;
-   if(Object.hasOwn(STAPLES,id)||["corn","sugarcane"].includes(id))continue;
+   if(PANTRY_STAPLES.includes(id)||["corn","sugarcane"].includes(id))continue;
    fill(id,Math.max(0,target-(farm.market.stock[id]||0)));
   }
   return moved;
@@ -165,8 +191,9 @@ function create(rules){
    .filter(id=>(farm.bakery.staff[id]?.hired||ops.extraStaff(farm,"bakery:"+id))&&bakery.staffStatus(farm,id)==="working");
  }
  function frame(farm){
-  const state=farm.logistics,j=farm.juicery,wants={...state.policy},issues=[],tasks=[];
+  const state=farm.logistics,j=farm.juicery,issues=[],tasks=[];
   const bakery=root.SunpatchBakery,priority=rules.juicery.automaticChoices(farm);
+  const pantry=new Set(pantryProducts());
   const fruit={};
   for(const recipe of priority.slice(0,5))for(const [id,amount] of Object.entries(rules.juicery.plan(farm,recipe)?.inputs||{}))
    fruit[id]=Math.max(fruit[id]||0,amount*2);
@@ -179,16 +206,14 @@ function create(rules){
    for(const lot of line.elsewhere)if(lot.qualified)push(id,lot.location,"market",Math.min(line.missing,lot.qualified),"contract",
     "Staged "+product(id)+" for "+order.name,line.minimum);
   }
-  for(const [id,amount] of Object.entries(wants)){
-   const stock=farm.bakery.pantry[id]||0,deficit=amount-stock;
-   if(deficit>0){
-    for(const from of ["logistics-warehouse",...(state.reserves?["reserve"]:[]),"market"])
-     push(id,from,"pantry",deficit,"input","Replenished pantry "+product(id),"standard",0);
-    push(id,"holding","pantry",deficit,"input","Replenished pantry from delivery bay","standard",0);
-     if(id==="milk"||id==="eggs")push(id,id==="milk"?"pen:dairy":"pen:coop","pantry",deficit,"input","Collected "+product(id));
+  const pantrySources=["logistics-warehouse",...(state.reserves?["reserve"]:[]),"market","holding"];
+  for(const id of pantry){
+   const sources=id==="milk"?[...pantrySources,"pen:dairy"]:id==="eggs"?[...pantrySources,"pen:coop"]:pantrySources;
+   if(!sources.some(from=>production.stock(farm,from)?.[id]))continue;
+   const deficit=production.outputRooms(farm,id).storage;
+   for(const from of sources){
+    if(production.stock(farm,from)?.[id])push(id,from,"pantry",deficit,"input","Replenished pantry "+product(id));
    }
-   if(stock>amount)for(const to of ["market","logistics-warehouse","reserve"])
-    push(id,"pantry",to,stock-amount,"output","Cleared "+product(id)+" from pantry","standard",amount);
   }
   for(const [id,amount] of Object.entries(fruit)){
    const deficit=amount-(j.intake[id]||0);
@@ -202,7 +227,7 @@ function create(rules){
    for(const [id,amount] of Object.entries(j.finished))for(const to of ["market","logistics-warehouse","reserve"])
    push(id,"juice-finished",to,amount,"output","Cleared bottling rack · "+product(id),"standard",0,"juicery");
   for(const [id,count] of Object.entries(state.warehouse)){
-   const needed=fruit[id]||wants[id]||0;
+   const needed=Math.max(fruit[id]||0,pantry.has(id)?production.outputRooms(farm,id).storage:0);
    if(count>needed&&!Object.values(farm.bakery.factories).some(f=>f.jobs[0]?.ready&&f.jobs[0].product===id))push(id,"logistics-warehouse","market",count-needed,"surplus","Released warehouse surplus · "+product(id),"standard",needed);
   }
   const crates=farm.crates.map((_,field)=>({field,count:rules.crateCount(farm,field),cap:rules.crateCapacity(farm,field)}))
@@ -217,8 +242,8 @@ function create(rules){
      issues.push({kind:"storage",id,message:config.name+" output cannot unload. Free pantry or Market space."});
      const productId=job.product,rooms=production.outputRooms(farm,productId,"pantry",false);
      const shortage=Math.max(0,job.count-rooms.storage-rooms.market);
-     for(const from of ["pantry","market"])for(const to of ["reserve","logistics-warehouse"]){
-      const floor=from==="pantry"?(wants[productId]||0):Math.max(0,root.SunpatchMarket?.demand(farm).find(row=>row.crop===productId)?.requested||0);
+     for(const from of pantry.has(productId)?["market"]:["pantry","market"])for(const to of ["reserve","logistics-warehouse"]){
+      const floor=from==="pantry"?0:Math.max(0,root.SunpatchMarket?.demand(farm).find(row=>row.crop===productId)?.requested||0);
       push(productId,from,to,shortage,"output","Opened receiving space · "+product(productId),"standard",floor,id,job.count);
      }
     }
@@ -250,7 +275,7 @@ function create(rules){
    if(task.spaceFor||task.from==="holding"&&task.kind==="output")return 2;
    if(task.kind==="output"&&(task.from==="juice-finished"&&issues.some(x=>x.id==="juicery")||
     task.from==="pantry"&&farm.bakery.pantry[task.id]>=root.SunpatchBakery.pantryCapacity(farm)*.90))return 1;
-   return task.kind==="input"?2:task.kind==="output"?3:4;
+   return task.kind==="input"?(task.to==="pantry"&&!task.site?3:2):task.kind==="output"?4:5;
   };
   // A stock target demanded by an active production line overrides surplus clearing.
   for(const task of tasks)if(task.kind==="output"||task.kind==="surplus"){
@@ -474,9 +499,9 @@ function create(rules){
   }
   return entries;
  }
- return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,recordCollection,room,configure,claim,restockMarket,frame,tick,reports,canResolve,onDuty,fieldFeed,freightOption,oversee};
+ return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,autoTractorSpeed,autoTractorSpeedQuote,upgradeAutoTractorSpeed,recordCollection,room,configure,claim,restockMarket,frame,tick,reports,canResolve,onDuty,fieldFeed,freightOption,oversee};
 }
-const api={STAFF,DELEGATES,KEY,TIERS,STAPLES,AUTO_TRACTOR_BODIES,initial,create};
+const api={STAFF,DELEGATES,KEY,TIERS,AUTO_TRACTOR_BODIES,AUTO_TRACTOR_SPEEDS,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchLogistics=api;
 })(typeof window==="undefined"?globalThis:window);

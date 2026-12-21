@@ -1708,13 +1708,21 @@ function create(rules){
   const base=DRIVERS[id]?.capacity||0;
   return Math.max(base,rules.logistics?.autoTractor(farm)?.capacity||0);
  }
+ // Use the same timing for quotes, remaining service checks and the route itself.
+ function driverTiming(farm,id){
+  const spec=DRIVERS[id];
+  if(!spec)return null;
+  const time=rules.logistics?.autoTractorSpeed(farm)?.time||100;
+  const travel=Math.ceil(spec.travel*time/100),rest=Math.ceil(spec.rest*time/100);
+  return {travel,rest};
+ }
  function driverQuote(farm,id,hours=8){
   if(!Object.hasOwn(DRIVERS,id)||!SERVICE_HOURS.includes(hours))return null;
   const spec=DRIVERS[id],discount=({24:.98,72:.94,168:.90})[hours]||1,price=Math.ceil(spec.price*hours/8*discount);
   const fieldStock=rules.FIELDS.map((field,index)=>({name:field.shortName,count:rules.crateCount(farm,index)})).filter(field=>field.count);
-  const trips=Math.floor(hours*gameHour/(spec.travel+spec.rest));
+  const timing=driverTiming(farm,id),trips=Math.floor(hours*gameHour/(timing.travel+timing.rest));
   const capacity=driverCapacity(farm,id);
-  return {...spec,capacity,hours,price,hourly:Math.ceil(price/hours),trips,throughput:trips*capacity,
+  return {...spec,...timing,capacity,hours,price,hourly:Math.ceil(price/hours),trips,throughput:trips*capacity,
    fieldStock,waiting:fieldStock.reduce((sum,field)=>sum+field.count,0)};
  }
  function hireDriver(farm,id="commercial",hours=8){
@@ -1734,7 +1742,7 @@ function create(rules){
   const driver=farm.operations.driver,total=(driver.hours||0)*gameHour;
   const current=driver.phase?Math.max(0,Math.min(farm.dayClock,driver.arrival)-driver.started):0;
   const used=Math.min(total,(driver.used||0)+current),remaining=Math.max(0,total-used);
-  const tier=DRIVERS[driver.tier],needsExtension=Boolean(!driver.phase&&remaining>0&&remaining<(tier?.travel+tier?.rest));
+  const tier=driverTiming(farm,driver.tier),needsExtension=Boolean(!driver.phase&&remaining>0&&remaining<(tier?.travel+tier?.rest));
   const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
    (clock(farm).index&&!rules.FIELDS.some((_,index)=>opening(farm,"field:"+index).open)?"Paused until field shift at 09:00":"Waiting for a deliverable load");
   return {purchased:driver.hours||0,used:used/gameHour,remaining:remaining/gameHour,status,needsExtension};
@@ -1812,7 +1820,7 @@ function create(rules){
  function tickDriver(farm,deliver,canDeliver=(farm,field)=>root.SunpatchMarket.canDeliverCrate(farm,field)){
   const driver=farm.operations.driver;
   if(!driverActive(farm)||farm.dayClock<driver.arrival)return false;
-  const tier=DRIVERS[driver.tier],capacity=driverCapacity(farm,driver.tier),now=Math.floor(farm.dayClock);
+  const tier={...DRIVERS[driver.tier],...driverTiming(farm,driver.tier)},capacity=driverCapacity(farm,driver.tier),now=Math.floor(farm.dayClock);
   const candidates=()=>rules.FIELDS.map((_,index)=>index).filter(index=>
    opening(farm,"field:"+index).open&&rules.crateCount(farm,index)>0&&canDeliver(farm,index)).sort((a,b)=>{
     const size=rules.FIELDS.length,cursor=driver.cursor||0;

@@ -101,12 +101,16 @@ test("specialist logistics employees move real stock without needing a dispatche
  for(const id of ["ingredientRunner","storageKeeper"])assert.ok(ops.recruit(farm,"bakery:"+id,0,"commute").ok);
  farm.market.stock.carrot=100;
  farm.market.stock.flour=market.stockCapacity(farm,"flour");
- farm.bakery.pantry.flour=150;
+ const capacity=bakery.pantryCapacity(farm);
+ farm.bakery.pantry.flour=capacity;
+ farm.production.reserve.flour=rules.production.reserveCapacity(farm);
+ farm.production.holding.flour=150;
  assert.ok(logistics.tick(farm));
  assert.ok(farm.juicery.intake.carrot>0);
  assert.ok(farm.logistics.warehouse.flour>0);
  assert.equal(farm.market.stock.carrot+farm.juicery.intake.carrot,100);
- assert.equal(farm.bakery.pantry.flour+farm.logistics.warehouse.flour,150);
+ assert.equal(farm.bakery.pantry.flour,capacity);
+ assert.equal((farm.production.holding.flour||0)+farm.logistics.warehouse.flour,150);
  assert.match(farm.operations.workforce.activity["bakery:ingredientRunner"].label,/carrot/i);
  assert.match(farm.operations.workforce.activity["bakery:storageKeeper"].label,/flour/i);
 });
