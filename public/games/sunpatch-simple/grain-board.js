@@ -1,7 +1,7 @@
 /* Canvas owns the mosaic. Only the selected group, belt parcels and sampled transfers move. */
 (function(root){
 "use strict";
-const STAMP=40, ROWS=5, FLIGHT_LIMIT=20, BELT_PERIOD=24000, BELT_INSET=18, BELT_IDLE=6000;
+const STAMP=40, ROWS=5, FLIGHT_LIMIT=20, BELT_PERIOD=24000, BELT_INSET=18;
 const fairyColors=["#a868e1","#21c7e2","#5374dc","#6639b4","#ec5ba9","#f79a32",
  "#ffe179","#19b98d","#087d76","#98cf37","#d23973","#354ea1"];
 const colorsFor=palette=>palette.length===fairyColors.length?fairyColors:palette;
@@ -105,7 +105,7 @@ function mount({host,board,shelf,activate,onIdle}){
  const tokens=new Map(),beltAnimations=new Map();
  let painting=null;
  let puzzle,target,palette,atlas,atlasURL,step=0,size=0,dpr=1,painted,frame=0;
- let selection=null,raised=null,liftAnimation,flight=null,cursor=0,boardDirty=true,rail="",track=[],beltTimer;
+ let selection=null,raised=null,liftAnimation,flight=null,cursor=0,boardDirty=true,rail="",track=[];
  const observer=new ResizeObserver(resize);
  function resize(){
   const w=board.clientWidth,h=shelf.clientHeight,trackWidth=shelf.clientWidth;
@@ -203,21 +203,15 @@ function mount({host,board,shelf,activate,onIdle}){
  function circulate(node,phase){
   beltAnimations.get(node)?.animation?.cancel();
   const animation=track.length?node.animate(track,{duration:BELT_PERIOD,iterations:Infinity,delay:phase}):null;
-  if(animation&&(!beltTimer||motion.matches||node.matches(":focus-visible"))){animation.currentTime=0;animation.pause();}
+  if(animation&&(motion.matches||node.matches(":focus-visible"))){animation.currentTime=0;animation.pause();}
   beltAnimations.set(node,{phase,animation});
  }
  function setMotion(){
   for(const [node,{animation}] of beltAnimations){
    if(!animation)continue;
-   if(!beltTimer||motion.matches||node.matches(":focus-visible"))animation.pause();
+   if(motion.matches||node.matches(":focus-visible"))animation.pause();
    else animation.play();
   }
- }
- function runBelt(){
-  if(!puzzle.shelf.length)return;
-  clearTimeout(beltTimer);
-  beltTimer=setTimeout(()=>{beltTimer=undefined;setMotion();},BELT_IDLE);
-  setMotion();
  }
  motion.addEventListener("change",setMotion);
  function groups(){
@@ -342,7 +336,6 @@ function mount({host,board,shelf,activate,onIdle}){
   }
   if(move){stopFlight();liftAnimation?.cancel();}
   groups();
-  if(move&&(move.source==="shelf"||move.destination==="shelf"))runBelt();
   transfer(move,origins);
   boardDirty=true;schedule();
  }
@@ -362,8 +355,8 @@ function mount({host,board,shelf,activate,onIdle}){
   let index=y*puzzle.size+x;
   // A fingertip just outside a tiny matching socket can snap to its nearest
   // eligible neighbor, but a direct matching socket always takes priority.
-  if(event.pointerType==="touch"&&selection&&puzzle.board[index]===-1&&target[index]!==selection.color){
-   let distance=.8;
+  if(event.pointerType==="touch"&&selection&&(puzzle.board[index]!==-1||target[index]!==selection.color)){
+   let distance=1.25;
    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const cx=x+dx,cy=y+dy,i=cy*puzzle.size+cx;
     if(cx<0||cy<0||cx>=puzzle.size||cy>=puzzle.size||puzzle.board[i]!==-1||target[i]!==selection.color)continue;
@@ -390,7 +383,7 @@ function mount({host,board,shelf,activate,onIdle}){
  });
  return {show(){observer.observe(board);observer.observe(shelf);resize();},update,busy:()=>Boolean(flight),
   dispose(){
-   puzzle=null;observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();clearTimeout(beltTimer);
+   puzzle=null;observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();
    motion.removeEventListener("change",setMotion);
    for(const {animation} of beltAnimations.values())animation?.cancel();
    beltAnimations.clear();base.canvas.width=lift.canvas.width=1;
