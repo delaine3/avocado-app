@@ -228,8 +228,15 @@ function mount({host,getFarm,onChange}){
    ctx.restore();
   }
  }
+ document.addEventListener("visibilitychange",()=>{
+  if(!visible)return;
+  if(document.hidden){
+   cancelAnimationFrame(frame);frame=0;last=0;
+   if(dirty)save();
+  }else if(!frame)frame=requestAnimationFrame(tick);
+ });
  function tick(now){
-  frame=0;if(!visible)return;
+  frame=0;if(!visible||document.hidden)return;
   const elapsed=last?Math.min(.08,(now-last)/1000):0;last=now;
   if(!assets){frame=requestAnimationFrame(tick);return;}
   if(artRevision!==art.revision()){artRevision=art.revision();syncArtwork();redraw=true;}

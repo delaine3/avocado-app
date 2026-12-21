@@ -105,6 +105,37 @@ const storage={
  get(k){try{return localStorage.getItem(k)}catch{return null}},
  set(k,v){try{localStorage.setItem(k,v);return true;}catch{return false;}}
 };
+const saver=$("batterySaver"),saverKey="sunpatch-battery-saver";
+saver.checked=storage.get(saverKey)==="1";
+saver.addEventListener("change",()=>storage.set(saverKey,saver.checked?"1":"0"));
+
+// Phaser binds step after postBoot. Keep its input, scene and renderer lifecycle
+// together and pass through elapsed time from frames we didn't draw.
+function paceFarm(game){
+ const step=game.step.bind(game);
+ let elapsed=0,activeUntil=0,credit=0;
+ const wake=()=>{activeUntil=performance.now()+1500;};
+ for(const event of ["pointerdown","pointermove","keydown","wheel"])
+  window.addEventListener(event,wake,{passive:true});
+ document.addEventListener("visibilitychange",()=>{elapsed=credit=0;wake();});
+ game.step=(time,delta)=>{
+  if(game.pendingDestroy)return step(time,delta);
+  if(document.hidden||gameFailed){elapsed=credit=0;return;}
+  const idle=!scene?.isWalking&&!scene?.destination&&!scene?.pointerDrag&&
+   (performance.now()>activeUntil||productionRoom.isOpen());
+  const interval=1000/30;
+  elapsed+=delta;
+  if(gameReady&&(saver.checked||idle)){
+   // Carry fractional frames on displays whose refresh rate isn't a multiple of 30.
+   if(elapsed+credit<interval-.5)return;
+   credit=Math.max(0,Math.min(interval/2,credit+elapsed-interval));
+  }else credit=0;
+  // The scene caps a step at 50 ms. Retain skipped time through a slow frame.
+  const dt=Math.min(elapsed,Math.max(delta,50));
+  elapsed-=dt;
+  step(time,dt);
+ };
+}
 let key="avolog-sunpatch-simple-guest-v1",state=rules.initial(),scene=null;
 let feedbackTimer=0,uiClock=0,resetId,selectedCrop="carrot";
 let dialogField=0,confirmDismiss=false;
@@ -650,6 +681,7 @@ function renderHaulerDialog(now=state.dayClock){
  $("dismissHaulerBtn").hidden=!hired;
 }
 function renderHUD(){
+ uiClock=0;
  if(productionRoom.grainPlaying()){
   polish.wallet(state.coins);
   polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
@@ -2244,8 +2276,8 @@ class LittleFarm extends Phaser.Scene{
     const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department(),kitchen.isManaging()||modalOpen()&&!kitchen.isOpen()&&!bakeryUI.isServing());
     const juicy=rules.juicery.tick(state,this.marketElapsed,juiceryUI.holdsLine());
     this.marketElapsed=0;
-    if(juicy){save();juiceryUI.render();}
-    if(rules.logistics.tick(state)){save();juiceryUI.render();}
+    const transferred=rules.logistics.tick(state);
+    if(juicy||transferred)juiceryUI.render();
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
       this.customers.depart(event.order.id,event.type==="expired");
@@ -2272,7 +2304,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
      if(event.type==="livestock-ready"||event.type==="ingredient")this.buildingEffect(event.pen,"",event.pen==="dairy"?"milk":"eggs");
     }
-    if(changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
+    if(juicy||transferred||changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
      save();this.marketSavedAt=state.market.clock;
     }
     if(changes.changed||baking.changed){
@@ -2493,15 +2525,19 @@ class LittleFarm extends Phaser.Scene{
   if(document.hidden)return;
   const now=Date.now();
   const carrier=state.carrier;
-  if(rules.update(state,now)){
-   if(carrier!==state.carrier)feedback(`${rules.CARRIERS[carrier].name} unavailable. Using ${rules.CARRIERS[state.carrier].name} · capacity ${rules.capacity(state)}.`);
-   save();this.drawBeds();renderHUD();
+  // Crop deadlines use wall time. Direct interactions still check immediately.
+  if(t>=(this.nextCropCheck||0)){
+   this.nextCropCheck=t+200;
+   if(rules.update(state,now)){
+    if(carrier!==state.carrier)feedback(`${rules.CARRIERS[carrier].name} unavailable. Using ${rules.CARRIERS[state.carrier].name} · capacity ${rules.capacity(state)}.`);
+    save();this.drawBeds();renderHUD();
+   }
   }
   if(this.tintClock>=500){
    this.tintClock=0;
    if(state.plots.slice(0,state.unlocked).some(p=>p.phase==="growing"))this.drawBeds();
   }
-  if(uiClock>=250){uiClock=0;renderHUD();}
+  if(uiClock>=(saver.checked?1000:500))renderHUD();
   const focused=document.hasFocus();
   if(focused&&t>=(this.nextBusinessNotice||0)){
    this.nextBusinessNotice=t+900;
@@ -2644,6 +2680,7 @@ async function bootGame(text,canvas=false){
    render:{pixelArt:false,antialias:true,roundPixels:false},input:{activePointers:1},
    callbacks:{postBoot(game){
     setRenderer(game);
+    paceFarm(game);
     game.canvas.addEventListener("webglcontextlost",event=>{
      event.preventDefault();
      renderFailure(new Error("WebGL context lost."),"context");

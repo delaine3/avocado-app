@@ -161,7 +161,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();resume();};host.append(btn);}}
   save();
  }
- function resume(){overlay.hidden=true;paused=false;last=0;menuType="";choiceKey="";hud(true);canvas.focus({preventScroll:true});}
+ function resume(){if(!frame)frame=requestAnimationFrame(tick);overlay.hidden=true;paused=false;last=0;menuType="";choiceKey="";hud(true);canvas.focus({preventScroll:true});}
  function hud(force=false){
   const s=round();if(!s)return;const col=C.collections[s.collection];$("[data-collection]").textContent=col.name;$("[data-score]").textContent=s.score.toLocaleString();$("[data-merges]").textContent=s.merges;$("[data-next]").textContent=s.status==="playing"?col.products[s.next].name:"Finished";
   const status=$("[data-round-status]");
@@ -187,7 +187,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   $("[data-claim]").disabled=!q.ok;$("[data-claim]").textContent=q.ok?"Finish & make "+q.count+" "+C.products[pick.value].name:"Batch unavailable";
  }
  function tick(now){
-  if(!open)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;const s=round();
+  frame=0;if(!open||paused)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;const s=round();
   if(s&&!paused){elapsed+=dt;const earned=B.stepCreamery(getFarm(),dt,route.value);for(const ev of earned){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.units+" dairy"+(ev.bonus?" · New!":"")});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud(true);}
    if(earned.length)save();
    if(s.drops){dirty=true;saveAt+=dt;if(saveAt>2){save();saveAt=0;}}
@@ -205,8 +205,8 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  canvas.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;move(e);pointer=null;drop();});
  for(const type of ["pointercancel","lostpointercapture"])canvas.addEventListener(type,e=>{if(pointer===e.pointerId)pointer=null;});
  canvas.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","Space","Enter"].includes(e.code)){e.preventDefault();if(e.code==="ArrowLeft")aim-=12;else if(e.code==="ArrowRight")aim+=12;else if(!e.repeat)drop();aim=clamp(aim,0,E.W);}});
- function hide(){if(!open)return;receipt=null;save();open=false;paused=false;pointer=null;cancelAnimationFrame(frame);host.hidden=true;overlay.hidden=true;dialog.classList.remove("creamery-drop-active");}
- function show(requested=""){if(open)return;requestedProduct=requested;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(round()){resume();}else showMenu("select");frame=requestAnimationFrame(tick);}
+ function hide(){if(!open)return;receipt=null;save();open=false;paused=false;pointer=null;cancelAnimationFrame(frame);frame=0;host.hidden=true;overlay.hidden=true;dialog.classList.remove("creamery-drop-active");}
+ function show(requested=""){if(open)return;requestedProduct=requested;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(round()){resume();}else showMenu("select");}
  $("[data-pause]").onclick=()=>{if(round())showMenu("pause");};
  $("[data-exit]").onclick=()=>{if(round())showMenu("exit");else showMenu("select");};
  $("[data-discard]").onclick=()=>{if(round())showMenu("discard");};

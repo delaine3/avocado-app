@@ -100,17 +100,17 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
  function complete(){const q=getQuote(run);card("complete",q.quantity?"Batch complete!":"No usable milk recovered",run.perfect+" perfect · "+run.good+" good · "+run.missed+" missed or overflow. "+explain(q),"Finish production");receipt(q,true);}
  function pause(){if(run&&!run.done&&screen==="")card("paused","Milk Run paused","Your round resumes where you stopped.","Resume");}
  function loop(now){
-  if(!run)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+  frame=0;if(!run||paused)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
   if(!paused&&!run.done){t+=dt;E.step(run,dt,held);const g=layout(),target=run.bottles.find(b=>!b.result&&Math.abs(b.x-E.NOZZLE)<=E.WINDOW);
    if(held&&Math.random()<dt*18){const m=target?metrics(target,g):null;emit(m?m.x:g.nozzle,m?m.y-m.h+4:g.belt-8,false,run.spilling?3:1);}
    for(const e of run.events.splice(0)){const good=e.result==="perfect";const x=e.x*W,y=g.belt-Math.min(H*.51,g.unit*2);labels.push({x,y,life:.85,label:good?(e.combo>1?"PERFECT ×"+e.combo:"PERFECT!"):e.result==="good"?"GOOD!":e.result==="spill"?"OVERFLOW":"MISSED",color:good?"#527847":e.result==="good"?"#9c7635":"#ad6445"});emit(x,y+25,good,good?18:4);}
    hud();
   }
   if(!paused){for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=260*dt;p.life-=dt;}particles=particles.filter(p=>p.life>0);for(const l of labels){l.y-=dt*24;l.life-=dt;}labels=labels.filter(l=>l.life>0);}
-  draw();if(run.done&&screen==="")complete();frame=requestAnimationFrame(loop);
+  draw();if(run.done&&screen==="")complete();if(!paused)frame=requestAnimationFrame(loop);
  }
  function hide(){cancelAnimationFrame(frame);frame=0;release();run=null;paused=false;screen="";host.hidden=true;overlay.hidden=true;dialog.classList.remove("milk-run-active");}
- function open(settings){hide();run=E.create(settings);host.hidden=false;dialog.classList.add("milk-run-active");particles=[];labels=[];last=0;t=0;hud();resize();const q=getQuote(null);card("ready","Ready to milk?","Fill to the green band. "+explain(q),"Start round");receipt(q,false);frame=requestAnimationFrame(loop);}
+ function open(settings){hide();run=E.create(settings);host.hidden=false;dialog.classList.add("milk-run-active");particles=[];labels=[];last=0;t=0;hud();resize();const q=getQuote(null);card("ready","Ready to milk?","Fill to the green band. "+explain(q),"Start round");receipt(q,false);}
  function down(e){if(!run||paused||run.done||pointer!==null||e.button>0)return;e.preventDefault();pointer=e.pointerId;held=true;hold.dataset.held="true";try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}}
  for(const el of [canvas,hold]){el.addEventListener("pointerdown",down);for(const event of ["pointerup","pointercancel","lostpointercapture"])el.addEventListener(event,e=>{if(pointer===e.pointerId)release();});el.addEventListener("contextmenu",e=>e.preventDefault());}
  host.addEventListener("keydown",e=>{if(e.code==="Space"&&!paused&&run&&!run.done&&e.target===hold){e.preventDefault();held=true;hold.dataset.held="true";}});
@@ -121,7 +121,7 @@ function mount({host,dialog,onFinish,onExit,getQuote}){
  $("[data-primary]").onclick=()=>{
   if(!run||committing)return;
   if(screen==="complete"){committing=true;try{const result=onFinish(run);if(result?.ok){hide();onExit();}else $("[role=status]").textContent=result?.message||"Unable to complete production. Try again.";}finally{committing=false;}return;}
-  if(run.done){complete();return;}overlay.hidden=true;screen="";paused=false;last=0;hold.focus({preventScroll:true});
+  if(run.done){complete();return;}overlay.hidden=true;screen="";paused=false;last=0;if(!frame)frame=requestAnimationFrame(loop);hold.focus({preventScroll:true});
  };
  dialog.addEventListener("cancel",e=>{if(run){e.preventDefault();pause();}});
  new ResizeObserver(()=>{if(run)resize();}).observe(stage);
