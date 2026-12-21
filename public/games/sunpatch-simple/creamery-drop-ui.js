@@ -28,7 +28,10 @@ function paintedFood(ctx,product){
 }
 function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  host.className="creamery-drop";host.hidden=true;
- host.innerHTML='<header><div><small>Sunpatch Creamery</small><h2>Creamery Drop</h2></div><div><button type="button" data-pause>Pause</button> <button type="button" data-exit>Back</button></div></header><div class="cd-layout"><div class="cd-board"><canvas class="cd-canvas" tabindex="0" aria-label="Drop dairy products into the cabinet. Use arrow keys to aim, Space to drop."></canvas></div><aside class="cd-sidebar"><section class="cd-card"><strong data-collection></strong><div class="cd-round-status" data-round-status role="status"></div><div class="cd-stats"><div><small>Score</small><strong data-score>0</strong></div><div><small>Merges</small><strong data-merges>0</strong></div><div><small>Next</small><strong data-next></strong></div></div><div class="cd-guide" data-goal></div><div class="cd-chain" data-chain></div></section><section class="cd-card cd-claim"><strong>Optional extra batches</strong><small class="cd-production-state" data-production-state>Merge to earn dairy products.</small><select data-product aria-label="Discovered product"></select><select data-batches aria-label="Number of production batches"><option value="auto">Maximum affordable</option></select><select data-route aria-label="Output destination"><option value="split">Automatic · ingredients split, finished goods to Market</option><option value="pantry">Pantry first</option></select><label><input type="checkbox" data-handmade checked> Allow handcrafted ingredients</label><div class="cd-quote" data-quote></div><button type="button" class="cd-primary" data-claim disabled>Make batch</button><p class="cd-notice" data-notice role="status"></p></section><section class="cd-card"><small class="cd-guide">Drag to aim, release to drop. Match identical dairy products. Bigger products can roll and push others. Keep the stack below the dotted line. Two tier 9 pieces clear each other. Every merge adds products to farm stock. Manual batches yield twice the normal quantity. Every three merges earns another batch (up to eight). Winning the challenge earns one extra batch.</small><button type="button" data-discard>Finish without extra batches</button></section></aside></div><div class="cd-overlay" hidden><section class="cd-menu"><h3 data-menu-title></h3><p data-menu-copy></p><label data-mode-label>Mode <select data-mode><option value="endless">Endless</option><option value="orders">Customer challenge · 40 drops</option></select></label><div class="cd-collection" data-collections></div><div class="cd-receipt" data-receipt hidden></div><div class="cd-options"><button type="button" class="cd-primary" data-resume>Resume</button><button type="button" data-menu-back>Back</button></div></section></div>';
+ host.innerHTML=`<header><div><small>Sunpatch Creamery</small><h2>Creamery Drop</h2></div><div><button type="button" data-pause>Pause</button> <button type="button" data-exit>Back</button></div></header><div class="cd-layout"><aside class="cd-sidebar"><section class="cd-card"><strong data-collection></strong><div class="cd-round-status" data-round-status role="status"></div><div class="cd-stats"><div><small>Score</small><strong data-score>0</strong></div><div><small>Merges</small><strong data-merges>0</strong></div><div><small>Next</small><strong data-next></strong></div></div><div class="cd-guide" data-goal></div><button type="button" data-discard>Finish round</button></section>
+   <section class="cd-card"><strong>Bakery pantry</strong><div class="cd-stock" data-inventory></div></section></aside>
+   <div class="cd-board"><canvas class="cd-canvas" tabindex="0" aria-label="Drop dairy products into the cabinet. Use arrow keys to aim, Space to drop."></canvas></div></div>
+  <div class="cd-overlay" hidden><section class="cd-menu"><h3 data-menu-title></h3><p data-menu-copy></p><label data-mode-label>Mode <select data-mode><option value="endless">Endless</option><option value="orders">Customer challenge · 40 drops</option></select></label><div class="cd-collection" data-collections></div><div class="cd-receipt" data-receipt hidden></div><section class="cd-card cd-claim" hidden><strong>Optional extra batches</strong><select data-product aria-label="Discovered product"></select><select data-batches aria-label="Number of production batches"><option value="auto">Maximum affordable</option></select><select data-route aria-label="Output destination"><option value="split">Automatic · ingredients split, finished goods to Market</option><option value="pantry">Pantry first</option></select><label><input type="checkbox" data-handmade checked> Allow handcrafted ingredients</label><div class="cd-quote" data-quote></div><button type="button" class="cd-primary" data-claim disabled>Make batch</button><p class="cd-notice" data-notice role="status"></p></section><div class="cd-options"><button type="button" class="cd-primary" data-resume>Resume</button><button type="button" data-menu-back>Back</button></div></section></div>`;
  const $=q=>host.querySelector(q),canvas=$("canvas"),ctx=canvas.getContext("2d"),board=$(".cd-board"),overlay=$(".cd-overlay"),pick=$("[data-product]"),route=$("[data-route]"),handmade=$("[data-handmade]");
  let receipt=null,open=false,paused=false,frame=0,last=0,aim=E.W/2,pointer=null,particles=[],floaters=[],elapsed=0,saveAt=0,dirty=false,quoteAt=0,choiceKey="",menuType="",requestedProduct="";
  const round=()=>getFarm().bakery.creameryRound;
@@ -154,23 +157,46 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  }
  function save(){if(dirty){dirty=false;onProgress();}}
  function showMenu(type){
-  menuType=type;paused=true;overlay.hidden=false;$("[data-receipt]").hidden=true;const s=round();$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="discard"?"Finish this round?":type==="exit"?"Leave Creamery Drop?":"Round paused";
-  $("[data-menu-copy]").textContent=type==="select"?"Each merge earns a starter and the new product. New recipes earn bonus units. Extra batches use farm ingredients.":type==="discard"?"You keep all earned products and discoveries. The board and unused batch options will be lost.":type==="exit"?"Your cabinet is saved. Return only if you actually want to leave the game.":"Your cabinet is saved. Resume whenever you return.";
-  $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="discard"?"Finish round":type==="exit"?"Keep playing":"Resume";$("[data-menu-back]").textContent=type==="discard"?"Keep playing":type==="exit"?"Return to Creamery":"Back to Creamery";
+  menuType=type;$(".cd-claim").hidden=true;paused=true;overlay.hidden=false;$("[data-receipt]").hidden=true;$("[data-menu-back]").hidden=false;$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="exit"?"Leave Creamery Drop?":"Round paused";
+  $("[data-menu-copy]").textContent=type==="select"?"Each merge earns a starter and the new product. New recipes earn bonus units. Extra batches use farm ingredients.":type==="exit"?"Your cabinet is saved.":"Your cabinet is saved. Resume whenever you return.";
+  $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="exit"?"Keep playing":"Resume";$("[data-menu-back]").textContent=type==="exit"?"Return to Creamery":"Back to Creamery";
   if(type==="select"&&requestedProduct)$("[data-menu-copy]").textContent+=" Requested: "+C.products[requestedProduct]?.name+". Choose its collection.";
-  if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();resume();};host.append(btn);}}
+  if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();route.value=destination()==="pantry"?"pantry":"split";resume();};host.append(btn);}}
   save();
  }
- function resume(){if(!frame)frame=requestAnimationFrame(tick);overlay.hidden=true;paused=false;last=0;menuType="";choiceKey="";hud(true);canvas.focus({preventScroll:true});}
- function hud(force=false){
+ function resume(){if(!frame)frame=requestAnimationFrame(tick);overlay.hidden=true;paused=false;last=0;menuType="";choiceKey="";hud();canvas.focus({preventScroll:true});}
+ function hud(){
   const s=round();if(!s)return;const col=C.collections[s.collection];$("[data-collection]").textContent=col.name;$("[data-score]").textContent=s.score.toLocaleString();$("[data-merges]").textContent=s.merges;$("[data-next]").textContent=s.status==="playing"?col.products[s.next].name:"Finished";
   const status=$("[data-round-status]");
   status.textContent=s.status==="won"?"Challenge won! Choose a batch to produce.":s.status==="overflow"?"Cabinet full. You can still produce a discovered recipe.":s.status==="ended"?"Out of moves. Goal not reached; discovered recipes are still available.":s.mode==="orders"?"Challenge in progress":"Endless · finish whenever you want";
   status.dataset.state=s.status;
-  $("[data-production-state]").textContent=s.produced?s.produced+" units earned"+(s.held?" · "+s.held+" sent to holding":""):"Merge to earn "+col.products[0].name+" and the merged product.";
-  $("[data-goal]").textContent=s.mode==="orders"?"Goal: #"+(s.goal+1)+" "+col.products[s.goal].name+" · "+Math.max(0,s.limit-s.drops)+" drops left":"Endless · "+s.drops+" drops · highest tier "+(s.best+1);
-  const choices=E.choices(s),key=choices.map(p=>p.id).join("|");
-  if(choiceKey!==key||force){const current=pick.value;pick.replaceChildren(...choices.map(p=>new Option("#"+(col.products.indexOf(p)+1)+" "+p.name,p.id)));if(requestedProduct&&choices.some(p=>p.id===requestedProduct)){pick.value=requestedProduct;requestedProduct="";}else if(choices.some(p=>p.id===current))pick.value=current;else if(choices.length)pick.value=choices.at(-1).id;choiceKey=key;const chain=$("[data-chain]");chain.replaceChildren(...col.products.map((p,i)=>{const n=document.createElement("span");n.style.background=p.color;n.textContent=(i+1)+". "+p.name;n.title=p.name;n.dataset.discovered=String(C.unlocked(getFarm(),p.id)||choices.some(c=>c.id===p.id));return n;}));}
+  $("[data-goal]").textContent=s.mode==="orders"?"Reach "+col.products[s.goal].name+" · "+Math.max(0,s.limit-s.drops)+" drops left":"Highest tier "+(s.best+1);
+  const inventory=$("[data-inventory]");
+  if(inventory.dataset.collection!==s.collection){
+   inventory.dataset.collection=s.collection;
+   const items=new Map(col.products.map((p,i)=>[p.id,(i+1)+". "+p.name]));
+   for(const p of col.products)for(const id of Object.keys(p.ingredients)){
+    if(!items.has(id))items.set(id,B.INGREDIENTS[id]?.name||id);
+   }
+   inventory.replaceChildren(...Array.from(items,([id,name])=>{
+    const row=document.createElement("div"),label=document.createElement("span"),qty=document.createElement("strong");
+    row.dataset.product=id;label.textContent=name;row.append(label,qty);return row;
+   }));
+  }
+  const totals=window.SunpatchProduction.stockTotals(getFarm(),"pantry");
+  for(const row of inventory.children){
+   const value=String(totals[row.dataset.product]||0);
+   if(row.lastChild.textContent!==value)row.lastChild.textContent=value;
+  }
+ }
+ function batchOptions(){
+  const s=round(),choices=E.choices(s);
+  const key=s.collection+":"+choices.length;
+  if(choiceKey!==key){
+   pick.replaceChildren(...choices.map(p=>new Option(p.name,p.id)));
+   pick.value=choices.some(p=>p.id===requestedProduct)?requestedProduct:choices.at(-1)?.id||"";
+   choiceKey=key;
+  }
   if(!choices.length){$("[data-quote]").textContent="Merge two matching products to unlock a batch.";$("[data-claim]").disabled=true;return;}
   const batchSelect=$("[data-batches]"),capacity=E.batchCapacity(s);
   if(batchSelect.dataset.capacity!==String(capacity)){
@@ -182,16 +208,16 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   if(batchSelect.value==="auto")for(let n=capacity-1;!q.ok&&n>=1;n--)q=quote(n);
   batchSelect.dataset.selected=String(q.batches||1);
   const box=$("[data-quote]");box.replaceChildren();
-  const lines=q.inputs?["Batches: "+q.batches+" of "+q.capacity+" earned · 2× manual yield","Output: "+q.count+" "+C.products[pick.value].name,"Inputs: "+q.inputs.map(i=>i.count+" "+(C.products[i.id]?.name||window.SunpatchSimple.CROPS[i.id]?.name||B.INGREDIENTS[i.id]?.name||i.id)).join(", "),"Processing: "+q.cost+" gold","Pantry: "+q.pantry+" · Market: "+q.market,"Regular base value: "+q.unitValue+" gold/unit · handcrafted grade and mastery can increase value"]:[];if(!q.ok)lines.push(q.reason);
+  const lines=q.inputs?["Batches: "+q.batches+" of "+q.capacity+" earned · 2× manual yield","Output: "+q.count+" "+C.products[pick.value].name,"Inputs: "+q.inputs.map(i=>i.count+" "+(C.products[i.id]?.name||window.SunpatchSimple.CROPS[i.id]?.name||B.INGREDIENTS[i.id]?.name||i.id)+" from "+i.from).join(", "),"Processing: "+q.cost+" gold","Pantry: "+q.pantry+" · Market: "+q.market]:[];if(!q.ok)lines.push(q.reason);
   for(const line of lines){const p=document.createElement("div");p.textContent=line;box.append(p);}
-  $("[data-claim]").disabled=!q.ok;$("[data-claim]").textContent=q.ok?"Finish & make "+q.count+" "+C.products[pick.value].name:"Batch unavailable";
+  $("[data-claim]").disabled=!q.ok;$("[data-claim]").textContent=q.ok? "Make "+q.count+" "+C.products[pick.value].name:"Batch unavailable";
  }
  function tick(now){
   frame=0;if(!open||paused)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;const s=round();
-  if(s&&!paused){elapsed+=dt;const earned=B.stepCreamery(getFarm(),dt,route.value);for(const ev of earned){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.units+" dairy"+(ev.bonus?" · New!":"")});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud(true);}
+  if(s&&!paused){elapsed+=dt;const earned=B.stepCreamery(getFarm(),dt,destination()==="pantry"?"pantry":"split");for(const ev of earned){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.units+" dairy"+(ev.bonus?" · New!":"")});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud();}
    if(earned.length)save();
    if(s.drops){dirty=true;saveAt+=dt;if(saveAt>2){save();saveAt=0;}}
-   if(s.status!=="playing"&&dirty){save();hud(true);}
+   if(s.status!=="playing"){dirty=true;save();draw();finishMenu();return;}
    for(const p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=210*dt;p.life-=dt;}particles=particles.filter(p=>p.life>0);
    for(const f of floaters){f.y-=dt*26;f.life-=dt;}floaters=floaters.filter(f=>f.life>0);
    quoteAt+=dt;if(quoteAt>.6){hud();quoteAt=0;}
@@ -206,27 +232,65 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  for(const type of ["pointercancel","lostpointercapture"])canvas.addEventListener(type,e=>{if(pointer===e.pointerId)pointer=null;});
  canvas.addEventListener("keydown",e=>{if(["ArrowLeft","ArrowRight","Space","Enter"].includes(e.code)){e.preventDefault();if(e.code==="ArrowLeft")aim-=12;else if(e.code==="ArrowRight")aim+=12;else if(!e.repeat)drop();aim=clamp(aim,0,E.W);}});
  function hide(){if(!open)return;receipt=null;save();open=false;paused=false;pointer=null;cancelAnimationFrame(frame);frame=0;host.hidden=true;overlay.hidden=true;dialog.classList.remove("creamery-drop-active");}
- function show(requested=""){if(open)return;requestedProduct=requested;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(round()){resume();}else showMenu("select");}
+ function show(requested=""){if(open)return;requestedProduct=requested;open=true;host.hidden=false;dialog.classList.add("creamery-drop-active");route.value=destination()==="pantry"?"pantry":"split";last=0;particles=[];floaters=[];choiceKey="";resize();if(!round())showMenu("select");else if(round().status==="playing")resume();else finishMenu();}
  $("[data-pause]").onclick=()=>{if(round())showMenu("pause");};
  $("[data-exit]").onclick=()=>{if(round())showMenu("exit");else showMenu("select");};
- $("[data-discard]").onclick=()=>{if(round())showMenu("discard");};
- $("[data-menu-back]").onclick=()=>{if(menuType==="discard"){resume();return;}const result=receipt;hide();onExit(result);};
- $("[data-resume]").onclick=()=>{if(menuType==="receipt"){receipt=null;showMenu("select");}else if(menuType==="discard"){getFarm().bakery.creameryRound=null;dirty=true;save();showMenu("select");}else resume();};
- for(const el of [pick,route,handmade,$("[data-batches]")])el.addEventListener("change",()=>hud());
- function showReceipt(result){
-  receipt=result;menuType="receipt";paused=true;overlay.hidden=false;
-  const p=C.products[result.product],d=result.creameryReceipt||{},box=$("[data-receipt]");
-  $("[data-menu-title]").textContent=d.queued?"Batch finished · awaiting collection":"Batch produced!";
-  $("[data-menu-copy]").textContent=(p?.name||result.product)+" · "+(d.queued?"Already paid. Collect from the Creamery queue.":"Your finished products are now in farm inventory.");
-  $("[data-mode-label]").hidden=true;$("[data-collections]").hidden=true;
-  $("[data-resume]").hidden=false;$("[data-resume]").textContent="New round";$("[data-menu-back]").textContent="Return to Creamery";
-  box.hidden=false;box.replaceChildren();
-  const rows=[["Product",p?.name||result.product],["Produced",String(d.count??result.count??0)],["Batches",String(d.batches||1)+" · double manual yield"],["Processing cost",String(result.spent||0)+" gold"],["Pantry",String(d.pantry||0)],["Market",String(d.market||0)],["Awaiting collection",String(d.queued||0)],["Sold now","0"],["Gold earned now","0"],["Market sale value",(d.marketValue||0).toLocaleString()+" gold"],["New recipes",result.discoveries?.map(id=>C.products[id].name).join(", ")||"None"]];
-  if(d.grade)rows.splice(2,0,["Grade",d.grade+" · "+(d.designation==="master"?"Master’s Edition":"Estate Signature")]);
-  for(const [label,value] of rows){const row=document.createElement("div"),a=document.createElement("span"),b=document.createElement("strong");a.textContent=label;b.textContent=value;row.append(a,b);box.append(row);}
-  const note=document.createElement("small");note.textContent="Market staff automatically sell Market stock at its artisan value while open. Pantry ingredients remain available for recipes.";box.append(note);
+ function addRow(box,label,value){
+  const row=document.createElement("div"),name=document.createElement("span"),qty=document.createElement("strong");
+  name.textContent=label;qty.textContent=value;row.append(name,qty);box.append(row);
  }
- $("[data-claim]").onclick=()=>{if(!round())return;const result=B.creameryClaim(getFarm(),pick.value,route.value,handmade.checked,Number($("[data-batches]").dataset.selected||1));$("[data-notice]").textContent=result.message;if(result.ok){onChange(result);showReceipt(result);}};
+ function destinations(counts){
+  return [["pantry","Pantry"],["market","Market"],["holding","Holding"],["queued","Creamery queue"]]
+   .filter(([key])=>counts[key]>0).map(([key,label])=>counts[key]+" "+label).join(" · ");
+ }
+ function finishMenu(){
+  const s=round(),box=$("[data-receipt]");
+  showMenu("finish");
+  $("[data-menu-title]").textContent=({won:"Challenge won",overflow:"Cabinet full",ended:"Out of drops"})[s.status]||"Finish this round?";
+  $("[data-menu-copy]").textContent=C.collections[s.collection].name+" · "+s.produced+" units earned from merges";
+  box.replaceChildren();let recorded=0;
+  for(const p of C.collections[s.collection].products){
+   const counts=s.rewards[p.id];if(!counts)continue;
+   recorded+=Object.values(counts).reduce((sum,n)=>sum+n,0);
+   addRow(box,p.name,destinations(counts));
+  }
+  if(s.produced>recorded)addRow(box,"Earlier in this saved round",(s.produced-recorded)+" units");
+  if(s.newRecipes.length)addRow(box,"New recipes",s.newRecipes.map(id=>C.products[id].name).join(", "));
+  box.hidden=!box.childElementCount;
+  $(".cd-claim").hidden=!E.batchCapacity(s);
+  $("[data-notice]").textContent="";
+  if(E.batchCapacity(s))batchOptions();
+  $("[data-resume]").textContent=E.batchCapacity(s)?"Finish without extra batches":"Finish round";
+  $("[data-menu-back]").textContent="Keep playing";$("[data-menu-back]").hidden=s.status!=="playing";
+  $("[data-resume]").focus();
+ }
+ function completed(result){
+  receipt=result;menuType="receipt";$(".cd-claim").hidden=true;
+  $("[data-menu-title]").textContent="Round complete";
+  $("[data-resume]").textContent="New round";$("[data-menu-back]").hidden=false;
+  $("[data-menu-back]").textContent="Return to Creamery";
+  if(result){
+   const d=result.creameryReceipt,box=$("[data-receipt]");box.hidden=false;
+   addRow(box,"Extra batch",d.count+" "+C.products[result.product].name);
+   addRow(box,"Batch destination",destinations(d));
+   addRow(box,"Processing paid",result.spent+" gold");
+  }
+  $("[data-resume]").focus();
+ }
+ $("[data-discard]").onclick=()=>{if(round())finishMenu();};
+ $("[data-menu-back]").onclick=()=>{if(menuType==="finish"){resume();return;}const result=receipt;hide();onExit(result);};
+ $("[data-resume]").onclick=()=>{
+  if(menuType==="receipt"){receipt=null;showMenu("select");}
+  else if(menuType==="finish"){getFarm().bakery.creameryRound=null;dirty=true;save();completed(null);}
+  else resume();
+ };
+ for(const el of [pick,route,handmade,$("[data-batches]")])el.addEventListener("change",()=>{if(menuType==="finish")batchOptions();});
+ $("[data-claim]").onclick=()=>{
+  if(menuType!=="finish"||!round())return;
+  const result=B.creameryClaim(getFarm(),pick.value,route.value,handmade.checked,Number($("[data-batches]").dataset.selected||1));
+  if(result.ok){completed(result);onChange(result);}
+  else{batchOptions();$("[data-notice]").textContent=result.message;}
+ };
  dialog.addEventListener("cancel",e=>{if(!open)return;e.preventDefault();if(round()&&!paused)showMenu("pause");});
  document.addEventListener("visibilitychange",()=>{if(document.hidden&&open&&round()&&!paused)showMenu("pause");});
  new ResizeObserver(resize).observe(board);

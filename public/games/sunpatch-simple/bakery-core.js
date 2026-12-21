@@ -838,7 +838,7 @@ function stepCreamery(farm,seconds,destination="pantry"){
  for(const event of events){
   const id=products[event.tier].id;
   const fresh=!dairyCatalog.unlocked(farm,id);
-  if(fresh)bakery.creameryDiscoveries.push(id);
+  if(fresh){bakery.creameryDiscoveries.push(id);round.newRecipes.push(id);}
   event.bonus=fresh?event.tier:0;
   event.units=2+event.bonus;
   event.product=id;
@@ -849,6 +849,7 @@ function stepCreamery(farm,seconds,destination="pantry"){
    const held=count-plan.storage-plan.market;
    for(const [location,n] of [["pantry",plan.storage],["market",plan.market],["holding",held]]){
     rules.artisan.put(farm,location,product,"signature","standard",n);
+    if(n){const counts=round.rewards[product]??={};counts[location]=(counts[location]||0)+n;}
    }
    round.held+=held;
   }
