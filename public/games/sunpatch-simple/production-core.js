@@ -36,7 +36,7 @@ function create(rules){
   return Object.hasOwn(PRODUCTS,id)?PRODUCTS[id]:Object.hasOwn(rules.CROPS,id)?rules.CROPS[id]:MARKET_INGREDIENTS[id]||null;
  }
  function unit(id){
-  return product(id)?.unitValue||specs()?.RECIPES[id]?.unitValue||INGREDIENT_VALUE[id]||0;
+  return root.SunpatchTables?.prices[id]?.unit??(product(id)?.unitValue||specs()?.RECIPES[id]?.unitValue||INGREDIENT_VALUE[id]||0);
  }
  function stock(farm,location){
   if(location==="logistics-warehouse")return farm.logistics?.warehouse;
@@ -109,7 +109,8 @@ function create(rules){
   for(const [id,count] of Object.entries(items))add(farm,to,id,take(farm,from,id,count,(stock(farm,from)?.[id]||0)+count));
  }
  function proceeds(id,lot,factor=1){
-  return Object.entries(lot).reduce((total,[grade,count])=>total+count*Math.floor(unit(id)*PREMIUM[grade]*factor),0);
+  const prices=factor===1?root.SunpatchTables?.prices[id]:null;
+  return Object.entries(lot).reduce((total,[grade,count])=>total+count*(prices?.[grade]??Math.floor(unit(id)*PREMIUM[grade]*factor)),0);
  }
  function recent(farm,delta,kind,detail={}){
   if(!delta)return;

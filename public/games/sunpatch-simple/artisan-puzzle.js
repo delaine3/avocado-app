@@ -97,7 +97,27 @@ function profile(tier,mode,stage=0){
   unlockAt:advanced?{[lanes+2]:expert?2:1}:{},hiddenLayers:advanced,
   undo:expert?1:advanced?2:3,hint:1,recover:mode==="routine"?0:1};
 }
+function preparedBoard(seed,config,marks){
+ const pool=root.SunpatchTables?.boards[JSON.stringify(config)];
+ if(!pool?.length||marks.length!==config.lanes)return null;
+ const [layout,path]=pool[seed%pool.length];
+ // Only permute full-size, initially unlocked lanes. Buffer and lock indices stay fixed.
+ const order=layout.map((_,i)=>i);
+ let random=seed>>>0;
+ for(let i=config.lanes-1;i>0;i--){
+  random=(Math.imul(random,1664525)+1013904223)>>>0;
+  const j=Math.floor(random/4294967296*(i+1));
+  [order[i],order[j]]=[order[j],order[i]];
+ }
+ const tanks=[];
+ layout.forEach((tank,i)=>{tanks[order[i]]=tank.slice();});
+ const solution=path.map(([a,b])=>[order[a],order[b]]);
+ const hidden=tanks.map((tank,i)=>tank.map((_,depth)=>Boolean(config.hiddenLayers&&depth<tank.length-1&&(i*3+depth+seed)%4===0)));
+ return {tanks,hidden,target:solution.length,solution,colors:COLORS[seed%COLORS.length].slice(0,config.lanes)};
+}
 function generate(seed,config,marks){
+ const prepared=preparedBoard(seed,config,marks);
+ if(prepared)return prepared;
  let random=seed>>>0||1;
  const next=()=>{random^=random<<13;random^=random>>>17;random^=random<<5;return random>>>0;};
  const {lanes,capacity,caps,unlockAt}=config;

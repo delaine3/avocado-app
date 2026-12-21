@@ -52,12 +52,21 @@ function initial(){
 }
 function create(rules){
  // A Sunpatch day begins at 09:00. The overnight shift ends at the next accounting day.
+ // Reuse immutable minute and opening records across all workers and buildings.
+ const minutes=[],openings=[];
  function clock(farm,now=farm.dayClock){
   const elapsed=Math.floor((now%rules.WORKER_DAY_MS)*1440/rules.WORKER_DAY_MS),minute=(elapsed+540)%1440;
+  const prepared=root.SunpatchTables?.minutes[elapsed];
+  if(prepared){
+   const index=Number(prepared[5]);
+   return minutes[elapsed]??=Object.freeze({text:prepared.slice(0,5),index,...SHIFTS[index]});
+  }
   const text=String(Math.floor(minute/60)).padStart(2,"0")+":"+String(minute%60).padStart(2,"0");
   return {text,index:elapsed<480?0:elapsed<780?1:2,...SHIFTS[elapsed<480?0:elapsed<780?1:2]};
  }
  function department(key){
+  const prepared=root.SunpatchTables?.roles[key];
+  if(prepared&&Object.hasOwn(prepared,"department"))return prepared.department;
   if(key==="market")return key;
   if(key.startsWith("restaurant:"))return "restaurant";
   if(!key.startsWith("bakery:"))return "";
@@ -65,6 +74,8 @@ function create(rules){
   return root.SunpatchBakery?.STAFF[id]?.facility||({dairy:"dairy",dairyHand:"dairy",coop:"coop",coopHand:"coop",baker:"bakery",counter:"bakery"})[id]||"";
  }
  function staffingSite(key){
+  const prepared=root.SunpatchTables?.roles[key];
+  if(prepared&&Object.hasOwn(prepared,"site"))return prepared.site;
   return department(key)||(/^(field|planter|relief):[0-7]$/.test(key)?"field:"+key.split(":")[1]:key==="hauler"?"hauler":"");
  }
  function fieldSite(id){return /^field:[0-7]$/.test(id);}
@@ -79,6 +90,11 @@ function create(rules){
  }
  function opening(farm,id,now=farm.dayClock){
   const shift=clock(farm,now),level=farm.operations.workforce.hours[id]||0;
+  if(root.SunpatchTables&&Object.isFrozen(shift)){
+   const cache=openings[level]??=new WeakMap();
+   if(!cache.has(shift))cache.set(shift,Object.freeze({...HOURS[level],level,shift,open:shift.index<=level,next:"09:00"}));
+   return cache.get(shift);
+  }
   return {...HOURS[level],level,shift,open:shift.index<=level,next:"09:00"};
  }
  function hoursQuote(farm,id){
@@ -2045,6 +2061,8 @@ function create(rules){
  const FOOD_PRODUCTION_FACILITIES=new Set(["chocolateFactory","mill","sugarworks","creamery","juicery"]);
  const FOOD_LOGISTICS_ROLES=new Set(["ingredientRunner","storageKeeper","logisticsCoordinator","logisticsAssistant"]);
  function foodSafetyRequired(key){
+  const prepared=root.SunpatchTables?.roles[key];
+  if(prepared&&Object.hasOwn(prepared,"safety"))return prepared.safety;
   if(key==="market"||key==="bakery:marketAssistant"||key==="bakery:processor")return true;
   if(key.startsWith("restaurant:")){
    const role=root.SunpatchRestaurant?.catalog?.ROLES?.[key.slice(11)];
@@ -2056,6 +2074,8 @@ function create(rules){
    FOOD_PRODUCTION_FACILITIES.has(spec?.facility)||FOOD_LOGISTICS_ROLES.has(id);
  }
  function roleRequirement(farm,key){
+  const prepared=root.SunpatchTables?.roles[key];
+  if(prepared&&Object.hasOwn(prepared,"requirement"))return prepared.requirement;
   const bakery=root.SunpatchBakery,id=key.startsWith("bakery:")?key.slice(7):"",site=department(key);
   let topics=[],products;
   if(site==="restaurant"){
@@ -2081,19 +2101,15 @@ function create(rules){
   if(foodSafetyRequired(key)&&!topics.includes("safety"))topics.push("safety");
   return topics.length||products?.length?{topics:[...new Set(topics)],products:products||[]}:null;
  }
- function roleTopics(farm,key){return roleRequirement(farm,key)?.topics||[];}
+ function roleTopics(farm,key){return roleRequirement(farm,key)?.topics.slice()||[];}
  function certifiedTopics(record){return Array.isArray(record?.certifications)?record.certifications.filter(topic=>Object.hasOwn(SKILLS,topic)):[];}
  function hasTopic(record,topic){return (record?.levels?.[topic]||0)>0||certifiedTopics(record).includes(topic);}
- function recordProducts(record,worker){
-  return levelsForProducts([...(worker?.skills||[]),...(record?.products||[])]);
- }
  function roleMissing(farm,key,record=person(farm,key),worker=workerAt(farm,key),learning=""){
   const req=roleRequirement(farm,key);
   if(!req)return [];
   // A specialist recruited directly into a post already holds that post's entry credential.
   // Old/manual states with a hired worker but no personnel identity are treated the same way.
   if(worker?.hired&&!(record?.identity||record?.hiredAt))return [];
-  const products=recordProducts(record,worker);
   const missing=req.topics.filter(topic=>!(hasTopic(record,topic)||learning===topic));
   return missing;
  }
