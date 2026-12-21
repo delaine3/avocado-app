@@ -430,8 +430,13 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
 
  function renderSupplies(farm){
   const state=farm.bakery;
-  setText(pantryStatus,`Pantry · ${bakery.pantryCapacity(farm)} per item`);
-  for(const [id,count] of Object.entries(pantryCounts))setText(count,String(state.pantry[id]||0));
+  const hasHandcrafted=farmRules.artisan.total(farm,"pantry")>0;
+  setText(pantryStatus,`Pantry · ${bakery.pantryCapacity(farm)} per item${hasHandcrafted?" · Handcrafted stock available for manual baking":""}`);
+  const totals=farmRules.production.stockTotals(farm,"pantry");
+  for(const [id,count] of Object.entries(pantryCounts)){
+   const total=totals[id]||0,ordinary=state.pantry[id]||0,handcrafted=total-ordinary;
+   setText(count,handcrafted?`${total} · ${handcrafted} handcrafted`:String(total));
+  }
   wheatButton.disabled=!bakery.canBuySupply(farm,"wheat");
   explain(wheatButton,farm,bakery.SUPPLIES.wheat.price,[!state.level?"Build the bakery":"",bakery.pantryRoom(farm,"wheat")<bakery.SUPPLIES.wheat.quantity?"Pantry needs room for a sack":""].filter(Boolean));
 
@@ -497,7 +502,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
     const quote=bakery.factoryQuote(farm,product);
     ingredientChips(recipe.inputs,farm,quote);
     const facts=[[seconds(quote.durationMs),"Run"],[`×${quote.count}`,"Batch"],
-     [String(state.pantry[product]||0),"Pantry"],[String(farm.market.stock[product]||0),"Market"]];
+     [String(farmRules.production.stockBalance(farm,"pantry",product).total),"Pantry"],[String(farmRules.production.stockBalance(farm,"market",product).total),"Market"]];
     const key=JSON.stringify(facts);
     if(recipe.facts.dataset.facts!==key){
      recipe.facts.dataset.facts=key;
