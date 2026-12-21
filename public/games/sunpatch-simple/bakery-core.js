@@ -658,6 +658,42 @@ function trainSkill(farm,id,product,shift){
  rules.recordCoins(farm,-quote.price,"expenses",{category:"training",label:staffName(farm,id)+" · "+(RECIPES[product]?.name||INGREDIENTS[product].name)});
  return {ok:true,message:"Training started. Work coverage is needed until it ends."};
 }
+function factoryTrainingQuote(farm,site){
+ const group=FACILITIES[site],workers=[];
+ if(!group||!farm.bakery.factories[site]?.tier)return {workers,price:0,skipped:0};
+ let skipped=0;
+ const products=group.products.filter(p=>site==="creamery"?dairyCatalog.unlocked(farm,p):site!=="chocolateFactory"||confectionery.unlocked(farm,p));
+ for(const id of operatorIds()){
+  if(STAFF[id].facility!==site&&id!=="processor")continue;
+  const key="bakery:"+id;
+  for(const [shift,worker] of [[undefined,farm.bakery.staff[id]],...Object.entries(farm.operations.workforce.extra[key]||{}).map(([i,w])=>[Number(i),w])]){
+   if(!worker?.hired||worker.until||id==="processor"&&!assignedProducts(worker).some(p=>PROCESSING[p]?.facility===site))continue;
+   const record=shift===undefined?rules.operations.person(farm,key):worker;
+   const skills=assignedProducts(worker);
+   const lessons=products.map(product=>({product,level:record.levels?.[product]??Number(skills.includes(product))})).filter(item=>item.level<3);
+   if(!lessons.length)continue;
+   const level=Math.min(...lessons.map(item=>item.level));
+   const next=lessons.filter(item=>item.level===level);
+   let price=0,duration=0;
+   for(const item of next){const terms=productTrainingTerms(item.product,level);price+=terms.price;duration+=terms.duration;}
+   if(rules.operations.trainingBlockers(farm,key,duration,shift).length){skipped++;continue;}
+   workers.push({key,shift,level,products:next.map(item=>item.product),duration,price});
+  }
+ }
+ return {workers,skipped,price:workers.reduce((sum,w)=>sum+w.price,0)};
+}
+function trainFactoryTeam(farm,site){
+ const plan=factoryTrainingQuote(farm,site);
+ if(!plan.workers.length)return fail(plan.skipped?"Workers are unavailable for this training period.":"No eligible product training remains.");
+ const blocked=rules.operations.costFailure(farm,plan.price,[]);
+ if(blocked)return blocked;
+ for(const w of plan.workers){
+  const record=w.shift===undefined?(farm.operations.workforce.people[w.key]??={}):farm.operations.workforce.extra[w.key][w.shift];
+  record.skill=w.products[0];record.trainingProducts=w.products;record.trainingLevel=w.level+1;record.skillUntil=Math.floor(farm.dayClock)+w.duration;
+ }
+ rules.recordCoins(farm,-plan.price,"expenses",{category:"training",label:FACILITIES[site].name+" · team product training"});
+ return {ok:true,message:plan.workers.length+" enrolled in product training."+(plan.skipped?" "+plan.skipped+" unavailable.":"")};
+}
 function finishSkills(farm,now){
  let changed=false;
  for(const id of Object.keys(STAFF)){
@@ -665,8 +701,13 @@ function finishSkills(farm,now){
   const training=[[worker,rules.operations.person(farm,key)],...Object.values(farm.operations.workforce.extra[key]||{}).map(cover=>[cover,cover])];
   for(const [person,stats] of training)if(!stats.crossProduct&&stats.skillUntil&&stats.skillUntil<=now&&person.hired&&(Object.hasOwn(RECIPES,stats.skill)||Object.hasOwn(PROCESSING,stats.skill))){
    const levels=stats.levels??={};
-   levels[stats.skill]=Math.min(3,(levels[stats.skill]??Number(assignedProducts(person).includes(stats.skill)))+1);
-   person.skills=[...new Set([...assignedProducts(person),stats.skill])];
+   const original=assignedProducts(person),products=stats.trainingProducts||[stats.skill];
+   for(const product of products){
+    const level=levels[product]??Number(original.includes(product));
+    levels[product]=Math.min(3,Math.max(level,stats.trainingLevel||level+1));
+   }
+   person.skills=[...new Set([...original,...products])];
+   delete stats.trainingProducts;delete stats.trainingLevel;
    delete stats.skill;delete stats.skillUntil;changed=true;
   }
  }
@@ -2263,7 +2304,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
 }
 
 const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
- FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
+ FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,factoryTrainingQuote,trainFactoryTeam,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,ingredientPlan,butterPlan:ingredientPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
  staffDelay,STAFF_INTERVAL_MS,staffing,recipeInputs,heldIngredient,cancelPrep,prepareIngredient,mixPrep,placePreparedBake,freeOvens,
