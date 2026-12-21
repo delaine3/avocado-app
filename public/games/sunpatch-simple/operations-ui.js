@@ -194,8 +194,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const available=entry.state==="uncovered"?ops.gapOptions(farm,entry,false).filter(o=>o.qualified&&!o.assigned&&!o.blockers.length):[];
   const assignments=available.map(o=>{
    const name=safe(ops.employeeName(farm,o.row.key));
-   const permanent=permanentPlacement(farm,entry,o.row.key,"Assign "+name+" permanently");
-   return permanent+button("book-gap",value+"|"+o.row.key,(permanent?"Cover one shift · ":"Assign ")+name,false,permanent?"secondary":"");
+   return button("book-gap",value+"|"+o.row.key,(ops.vacantShift(farm,key,index)?"Assign permanently · ":"Cover shift · ")+name);
   }).join("");
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
   const agency=entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
@@ -258,12 +257,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  }
  function shiftCandidate(farm,{row,blockers,qualified,assigned,course},slot,value){
   const key=row.key,record=ops.person(farm,key);
-  const permanent=!assigned?permanentPlacement(farm,slot,key,"Assign permanently"):"";
+  const permanent=ops.vacantShift(farm,slot.key,slot.index);
   const extra=blockers.filter(b=>!b.startsWith("Qualification missing"));
   const reason=assigned?"Booked":qualified?(blockers.length?blockers.join(" · "):"Qualified"):course?course.name+(extra.length?" · Not available for this shift":""):(extra.find(b=>b.startsWith("Training until"))||"Training not available now");
   return `<li data-item="${safe(key)}">${personHeading(row.spec.name,record.identity,"","")}
   <small>${safe(reason)}</small>
-  ${permanent}${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,permanent?"Cover one shift":slot.relief?"Reassign":"Assign",false,permanent?"secondary":""):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
+  ${qualified&&!blockers.length&&!assigned?button("book-gap",value+"|"+key,permanent?"Assign permanently":slot.relief?"Reassign":"Cover shift"):course?button("develop",key+"|"+course.kind+"|"+course.id,"Train "+coin(course.price),!affordable(farm,course.price)):""}
   ${qualified&&blockers.length?lazyDetails("shift-employee:"+value+":"+key,"Schedule",()=>button("alert","reliefPool|"+key,"Review relief schedule")+reliefBookingLinks(farm,key,"shift-jump")):""}</li>`;
  }
  function vacancyOptions(farm,entry,row,context=false,quick=false){
@@ -1841,7 +1840,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="coverage-agency"){const [key,date]=value.split("|");result=ops.hireTemp(farm,key,0,false,Number(date));}
   if(op==="temp-hire"){const [key,index,date]=value.split("|");result=ops.hireTemp(farm,key,Number(index),false,date?Number(date):undefined);}
   if(op==="release-gap"){const [key,date,index]=value.split("|");result=ops.releaseGap(farm,key,Number(date),Number(index));}
-  if(op==="book-gap"){const [key,date,index,person]=value.split("|");result=ops.bookGap(farm,key,Number(date),Number(index),person);}
+  if(op==="book-gap"){const [key,date,index,person]=value.split("|");result=ops.assignGap(farm,key,Number(date),Number(index),person);}
   if(op==="manager-dismiss")result=ops.dismissReport(farm,value);
   if(op==="workforce-hire")result=ops.roster(farm).find(row=>row.key===value)?.hire();
   if(op==="workforce-dismiss"){

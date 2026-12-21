@@ -118,6 +118,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
   <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
+  <button type="button" data-production="team-training">Train factory team</button>
   <button type="button" data-production="staff">Staffing</button>
   <button type="button" data-production="service">Service</button>
   <button type="button" data-production="manage">Manage</button></nav></header>
@@ -400,6 +401,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   if(mode==="mill"&&view==="batch")view="work";
   if(mode==="sugarworks"&&view!=="stock")view="work";
   const dairyWorkshop=mode==="creamery",confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
+  dialog.querySelector("[data-production=team-training]").hidden=!bakery.FACILITIES[mode];
   const routing=dialog.querySelector("[data-confection-routing]");
   routing.hidden=!(confection&&view==="stock");
   if(!routing.hidden)routing.firstElementChild.checked=rules.confectionery.state(farm).splitOutput===true;
@@ -462,6 +464,19 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   const button=event.target.closest("[data-production]");
   if(!button||button.disabled)return;
   const verb=button.dataset.production,farm=getFarm();
+  if(verb==="team-training"){
+   const plan=bakery.factoryTrainingQuote(farm,mode);
+   notice.replaceChildren();
+   if(!plan.workers.length){notice.textContent=plan.skipped?"Team training unavailable while employees have other commitments.":"No eligible product training remains.";return;}
+   notice.textContent=plan.workers.length+" workers · "+plan.workers.reduce((n,w)=>n+w.products.length,0)+" product qualifications · one level each. "+(plan.skipped?plan.skipped+" unavailable. ":"");
+   const enroll=document.createElement("button");enroll.type="button";enroll.dataset.production="enroll-team";
+   enroll.textContent="Enroll team · "+plan.price.toLocaleString()+" gold";enroll.dataset.price=plan.price;
+   notice.append(enroll);notice.scrollIntoView({block:"nearest"});return;
+  }
+  if(verb==="enroll-team"){
+   if(Number(button.dataset.price)!==bakery.factoryTrainingQuote(farm,mode).price){notice.textContent="Staff availability changed. Review team training again.";return;}
+   const result=bakery.trainFactoryTeam(farm,mode);notice.textContent=result.message;if(result.ok){onChange(result);render();}return;
+  }
   if(verb==="options"){
    options.setAttribute("aria-expanded",String(dialog.classList.toggle("confectionery-options-open")));return;
   }

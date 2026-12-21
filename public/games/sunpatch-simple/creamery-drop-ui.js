@@ -29,7 +29,7 @@ function paintedFood(ctx,product){
 function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  host.className="creamery-drop";host.hidden=true;
  host.innerHTML=`<header><div><small>Sunpatch Creamery</small><h2>Creamery Drop</h2></div><div><button type="button" data-pause>Pause</button> <button type="button" data-exit>Back</button></div></header><div class="cd-layout"><aside class="cd-sidebar"><section class="cd-card"><strong data-collection></strong><div class="cd-round-status" data-round-status role="status"></div><div class="cd-stats"><div><small>Score</small><strong data-score>0</strong></div><div><small>Merges</small><strong data-merges>0</strong></div><div><small>Next</small><strong data-next></strong></div></div><div class="cd-guide" data-goal></div><button type="button" data-discard>Finish round</button></section>
-   <section class="cd-card"><strong>Bakery pantry</strong><div class="cd-stock" data-inventory></div></section></aside>
+   <section class="cd-card"><strong>Bakery pantry</strong><small>Pantry quantities are on the right. Round earnings include all destinations.</small><div class="cd-stock" data-inventory></div></section></aside>
    <div class="cd-board"><canvas class="cd-canvas" tabindex="0" aria-label="Drop dairy products into the cabinet. Use arrow keys to aim, Space to drop."></canvas></div></div>
   <div class="cd-overlay" hidden><section class="cd-menu"><h3 data-menu-title></h3><p data-menu-copy></p><label data-mode-label>Mode <select data-mode><option value="endless">Endless</option><option value="orders">Customer challenge · 40 drops</option></select></label><div class="cd-collection" data-collections></div><div class="cd-receipt" data-receipt hidden></div><section class="cd-card cd-claim" hidden><strong>Optional extra batches</strong><select data-product aria-label="Discovered product"></select><select data-batches aria-label="Number of production batches"><option value="auto">Maximum affordable</option></select><select data-route aria-label="Output destination"><option value="split">Automatic · ingredients split, finished goods to Market</option><option value="pantry">Pantry first</option></select><label><input type="checkbox" data-handmade checked> Allow handcrafted ingredients</label><div class="cd-quote" data-quote></div><button type="button" class="cd-primary" data-claim disabled>Make batch</button><p class="cd-notice" data-notice role="status"></p></section><div class="cd-options"><button type="button" class="cd-primary" data-resume>Resume</button><button type="button" data-menu-back>Back</button></div></section></div>`;
  const $=q=>host.querySelector(q),canvas=$("canvas"),ctx=canvas.getContext("2d"),board=$(".cd-board"),overlay=$(".cd-overlay"),pick=$("[data-product]"),route=$("[data-route]"),handmade=$("[data-handmade]");
@@ -180,12 +180,16 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
    }
    inventory.replaceChildren(...Array.from(items,([id,name])=>{
     const row=document.createElement("div"),label=document.createElement("span"),qty=document.createElement("strong");
-    row.dataset.product=id;label.textContent=name;row.append(label,qty);return row;
+    row.dataset.product=id;label.textContent=name;row.append(label);if(C.products[id])row.append(document.createElement("small"));row.append(qty);return row;
    }));
   }
   const totals=window.SunpatchSimple.production.stockTotals(getFarm(),"pantry");
   for(const row of inventory.children){
-   const value=String(totals[row.dataset.product]||0);
+   const id=row.dataset.product,counts=s.rewards[id];
+   const earned=counts?(counts.pantry||0)+(counts.market||0)+(counts.holding||0):0;
+   const tally=row.children[1];
+   if(C.products[id]&&tally.textContent!==earned+" earned")tally.textContent=earned+" earned";
+   const value=String(totals[id]||0);
    if(row.lastChild.textContent!==value)row.lastChild.textContent=value;
   }
  }
