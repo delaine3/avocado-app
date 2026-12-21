@@ -304,12 +304,21 @@ function cropMilestoneMessage(crop){
 }
 function growthDuration(crop,s,field){
  if(crop?.cycle)return crop.cycle.ms;
- const duration=CROPS[cropId(crop?.crop??crop)].growthMs;
+ const id=cropId(crop?.crop??crop);
+ const table=root.SunpatchTables?.crops[id];
+ if(table){
+  const tier=operations.condition(s,"irrigation:"+field).broken?0:s?.irrigation?.[field]||0;
+  const ms=table.durations[crop?.fertilized?crop.blend||"standard":""]?.[tier];
+  if(Number.isFinite(ms))return ms;
+ }
+ const duration=CROPS[id].growthMs;
  const irrigated=!operations.condition(s,"irrigation:"+field).broken&&irrigationTier(s,field).rate;
  return Math.ceil(duration*(irrigated||1)*(crop?.fertilized?operations.FERTILIZERS[crop.blend||"standard"].rate:1));
 }
 function plotField(i){return Math.floor(i/STARTER_TOTAL);}
 function cropYield(s,id,field,blend){
+ const prepared=root.SunpatchTables?.crops[id]?.yields?.[s.specialties[field]]?.[s.cultivation[field]];
+ if(Number.isFinite(prepared))return prepared+(operations.FERTILIZERS[blend]?.yield||0);
  const base=CROPS[id].yield??Math.min(12,2+Math.min(s.unlocked,STARTER_TOTAL));
  const level=cultivation(s,field),preferred=SPECIALTIES[s.specialties[field]]?.crops.includes(id)?2:0;
  return Math.round((base+preferred)*(level.scale||1))+level.yield+(operations.FERTILIZERS[blend]?.yield||0);
