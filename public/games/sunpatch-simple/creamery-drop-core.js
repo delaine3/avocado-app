@@ -7,7 +7,7 @@ const validCollection=id=>Object.hasOwn(C.collections,id);
 function random(s){s.seed=(Math.imul(s.seed,1664525)+1013904223)>>>0;return s.seed/4294967296;}
 function create(collection,mode="endless",seed=1234567){
  if(!validCollection(collection))return null;
- const s={collection,mode:mode==="orders"?"orders":"endless",seed:seed>>>0,bodies:[],next:0,serial:1,drops:0,score:0,merges:0,produced:0,held:0,best:0,discovered:[],status:"playing",cooldown:0,overflow:0,events:[],goal:mode==="orders"?3:0,limit:40};
+ const s={collection,mode:mode==="orders"?"orders":"endless",seed:seed>>>0,bodies:[],next:0,serial:1,drops:0,score:0,merges:0,produced:0,rewards:{},newRecipes:[],held:0,best:0,discovered:[],status:"playing",cooldown:0,overflow:0,events:[],goal:mode==="orders"?3:0,limit:40};
  s.next=Math.floor(random(s)*3);return s;
 }
 function drop(s,x){
@@ -70,6 +70,15 @@ function normalize(raw){
  const s=create(raw.collection,raw.mode,raw.seed),int=(v,a,b,f)=>Number.isSafeInteger(v)&&v>=a&&v<=b?v:f,num=(v,a,b)=>Number.isFinite(v)?clamp(v,a,b):0;
  s.seed=int(raw.seed,0,4294967295,s.seed);s.status=raw.status;s.next=int(raw.next,0,2,0);s.drops=int(raw.drops,0,1e6,0);s.score=int(raw.score,0,1e9,0);s.merges=int(raw.merges,0,s.drops,0);s.best=int(raw.best,0,8,0);
  s.produced=int(raw.produced,0,s.merges*10,0);s.held=int(raw.held,0,s.produced,0);
+ const products=C.collections[s.collection].products;
+ s.newRecipes=products.filter(p=>Array.isArray(raw.newRecipes)&&raw.newRecipes.includes(p.id)).map(p=>p.id);
+ let remaining=s.produced;
+ for(const {id} of products){
+  for(const location of ["pantry","market","holding"]){
+   const count=int(raw.rewards?.[id]?.[location],1,remaining,0);
+   if(count){(s.rewards[id]??={})[location]=count;remaining-=count;}
+  }
+ }
  const seen=new Set();s.bodies=raw.bodies.flatMap(b=>{
   const id=int(b?.id,1,1e8,0),tier=int(b?.tier,0,8,-1);if(!id||tier<0||seen.has(id))return [];seen.add(id);
   return [{id,tier,x:num(b.x,R[tier],W-R[tier]),y:num(b.y,0,H-R[tier]),vx:num(b.vx,-1500,1500),vy:num(b.vy,-1500,1500),a:num(b.a,-1e6,1e6),spin:num(b.spin,-100,100)}];
