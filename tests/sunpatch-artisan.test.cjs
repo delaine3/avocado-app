@@ -133,19 +133,23 @@ test("flexible press skips shortages and prioritizes accepted commercial demand"
  assert.equal(farm.juicery.job.id,"carrotJuice");
 });
 
-test("paid dispatch clears factory surplus, replenishes intake and stores exact graded lots",()=>{
+test("paid dispatch clears delivery overflow, replenishes intake and stores exact graded lots",()=>{
  let farm=estate();build(farm,2);
  assert.ok(logistics.upgrade(farm).ok);
  assert.ok(ops.recruit(farm,"bakery:logisticsCoordinator",0,"commute").ok);
  assert.ok(bakery.upgradeFactory(farm,"sugarworks").ok);
- farm.bakery.pantry.sugar=360;
+ const pantryCapacity=bakery.pantryCapacity(farm);
+ farm.bakery.pantry.sugar=pantryCapacity;
+ farm.production.reserve.sugar=production.reserveCapacity(farm);
+ farm.production.holding.sugar=72;
  farm.market.stock.sugar=market.stockCapacity(farm,"sugar");
- farm.market.stock.carrot=120;
  const startCash=farm.coins;
  assert.ok(logistics.tick(farm));
  assert.ok(farm.logistics.warehouse.sugar>0);
- assert.equal(farm.logistics.warehouse.sugar+farm.bakery.pantry.sugar,360);
+ assert.equal(farm.bakery.pantry.sugar,pantryCapacity);
+ assert.equal((farm.production.holding.sugar||0)+farm.logistics.warehouse.sugar,72);
  assert.ok(farm.coins<startCash);
+ farm.market.stock.carrot=120;
  for(let i=0;i<15;i++){farm.dayClock+=10000;logistics.tick(farm);}
  assert.ok(farm.juicery.intake.carrot>0);
  assert.ok(logistics.upgrade(farm).ok);
@@ -165,15 +169,17 @@ test("paid dispatch clears factory surplus, replenishes intake and stores exact 
 test("dispatch reports a cash blocker, leaves stock intact and clears the briefing when funded",()=>{
  const farm=estate();assert.ok(logistics.upgrade(farm).ok);
  assert.ok(ops.recruit(farm,"bakery:logisticsCoordinator",0,"commute").ok);
- farm.bakery.pantry.sugar=130;farm.coins=0;
+ farm.production.reserve.sugar=130;farm.coins=0;
  assert.ok(logistics.tick(farm));
- assert.equal(farm.bakery.pantry.sugar,130);
+ assert.equal(farm.production.reserve.sugar,130);
+ assert.equal(farm.bakery.pantry.sugar,undefined);
  assert.equal(logistics.reports(farm)[0].tab,"finance");
  assert.match(logistics.reports(farm)[0].detail,/1 gold short/);
  farm.coins=500;farm.dayClock+=10000;
  assert.equal(logistics.reports(farm).length,0);
  assert.ok(logistics.tick(farm));
- assert.ok(farm.bakery.pantry.sugar<130);
+ assert.ok(farm.bakery.pantry.sugar>0);
+ assert.equal(farm.bakery.pantry.sugar+farm.production.reserve.sugar,130);
 });
 
 test("relief offices open permanent positions and backup preferences require player bookings",()=>{
