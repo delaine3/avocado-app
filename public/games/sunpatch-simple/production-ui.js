@@ -97,8 +97,8 @@ function mountInventory(host,getFarm,onChange){
   }
   const balances=Object.entries(locations).map(([location,label])=>{
    const item=production.inventory(farm,id,location);
-   const handcrafted=rules.artisan.total(farm,location,id);
-   return `<div><dt>${label}</dt><dd>${item.count} / ${item.capacity}${handcrafted?` · ${handcrafted} handcrafted`:""}</dd></div>`;
+   const {total,handcrafted}=production.stockBalance(farm,location,id);
+   return `<div><dt>${label}</dt><dd>${total} / ${item.capacity}${handcrafted?` · ${handcrafted} handcrafted`:""}</dd></div>`;
   }).join("");
   const list=host.querySelector("dl");
   if(list.dataset.rows!==balances){list.dataset.rows=balances;list.innerHTML=balances;}

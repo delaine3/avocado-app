@@ -263,9 +263,9 @@ function create(rules){
  }
  function outputRooms(farm,id,storage="pantry",reserveJobs=true){
   let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity(farm):(specs()?.pantryCapacity(farm)||0))-
-   (stock(farm,storage)?.[id]||0)-(specs()?.heldIngredient(farm,storage,id)||0)-rules.artisan.total(farm,storage,id));
-  let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-(farm.market?.stock[id]||0)-
-   (specs()?.heldIngredient(farm,"market",id)||0)-rules.artisan.total(farm,"market",id));
+   stockBalance(farm,storage,id).total-(specs()?.heldIngredient(farm,storage,id)||0));
+  let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-stockBalance(farm,"market",id).total-
+   (specs()?.heldIngredient(farm,"market",id)||0));
   let next=farm.production.splitNext[id]===true,queuedStorage=0;
   const facility=reserveJobs&&storage==="pantry"&&specs()?.PROCESSING[id]?.facility;
   if(facility)for(const job of farm.bakery.factories[facility].jobs){
@@ -289,6 +289,15 @@ function create(rules){
   }
   if(plan.next)farm.production.splitNext[id]=true;else delete farm.production.splitNext[id];
   return {...plan,count:plan.storage+plan.market};
+ }
+ // Bulk stock and protected lots occupy the same physical capacity.
+ function stockBalance(farm,location,id){
+  const ordinary=stock(farm,location)?.[id]||0;
+  const handcrafted=rules.artisan.total(farm,location,id);
+  return {ordinary,handcrafted,total:ordinary+handcrafted};
+ }
+ function stockTotals(farm,location){
+  return rules.artisan.cargo(farm,location,stock(farm,location));
  }
  function inventory(farm,id,location){
   if(location==="logistics-warehouse")return {count:stock(farm,location)?.[id]||0,capacity:rules.logistics.tier(farm)?.capacity||0,room:rules.logistics.room(farm)};
@@ -587,7 +596,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
-  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,reusable,retailRoute,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
+  cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,reusable,retailRoute,stockBalance,stockTotals,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};
 if(typeof module==="object"&&module.exports)module.exports=api;
