@@ -36,7 +36,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
    ${tier?`<small>${cycle.quantity} ${product.name.toLowerCase()} per cycle with this herd or flock · Tier base ${cycle.base}.
    ${cycle.storedYield<cycle.quantity?`Only ${cycle.storedYield} fits in local storage right now.`:""}</small>
    <small>${mode==="dairy"?"Manual production: Milk Run":`Manual cycle ${seconds(cycle.interval)}`}${staffed.working&&!rules.operations.condition(farm,mode).broken?` · Staffed cycle ${seconds(staffed.interval)} before any delays`:""}.</small>
-   <div class="dialog-actions">${button("play",mode==="dairy"?"Open Milk Run":"Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
+   <div class="dialog-actions">${button("training","Train team")}${button("play",mode==="dairy"?"Open Milk Run":"Work station")}${pen.stored?priced(farm,"collect",`Split pickup · ${split.storage} pantry / ${split.market} market`,0,split.storage+split.market?[]:["Pantry and market are full"]):""}</div>
    ${mode==="dairy"&&farm.bakery.dairyPrepared?`<small>Fed ${farm.bakery.dairyPrepared.animals} cows with ${farm.bakery.dairyPrepared.count} ${rules.CROPS[farm.bakery.dairyPrepared.crop].name}. Ready for Milk Run; no additional feed is charged.</small>`:`<div class="animal-feed">${spec.feed.map(crop=>{const quote=bakery.feedPlan(farm,mode,crop);return `<div>
    ${priced(farm,"feed-"+crop,`Feed ${resource(crop,"")} ${rules.CROPS[crop].name} ×${feedCount}`,0,bakery.feedingBlockers(farm,mode,crop))}
    <small>${bakery.feedStock(farm,crop)} in Market + Reserve · Expected ${quote.grade} ${spec.product}${quote.hasFeed?"":" with standard feed"}</small></div>`;}).join("")}</div>`}`:""}`);
@@ -147,6 +147,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
    if(next)onRequirement({type:"beds",amount:next.farmBeds},{view:"house"},`Requires ${next.farmBeds} farm beds opened`);
    return;
   }
+  if(action==="training"){window.SunpatchTeamTraining.open(mode,getFarm,onChange);return;}
   if(!action)return;
   const links={artisan,play:()=>play(mode),maintenance:()=>workplace(mode,"service"),standards:()=>operations("standards",mode==="coop"?"range":"dairy",mode),workers,planters,hauler,market,bakeryBook,factories,operations:()=>operations("overview"),hr:()=>operations("residents","bunk","house"),dairy:()=>open("dairy"),coop:()=>open("coop"),
    staff:()=>staff(mode==="house"?undefined:mode)};

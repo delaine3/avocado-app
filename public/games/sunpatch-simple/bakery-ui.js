@@ -264,7 +264,9 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  staffHousing.addEventListener("click",()=>{dialog.close();onFarmhouse();});
  const bakeryStaffing=make("section","bakery-card");
  bakeryStaffing.dataset.localWorkforce="bakery";
- panels.staff.append(bakeryStaffing,staffSummary,staffGrid,staffHousing);
+ const trainTeam=make("button","secondary","Train team");trainTeam.type="button";
+ trainTeam.onclick=()=>window.SunpatchTeamTraining.open("bakery",getFarm,onChange);
+ panels.staff.append(trainTeam,bakeryStaffing,staffSummary,staffGrid,staffHousing);
  const staffCards={};
  for(const [id,role] of Object.entries(bakery.STAFF||{})){
   const entry=card(`${role.name} · ${role.role}`,role.icon);

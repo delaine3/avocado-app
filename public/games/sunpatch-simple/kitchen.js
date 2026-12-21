@@ -38,6 +38,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
        <div class="kitchen-tools" aria-label="Bakery management">
         <button type="button" data-kitchen="manage" data-value="kitchen">Recipes</button>
         <button type="button" data-kitchen="manage" data-value="supplies">Pantry</button>
+        <button type="button" data-kitchen="training">Train team</button>
         <button type="button" data-kitchen="manage" data-value="staff">Staff</button>
         <button type="button" data-kitchen="manage" data-value="upgrades">Upgrades</button>
         <button type="button" data-kitchen="acceptance">Pause orders</button>
@@ -356,6 +357,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    choose(value,action==="recipe-confirm");render();return;
   }
   if(action==="recipe-keep"){pendingRecipe="";render();return;}
+  if(action==="training"){window.SunpatchTeamTraining.open("bakery",getFarm,onChange);return;}
   if(action==="exit"){pendingRecipe="";dialog.close();return;}
   if(action==="manage"){dialog.close();onManage(value);return;}
   let result;

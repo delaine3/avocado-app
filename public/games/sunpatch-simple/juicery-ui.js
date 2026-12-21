@@ -14,7 +14,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
  dialog.className="farm-dialog juice-dialog";dialog.setAttribute("aria-labelledby","juiceHeading");
  dialog.innerHTML=`<header data-dialog-chrome class="juice-header"><div class="sunpatch-dialog-bar">
  <button type="button" data-press="close" aria-label="Close Juicery">×</button><h2 id="juiceHeading">Juicery</h2></div>
- <nav aria-label="Juicery sections">${button("tab:press","Play a batch")}${button("tab:production","Juice production")}${button("staff","Staff")}${button("tab:plans","Upgrades")}</nav></header>
+ <nav aria-label="Juicery sections">${button("tab:press","Play a batch")}${button("tab:production","Juice production")}${button("staff","Staff")}${button("training","Train team")}${button("tab:plans","Upgrades")}</nav></header>
  <div class="juice-content"><p class="juice-response" role="status" aria-live="polite"></p><div class="juice-view"></div></div>`;
  document.body.append(dialog);
  const panel=dialog.querySelector(".juice-view"),response=dialog.querySelector(".juice-response"),scroller=dialog.querySelector(".juice-content");
@@ -265,6 +265,7 @@ function mount({getFarm,onChange,onStaff,onService,onCommerce,onFind,resetInput}
   const key=event.target.closest("[data-press]")?.dataset.press;if(!key)return;
   const farm=getFarm(),j=farm.juicery;
   let result;
+  if(key==="training"){root.SunpatchTeamTraining.open("juicery",getFarm,onChange);return;}
   if(pouring&&key!=="close")return;
   if(key==="close"){dialog.close();return;}
   if(key==="stock"){tab="production";render(true);return;}

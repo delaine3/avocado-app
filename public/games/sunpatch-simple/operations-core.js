@@ -595,7 +595,7 @@ function create(rules){
  }
  function topicQuote(farm,key,topic,shift){
   const row=roster(farm).find(row=>row.key===key);
-  if(!row?.worker.hired||!topics(farm,key).includes(topic))return null;
+  if(!row||!(shift===undefined?row.worker:farm.operations.workforce.extra[key]?.[shift])?.hired||!topics(farm,key).includes(topic))return null;
   const record=shift===undefined?person(farm,key):farm.operations.workforce.extra[key]?.[shift];
   if(!record)return null;
   const level=record.levels?.[topic]||0,limit=key.startsWith("civic:")&&topic===topics(farm,key)[0]?1:3;
@@ -656,7 +656,11 @@ function create(rules){
   }
   for(const record of [...Object.values(people),...Object.values(extra).flatMap(slots=>Object.values(slots))]){
    if((Object.hasOwn(SKILLS,record.skill)||record.crossProduct===record.skill&&record.skill)&&record.skillUntil<=now){
-    const values=record.levels??={};values[record.skill]=Math.min(3,(values[record.skill]||0)+1);
+    const values=record.levels??={};
+    if(record.trainingTopics){
+     for(const topic of record.trainingTopics)values[topic]=Math.max(values[topic]||0,record.trainingLevel);
+     delete record.trainingTopics;delete record.trainingLevel;
+    }else values[record.skill]=Math.min(3,(values[record.skill]||0)+1);
     if(record.crossProduct===record.skill){
      record.products=levelsForProducts([...(record.products||[]),record.skill]);
      const key=Object.keys(people).find(key=>people[key]===record),employee=key&&workerAt(farm,key);
@@ -905,7 +909,7 @@ function create(rules){
      certifications:restoredCertifications(key,person.agency.certifications,person.agency.roleCredential)}}:{}),
     ...(person.restOnLeave===true?{restOnLeave:true}:{}),
     ...(person.overtimeDay>=rules.dayNumber(farm.dayClock)&&person.overtimeDay<=rules.dayNumber(farm.dayClock)+1?{overtimeDay:bound(person.overtimeDay,1e8)}:{}),
-    ...(Array.isArray(person.trainingProducts)?{trainingProducts:levelsForProducts(person.trainingProducts),trainingLevel:bound(person.trainingLevel,3)}:{}),...(known(person.skill)?{skillUntil:bound(person.skillUntil,1e12),skill:person.skill}:{}),
+    ...(Array.isArray(person.trainingTopics)?{trainingTopics:[...new Set(person.trainingTopics.filter(topic=>Object.hasOwn(SKILLS,topic)))],trainingLevel:bound(person.trainingLevel,3)}:{}),...(Array.isArray(person.trainingProducts)?{trainingProducts:levelsForProducts(person.trainingProducts),trainingLevel:bound(person.trainingLevel,3)}:{}),...(known(person.skill)?{skillUntil:bound(person.skillUntil,1e12),skill:person.skill}:{}),
     ...(person.suite?.until>farm.dayClock&&Array.isArray(person.suite.products)?{suite:{
      id:typeof person.suite.id==="string"?person.suite.id.slice(0,80):"suite",
      name:typeof person.suite.name==="string"?person.suite.name.slice(0,80):"Production suite",
@@ -921,7 +925,7 @@ function create(rules){
    for(const index of [0,1,2]){
     const e=raw.extra?.[key]?.[index];
     if(e?.hired===true&&(e.until>farm.dayClock||!e.until&&staffingSite(key)&&(row.worker.hired||Number(index)>0)))(state.workforce.extra[key]??={})[index]={name:typeof e.name==="string"?e.name.slice(0,60):"",levels:levels(e.levels),...(e.fromDay?{fromDay:bound(e.fromDay,1e8)}:{}),
-     certifications:restoredCertifications(key,e.certifications,e.roleCredential),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(Array.isArray(e.trainingProducts)?{trainingProducts:levelsForProducts(e.trainingProducts),trainingLevel:bound(e.trainingLevel,3)}:{}),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
+     certifications:restoredCertifications(key,e.certifications,e.roleCredential),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(Array.isArray(e.trainingTopics)?{trainingTopics:[...new Set(e.trainingTopics.filter(topic=>Object.hasOwn(SKILLS,topic)))],trainingLevel:bound(e.trainingLevel,3)}:{}),...(Array.isArray(e.trainingProducts)?{trainingProducts:levelsForProducts(e.trainingProducts),trainingLevel:bound(e.trainingLevel,3)}:{}),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
      ...(e.until>farm.dayClock?{from:bound(e.from,1e12),until:bound(e.until,1e12),
      ...(Array.isArray(e.crops)?{crops:e.crops.filter(id=>rules.hasCrop(farm,id)).slice(0,11)}:{})}:{}),
      ...(key.startsWith("planter:")?{cursor:bound(e.cursor,10),bedCursor:bound(e.bedCursor,5)}:{})};

@@ -659,28 +659,35 @@ function trainSkill(farm,id,product,shift){
  return {ok:true,message:"Training started. Work coverage is needed until it ends."};
 }
 function factoryTrainingQuote(farm,site){
- const group=FACILITIES[site],workers=[];
- if(!group||!farm.bakery.factories[site]?.tier)return {workers,price:0,skipped:0};
- let skipped=0;
- const products=group.products.filter(p=>site==="creamery"?dairyCatalog.unlocked(farm,p):site!=="chocolateFactory"||confectionery.unlocked(farm,p));
- for(const id of operatorIds()){
-  if(STAFF[id].facility!==site&&id!=="processor")continue;
+ const workers=[],ops=rules.operations,group=FACILITIES[site];
+ const open=group?farm.bakery.factories[site]?.tier:({bakery:farm.bakery.level,dairy:farm.bakery.dairyLevel,coop:farm.bakery.coopLevel,juicery:farm.juicery.tier})[site];
+ if(!open)return {workers,price:0,skipped:0,staffed:0};
+ let skipped=0,staffed=0;
+ const products=site==="bakery"?Object.keys(RECIPES).filter(p=>farm.bakery.licenses[p]):
+  (group?.products||[]).filter(p=>site==="creamery"?dairyCatalog.unlocked(farm,p):site!=="chocolateFactory"||confectionery.unlocked(farm,p));
+ for(const id of Object.keys(STAFF)){
+  if(ops.department("bakery:"+id)!==site&&!(group&&id==="processor"))continue;
   const key="bakery:"+id;
   for(const [shift,worker] of [[undefined,farm.bakery.staff[id]],...Object.entries(farm.operations.workforce.extra[key]||{}).map(([i,w])=>[Number(i),w])]){
    if(!worker?.hired||worker.until||id==="processor"&&!assignedProducts(worker).some(p=>PROCESSING[p]?.facility===site))continue;
    const record=shift===undefined?rules.operations.person(farm,key):worker;
    const skills=assignedProducts(worker);
-   const lessons=products.map(product=>({product,level:record.levels?.[product]??Number(skills.includes(product))})).filter(item=>item.level<3);
+   staffed++;
+   const roleCourse=!group&&id!=="baker";
+   const subjects=roleCourse?ops.roleTopics(farm,key):products;
+   const lessons=subjects.map(product=>({product,level:record.levels?.[product]??Number(!roleCourse&&skills.includes(product))})).filter(item=>item.level<3);
    if(!lessons.length)continue;
    const level=Math.min(...lessons.map(item=>item.level));
    const next=lessons.filter(item=>item.level===level);
    let price=0,duration=0;
-   for(const item of next){const terms=productTrainingTerms(item.product,level);price+=terms.price;duration+=terms.duration;}
+   for(const item of next){const terms=roleCourse?ops.topicQuote(farm,key,item.product,shift):productTrainingTerms(item.product,level);
+    price+=terms.price;duration+=terms.study||terms.duration;}
+   if(ops.isBakeryTraining(key))duration=ops.bakeryTrainingTime(farm,key,duration,shift);
    if(rules.operations.trainingBlockers(farm,key,duration,shift).length){skipped++;continue;}
-   workers.push({key,shift,level,products:next.map(item=>item.product),duration,price});
+   workers.push({key,shift,level,roleCourse,identity:record.identity,name:record.name||STAFF[id].name,products:next.map(item=>item.product),duration,price});
   }
  }
- return {workers,skipped,price:workers.reduce((sum,w)=>sum+w.price,0)};
+ return {workers,skipped,staffed,price:workers.reduce((sum,w)=>sum+w.price,0)};
 }
 function trainFactoryTeam(farm,site){
  const plan=factoryTrainingQuote(farm,site);
@@ -689,10 +696,10 @@ function trainFactoryTeam(farm,site){
  if(blocked)return blocked;
  for(const w of plan.workers){
   const record=w.shift===undefined?(farm.operations.workforce.people[w.key]??={}):farm.operations.workforce.extra[w.key][w.shift];
-  record.skill=w.products[0];record.trainingProducts=w.products;record.trainingLevel=w.level+1;record.skillUntil=Math.floor(farm.dayClock)+w.duration;
+  record.skill=w.products[0];if(w.roleCourse)record.trainingTopics=w.products;else record.trainingProducts=w.products;record.trainingLevel=w.level+1;record.skillUntil=Math.floor(farm.dayClock)+w.duration;
  }
- rules.recordCoins(farm,-plan.price,"expenses",{category:"training",label:FACILITIES[site].name+" · team product training"});
- return {ok:true,message:plan.workers.length+" enrolled in product training."+(plan.skipped?" "+plan.skipped+" unavailable.":"")};
+ rules.recordCoins(farm,-plan.price,"expenses",{category:"training",label:(FACILITIES[site]?.name||rules.operations.BUSINESS[site])+" · team training"});
+ return {ok:true,message:plan.workers.length+" enrolled in team training."+(plan.skipped?" "+plan.skipped+" unavailable.":"")};
 }
 function finishSkills(farm,now){
  let changed=false;
