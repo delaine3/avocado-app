@@ -158,7 +158,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  function save(){if(dirty){dirty=false;onProgress();}}
  function showMenu(type){
   menuType=type;$(".cd-claim").hidden=true;paused=true;overlay.hidden=false;$("[data-receipt]").hidden=true;$("[data-menu-back]").hidden=false;$("[data-menu-title]").textContent=type==="select"?"Choose a collection":type==="exit"?"Leave Creamery Drop?":"Round paused";
-  $("[data-menu-copy]").textContent=type==="select"?"Each merge earns a starter and the new product. New recipes earn bonus units. Extra batches use farm ingredients.":type==="exit"?"Your cabinet is saved.":"Your cabinet is saved. Resume whenever you return.";
+  $("[data-menu-copy]").textContent=type==="select"?"Each merge sends a starter and the new product to the pantry first. New recipes earn bonus units. Extra batches use farm ingredients.":type==="exit"?"Your cabinet is saved.":"Your cabinet is saved. Resume whenever you return.";
   $("[data-mode-label]").hidden=type!=="select";$("[data-collections]").hidden=type!=="select";$("[data-resume]").hidden=type==="select";$("[data-resume]").textContent=type==="exit"?"Keep playing":"Resume";$("[data-menu-back]").textContent=type==="exit"?"Return to Creamery":"Back to Creamery";
   if(type==="select"&&requestedProduct)$("[data-menu-copy]").textContent+=" Requested: "+C.products[requestedProduct]?.name+". Choose its collection.";
   if(type==="select"){const host=$("[data-collections]");host.replaceChildren();for(const [id,c] of Object.entries(C.collections)){const btn=document.createElement("button");btn.type="button";btn.textContent=c.name;const detail=document.createElement("span");detail.textContent=c.products.length+" recipes · "+c.products[0].name+" to "+c.products.at(-1).name;btn.append(detail);btn.onclick=()=>{const result=B.creameryStartRound(getFarm(),id,$("[data-mode]").value);if(!result.ok){$("[data-menu-copy]").textContent=result.message;return;}dirty=true;save();route.value=destination()==="pantry"?"pantry":"split";resume();};host.append(btn);}}
@@ -214,7 +214,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
  }
  function tick(now){
   frame=0;if(!open||paused)return;const dt=last?Math.min(.05,(now-last)/1000):0;last=now;const s=round();
-  if(s&&!paused){elapsed+=dt;const earned=B.stepCreamery(getFarm(),dt,destination()==="pantry"?"pantry":"split");for(const ev of earned){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.units+" dairy"+(ev.bonus?" · New!":"")});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud();}
+  if(s&&!paused){elapsed+=dt;const earned=B.stepCreamery(getFarm(),dt,"pantry");for(const ev of earned){dirty=true;floaters.push({x:ev.x,y:ev.y-12,life:1,text:"+"+ev.units+" dairy"+(ev.bonus?" · New!":"")});if(!reduce.matches)for(let i=0;i<16;i++)particles.push({x:ev.x,y:ev.y,vx:(Math.random()-.5)*160,vy:-35-Math.random()*120,life:.45+Math.random()*.35,r:2+Math.random()*2.5,color:i%2?"#f8d790":"#fff5dd"});hud();}
    if(earned.length)save();
    if(s.drops){dirty=true;saveAt+=dt;if(saveAt>2){save();saveAt=0;}}
    if(s.status!=="playing"){dirty=true;save();draw();finishMenu();return;}

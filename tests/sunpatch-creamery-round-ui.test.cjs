@@ -11,7 +11,7 @@ class Element {
   this.nodes=new Map();
  }
  querySelector(key){if(!this.nodes.has(key))this.nodes.set(key,new Element());return this.nodes.get(key);}
- getContext(){return {};}
+ getContext(){return new Proxy({},{get:()=>()=>({addColorStop(){}})});}
  getBoundingClientRect(){return {width:0,height:0};}
  focus(){}
  addEventListener(){}
@@ -22,8 +22,9 @@ class Element {
 }
 
 test("Creamery results retain merge rewards when the player buys or skips extra production",()=>{
- Object.assign(global,{window:global,matchMedia:()=>({matches:true}),Option:class{},
-  requestAnimationFrame:()=>1,cancelAnimationFrame(){},ResizeObserver:class{observe(){}},
+ let nextFrame;
+ Object.assign(global,{window:global,Image:class{},matchMedia:()=>({matches:true}),Option:class{},
+  requestAnimationFrame:callback=>{nextFrame=callback;return 1;},cancelAnimationFrame(){},ResizeObserver:class{observe(){}},
   document:{createElement:()=>new Element(),addEventListener(){}}});
  require(base+"creamery-drop-ui");
  const farm=rules.initial();
@@ -60,4 +61,21 @@ test("Creamery results retain merge rewards when the player buys or skips extra 
  el("[data-resume]").onclick();
  assert.equal(farm.bakery.creameryRound,null);
  assert.equal(farm.coins,coins);
+ ui.hide();
+
+ // A normal workshop opening defaults extra batches to split. Merge rewards
+ // must still reach the pantry, even for ready-to-sell frozen desserts.
+ const frozen=farm.bakery.creameryRound=drop.create("frozen");
+ frozen.drops=2;
+ frozen.bodies=[1,2].map(id=>({id,tier:0,x:150+id,y:250,vx:0,vy:0,a:0,spin:0}));
+ frozen.serial=3;
+ ui.show();
+ const count=id=>el("[data-inventory]").children.find(row=>row.dataset.product===id).lastChild.textContent;
+ assert.equal(count("vanillaIceCream"),"0");
+ nextFrame(100);nextFrame(117);
+ assert.equal(frozen.merges,1);
+ assert.equal(count("vanillaIceCream"),"1");
+ assert.equal(count("strawberryIceCream"),"2");
+ assert.equal(rules.production.stockBalance(farm,"pantry","strawberryIceCream").total,2);
+ ui.hide();
 });
