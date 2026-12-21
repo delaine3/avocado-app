@@ -183,7 +183,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
     row.dataset.product=id;label.textContent=name;row.append(label,qty);return row;
    }));
   }
-  const totals=window.SunpatchProduction.stockTotals(getFarm(),"pantry");
+  const totals=window.SunpatchSimple.production.stockTotals(getFarm(),"pantry");
   for(const row of inventory.children){
    const value=String(totals[row.dataset.product]||0);
    if(row.lastChild.textContent!==value)row.lastChild.textContent=value;
