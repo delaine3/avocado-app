@@ -9,7 +9,9 @@ function icon(assets,id,level=0){
  const el=make("img","confection-icon");
  const data=assets.sprites[id][level];
  art.request(data);
- el.alt="";el.draggable=false;el.src=art.path+data.file;
+ el.alt="";el.draggable=false;
+ el.addEventListener("error",()=>{el.hidden=true;},{once:true});
+ el.src=art.path+data.file;
  return el;
 }
 
@@ -22,8 +24,8 @@ function mount({host,getFarm,onChange}){
     <button type="button" data-retry hidden>Retry artwork</button>
    </div></div>
    <div class="confection-tray"><details class="confection-picker"><summary>Recipes</summary>
-    <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
-    <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small>
+    <div class="confection-picker-panel"><label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
+    <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small></div>
    </details>
     <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
    </div>
@@ -39,6 +41,7 @@ function mount({host,getFarm,onChange}){
   </div>`;
  const find=selector=>host.querySelector(selector);
  const canvas=find("canvas"),ctx=canvas.getContext("2d"),notice=find("[role=status]"),collection=find("[data-collection]");
+ const picker=find(".confection-picker"),recipeToggle=picker.querySelector("summary");
  const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients");
  const next=find(".confection-next"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
@@ -124,7 +127,9 @@ function mount({host,getFarm,onChange}){
    const locked=!game.unlocked(farm,k);btn.disabled=locked;btn.title=FAMILIES[k].name+(locked?" · Locked":"");
    btn.setAttribute("aria-label",btn.title);
    btn.setAttribute("aria-pressed",String(k===id));
-   btn.append(icon(assets,k),make("span","confection-count",locked?"🔒":String(game.remaining(farm,k))));
+   const loaded=game.remaining(farm,k);
+   btn.append(icon(assets,k),make("span","",FAMILIES[k].name));
+   if(locked||loaded)btn.append(make("small","",locked?"Locked":loaded+" ready"));
    return btn;
   }));
   if(focused)recipes.querySelector(`[data-recipe="${focused}"]`)?.focus({preventScroll:true});
@@ -268,10 +273,14 @@ function mount({host,getFarm,onChange}){
  collection.addEventListener("change",()=>{game.choose(getFarm(),Number(collection.value));pack=false;startX=W/2;sparks=[];save();refresh();});
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;
-  if(recipe&&game.selectNext(getFarm(),recipe)){save();refresh();}
+  if(recipe&&game.selectNext(getFarm(),recipe)){
+   picker.open=false;recipeToggle.focus({preventScroll:true});
+   save();refresh();
+  }
  });
  canvas.addEventListener("pointerdown",e=>{
   if(!visible||!assets||pointer!==null)return;
+  if(picker.open){picker.open=false;return;}
   if(pack){
    const rect=canvas.getBoundingClientRect();
    const id=art.pickSprite(drawnHits,(e.clientX-rect.left)*width/rect.width,(e.clientY-rect.top)*height/rect.height);
@@ -293,7 +302,12 @@ function mount({host,getFarm,onChange}){
  canvas.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;const target=aim;pointer=null;aim=null;if(target)fire(target);});
  canvas.addEventListener("pointercancel",()=>{pointer=null;aim=null;redraw=true;});
  slide.addEventListener("click",()=>fire({x:startX,y:30}));
- packButton.addEventListener("click",()=>{pack=!pack;pointer=null;aim=null;refresh();draw();});
+ packButton.addEventListener("click",()=>{picker.open=false;pack=!pack;pointer=null;aim=null;refresh();draw();});
+ picker.addEventListener("keydown",e=>{
+  if(e.key==="Escape"&&picker.open){
+   e.preventDefault();e.stopPropagation();picker.open=false;recipeToggle.focus({preventScroll:true});
+  }
+ });
  canvas.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&pack){e.preventDefault();e.stopPropagation();pack=false;refresh();draw();return;}
   if(pack||!["ArrowLeft","ArrowRight"," ","Enter"].includes(e.key))return;
@@ -313,6 +327,7 @@ function mount({host,getFarm,onChange}){
   },
   hide(){
    if(!visible)return;
+   picker.open=false;
    visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;drawnHits=[];
    if(dirty)save();
   }

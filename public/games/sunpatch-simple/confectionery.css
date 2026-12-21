@@ -63,8 +63,8 @@
 .confectionery-table {flex:1 1 0;min-height:0;min-width:0;color:#512b1b;display:flex;flex-direction:column;}
 .confection-workbench {
  flex:1 1 0;min-height:0;display:grid;
- grid-template:"play play" minmax(0,1fr) "tray launcher" auto "receipts receipts" auto /
-  minmax(0,1fr) minmax(0,1fr);
+ position:relative;
+ grid-template:"play" minmax(0,1fr) "launcher" auto "receipts" auto / minmax(0,1fr);
  gap:3px 8px;align-items:center;padding:0 3px 4px;
 }
 .confection-play-slot {grid-area:play;align-self:stretch;justify-self:stretch;min-width:0;min-height:0;display:grid;place-items:end center;container-type:size;}
@@ -84,19 +84,27 @@
 .confectionery-playing :is(button,select,canvas):focus-visible {outline:3px solid #713013;outline-offset:2px;}
 .confection-play canvas:focus-visible {outline-offset:-5px;}
 .confection-icon {display:block;flex:none;object-fit:contain;object-position:center;width:36px;height:36px;pointer-events:none;}
-.confection-tray,.confection-launcher {display:flex;align-items:center;gap:5px;min-width:0;justify-content:center;flex-wrap:wrap;}
-.confection-tray {grid-area:tray;}
+.confection-launcher {display:flex;align-items:center;gap:5px;min-width:0;justify-content:center;flex-wrap:wrap;}
+.confection-tray {
+ position:absolute;z-index:1;
+ inset-block-start:clamp(4px,2vh,20px);
+ inset-inline-end:clamp(8px,2vw,24px);
+ display:flex;align-items:flex-start;gap:6px;
+}
 .confection-launcher {grid-area:launcher;}
 .confection-table-choice select,.confectionery-table .confection-recipe {
  font:inherit;font-size:.76rem;font-weight:750;padding:1px 5px;
  min-height:44px;max-width:100%;border:1px solid #a86e3d;border-radius:9px;background:#ffebc3;color:#512b1b;
  box-shadow:0 2px 4px #72452458;
 }
-.confection-recipes {display:flex;gap:3px;}
-.confectionery-table .confection-recipe {position:relative;width:45px;height:44px;padding:0;}
-.confection-recipe .confection-icon {width:100%;height:35px;}
+.confection-recipes {display:grid;gap:4px;margin-block:6px;}
+.confectionery-table .confection-recipe {
+ display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:4px 8px;
+}
+.confection-recipe .confection-icon {width:30px;height:30px;}
+.confection-recipe .confection-icon[hidden] {display:none;}
+.confection-recipe small {margin-inline-start:auto;white-space:nowrap;}
 .confectionery-table .confection-recipe[aria-pressed=true] {background:#ffcfda;border-color:#8a3b51;box-shadow:inset 0 0 0 1px #8a3b51;}
-.confection-count {position:absolute;right:2px;bottom:1px;min-width:14px;border-radius:5px;font:750 11px/14px system-ui;background:#fffaec;}
 .confectionery-table :is([data-prepare],[data-slide],[data-pack]) {min-height:44px;padding:3px 10px;border-radius:22px;}
 .confectionery-table [data-slide] {
  width:114px;min-height:48px;color:transparent;background:transparent url("sprites/confectionery-v3/optional-ui-reference/slide-button.webp") center/100% 205% no-repeat;
@@ -114,6 +122,7 @@
  box-shadow:0 2px 4px #72452458;font-size:.73rem;line-height:1.06;
 }
 .confection-next .confection-icon {grid-row:1/3;width:34px;height:34px;}
+.confection-next:has(.confection-icon[hidden]) {grid-template-columns:auto;}
 .confection-ingredients {display:flex;flex-wrap:wrap;gap:3px;font-size:.72rem;}
 .confection-ingredient {display:flex;align-items:center;gap:2px;background:#fff0dc;border-radius:8px;padding:1px 4px;}
 .confection-ingredient img {width:22px;height:22px;object-fit:contain;}
@@ -130,9 +139,6 @@
 .confection-feedback:empty {display:none;}
 .confection-sr {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .confectionery-table[hidden],.confectionery-table [hidden] {display:none!important;}
-@media (max-width:630px) {
- .confection-workbench {grid-template:"play" minmax(0,1fr) "tray" auto "launcher" auto "receipts" auto / minmax(0,1fr);}
-}
 @media (max-height:530px) and (orientation:landscape) {
  .confection-play {width:min(85%,calc(100dvh * 1.45));}
 }
@@ -143,17 +149,14 @@
 }
 
 .confection-picker summary {
- cursor:pointer;min-height:44px;padding:10px;border-radius:12px;
- background:#ffebc3;color:#512b1b;font-weight:750;
+ cursor:pointer;box-sizing:border-box;min-height:44px;padding:10px 12px;border-radius:22px;
+ border:2px solid #a86e3d;background:#ffebc3;color:#512b1b;font-weight:750;
+ box-shadow:0 2px 4px #72452458;
 }
-.confection-picker[open] {
- background:#ffebc3;border-radius:12px;padding:4px;max-inline-size:100%;
-}
-.confection-picker .confection-recipes {flex-wrap:wrap;}
-@media (orientation:landscape) and (min-width:631px) {
- .confection-workbench {
-  grid-template:"play tray" minmax(0,1fr) "launcher launcher" auto "receipts receipts" auto /
-   minmax(0,1fr) clamp(105px,20vw,255px);
- }
- .confection-tray {align-self:center;}
+.confection-picker-panel {
+ position:absolute;inset-block-start:calc(100% + 6px);inset-inline-end:0;
+ box-sizing:border-box;width:min(260px,calc(100vw - 32px));
+ max-height:min(62dvh,360px);overflow:auto;
+ padding:8px;border:2px solid #a86e3d;border-radius:12px;background:#fff1d3;
+ box-shadow:0 5px 20px #62412a70;
 }
