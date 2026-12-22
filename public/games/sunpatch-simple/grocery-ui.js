@@ -23,7 +23,7 @@ function mount({getFarm,onChange,onStaff}){
  function catalogue(f){
   return [...new Set([...Object.keys(f.market.stock),...Object.keys(f.bakery.pantry),...Object.keys(f.bakery.products),
    ...Object.keys(f.juicery.finished),...Object.keys(f.grocery.backroom),...f.grocery.shelves.map(s=>s.id),
-   ...Object.keys(root.SunpatchConfectionery.FAMILIES).filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
+   ...Object.keys(root.SunpatchConfectionery?.FAMILIES||{}).filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
    ...Object.keys(root.SunpatchBakery.RECIPES).filter(id=>f.bakery.licenses[id]),
    ...Object.keys(root.SunpatchBakery.PROCESSING).filter(id=>root.SunpatchBakery.FACILITIES[root.SunpatchBakery.PROCESSING[id].facility]&&f.bakery.factories[root.SunpatchBakery.PROCESSING[id].facility]?.tier),
    ...Object.keys(root.SunpatchJuicery.PRODUCTS).filter(id=>f.juicery.tier)
