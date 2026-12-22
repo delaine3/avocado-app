@@ -51,3 +51,66 @@ test("qualified employees favor depleted higher ranks and outstanding Bakery ing
  f.bakery.staff.creamOperator.skills=["butter","cheddar"];
  assert.equal(B.operatorWork(f,"creamOperator").product,"cheddar");
 });
+
+test("all five collections actually deliver their rank-eight employee batches into the Bakery pantry",()=>{
+ for(const collection of Object.values(C.collections)){
+  const id=collection.products[7].id,f=farm([id]);
+  Object.assign(f.bakery.pantry,{milk:100,sugar:20,chocolate:20,flour:20,eggs:20});
+  const quote=B.factoryQuote(f,id,"creamOperator");
+  const work=B.operatorWork(f,"creamOperator");
+  assert.equal(work.ready,true,collection.name+": "+work.reason);
+  assert.equal(work.destination,"pantry",id);
+  const first=B.tick(f,1);
+  const job=f.bakery.factories.creamery.jobs.find(j=>j.product===id);
+  assert.ok(job,collection.name+": "+JSON.stringify(first.events));
+  assert.equal(job.count,quote.count,id);
+  assert.equal(job.destination,"pantry",id);
+  const result=B.tick(f,job.dueAt-f.bakery.clock);
+  assert.ok(result.events.some(e=>e.type==="processed"&&e.product===id),id);
+  assert.equal(f.bakery.pantry[id],quote.count,id);
+  assert.equal(f.market.stock[id]||0,0,id);
+ }
+});
+test("depleted qualified advanced products receive repeated batches through the real staff tick",()=>{
+ const f=farm(["butter","mascarpone","cheddar"]);
+ f.bakery.pantry.milk=100;
+ f.bakery.pantry.butter=30;
+ const started=new Set(),collected=new Set();
+ for(let i=0;i<20&&collected.size<2;i++){
+  const events=B.tick(f,5000).events;
+  for(const e of events){
+   if(e.type==="process-start")started.add(e.product);
+   if(e.type==="processed")collected.add(e.product);
+  }
+ }
+ for(const id of ["mascarpone","cheddar"]){
+  assert.ok(started.has(id),id+" never queued");
+  assert.ok(collected.has(id),id+" never collected");
+  assert.ok(f.bakery.pantry[id]>0,id+" never reached pantry");
+ }
+ assert.equal(started.has("butter"),false);
+});
+test("grocery freight cannot drain the advanced Bakery ingredient buffer",()=>{
+ const f=farm(["mascarpone"]);
+ assert.ok(rules.grocery.buy(f).ok);
+ f.grocery.routing.mascarpone=100;
+ f.grocery.reserves.mascarpone=0;
+ f.bakery.orders=[{id:1,dueAt:60000,items:{strawberryMascarponeCake:30}}];
+ const floor=B.creameryPantryTarget(f,"mascarpone");
+ assert.ok(floor>=30);
+ f.bakery.pantry.mascarpone=floor;
+ assert.equal(rules.grocery.available(f,"mascarpone","pantry"),0);
+ f.bakery.pantry.mascarpone+=5;
+ assert.equal(rules.grocery.available(f,"mascarpone","pantry"),5);
+});
+test("a ready employee batch remains intact when the player visits the Creamery before collecting",()=>{
+ const f=farm(["mascarpone"]);
+ const result=B.startProcess(f,"mascarpone",undefined,false,"creamOperator","pantry");
+ assert.ok(result.ok,result.message);
+ f.bakery.clock=result.job.dueAt;
+ result.job.manual=true;result.job.ready=true;
+ const restored=rules.normalize(JSON.parse(JSON.stringify(f)));
+ const job=restored.bakery.factories.creamery.jobs.find(j=>j.id===result.job.id);
+ assert.equal(job?.count,result.job.count);
+ assert.equal(job?.ready,true);
+});
