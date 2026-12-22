@@ -127,32 +127,40 @@
 /* Village shop: one continuous floor, low-cost layered cabinet surfaces, warm
    timber and glass. Furniture remains at the same walkable world coordinates. */
 .grocery-scene{background:radial-gradient(ellipse at 55% 45%,#c9d7a2,#91ac75 70%,#6d925e);border-radius:0}
-.grocery-scene .g-walk-world{background:#94b477;box-shadow:0 12px 28px #46613d55;transition:transform .13s ease-out}
-.grocery-scene .g-store-floor{top:48px;right:8px;bottom:9px;left:259px;border:6px solid #8a603c;border-top:0;border-radius:0 0 8px 8px;
- background:radial-gradient(ellipse at 30% 15%,#fff6c645,transparent 65%),repeating-linear-gradient(0deg,transparent 0 28px,#9b6c4028 28px 30px),repeating-linear-gradient(90deg,#d7b389 0 2px,#e9ca9d 2px 97px,#d5ac7a 97px 99px,#eed4ae 99px 194px);box-shadow:inset 0 0 38px #a66f3d39}
-.grocery-scene .g-store-wall{left:259px;right:8px;height:68px;padding:0 24px;display:flex;align-items:center;justify-content:space-around;gap:10px;border:5px solid #7c532f;border-bottom:10px solid #68482c;border-radius:8px 8px 0 0;background:linear-gradient(#fbebcb 0 66%,#b78852 66% 80%,#99693e 80%);box-shadow:0 7px 8px #70492135;color:#4c6340;font-size:22px;line-height:1}
-.g-store-wall strong{font:700 24px Georgia,serif;letter-spacing:.5px;padding:5px 12px;border:2px solid #a57c4a;border-radius:5px;background:#fff1ce;box-shadow:1px 2px #966d40}
-.g-store-wall i{display:block;width:100px;height:48px;border:4px solid #a67441;border-radius:13px 13px 3px 3px;background:linear-gradient(90deg,transparent 47%,#ad7e4b 47% 53%,transparent 53%),linear-gradient(0deg,#90ad6f 0 22%,#bae0ca 22% 46%,#ad7e4b 46% 54%,#acd7e5 54% 100%);box-shadow:inset 2px 3px #fff5bd8c,0 2px #6f4c2b}
-.grocery-scene .g-divider{left:251px;width:14px;border-radius:4px;background:linear-gradient(to bottom,#815b39 0 var(--door-top),transparent var(--door-top) var(--door-bottom),#815b39 var(--door-bottom));box-shadow:4px 0 4px #66452c36}
-.grocery-scene .g-road{top:0;bottom:0;left:13px;width:215px;border-left:7px solid #d0c7a0;border-right:7px solid #d0c7a0;background:repeating-linear-gradient(0deg,#92998b 0 44px,#a1a798 44px 46px,#92998b 46px 88px)}
-.g-road::after{content:"";position:absolute;left:17px;right:13px;top:258px;height:156px;border:3px solid #f2e9c8;border-radius:6px;background:repeating-linear-gradient(135deg,#f0e6c01f 0 6px,transparent 6px 25px)}
-.g-yard-landscape{position:absolute;left:0;width:251px;top:0;bottom:0;pointer-events:none;background:radial-gradient(ellipse 25px 19px at 239px 95px,#608b4c 0 62%,transparent 65%),radial-gradient(ellipse 20px 16px at 238px 158px,#739d52 0 65%,transparent 68%),radial-gradient(ellipse 24px 17px at 237px 483px,#638c4d 0 63%,transparent 66%),radial-gradient(ellipse 20px 18px at 241px 550px,#7ba35c 0 66%,transparent 69%)}
-.g-loading-roof{position:absolute;top:218px;left:38px;width:213px;height:65px;z-index:1;pointer-events:none;border:4px solid #71563b;border-bottom:10px solid #8c6340;border-radius:6px 6px 0 0;background:repeating-linear-gradient(110deg,#6b8c71 0 12px,#88a588 12px 23px,#587761 23px 25px);box-shadow:9px 11px 10px #38473550}
+.grocery-scene .g-walk-world{background:transparent}
+.grocery-scene .g-store-floor{
+ inset:220px 7px 7px;border:7px solid #785533;border-radius:8px;
+ box-shadow:0 8px 0 #5b412b,0 15px 25px #4e5c355c,inset 0 0 36px #7e492c52;
+}
+.grocery-scene .g-store-wall{
+ top:150px;left:310px;right:7px;height:77px;padding:0 18px;
+ display:flex;align-items:center;justify-content:space-around;gap:10px;
+ border:5px solid #7c532f;border-bottom:9px solid #68482c;border-radius:8px 8px 0 0;
+ background:linear-gradient(#faf0d8 0 76%,#b78852 76% 86%,#99693e 86%);box-shadow:0 6px 7px #70492135;
+}
+.grocery-scene .g-road{
+ top:12px;left:7px;bottom:auto;width:304px;height:215px;
+ border:5px solid #a18c66;border-radius:12px 12px 0 0;box-shadow:0 6px 10px #4e5c3544;
+}
+.g-road::after{
+ content:"";position:absolute;left:14px;top:62px;width:165px;height:113px;
+ border:2px dashed #f6edcfaa;border-radius:7px;
+}
+.g-loading-roof{position:absolute;z-index:1;pointer-events:none}
 .g-loading-roof span{position:absolute;left:50%;bottom:-11px;transform:translateX(-50%);background:#fbefca;border:2px solid #84603d;border-radius:4px;padding:3px 9px;font:700 13px Georgia,serif;white-space:nowrap;color:#594127}
-.g-loading-roof::before,.g-loading-roof::after{content:"";position:absolute;top:57px;bottom:-104px;width:9px;background:linear-gradient(90deg,#74553b,#c59b68,#755235);box-shadow:4px 4px #54463133}.g-loading-roof::before{left:0}.g-loading-roof::after{right:0}
-.g-pallets{position:absolute;top:130px;left:50px;width:116px;height:65px;background:repeating-linear-gradient(90deg,#996a3e 0 15px,#ba8d56 15px 19px);border:4px solid #805a37;transform:skewY(-5deg);box-shadow:4px 7px #65452b55;pointer-events:none}
-.g-pallets i{position:absolute;width:35px;height:31px;background:linear-gradient(90deg,#d6a873 44%,#ecd2a4 44% 56%,#d6a873 56%);border:2px solid #a97949;box-shadow:4px 4px #a47744;border-radius:2px}.g-pallets i:nth-child(1){left:10px;top:-12px}.g-pallets i:nth-child(2){left:51px;top:14px}.g-pallets i:nth-child(3){left:51px;top:-14px}
-.g-planter{position:absolute;right:18px;bottom:24px;width:69px;height:37px;border:4px solid #9c6746;background:radial-gradient(ellipse at 20% 10%,#9bc46e 0 22%,transparent 25%),radial-gradient(ellipse at 76% 37%,#5e944b 0 35%,transparent 38%),radial-gradient(ellipse at 53% 20%,#75a856 0 33%,transparent 36%),#5d4630;border-radius:8px;box-shadow:3px 5px #694a3540;pointer-events:none}
-.grocery-scene .g-door{background:#f3e2ba;border:2px solid #95663e;padding:3px 12px;font-size:10px}
-.grocery-scene .g-customer-door{bottom:0;background:linear-gradient(#89aa8b,#527f63);border:5px solid #83633e;color:#fdf5e1;box-shadow:0 3px 0 #6b472e;font:700 13px Georgia,serif;white-space:nowrap}
+.g-planter{position:absolute;width:65px;pointer-events:none}
+.g-entry-mat{
+ position:absolute;right:15px;bottom:14px;width:82px;height:58px;pointer-events:none;
+ background:repeating-linear-gradient(90deg,#708359 0 8px,#73885c 8px 10px);border:3px solid #a0a17a;border-radius:6px;
+}
 .grocery-scene .g-shelf-foot,.grocery-scene .g-world-tag{font-size:11px;padding:2px 5px;bottom:-13px;box-shadow:0 1px 2px #73533033}
 .grocery-scene .g-shelf-foot{bottom:-8px;left:auto;right:4px;transform:none;background:#f4e1b7;min-width:29px;color:#56391f}
 .grocery-scene .g-receiving{border:3px solid #9c7042!important;background:repeating-linear-gradient(90deg,#d4aa76 0 11px,#c79a60 11px 14px)!important;box-shadow:0 7px #8b6139,4px 9px #75513655!important}
 .grocery-scene .g-crate{background:linear-gradient(90deg,#d4aa75 44%,#f0d5a5 44% 56%,#d4aa75 56%);border-color:#a47642;box-shadow:2px 3px #a47642}
 .grocery-scene .g-truck.parked:not(.leaving) .g-tractor-art{visibility:hidden}.grocery-scene .g-truck.leaving .g-tractor-art{animation:g-drive-away .9s ease-in both}
-@keyframes g-drive-away{to{transform:translateY(-270px);opacity:0}}
+@keyframes g-drive-away{to{transform:translateX(-210px);opacity:0}}
 .grocery-scene .g-truck.arriving{animation:g-drive-in .85s ease-out both}
-@keyframes g-drive-in{from{translate:0 -270px}to{translate:0 0}}
+@keyframes g-drive-in{from{translate:-210px 0}to{translate:0 0}}
 .grocery-scene .g-storage{border-radius:4px!important;border-color:#9c6b3f!important;background:linear-gradient(90deg,#a16d42,#d2aa73 9% 91%,#976439)!important}
 .g-storage::before{content:"";position:absolute;inset:4px 7px 10px;background:repeating-linear-gradient(90deg,#c7a575 0 14px,#a87c4c 14px 17px);border:3px solid #8e643c;border-top:10px solid #b99056;box-shadow:inset 0 4px 6px #68452b45}
 .g-storage.chill::before{background:linear-gradient(90deg,#91b3af 0 47%,#5f8c8c 47% 53%,#bed5cc 53%);border-color:#75948c;border-top-color:#d0e3de}
@@ -204,24 +212,19 @@
  background:transparent url("./sprites/grocery/env_window.webp") center/contain no-repeat;
 }
 .grocery-scene .g-loading-roof{
- top:172px;left:34px;width:196px;height:133px;border:0;box-shadow:none;
+ top:10px;left:176px;width:137px;height:111px;border:0;box-shadow:none;
  background:transparent url("./sprites/grocery/env_loading_bay.webp") center/contain no-repeat;
 }
 .grocery-scene .g-loading-roof::before,.grocery-scene .g-loading-roof::after{content:none}
-.grocery-scene .g-loading-roof span{bottom:20px}
-.grocery-scene .g-pallets,.grocery-scene .g-planter{
- border:0;box-shadow:none;transform:none;
- background:transparent url("./sprites/grocery/prop_pallet_loaded.webp") center/contain no-repeat;
+.grocery-scene .g-loading-roof span{bottom:4px;font-size:11px}
+.grocery-scene .g-planter{
+ right:7px;top:97px;height:53px;
+ background:transparent url("./sprites/grocery/env_planter_box.webp") center/contain no-repeat;
 }
-.grocery-scene .g-pallets{top:82px;height:84px}
-.grocery-scene .g-planter{right:15px;bottom:47px;height:53px;background-image:url("./sprites/grocery/env_planter_box.webp")}
-.grocery-scene .g-customer-door,.grocery-scene .g-storage.chill{
- border:0!important;box-shadow:none!important;
- background:transparent url("./sprites/grocery/env_door_shop.webp") center/contain no-repeat!important;
+.grocery-scene .g-walk-world .g-storage{
+ transform:translate(-50%,-100%);border:0!important;box-shadow:none!important;background:none!important;
 }
-.grocery-scene .g-customer-door{width:42px;height:67px;font-size:0;top:auto!important;transform:translate(-50%,0)}
-.grocery-scene .g-storage.chill{background-image:url("./sprites/grocery/env_door_cooler.webp")!important}
-.grocery-scene .g-storage.chill::before{content:none}
+.grocery-scene .g-storage::before{content:none}
 .grocery-scene .g-crate{
  border:0;box-shadow:none;background:transparent url("./sprites/grocery/prop_box_closed.webp") center/contain no-repeat;
 }

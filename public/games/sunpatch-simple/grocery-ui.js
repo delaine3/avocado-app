@@ -43,13 +43,16 @@ function mount({getFarm,onChange,onStaff}){
  let lastStaffSync=-Infinity;
  let zoomFactor=1,camX=null,camY=null,stick=null,skipClickUntil=0,pinch=null;
  const touches=new Map(),joystick=scene.querySelector(".g-joystick"),knob=scene.querySelector(".g-joystick-knob"),interact=scene.querySelector(".g-interact");
- const employees=new Map(),actors=new Map(),width=1080,truck={x:108,y:335},bay={x:320,y:330};
+ const employees=new Map(),actors=new Map(),truck={x:111,y:111},bay={x:243,y:157};
+ let plan;
  const furniture={
   ambient:{sprite:"shelf",width:112,height:141,half:58,back:20,rows:[[33,35,53,12,3],[33,51,53,12,3],[33,67,53,12,3],[33,84,53,12,3]]},
   cold:{sprite:"refrigerator",width:85,height:129,half:47,back:18,rows:[[36,39,48,6,4],[36,53,48,6,4],[36,67,48,6,4]]},
   freezer:{sprite:"freezer",width:142,height:108,half:72,back:31,rows:[[26,23,53,-13,6],[13,33,62,-18,6]]},
   bakery:{sprite:"display",width:144,height:116,half:73,back:24,rows:[[16,24,54,-11,6],[14,38,54,-11,6]]},
-  till:{sprite:"checkout",width:122,height:78,half:63,back:28}
+  till:{sprite:"checkout",width:122,height:78,half:63,back:28},
+  dry:{sprite:"shelf",width:82,height:102,half:44,back:21},
+  chill:{sprite:"env_door_cooler",width:62,height:92,half:36,back:17}
  };
  const footing=pt=>pt.y+34;
  const furnitureStyle=(pt,item)=>at(pt.x,footing(pt))+";width:"+item.width+"px;height:"+item.height+"px;z-index:"+(3+footing(pt));
@@ -66,14 +69,12 @@ function mount({getFarm,onChange,onStaff}){
    return fill;
   }).join("");
  }
- const aislePitch=152;
- const shelfPoints=f=>f.grocery.shelves.map((s,i)=>({x:475+(i%3)*182,y:172+Math.floor(i/3)*aislePitch}));
- const heightFor=f=>Math.max(700,Math.ceil(f.grocery.shelves.length/3)*aislePitch+350);
- const tillPoints=f=>Array.from({length:G.tier(f).counters},(_,i)=>({x:460+i*158,y:heightFor(f)-115}));
- const storePoints=f=>[{x:330,y:115,type:"dry"},{x:330,y:215,type:"chill"}].filter(p=>f.grocery.equipment?.[p.type]);
- const buildPoint=f=>({x:970,y:heightFor(f)-255});
- const deskPoint=f=>({x:320,y:heightFor(f)-120});
- const entrance=f=>({x:1000,y:heightFor(f)-30});
+ const shelfPoints=()=>plan.items.filter(item=>item.key.startsWith("shelf:"));
+ const tillPoints=()=>plan.items.filter(item=>item.type==="till");
+ const storePoints=()=>plan.items.filter(item=>item.type==="dry"||item.type==="chill");
+ const buildPoint=()=>({x:47,y:plan.height-38});
+ const deskPoint=()=>({x:plan.width-68,y:155});
+ const entrance=()=>({x:plan.width-28,y:plan.height-29});
  const at=(x,y)=>"left:"+x+"px;top:"+y+"px";
  const boxArt=(f,box,extra="")=>box?'<span class="g-crate" '+extra+'>'+picture(box.id)+'<b>'+G.boxCount(f,box)+'</b></span>':"";
  function inbound(f){
@@ -116,12 +117,12 @@ function mount({getFarm,onChange,onStaff}){
  }
  function workingStaff(f){
   const points=tillPoints(f).map((pt,i)=>({id:"groceryCashier"+(i?i+1:""),x:pt.x,y:pt.y+44,index:i}));
-  points.push({id:"groceryStocker",x:390,y:268},{id:"groceryClerk",x:bay.x-55,y:bay.y+55},{id:"groceryManager",x:320,y:heightFor(f)-72});
+  points.push({id:"groceryStocker",x:34,y:255},{id:"groceryClerk",x:bay.x-55,y:bay.y+58},{id:"groceryManager",x:deskPoint().x,y:deskPoint().y+48});
   return points.filter(pt=>!f.business?.suspended?.grocery&&root.SunpatchBakery.staffStatus(f,pt.id)==="working").map(pt=>({...pt,name:rules.operations.employeeName(f,"bakery:"+pt.id,root.SunpatchBakery.STAFF[pt.id].name,true)}));
  }
  const bayPoint={x:bay.x,y:bay.y+55},truckPoint={x:truck.x+12,y:truck.y+65};
  const shelfPoint=(f,i)=>{const pt=shelfPoints(f)[i];return pt&&{x:pt.x,y:footing(pt)+22};};
- const storagePoint=(f,type)=>{const pt=storePoints(f).find(p=>p.type===type);return pt&&{x:pt.x,y:pt.y+55};};
+ const storagePoint=(f,type,index)=>{const pt=storePoints().find(p=>p.type===type&&(index===undefined||p.index===index));return pt&&{x:pt.x,y:footing(pt)+22};};
  function wake(){if(!timer&&!scene.hidden&&!document.hidden){lastFrame=performance.now();timer=setTimeout(advance,32);}}
  function go(f,a,point){
   if(!point)return false;
@@ -243,41 +244,39 @@ function mount({getFarm,onChange,onStaff}){
   if(changed){onChange({});render();}
  }
  function worldMarkup(f){
-  const g=f.grocery,h=heightFor(f),t=G.tier(f);
+  const g=f.grocery,t=G.tier(f);
   const shelves=shelfPoints(f).map((pt,i)=>{
    const s=g.shelves[i],label=s.type==="cold"?"Refrigerator":s.type==="freezer"?"Freezer":s.type==="bakery"?"Bakery display":"Shelf";
    const qty=visibleQty(f,s),fill=shelfStock(s,qty);
-   return '<button type="button" class="g-world-shelf '+s.type+'" style="'+furnitureStyle(pt,furniture[s.type])+'" data-g-action="walk-shelf" data-value="'+i+'" aria-label="'+esc(label+" "+(i+1)+(s.id?" "+name(s.id):" empty"))+'">'+furnitureArt(furniture[s.type])+'<span class="g-shelf-stock">'+fill+'</span><span class="g-shelf-foot">'+qty+'/'+t.capacity+'</span></button>';
+   return '<button type="button" class="g-world-shelf '+s.type+'" style="'+furnitureStyle(pt,furniture[s.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-shelf" data-value="'+i+'" aria-label="'+esc(label+" "+(i+1)+(s.id?" "+name(s.id):" empty"))+'">'+furnitureArt(furniture[s.type])+'<span class="g-shelf-stock">'+fill+'</span><span class="g-shelf-foot">'+qty+'/'+t.capacity+'</span></button>';
   }).join("");
   const truckBoxes=boxesAt(f,"truck"),bayBoxes=boxesAt(f,"bay"),onTruck=!!truckBoxes.length||incoming(f),arriving=onTruck&&!lastTruck,leaving=!onTruck&&lastTruck;lastTruck=onTruck;
-  return '<div class="g-store-wall" aria-hidden="true"><i></i><strong class="g-shop-sign" aria-label="Sunpatch Grocery"></strong><i></i></div><div class="g-store-floor" aria-hidden="true"></div><div class="g-road" aria-hidden="true"></div><div class="g-yard-landscape" aria-hidden="true"></div><div class="g-loading-roof" aria-hidden="true"><span>Goods receiving</span></div><div class="g-pallets" aria-hidden="true"></div><div class="g-planter" aria-hidden="true"></div><div class="g-divider" aria-hidden="true"></div>'+
-   '<div class="g-door" style="'+at(259,370)+'">Service</div><div class="g-customer-door" style="'+at(1000,h-18)+'">Welcome</div>'+
+  return '<div class="g-store-floor" aria-hidden="true"></div><div class="g-road" aria-hidden="true"></div><div class="g-loading-roof" aria-hidden="true"><span>Goods receiving</span></div>'+
+   '<div class="g-store-wall" aria-hidden="true"><i></i><strong class="g-shop-sign" aria-label="Sunpatch Grocery"></strong><i></i></div><div class="g-entry-mat" aria-hidden="true"></div><div class="g-planter" aria-hidden="true"></div>'+
    '<button type="button" class="g-truck '+(onTruck?"arrived":"parked")+(arriving?" arriving":"")+(leaving?" leaving":"")+'" data-g-action="walk-truck" style="'+at(truck.x,truck.y)+'" aria-label="Delivery vehicle"><span class="g-tractor-art"></span><span class="g-truck-boxes">'+truckArt(f,truckBoxes)+'</span><span class="g-world-tag">'+(truckBoxes.length?truckBoxes.length+" boxes":incoming(f)?"Arriving":"Delivery")+'</span></button>'+
    '<button type="button" class="g-receiving" style="'+at(bay.x,bay.y)+'" data-g-action="walk-bay" aria-label="Receiving bay"><span class="g-bay-boxes">'+bayBoxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="walk-bay" data-value="'+i+'"')).join("")+'</span><span class="g-world-tag">'+bayBoxes.length+' boxes</span></button>'+
-   shelves+tillPoints(f).map((pt,i)=>'<button type="button" class="g-till" style="'+furnitureStyle(pt,furniture.till)+'" data-g-action="walk-till" data-value="'+i+'">'+furnitureArt(furniture.till)+'<span class="g-world-tag">Till '+(i+1)+'</span></button>').join("")+
-   storePoints(f).map(pt=>'<button class="g-storage '+pt.type+'" type="button" style="'+at(pt.x,pt.y)+'" data-g-action="walk-storage" data-value="'+pt.type+'"><span class="g-world-tag">'+(pt.type==="dry"?"Dry storage":"Cold storage")+'</span></button>').join("")+
+   shelves+tillPoints(f).map((pt,i)=>'<button type="button" class="g-till" style="'+furnitureStyle(pt,furniture.till)+'" data-fixture="'+pt.key+'" data-g-action="walk-till" data-value="'+i+'">'+furnitureArt(furniture.till)+'<span class="g-world-tag">Till '+(i+1)+'</span></button>').join("")+
+   storePoints().map(pt=>'<button class="g-storage '+pt.type+'" type="button" style="'+furnitureStyle(pt,furniture[pt.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-storage" data-value="'+pt.key+'">'+furnitureArt(furniture[pt.type])+'<span class="g-world-tag">'+G.BUILDS[pt.type].name+'</span></button>').join("")+
    '<button type="button" class="g-build-site" style="'+at(buildPoint(f).x,buildPoint(f).y)+'" data-g-action="walk-build">+ Build</button>'+
    '<button type="button" class="g-desk" style="'+at(deskPoint(f).x,deskPoint(f).y)+'" data-g-action="walk-desk"><span class="g-world-tag">Staff desk</span></button>'+
    '<div class="g-employees"></div>'+'<div class="g-shoppers"></div><div class="g-avatar g-player" aria-label="Your character"><span class="g-avatar-art"></span><span class="g-avatar-cargo"></span></div>';
  }
  function blocked(f,x,y){
-  const h=heightFor(f);
-  if(x<17||y<64||x>width-17||y>h-15)return true;
-  if(Math.abs(x-259)<13&&(y<305||y>445))return true;
-  if(Math.abs(x-truck.x)<84&&Math.abs(y-truck.y)<44&&boxesAt(f,"truck").length)return true;
-  if(Math.abs(x-bay.x)<50&&Math.abs(y-bay.y)<32)return true;
-  const hits=(pt,item)=>Math.abs(x-pt.x)<item.half&&y>pt.y-item.back&&y<footing(pt)+5;
-  if(shelfPoints(f).some((pt,i)=>hits(pt,furniture[f.grocery.shelves[i].type])))return true;
-  if(tillPoints(f).some(pt=>hits(pt,furniture.till)))return true;
-  if(storePoints(f).some(pt=>Math.abs(x-pt.x)<49&&Math.abs(y-pt.y)<39))return true;
-  const desk=deskPoint(f);return Math.abs(x-desk.x)<46&&Math.abs(y-desk.y)<30;
+  if(x<17||y<19||x>plan.width-17||y>plan.height-15)return true;
+  if(Math.abs(x-truck.x)<78&&Math.abs(y-truck.y)<40&&boxesAt(f,"truck").length)return true;
+  if(Math.abs(x-bay.x)<51&&Math.abs(y-bay.y)<35)return true;
+  if(plan.items.some(item=>{
+   const art=furniture[item.type];
+   return Math.abs(x-item.x)<art.half&&y>item.y-art.back&&y<footing(item)+5;
+  }))return true;
+  const desk=deskPoint();return Math.abs(x-desk.x)<53&&Math.abs(y-desk.y)<32;
  }
- function pathTo(f,start,end){return rules.searchPath(start,end,(x,y)=>blocked(f,x,y),{step:16,width,height:heightFor(f)});}
+ function pathTo(f,start,end){return rules.searchPath(start,end,(x,y)=>blocked(f,x,y),{step:14,width:plan.width,height:plan.height});}
  function camera(reset=false){
   const viewport=scene.querySelector(".g-camera"),world=scene.querySelector(".g-walk-world");
-  const vw=viewport.clientWidth,vh=viewport.clientHeight,h=heightFor(getFarm());
+  const vw=viewport.clientWidth,vh=viewport.clientHeight,{width,height:h}=plan;
   if(!vw||!vh)return;
-  const zoom=Math.min(vw/width,vh/700)*.97*zoomFactor;
+  const zoom=Math.min(1.34,vw/(width+28),Math.max(.94,(vh-104)/h))*zoomFactor;
   const axis=(center,size,view,old)=>{
    if(size*zoom<=view)return (view-size*zoom)/2;
    const pos=center*zoom,dead=view*.22;
@@ -311,7 +310,8 @@ function mount({getFarm,onChange,onStaff}){
  }
  function queuePoint(f,i){
   const tills=tillPoints(f),pt=tills[i%tills.length];
-  return {x:pt.x+Math.floor(i/tills.length)%2*55,y:pt.y-48-Math.floor(i/tills.length/2)*65};
+  const line=Math.floor(i/tills.length),side=(line%5-2)*14;
+  return {x:pt.x+side,y:pt.y-37-Math.floor(line/5)*10};
  }
  function ensureActors(f){
   const live=new Set(f.grocery.queue.map(q=>q.id));
@@ -392,8 +392,8 @@ function mount({getFarm,onChange,onStaff}){
   const targets=[{kind:"truck",x:truck.x+12,y:truck.y+65},{kind:"bay",x:bay.x,y:bay.y+55},
    ...shelfPoints(f).map((pt,index)=>({kind:"shelf",index,x:pt.x,y:footing(pt)+22})),
    ...tillPoints(f).map((pt,index)=>({kind:"till",index,x:pt.x,y:pt.y+50})),
-   ...storePoints(f).map(pt=>({kind:"storage",type:pt.type,x:pt.x,y:pt.y+55})),
-   {kind:"build",x:buildPoint(f).x-70,y:buildPoint(f).y},{kind:"desk",x:deskPoint(f).x,y:deskPoint(f).y+48}];
+   ...storePoints().map(pt=>({kind:"storage",type:pt.type,...storagePoint(f,pt.type,pt.index)})),
+   {kind:"build",x:buildPoint().x,y:buildPoint().y-24},{kind:"desk",x:deskPoint(f).x,y:deskPoint(f).y+48}];
   return targets.map(t=>({...t,d:Math.hypot(t.x-position.x,t.y-position.y)})).filter(t=>t.d<56).sort((a,b)=>a.d-b.d)[0];
  }
  function updateInteraction(){
@@ -442,7 +442,7 @@ function mount({getFarm,onChange,onStaff}){
  });
  function walkTo(point,task=null){
   const f=getFarm();stopWalk();closeContext();
-  if(blocked(f,position.x,position.y))position={x:385,y:440};
+  if(blocked(f,position.x,position.y))position=entrance();
   const next=pathTo(f,position,point);
   if(!next){showStatus("That spot is blocked. Tap a clear aisle.");return;}
   route=next;intent=task||{kind:"proximity"};lastFrame=performance.now();if(!timer)advance();
@@ -453,8 +453,8 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="walk-bay")return walkTo({x:bay.x,y:bay.y+55},{kind:"bay",index:Number.isInteger(index)?index:0});
   if(action==="walk-shelf"){const pt=shelfPoints(f)[index];if(pt)return walkTo({x:pt.x,y:footing(pt)+22},{kind:"shelf",index});}
   if(action==="walk-till"){const pt=tillPoints(f)[index];if(pt)return walkTo({x:pt.x,y:pt.y+50},{kind:"till",index});}
-  if(action==="walk-storage"){const pt=storePoints(f).find(pt=>pt.type===value);if(pt)return walkTo({x:pt.x,y:pt.y+55},{kind:"storage",type:value});}
-  if(action==="walk-build"){const pt=buildPoint(f);return walkTo({x:pt.x-70,y:pt.y},{kind:"build"});}
+  if(action==="walk-storage"){const [type,index]=value.split(":");const pt=storagePoint(f,type,Number(index));if(pt)return walkTo(pt,{kind:"storage",type});}
+  if(action==="walk-build"){const pt=buildPoint(f);return walkTo({x:pt.x,y:pt.y-24},{kind:"build"});}
   if(action==="walk-desk"){const pt=deskPoint(f);return walkTo({x:pt.x,y:pt.y+48},{kind:"desk"});}
  }
  function arrived(task){
@@ -547,11 +547,12 @@ function mount({getFarm,onChange,onStaff}){
   const f=getFarm(),g=f.grocery,next=G.UPGRADES[g.level];
   if(!scene.hidden){
    updateHUD();
-   const nextSignature=JSON.stringify([g.level,g.equipment,g.shelves.map(s=>s.type)]);
+   const nextSignature=JSON.stringify([g.level,g.equipment,g.shelves.map(s=>s.type),g.layout]);
    if(nextSignature!==signature){
-    signature=nextSignature;const world=scene.querySelector(".g-walk-world"),h=heightFor(f);
-    world.style.width=width+"px";world.style.height=h+"px";
-    world.style.setProperty("--door-top","305px");world.style.setProperty("--door-bottom","445px");
+    signature=nextSignature;plan=G.floor(f);const world=scene.querySelector(".g-walk-world");
+    world.style.width=plan.width+"px";world.style.height=plan.height+"px";
+    route=[];intent=null;context=null;scene.querySelector(".g-context").hidden=true;
+    if(blocked(f,position.x,position.y))position=entrance();
     world.innerHTML=worldMarkup(f);
     // Newly built obstacles invalidate existing paths. Cargo remains in the ledger.
     for(const a of employees.values()){releaseJob(a);if(blocked(f,a.position.x,a.position.y))a.position=entrance(f);}
@@ -592,7 +593,7 @@ function mount({getFarm,onChange,onStaff}){
  function enter(notify=true){
   if(dialog.open)dialog.close();
   scene.hidden=false;document.body.classList.add("grocery-playing");signature="";context=null;
-  position={x:385,y:440};camX=null;camY=null;zoomFactor=1;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();showStatus(status(getFarm()));
+  plan=G.floor(getFarm());position={x:plan.width-58,y:plan.height-78};camX=null;camY=null;zoomFactor=1;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();showStatus(status(getFarm()));
  }
  function exit(){halt();closeContext();scene.hidden=true;document.body.classList.remove("grocery-playing");signature="";if(dialog.open)dialog.close();}
  function click(e){
@@ -602,7 +603,7 @@ function mount({getFarm,onChange,onStaff}){
    const world=e.target.closest(".g-walk-world");
    if(world&&!scene.hidden){
     const rect=world.getBoundingClientRect();
-    walkTo({x:(e.clientX-rect.left)/rect.width*width,y:(e.clientY-rect.top)/rect.height*heightFor(getFarm())});
+    walkTo({x:(e.clientX-rect.left)/rect.width*plan.width,y:(e.clientY-rect.top)/rect.height*plan.height});
    }
    return;
   }
