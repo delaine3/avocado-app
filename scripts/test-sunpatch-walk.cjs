@@ -50,7 +50,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
  const prefix="/games/sunpatch-simple/";
  const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
  '<link rel="stylesheet" href="'+prefix+'polish.css"><link rel="stylesheet" href="'+prefix+'grocery.css"></head><body>'+
- '<div id="farmDay"><span>Day 1</span></div><div id="walletHome"><span id="walletDelta" hidden></span><div id="farmWallet"><span id="coin">50000</span></div></div><pre id="result">pending</pre>'+
+ '<div id="farmDay"><span>Day 1</span></div><div id="walletHome"><span id="walletDelta" hidden></span><div id="farmWallet"><span id="coin">50000</span></div></div><pre id="result" hidden>pending</pre>'+
   '<script>window.__walkErrors=[];window.addEventListener("error",e=>{window.__walkErrors.push(e.message?e.message+" @ "+e.filename+":"+e.lineno:e.target.src||"resource error")},true);</script>'+
  sources.map(p=>'<script src="'+prefix+p+'"></script>').join("")+'<script src="/fixture.js"></script></body></html>';
  const mime={".webp":"image/webp",".png":"image/png",".svg":"image/svg+xml",".js":"application/javascript",".css":"text/css",".json":"application/json"};
@@ -113,7 +113,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     await wait(70);
    }
    assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
-   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","stocked"],"Missing store screenshots");
+   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","stocked"],"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));

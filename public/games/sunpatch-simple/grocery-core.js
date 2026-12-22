@@ -20,7 +20,7 @@ function create(rules){
   if(Object.hasOwn(b()?.RECIPES||{},id))return "bakery";
   if(Object.hasOwn(root.SunpatchJuicery?.PRODUCTS||{},id)||Object.hasOwn(root.SunpatchCreameryCatalog?.products||{},id))return "cold";
   if(b()?.PROCESSING[id]?.facility==="creamery")return "cold";
-  if(Object.hasOwn(b()?.PROCESSING||{},id)||Object.hasOwn(p().MARKET_INGREDIENTS,id))return "ambient";
+  if(p().isConfectionery(id)||Object.hasOwn(b()?.PROCESSING||{},id)||Object.hasOwn(p().MARKET_INGREDIENTS,id))return "ambient";
   return "";
  }
  const processed=id=>["bakery","cold","ambient"].includes(category(id));
@@ -148,7 +148,11 @@ function create(rules){
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
   const creameryFloor=from==="pantry"&&p().reusable(id)?(b()?.creameryPantryTarget(f,id)||0):0;
-  const held=from==="pantry"?(p().isConfectionery(id)?(b()?.heldIngredient(f,from,id)||0):Math.max(creameryFloor,f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0)):0;
+  const bakeryFloor=p().isConfectionery(id)?(b()?.confectioneryPantryTarget(f,id)||0):0;
+  const pantryUse=b()?.heldIngredient(f,"pantry",id)||0;
+  const protectedStock=Math.max(bakeryFloor,pantryUse);
+  const held=from==="pantry"?Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(p().reusable(id)&&!p().isConfectionery(id)?12:0)):
+   from==="reserve"&&bakeryFloor?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0;
   if(from==="baked")return b().trade.count(b().trade.pick(f,id,total,{fresh:true}))+a().total(f,"baked",id);
   if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){
@@ -437,8 +441,7 @@ function create(rules){
  function legacySell(f,id,n,from="market"){
   if(!processed(id)||!Number.isSafeInteger(n)||n<1||!["market","pantry"].includes(from))return fail("Choose processed stock.");
   const prod=p();
-  const held=from==="pantry"?(b()?.heldIngredient(f,from,id)||0):0;
-  n=Math.min(n,from==="market"?available(f,id,from):Math.max(0,prod.stockBalance(f,from,id).total-held));
+  n=Math.min(n,available(f,id,from));
   if(!n)return fail("No unreserved stock.");
   const plain=Math.min(n,from==="market"?marketPlain(f,id):prod.stockBalance(f,from,id).ordinary);
   const lot=prod.allocate(from==="market"?prod.availableMarket(f,id):prod.grades(f,from,id),plain);

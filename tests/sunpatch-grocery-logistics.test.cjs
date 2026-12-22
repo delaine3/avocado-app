@@ -65,3 +65,57 @@ test("a missing dispatch office or unavailable stock never creates freight",()=>
  assert.equal(P.stockBalance(f,"market","flour").total,5);
  assert.equal(Object.keys(f.logistics.groceryReserved).length,0);
 });
+test("all confectionery collections can be assigned and sold through the tractor and staff",()=>{
+ const C=require("../public/games/sunpatch-simple/confectionery-core");
+ for(const id of ["chocolate",...C.COLLECTIONS.flatMap(collection=>collection.ids)]){
+  let f=farm();
+  assert.ok(G.fits("ambient",id),id);
+  assert.ok(G.assign(f,0,id).ok,id);
+  for(const worker of ["groceryClerk","groceryStocker","groceryCashier"]){
+   Object.assign(f.bakery.staff[worker],{hired:true,paidUntil:rules.WORKER_DAY_MS*3});
+  }
+  f.production.reserve[id]=8;P.add(f,"reserve",id,{premium:3});P.markOverflow(f,id,8);
+  A.put(f,"reserve",id,"signature","certified",4,12);P.markOverflow(f,id,4);
+  f.logistics.auto=false;
+  assert.ok(L.tick(f));
+  assert.equal(L.groceryPending(f)?.product,id);
+  assert.equal(L.groceryPending(f)?.source,"reserve");
+  assert.equal(P.stockBalance(f,"reserve",id).total,0);
+  assert.equal(f.production.confectioneryOverflow[id],undefined);
+  assert.equal(G.tick(f,6000,true),true);
+  assert.equal(f.grocery.shelves[0].qty,0);
+  for(let i=0;i<4;i++)advance(f);
+  assert.equal(P.stockBalance(f,"grocery-transit",id).total,12);
+  f=restore(f);
+  for(let i=0;i<2;i++)G.tick(f,6000,false);
+  assert.equal(f.grocery.shelves[0].qty,12);
+  assert.deepEqual(P.grades(f,"grocery",id),{premium:3,standard:5});
+  assert.equal(A.lots(f,"grocery",id)[0].grade,"certified");
+  const shopper=f.grocery.queue.find(q=>q.basket[id]);
+  assert.ok(shopper,id);
+  const gold=f.coins,sold=shopper.basket[id];
+  f.dayClock=shopper.readyAt;
+  G.tick(f,1,true);
+  assert.ok(G.workerCheckout(f,"groceryCashier",0,shopper.id,0).ok);
+  assert.ok(G.workerCheckout(f,"groceryCashier",0,shopper.id,1).ok);
+  assert.equal(count(f,id),12-sold);
+  assert.equal(f.coins-gold,f.grocery.stats.revenue);
+  assert.equal(f.grocery.stats.sold[id],sold);
+ }
+});
+test("Bakery orders protect confectionery pantry stock and reserve top-ups",()=>{
+ const f=farm(),B=globalThis.SunpatchBakery,id="strawberryJam",recipe="strawberryJamSwirlBuns";
+ const spec=B.RECIPES[recipe];
+ f.bakery.licenses[recipe]=true;
+ f.bakery.orders=[{id:1,dueAt:60000,items:{[recipe]:spec.yield*4}}];
+ const needed=spec.ingredients[id]*4;
+ f.bakery.pantry[id]=needed-1;
+ f.production.reserve[id]=7;
+ assert.equal(B.confectioneryPantryTarget(f,id),needed);
+ assert.equal(G.available(f,id,"pantry"),0);
+ assert.equal(G.available(f,id,"reserve"),6);
+ assert.equal(G.legacySell(f,id,12,"pantry").ok,false);
+ assert.ok(G.dispatch(f,id,"reserve").ok);
+ assert.equal(f.production.reserve[id],1);
+ assert.equal(f.bakery.pantry[id],needed-1);
+});

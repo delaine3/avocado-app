@@ -55,6 +55,7 @@ window.addEventListener("load", async () => {
   scene.append(missing);missing.dispatchEvent(new Event("error"));
   check(!missing.isConnected&&scene.textContent.includes("Test product"),"Missing product artwork has no identifiable fallback");
 
+  [...scene.children].find(node=>node.textContent==="Test product")?.remove();
   const world=scene.querySelector(".g-walk-world");
   const startX=parseFloat(scene.querySelector(".g-player").style.left);
   await gesture("joystick");
@@ -151,6 +152,32 @@ window.addEventListener("load", async () => {
   check(farm.coins>before&&!G.pay(farm,order.id,true).ok,"Employee payment duplicated or missing");
   const final=JSON.stringify(farm);ui.close();farm=rules.normalize(JSON.parse(final));ui.open();
   check(farm.coins>before&&farm.bakery.staff.groceryCashier.hired,"Employee sale or employment not restored");
+  // Seed a published assortment via the same shelf and grade ledgers used above.
+  for(const [type,id] of [["bakery","blueberryPie"],["freezer","vanillaIceCream"],["ambient","strawberryJam"]]){
+   check(G.build(farm,type).ok,"Could not build "+type);
+   const index=farm.grocery.shelves.length-1;
+   check(G.assign(farm,index,id).ok,"Could not assign "+id);
+   farm.grocery.stock[id]=farm.grocery.shelves[index].qty=8;
+   p.add(farm,"grocery",id,{standard:8});
+  }
+  ui.render();
+  const furniture=[...scene.querySelectorAll(".g-furniture-art")];
+  check(furniture.length===6,"Missing furniture fixtures");
+  await until(()=>furniture.every(img=>img.complete&&img.naturalWidth>=240),"Supplied furniture failed to load");
+  for(const shelf of scene.querySelectorAll(".g-world-shelf")){
+   const art=shelf.querySelector(".g-furniture-art"),bounds=art.getBoundingClientRect();
+   const stock=shelf.querySelector(".g-shelf-stock"),slots=[...stock.querySelectorAll(".g-stock-slot")];
+   check(getComputedStyle(stock).backgroundImage==="none","Placeholder art covers the furniture");
+   const expected=Math.min(12,farm.grocery.shelves[Number(shelf.dataset.value)].qty);
+   check(slots.length===expected,"Shelf art does not reflect inventory quantity");
+   check(slots.every(slot=>{
+    const item=slot.getBoundingClientRect();
+    return item.left>=bounds.left&&item.right<=bounds.right&&item.top>=bounds.top&&item.bottom<=bounds.bottom;
+   }),"Product lies outside its furniture");
+  }
+  await capture("furniture");
+  ui.close();
+  check(!ui.active()&&scene.hidden,"Inactive Grocery Store still renders");
   result.textContent="PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
