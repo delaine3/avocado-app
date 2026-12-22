@@ -55,6 +55,7 @@ window.addEventListener("load", async () => {
   scene.append(missing);missing.dispatchEvent(new Event("error"));
   check(!missing.isConnected&&scene.textContent.includes("Test product"),"Missing product artwork has no identifiable fallback");
 
+  [...scene.children].find(node=>node.textContent==="Test product")?.remove();
   const world=scene.querySelector(".g-walk-world");
   const startX=parseFloat(scene.querySelector(".g-player").style.left);
   await gesture("joystick");

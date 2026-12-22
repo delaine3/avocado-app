@@ -66,8 +66,9 @@ function mount({getFarm,onChange,onStaff}){
    return fill;
   }).join("");
  }
- const shelfPoints=f=>f.grocery.shelves.map((s,i)=>({x:475+(i%3)*182,y:172+Math.floor(i/3)*132}));
- const heightFor=f=>Math.max(700,Math.ceil(f.grocery.shelves.length/3)*132+350);
+ const aislePitch=152;
+ const shelfPoints=f=>f.grocery.shelves.map((s,i)=>({x:475+(i%3)*182,y:172+Math.floor(i/3)*aislePitch}));
+ const heightFor=f=>Math.max(700,Math.ceil(f.grocery.shelves.length/3)*aislePitch+350);
  const tillPoints=f=>Array.from({length:G.tier(f).counters},(_,i)=>({x:460+i*158,y:heightFor(f)-115}));
  const storePoints=f=>[{x:330,y:115,type:"dry"},{x:330,y:215,type:"chill"}].filter(p=>f.grocery.equipment?.[p.type]);
  const buildPoint=f=>({x:970,y:heightFor(f)-255});
