@@ -19,11 +19,11 @@ function sprite(x=0,y=0){
  node.setFrame=name=>{node.frame.name=name;return node;};
  return node;
 }
-function crews(getState,onPlant,onHarvest){
+function crews(getState,onPlant,onHarvest,visualAt=()=>true){
  const window={SunpatchSimple:rules,SunpatchEstateArt:{cropTexture:id=>id,produceFrame:id=>id}};
  const code=fs.readFileSync(require.resolve("../public/games/sunpatch-simple/workers"),"utf8");
  vm.runInNewContext(code,{window});
- const scene={worldWidth:5400,worldHeight:2000,fieldPage:0,
+ const scene={worldWidth:5400,worldHeight:2000,fieldPage:0,visualAt,
   add:{image:sprite,ellipse:sprite,text:sprite,graphics:()=>sprite()},
   blocked(x,y){
    // Match the live bed footprints and crate collision. Decorative obstacles are exercised in Phaser.
@@ -38,7 +38,7 @@ function crews(getState,onPlant,onHarvest){
  return {harvest,plant};
 }
 
-function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],duration=150000,reloadAt=0,freight=false,trained=false,harvesterTraining=0}={}){
+function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],duration=150000,reloadAt=0,freight=false,trained=false,harvesterTraining=0,visibility=()=>true}={}){
  let state=rules.initial();
  Object.assign(state,{unlocked:fields>1||tier>=3?48:tier?24:6,
   coins:200000,farmhouse:5,carrier:4,ownedCarriers:[0,1,2,3,4],trailers:3});
@@ -60,7 +60,7 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
   if(harvesterTraining)state.operations.staff["field:"+field].trained=harvesterTraining;
  }
  const bit=()=>Object.values(state.operations.fertilizer).reduce((sum,dose)=>sum+dose.remaining,0);
- let doses=0,seedExpense=0,output=0,marketIntake=0,trips=0,seenHarvests=state.harvests;
+ let doses=0,seedExpense=0,output=0,marketIntake=0,trips=0,seenHarvests=state.harvests,visualTime=0;
  function buildCrews(){
   return crews(()=>state,(result,field,bed)=>{
    stats[field].planted[bed%6]++;stats[field].order.push(result.crop);seedExpense+=result.spent;
@@ -68,11 +68,11 @@ function simulate({fields=1,tier=4,irrigation=3,blend="estate",crops=["carrot"],
    if(result.action!=="harvest")return;
    stats[field].harvested[bed%6]+=state.harvests-seenHarvests;
    seenHarvests=state.harvests;output+=result.picked;
-  });
+  },()=>visibility(visualTime));
  }
  let team=buildCrews();
  for(let time=0;time<duration;time+=50){
-  state.dayClock=time;
+  visualTime=time;state.dayClock=time;
   if(time===reloadAt&&time){
    const cursors=state.planters.map(({cursor,bedCursor})=>[cursor,bedCursor]);
    state=rules.normalize(JSON.parse(JSON.stringify(state)),10000+time);
@@ -179,4 +179,12 @@ test("harvest training raises measured estate output when the crew has room to w
  t.diagnostic(`120 seconds with planter, irrigation, harvester and crate collection: ${before.harvests} → ${after.harvests} completed harvests; ${before.output} → ${after.output} units.`);
  assert.ok(after.harvests>before.harvests);
  assert.ok(after.output>before.output);
+});
+
+test("navigation and covered map leave worker output and contractor freight unchanged",()=>{
+ const fixture={fields:2,crops:["carrot","corn"],duration:60000,freight:true};
+ const baseline=simulate(fixture);
+ assert.ok(baseline.output>0);
+ assert.deepEqual(simulate({...fixture,visibility:t=>Math.floor(t/5000)%2===0}),baseline);
+ assert.deepEqual(simulate({...fixture,visibility:()=>false}),baseline);
 });

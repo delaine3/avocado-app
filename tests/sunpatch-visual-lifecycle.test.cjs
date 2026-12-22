@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {create,intersects}=require("../public/games/sunpatch-simple/visual-lifecycle.js");
+const {create,intersects,cameraStamp,cameraChanged}=require("../public/games/sunpatch-simple/visual-lifecycle.js");
 
 test("overlapping location covers suspend map updates without starting a second clock",()=>{
  const life=create();
@@ -29,4 +29,13 @@ test("viewport culling respects zoom and movement without relying on last render
  assert.equal(intersects(camera,900,400,0),true);
  assert.equal(intersects(camera,500,400,0),false);
  assert.equal(intersects(null,0,0),true);
+});
+
+test("camera refresh is bounded and responds to zoom and layout",()=>{
+ const cam={scrollX:0,scrollY:0,width:800,height:600,zoom:1};
+ const before=cameraStamp(cam);cam.scrollX=99;assert.equal(cameraChanged(before,cam),false);
+ cam.scrollX=101;assert.equal(cameraChanged(before,cam),true);
+ cam.scrollX=0;cam.zoom=2;assert.equal(cameraChanged(before,cam),true);
+ const life=create();life.headlessStep();life.count("workerDraw");life.count("workerSuppressed");life.count("unknown");
+ assert.equal(life.snapshot().headlessSteps,1);assert.equal(life.snapshot().workerDraw,1);assert.equal(life.snapshot().workerSuppressed,1);assert.equal(life.snapshot().unknown,undefined);
 });

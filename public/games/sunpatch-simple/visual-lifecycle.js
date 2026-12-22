@@ -10,7 +10,8 @@
   return Math.abs(x-cx)<=halfW&&Math.abs(y-cy)<=halfH;
  }
  function create(){
-  let state={drawMap:true,renderMap:true},drawn=0,suppressed=0,hiddenSteps=0,transitions=0;
+  let state={drawMap:true,renderMap:true},drawn=0,suppressed=0,hiddenSteps=0,headlessSteps=0,transitions=0;
+  const counters={workerDraw:0,workerSuppressed:0,customerDraw:0,customerSuppressed:0};
   return {
    sync({hidden=false,covered=false,foreground=false}={}){
     const next={drawMap:!hidden&&!covered&&!foreground,renderMap:!hidden&&!covered};
@@ -19,10 +20,18 @@
    },
    step(){if(state.drawMap)drawn++;else suppressed++;},
    hiddenStep(){hiddenSteps++;},
-   snapshot(){return {...state,mapVisualSteps:drawn,mapSuppressedSteps:suppressed,hiddenSteps,transitions};}
+   headlessStep(){headlessSteps++;},
+   count(name){if(Object.hasOwn(counters,name))counters[name]++;},
+   snapshot(){return {...state,mapVisualSteps:drawn,mapSuppressedSteps:suppressed,hiddenSteps,headlessSteps,transitions,...counters};}
   };
  }
- const api={create,intersects};
+ function cameraStamp(camera){return {x:camera.scrollX,y:camera.scrollY,z:camera.zoom,w:camera.width,h:camera.height};}
+ function cameraChanged(before,camera,threshold=100){
+  if(!before)return true;
+  const now=cameraStamp(camera);
+  return Math.abs(now.x-before.x)>threshold||Math.abs(now.y-before.y)>threshold||now.z!==before.z||now.w!==before.w||now.h!==before.h;
+ }
+ const api={create,intersects,cameraStamp,cameraChanged};
  if(typeof module==="object"&&module.exports)module.exports=api;
  else root.SunpatchVisualLifecycle=api;
 })(typeof window!=="undefined"?window:globalThis);

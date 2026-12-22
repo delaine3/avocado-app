@@ -31,7 +31,8 @@
   canDraw(){return this.scene.visualAt(this.entry.x,this.entry.y,420)||this.stops.some(point=>this.scene.visualAt(point.x,point.y,220));}
 
   update(market,t,dt,active){
-   if(!this.canDraw()){this.wasVisible=false;return;}
+   const drawing=this.canDraw();this.scene.performanceCount?.(drawing?"customerDraw":"customerSuppressed");
+   if(!drawing){this.wasVisible=false;return;}
    const resume=this.wasVisible===false;
    this.wasVisible=true;
    if(resume)this.reset();
@@ -120,22 +121,25 @@
      if(route?.length)break;
     }
     if(!route?.length)return;
-    this.job={field,bay,route};
-    this.sprite.setPosition(start.x,start.y).setVisible(true);
-    const crop=Object.keys(farm.crates[field].cargo)[0];
-    this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(crop),window.SunpatchEstateArt.produceFrame(crop))
-     .setDisplaySize(49,49).setVisible(true);
+    this.job={field,bay,route,x:start.x,y:start.y,crop:Object.keys(farm.crates[field].cargo)[0]};
    }
-   const {sprite}=this,{route}=this.job;
-   const point=route[0],dx=point.x-sprite.x,dy=point.y-sprite.y;
+   const {sprite}=this,job=this.job,{route}=job;
+   const point=route[0],dx=point.x-job.x,dy=point.y-job.y;
    const distance=Math.hypot(dx,dy),step=500*delta/1000;
    const ratio=distance>step?step/distance:1;
-   const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
-   const facing=rules.facing(dx,dy,"side");
-   const frame=`${facing}-${reducedMotion.matches?"idle":"step-"+(Math.floor(time/120)%2+1)}`;
-   if(sprite.frame.name!==frame)sprite.setFrame(frame);
-   sprite.setPosition(x,y).setDepth(y+4).setFlipX(facing==="side"&&dx<0);
-   this.cargo.setPosition(x+(dx<0?-10:10),y-26).setDepth(y+5);
+   const x=job.x+dx*ratio,y=job.y+dy*ratio;
+   job.x=x;job.y=y;
+   if(scene.visualAt(x,y,220)){
+    if(!this.drawn){
+     this.drawn=true;sprite.setVisible(true);
+     this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(job.crop),window.SunpatchEstateArt.produceFrame(job.crop)).setDisplaySize(49,49).setVisible(true);
+    }
+    const facing=rules.facing(dx,dy,"side");
+    const frame=`${facing}-${reducedMotion.matches?"idle":"step-"+(Math.floor(time/120)%2+1)}`;
+    if(sprite.frame.name!==frame)sprite.setFrame(frame);
+    sprite.setPosition(x,y).setDepth(y+4).setFlipX(facing==="side"&&dx<0);
+    this.cargo.setPosition(x+(dx<0?-10:10),y-26).setDepth(y+5);
+   }else this.hideVisuals();
    if(ratio<1)return;
    route.shift();
    if(route.length)return;
@@ -147,11 +151,11 @@
    }
   }
 
-  reset(){
-   this.job=null;
-   this.sprite.setVisible(false);
-   this.cargo.setVisible(false);
+  hideVisuals(){
+   if(!this.drawn)return;
+   this.drawn=false;this.sprite.setVisible(false);this.cargo.setVisible(false);
   }
+  reset(){this.job=null;this.hideVisuals();}
  }
 
  window.SunpatchMarketScene={CustomerLine,CrateHauler};

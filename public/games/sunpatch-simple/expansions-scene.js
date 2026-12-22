@@ -245,7 +245,7 @@
     this.drawBuildings(farm,marketTier);
    }
    for(const [id,view] of Object.entries(this.indicators)){
-    if(id==="house")continue;
+    if(id==="house"||!this.scene.visualAt(this.anchor(id).x,this.anchor(id).y,320))continue;
     const {pen,tier,due}=window.SunpatchBakery.livestockInfo(farm,id);
     const broken=farmRules.operations.condition(farm,id).broken;
     const badge=pen.stored?String(pen.stored):broken?"⚒":due?"⏳":"🌾";
@@ -254,6 +254,7 @@
     this.animalProduct[id].setY(view.y).setVisible(view.visible&&pen.stored>0);
    }
    for(const [id,view] of Object.entries(this.feeding)){
+    if(!this.scene.visualAt(this.anchor(id).x,this.anchor(id).y,320))continue;
     const age=time-view.start,active=age>=0&&age<1060;
     view.feed.setVisible(active&&this[id].sprite.visible).setAlpha(Math.max(0,1-age/1060));
     view.trough.setVisible(this[id].sprite.visible);
@@ -271,6 +272,8 @@
    this.drawTrailers(farm);
    const animate=time-this.lastMist>=90;
    this.irrigation.forEach((view,field)=>{
+    const area=farmRules.FIELDS[field];
+    if(!this.scene.visualAt(area.offsetX+820,area.offsetY+780,600))return;
     const level=farmRules.fieldOpened(farm,field)?(farmRules.operations.condition(farm,"irrigation:"+field).broken?0:farm.irrigation[field]):-1;
     if(level!==view.tier)drawIrrigation(view,level);
     if(level>=3&&animate)drawSprinklers(view,time);
@@ -329,6 +332,7 @@
    if(!count){this.trail.length=0;this.trailers.forEach(view=>this.hideTrailer(view));return;}
    const scene=this.scene,driving=scene.vehicleActive;
    const lead=driving?{x:scene.heroX,y:scene.heroY}:scene.vehicleParkedAt;
+   if(!driving&&!scene.visualAt(lead.x,lead.y,650)){this.trailers.forEach(view=>this.hideTrailer(view));return;}
    if(driving){
     const last=this.trail[0],goal=scene.route?.[0];
     const vx=last&&Math.hypot(lead.x-last.x,lead.y-last.y)>1?lead.x-last.x:(goal?.x??lead.x+1)-lead.x;
@@ -393,7 +397,7 @@
 
   feed(id,crop,time){
    const action=this.feeding[id];
-   if(!action)return;
+   if(!action||!this.scene.visualAt(this.anchor(id).x,this.anchor(id).y,320))return;
    action.start=time;
    const resource="estate-resource-"+crop;
    action.feed.setTexture(this.scene.textures.exists(resource)?resource:"estate-resource-wheat").setDisplaySize(26,26);

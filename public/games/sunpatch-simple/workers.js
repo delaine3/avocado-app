@@ -234,6 +234,7 @@
      worker.tint=visual.color;
     }
     const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
+    this.scene.performanceCount?.(drawing?"workerDraw":"workerSuppressed");
     if(drawing){
      worker.sprite.setVisible(true);worker.shadow.setVisible(true);
      if(worker.tint!==undefined&&worker.sprite.tintTopLeft!==worker.tint)worker.sprite.setTint(worker.tint);
