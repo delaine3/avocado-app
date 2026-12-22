@@ -51,7 +51,7 @@ for(const role of ["groceryCashier","groceryStocker","groceryClerk","groceryMana
 assert.ok(g.upgradeAutomation(f).ok);
 assert.ok(g.configure(f,"strawberryJam","discounts",20).ok);
 assert.equal(g.price(f,"strawberryJam"),48);
-assert.ok(g.buy(f).ok);assert.equal(bakery.staffStatus(f,"groceryCashier3"),"locked");
+assert.ok(g.buy(f,true).ok);assert.equal(bakery.staffStatus(f,"groceryCashier3"),"locked");
 console.log("Sunpatch grocery, routing, recipes and drop tests passed.");
 // Render every store tab without a browser to catch missing runtime dependencies.
 globalThis.window=globalThis;
@@ -65,6 +65,7 @@ globalThis.document={
 };
 let dialog;
 document.body.append=el=>{dialog=el;};
+globalThis.SunpatchPolish={replaceDialogContent:(dialog,html)=>{dialog.innerHTML=html;}};
 require(path.join(dir,"grocery-ui.js"));
 const ui=globalThis.SunpatchGroceryUI.mount({getFarm:()=>f,onChange(){},onStaff(){}});
 ui.open();assert.match(dialog.innerHTML,/Sunpatch Grocery/);
