@@ -578,3 +578,32 @@ test("a reset can cancel initial loading and start a new farm without a browser 
   assert.equal(gateway.record.generation, 1);
   assert.deepEqual(a.launched, [null]);
 });
+
+
+test("managed grocery checkpoint preserves multiple delivery boxes, grades, gold and purchased equipment", async t => {
+  require("../public/games/sunpatch-simple/market-core.js");
+  require("../public/games/sunpatch-simple/bakery-core.js");
+  const f=rules.initial(),g=rules.grocery,p=rules.production;
+  f.unlocked=48;f.coins=50000;
+  f.market.stock.flour=12;p.add(f,"market","flour",{premium:4});
+  assert.ok(g.buy(f).ok);assert.ok(g.build(f,"cold").ok);
+  assert.ok(g.dispatch(f,"flour","market",true).ok);
+  assert.ok(g.handleBox(f,"unload").ok);assert.ok(g.handleBox(f,"drop").ok);
+  const text=JSON.stringify(f),gateway=server(estate()),client=session(t,gateway);
+  assert.ok(saveSummary(text));await client.sync.load();
+  assert.ok(client.sync.checkpoint(text));await client.sync.flush();
+  assert.equal(client.view.status,"Farm saved");assert.equal(client.view.needsBackup,undefined);
+  const restored=rules.normalize(JSON.parse(gateway.record.save_data));
+  assert.equal(restored.coins,f.coins);assert.equal(restored.unlocked,48);
+  assert.equal(restored.grocery.shelves[1].type,"cold");assert.equal(g.allBoxes(restored).length,2);
+  assert.equal(p.stockBalance(restored,"grocery-transit","flour").total,12);
+  assert.equal(p.grades(restored,"grocery-transit","flour").premium,4);
+  assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
+  assert.ok(g.handleBox(restored,"unload").ok);assert.ok(g.handleBox(restored,"drop").ok);
+  assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
+  assert.equal(p.stockBalance(restored,"grocery","flour").total,12);
+  assert.equal(p.stockBalance(restored,"grocery-transit","flour").total,0);
+  assert.ok(client.sync.checkpoint(JSON.stringify(restored)));await client.sync.flush();
+  assert.equal(client.view.status,"Farm saved");assert.equal(client.view.needsBackup,undefined);
+  assert.equal(rules.normalize(JSON.parse(gateway.record.save_data)).grocery.shelves[0].qty,12);
+});

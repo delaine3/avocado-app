@@ -2080,7 +2080,7 @@ function validAssignment(id,value){
 function staffStatus(farm,id,now=farm.dayClock){
  if(!Object.hasOwn(STAFF,id)||STAFF[id].expansion&&!extraLineOpen(farm,id))return "locked";
  const counterLevel=({groceryCashier2:2,groceryCashier3:3,groceryCashier4:4})[id]||0;
- if(counterLevel>farm.grocery.level)return "locked";
+ if(counterLevel>(farm.grocery.equipment?.counters||farm.grocery.level))return "locked";
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
  const {used,capacity}=staffCapacity(farm);

@@ -1917,7 +1917,7 @@ function create(rules){
   if(!bakery?.STAFF[id]||farm.bakery.staff[id].hired)return false;
   if(site==="grocery"){
    const level=({groceryCashier2:2,groceryCashier3:3,groceryCashier4:4})[id]||1;
-   return farm.grocery.level>=level;
+   return farm.grocery.level>0&&(farm.grocery.equipment?.counters||farm.grocery.level)>=level;
   }
   if(site==="logistics")return logisticsPosition(farm,key);
   if(bakery.STAFF[id].expansion)return bakery.extraLineOpen(farm,id);

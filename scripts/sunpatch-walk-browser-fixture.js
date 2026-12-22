@@ -1,10 +1,10 @@
-// Runs against the real farm rules, wallet and grocery UI in Chromium.
+// Real farm modules in a browser; only the isolated save and clock are seeded.
 window.addEventListener("load", async () => {
  const result=document.getElementById("result");
  const check=(pass,message)=>{if(!pass)throw Error(message);};
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  async function until(predicate,message){
-  const deadline=performance.now()+6000;
+  const deadline=performance.now()+8500;
   while(!predicate()&&performance.now()<deadline)await pause(32);
   check(predicate(),message);
  }
@@ -12,54 +12,78 @@ window.addEventListener("load", async () => {
   const rules=SunpatchSimple,G=rules.grocery,p=rules.production,a=rules.artisan;
   let farm=rules.initial(),saved;
   farm.unlocked=24;farm.coins=50000;
-  farm.market.stock.flour=7;p.add(farm,"market","flour",{premium:3});
+  farm.market.stock.flour=9;p.add(farm,"market","flour",{premium:3});
   a.put(farm,"market","flour","signature","certified",3,8);
   SunpatchPolish.wallet(farm.coins);
   const ui=SunpatchGroceryUI.mount({getFarm:()=>farm,onStaff(){},onChange(){
    saved=JSON.stringify(farm);SunpatchPolish.wallet(farm.coins);
   }});
   ui.open();
-  const dialog=document.querySelector(".grocery-dialog");
-  const click=action=>{
-   const button=dialog.querySelector('[data-g-action="'+action+'"]');
+  const dialog=document.querySelector("dialog.grocery-dialog"),scene=document.querySelector(".grocery-scene");
+  const click=(action,value)=>{
+   const button=[...(dialog.open?dialog:scene).querySelectorAll("[data-g-action]")].find(b=>b.dataset.gAction===action&&(value===undefined||b.dataset.value===String(value)));
    check(button&&!button.disabled,"Missing "+action);button.click();
   };
   click("buy");
-  check(farm.coins===36000&&farm.grocery.shelves.length===1,"Purchase or starter shelf");
-  check(farm.grocery.box?.stage==="truck"&&G.boxCount(farm)===10,"Loaded delivery absent");
+  check(farm.coins===36000&&farm.grocery.shelves.length===1&&G.tier(farm).counters===1,"Purchase or starter equipment");
+  check(!dialog.open&&!scene.hidden&&!scene.querySelector(".g-tabs"),"Gameplay still in modal or tabs");
+  const [expectedWidth,expectedHeight]=new URLSearchParams(location.search).get("viewport").split(",").map(Number);
+  check(innerWidth===expectedWidth&&Math.abs(innerHeight-expectedHeight)<=3,"Viewport size "+innerWidth+"×"+innerHeight);
+  const bounds=scene.getBoundingClientRect();
+  check(bounds.width>=innerWidth-2&&bounds.height>=innerHeight-2,"Scene does not fill viewport");
+  check(G.allBoxes(farm).length===2&&G.boxCount(farm)===6,"Multiple delivery boxes absent");
   check(p.stockBalance(farm,"market","flour").total===0&&p.stockBalance(farm,"grocery","flour").total===0,"Truck stock ledger");
-  check(dialog.querySelector(".g-truck .g-crate"),"Truck box invisible");
-  const world=dialog.querySelector(".g-walk-world"),rect=world.getBoundingClientRect();
-  const initial=dialog.querySelector(".g-avatar").style.left;
-  world.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.left+rect.width*.39,clientY:rect.top+rect.height*.87}));
-  await until(()=>dialog.querySelector(".g-avatar").style.left!==initial,"Floor tap did not move the player");
+  check(scene.querySelectorAll(".g-truck .g-crate").length===2,"Truck boxes invisible");
+  const world=scene.querySelector(".g-walk-world"),rect=world.getBoundingClientRect();
+  const initial=scene.querySelector(".g-player").style.left;
+  world.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.left+rect.width*.39,clientY:rect.top+rect.height*.65}));
+  await until(()=>scene.querySelector(".g-player").style.left!==initial,"Floor tap did not move the player");
   click("walk-truck");
   check(farm.grocery.box.stage==="truck","Unloaded before walking");
   await until(()=>farm.grocery.box?.stage==="unloaded","Player did not reach delivery vehicle");
-  check(dialog.querySelector(".g-avatar-cargo .g-crate"),"Carried box is invisible");
+  check(scene.querySelector(".g-avatar-cargo .g-crate"),"Carried box is invisible");
   click("walk-bay");
   await until(()=>farm.grocery.box?.stage==="bay","Player did not put box down");
-  check(dialog.querySelector(".g-receiving .g-crate")&&!dialog.querySelector(".g-avatar-cargo .g-crate"),"Receiving box state");
-  // Reload the actual saved farm before continuing. No new shipment can replace the box.
+  check(scene.querySelector(".g-receiving .g-crate")&&!scene.querySelector(".g-avatar-cargo .g-crate"),"Receiving box state");
   ui.close();await pause(30);
   farm=rules.normalize(JSON.parse(saved));ui.open();
-  check(farm.grocery.box?.stage==="bay"&&G.boxCount(farm)===10,"Box disappeared across save restore");
+  check(farm.grocery.box?.stage==="bay"&&G.allBoxes(farm).length===2,"Boxes disappeared across save restore");
   click("walk-bay");
   await until(()=>farm.grocery.box?.stage==="carried","Player did not collect the box");
   click("walk-shelf");
   check(farm.grocery.shelves[0].qty===0,"Stock moved before player reached shelf");
-  await until(()=>farm.grocery.shelves[0].qty===10,"Player did not stock the shelf");
+  await until(()=>farm.grocery.shelves[0].qty===6,"Player did not stock first box");
+  click("walk-truck");
+  await until(()=>farm.grocery.box?.stage==="unloaded","Second box not unloaded");
+  click("walk-bay");await until(()=>farm.grocery.box?.stage==="bay","Second box not placed");
+  click("walk-bay");await until(()=>farm.grocery.box?.stage==="carried","Second box not picked up");
+  click("walk-shelf");await until(()=>farm.grocery.shelves[0].qty===12,"Second box not stocked");
   check(!farm.grocery.box&&p.stockBalance(farm,"grocery-transit","flour").total===0,"Box duplicated after stocking");
-  check(p.stockBalance(farm,"grocery","flour").total===10&&p.grades(farm,"grocery","flour").premium===3,"Regular or premium stock lost");
+  check(p.stockBalance(farm,"grocery","flour").total===12&&p.grades(farm,"grocery","flour").premium===3,"Regular or premium stock lost");
   check(a.lots(farm,"grocery","flour")[0]?.count===3&&a.lots(farm,"grocery","flour")[0]?.bonus===8,"Handcrafted stock lost");
-  const products=[...dialog.querySelectorAll(".g-shelf-stock img")];
+  const products=[...scene.querySelectorAll(".g-shelf-stock img")];
   check(products.length>0,"No visible shelf product images");
   await until(()=>products.every(img=>img.complete&&img.naturalWidth>0),"Shelf product sprite did not load");
   for(const path of ["farmer_frames.webp","carry_frames.webp"]){
    const img=new Image();img.src="/games/sunpatch-simple/sprites/"+path;
    await until(()=>img.complete&&img.naturalWidth>0,"Missing world sprite "+path);
   }
-  farm=rules.normalize(JSON.parse(saved));check(farm.grocery.shelves[0].qty===10&&farm.coins===36000,"Final save did not retain progress");
-  result.textContent="PASS: walked; unloaded; carried; placed; restored; collected; stocked; product and character sprites loaded";
+  // Drive the same order creation and readiness used by the existing simulation tick.
+  check(G.arrive(farm),"Customer did not arrive");farm.dayClock+=1600;G.tick(farm,1,true);ui.render();
+  check(scene.querySelector(".g-customer"),"No physical customer");
+  await until(()=>scene.querySelector(".g-customer.queued"),"Customer did not browse and queue");
+  click("walk-till");await until(()=>scene.querySelector(".g-context [data-g-action=scan]"),"No contextual checkout");
+  const gold=farm.coins,q=farm.grocery.queue[0],sold=q.basket.flour;
+  click("scan");click("pay");
+  check(farm.coins>gold&&farm.grocery.stats.units===sold&&farm.grocery.shelves[0].qty===12-sold,"Sale or inventory incorrect");
+  check(!G.pay(farm,q.id,true).ok,"Duplicate payment accepted");
+  check(scene.querySelector(".g-hud-gold b").textContent===farm.coins.toLocaleString(),"Wallet HUD not updated");
+  click("walk-build");await until(()=>scene.querySelector(".g-context [data-g-action=build]"),"Build site unavailable");
+  const prior=farm.coins;click("build","cold");check(farm.coins===prior-1800&&farm.grocery.shelves.length===2,"Individual equipment purchase");
+  const goldAfter=farm.coins;
+  ui.close();farm=rules.normalize(JSON.parse(saved));ui.open();
+  check(farm.grocery.shelves[0].qty===12-sold&&farm.grocery.shelves[1].type==="cold"&&farm.coins===goldAfter,"Final save did not retain stock, sale and equipment");
+  check(!dialog.open&&!scene.querySelector(".g-tabs"),"Reload opened administration instead of gameplay");
+  result.textContent="PASS: full screen; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
