@@ -74,7 +74,7 @@ function mount({getFarm,onChange,onStaff}){
   if(mode==="upgrades"){
    const next=G.UPGRADES[g.level],hours=rules.operations.hoursQuote(f,"grocery");
    return `<p>Current · ${esc(G.tier(f).name)} · ${G.tier(f).shelves} shelves · ${G.tier(f).cold} refrigerated · ${G.tier(f).counters} counters</p>
-   ${next?`<p>Next · ${esc(next.name)} · ${next.shelves} shelves · ${next.capacity} units per shelf · ${next.cold} refrigerated · ${next.counters} counters · ${next.price} gold · ${next.beds} beds required</p>${btn("buy","Purchase upgrade","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}`:"<p>Maximum expansion reached.</p>"}
+   ${next?`<p>Next · ${esc(next.name)} · ${next.shelves} shelves · ${next.capacity} units per shelf · ${next.cold} refrigerated · ${next.counters} counters · ${next.price} gold · ${next.beds} beds required</p>${btn("upgrade","Purchase upgrade","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}`:"<p>Maximum expansion reached.</p>"}
    <p>Opening hours · ${esc(rules.operations.opening(f,"grocery").label)}</p>${hours?`<p>Next hours · ${esc(hours.label)} · ${hours.price} gold · ${esc(hours.blockers.join(" · "))}</p>${btn("hours","Upgrade hours","",Boolean(hours.blockers.length)||!rules.affordability(f,hours.price).ok)}`:""}
    <p>Replenishment level · ${g.automation} / 2</p>
    ${g.automation<2?btn("automation","Upgrade replenishment · "+[4500,11000][g.automation]+" gold","",!rules.affordability(f,[4500,11000][g.automation]).ok):""}
@@ -101,13 +101,13 @@ function mount({getFarm,onChange,onStaff}){
   if(dialog.contains(document.activeElement)&&document.activeElement.matches("input,select"))return;
   const f=getFarm(),g=f.grocery,next=G.UPGRADES[g.level];
   const tabs=["floor","checkout","dashboard","pricing","routing","upgrades"];
-  dialog.innerHTML=`<header class="sunpatch-dialog-bar"><h2>Grocery Store</h2>${btn("close","Close")}</header>
+  root.SunpatchPolish.replaceDialogContent(dialog,`<header class="sunpatch-dialog-bar"><h2>Grocery Store</h2>${btn("close","Close")}</header>
    <div class="g-body">${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
     ${btn("buy","Purchase Grocery Store","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}
     ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}
     ${[...new Set([...Object.keys(f.bakery.pantry),...rules.artisan.lots(f,"pantry").map(l=>l.id)])].filter(id=>rules.production.isConfectionery(id)).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · Pantry</span>${btn("legacy-pantry","Wholesale 12",id)}</div>`).join("")}`:
     `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}</nav>
-    ${tab==="floor"?floor(f):tab==="checkout"?checkout(f):tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`;
+    ${tab==="floor"?floor(f):tab==="checkout"?checkout(f):tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`);
  }
  function changed(result){if(result?.message)onChange(result);render();}
  dialog.addEventListener("click",e=>{
@@ -118,7 +118,8 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="tab"){tab=v;render();return;}
   if(action==="select"){selected=Number(v);render();return;}
   let r;
-  if(action==="buy")r=G.buy(f,Boolean(f.grocery.level));
+  if(action==="buy")r=G.buy(f);
+  if(action==="upgrade")r=G.buy(f,true);
   if(action==="assign")r=G.assign(f,selected,dialog.querySelector("#g-product")?.value);
   if(action==="restock")r=G.restock(f,selected,v);
   if(action==="return")r=G.returnShelf(f,selected);
