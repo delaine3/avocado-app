@@ -53,3 +53,24 @@ assert.ok(g.configure(f,"strawberryJam","discounts",20).ok);
 assert.equal(g.price(f,"strawberryJam"),48);
 assert.ok(g.buy(f).ok);assert.equal(bakery.staffStatus(f,"groceryCashier3"),"locked");
 console.log("Sunpatch grocery, routing, recipes and drop tests passed.");
+// Render every store tab without a browser to catch missing runtime dependencies.
+globalThis.window=globalThis;
+require(path.join(dir,"bakery-art.js"));
+globalThis.document={
+ activeElement:null,body:{append(){}},
+ createElement(){return {open:false,innerHTML:"",classList:{},listeners:{},
+  setAttribute(){},addEventListener(type,fn){this.listeners[type]=fn;},
+  showModal(){this.open=true;},close(){this.open=false;},
+  contains(){return false;},querySelector(){return null;}};}
+};
+let dialog;
+document.body.append=el=>{dialog=el;};
+require(path.join(dir,"grocery-ui.js"));
+const ui=globalThis.SunpatchGroceryUI.mount({getFarm:()=>f,onChange(){},onStaff(){}});
+ui.open();assert.match(dialog.innerHTML,/Sunpatch Grocery/);
+for(const tab of ["checkout","dashboard","pricing","routing","upgrades","floor"]){
+ dialog.listeners.click({target:{closest(){return {dataset:{gAction:"tab",value:tab}};}}});
+ assert.ok(dialog.innerHTML.length>100);
+}
+ui.close();delete globalThis.document;delete globalThis.window;
+console.log("Grocery interface tab rendering passed.");
