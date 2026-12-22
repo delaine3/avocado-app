@@ -152,7 +152,7 @@ function create(rules){
   const pantryUse=b()?.heldIngredient(f,"pantry",id)||0;
   const protectedStock=Math.max(bakeryFloor,pantryUse);
   const held=from==="pantry"?Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(p().reusable(id)&&!p().isConfectionery(id)?12:0)):
-   from==="reserve"?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0;
+   from==="reserve"&&bakeryFloor?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0;
   if(from==="baked")return b().trade.count(b().trade.pick(f,id,total,{fresh:true}))+a().total(f,"baked",id);
   if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){

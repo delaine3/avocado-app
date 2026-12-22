@@ -45,7 +45,7 @@ function mount({getFarm,onChange,onStaff}){
  const touches=new Map(),joystick=scene.querySelector(".g-joystick"),knob=scene.querySelector(".g-joystick-knob"),interact=scene.querySelector(".g-interact");
  const employees=new Map(),actors=new Map(),width=1080,truck={x:108,y:335},bay={x:320,y:330};
  const furniture={
-  ambient:{sprite:"shelf",width:112,height:141,half:58,back:20,rows:[[32,31,56,17,3],[32,46,56,17,3],[32,62,56,17,3],[32,79,56,17,3]]},
+  ambient:{sprite:"shelf",width:112,height:141,half:58,back:20,rows:[[33,35,53,12,3],[33,51,53,12,3],[33,67,53,12,3],[33,84,53,12,3]]},
   cold:{sprite:"refrigerator",width:85,height:129,half:47,back:18,rows:[[36,39,48,6,4],[36,53,48,6,4],[36,67,48,6,4]]},
   freezer:{sprite:"freezer",width:142,height:108,half:72,back:31,rows:[[26,23,53,-13,6],[13,33,62,-18,6]]},
   bakery:{sprite:"display",width:144,height:116,half:73,back:24,rows:[[16,24,54,-11,6],[14,38,54,-11,6]]},
@@ -66,7 +66,7 @@ function mount({getFarm,onChange,onStaff}){
    return fill;
   }).join("");
  }
- const shelfPoints=f=>f.grocery.shelves.map((s,i)=>({x:475+(i%3)*182,y:130+Math.floor(i/3)*132}));
+ const shelfPoints=f=>f.grocery.shelves.map((s,i)=>({x:475+(i%3)*182,y:172+Math.floor(i/3)*132}));
  const heightFor=f=>Math.max(700,Math.ceil(f.grocery.shelves.length/3)*132+350);
  const tillPoints=f=>Array.from({length:G.tier(f).counters},(_,i)=>({x:460+i*158,y:heightFor(f)-115}));
  const storePoints=f=>[{x:330,y:115,type:"dry"},{x:330,y:215,type:"chill"}].filter(p=>f.grocery.equipment?.[p.type]);
@@ -276,7 +276,7 @@ function mount({getFarm,onChange,onStaff}){
   const viewport=scene.querySelector(".g-camera"),world=scene.querySelector(".g-walk-world");
   const vw=viewport.clientWidth,vh=viewport.clientHeight,h=heightFor(getFarm());
   if(!vw||!vh)return;
-  const zoom=Math.min(Math.max(vw/width,.92),vh/700)*.97*zoomFactor;
+  const zoom=Math.min(vw/width,vh/700)*.97*zoomFactor;
   const axis=(center,size,view,old)=>{
    if(size*zoom<=view)return (view-size*zoom)/2;
    const pos=center*zoom,dead=view*.22;

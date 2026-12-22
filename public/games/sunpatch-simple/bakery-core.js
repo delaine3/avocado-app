@@ -828,9 +828,7 @@ function prioritizeCreamery(farm,products,need,demand){
  let next=0;
  return products.map(id=>dairyCatalog.products[id]?dairy[next++]:id);
 }
-function confectioneryPriorities(farm,products){
- const line=farm.bakery.factories.chocolateFactory;
- const demand=bakeryIngredientDemand(farm,production.isConfectionery);
+function confectioneryDependencies(farm){
  const dependencies=new Map();
  // Qualified, unlocked downstream recipes should be able to start their next batch.
  const eligible=new Set(operatorIds().filter(role=>staffStatus(farm,role)==="working")
@@ -841,6 +839,12 @@ function confectioneryPriorities(farm,products){
    if(production.isConfectionery(input))dependencies.set(input,Math.max(dependencies.get(input)||0,qty*2));
   }
  }
+ return dependencies;
+}
+function confectioneryPriorities(farm,products){
+ const line=farm.bakery.factories.chocolateFactory;
+ const demand=bakeryIngredientDemand(farm,production.isConfectionery);
+ const dependencies=confectioneryDependencies(farm);
  const priorities=new Map();
  for(const id of products){
   if(!production.isConfectionery(id))continue;
@@ -856,15 +860,16 @@ function confectioneryPriorities(farm,products){
    .reduce((sum,from)=>sum+production.stockBalance(farm,from,id).total,0):0;
   const required=kitchen+workshop;
   const target=Math.max(3*(PROCESSING[id].quantity+confectioneryAutomation(id).bonus),required)+Math.max(0,retail-freight);
-  priorities.set(id,{shortage:Math.max(0,1-stock/target),rank:confectioneryRanks.get(id)||0,
-   needed:Math.max(0,required-stock)});
+  const ordinary=(farm.bakery.pantry[id]||0)+queued;
+  const inputShortage=workshop?Math.max(0,1-ordinary/workshop):0;
+  priorities.set(id,{shortage:Math.max(inputShortage,1-stock/target,0),needed:Math.max(0,required-stock)});
  }
  return priorities;
 }
 function prioritizeConfectionery(products,priorities){
  const sweets=products.filter(id=>priorities.has(id)).sort((a,b)=>{
   const x=priorities.get(a),y=priorities.get(b);
-  return y.shortage-x.shortage||y.needed-x.needed||(x.shortage>0?y.rank-x.rank:0);
+  return y.shortage-x.shortage||y.needed-x.needed;
  });
  let index=0;
  return products.map(id=>priorities.has(id)?sweets[index++]:id);
