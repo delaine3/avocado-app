@@ -66,7 +66,10 @@ function create(rules){
   g.serial=Math.max(g.serial,...g.queue.map(q=>q.id+1));return g;
  }
  function buy(f,upgrade=false){
-  const g=f.grocery,next=UPGRADES[g.level];if(!next)return fail("Store is fully upgraded.");
+  const g=f.grocery;
+  if(!upgrade&&g.level)return fail("Grocery Store already purchased.");
+  if(upgrade&&!g.level)return fail("Purchase the Grocery Store first.");
+  const next=UPGRADES[g.level];if(!next)return fail("Store is fully upgraded.");
   if(f.unlocked<next.beds||!rules.affordability(f,next.price).ok)return fail("Requires "+next.beds+" beds and "+next.price+" gold.");
   rules.recordCoins(f,-next.price,"expenses",{category:"otherExpense",label:next.name});
   g.level++;if(!g.shelves.length)g.shelves=[{type:"ambient",id:"",qty:0},{type:"ambient",id:"",qty:0},{type:"bakery",id:"",qty:0},{type:"bakery",id:"",qty:0},{type:"cold",id:"",qty:0},{type:"cold",id:"",qty:0}];

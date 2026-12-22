@@ -1917,7 +1917,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   teamSignature=ops.teamTrainingSignature(plan);
   const name=ops.BUSINESS[teamSite]||(teamSite==="restaurant"?"Sunpatch Restaurant":teamSite);
   const funds=rules.affordability(farm,plan.price);
-  teamDialog.innerHTML=`<header class="sunpatch-dialog-bar"><h2>Train All Staff · ${safe(name)}</h2>
+  window.SunpatchPolish.replaceDialogContent(teamDialog,`<header class="sunpatch-dialog-bar"><h2>Train All Staff · ${safe(name)}</h2>
    <button type="button" data-team-close aria-label="Close training">×</button></header>
    <div class="inventory-scroll">
    <p role="status">${safe(message)}</p>
@@ -1930,7 +1930,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${plan.excluded.map(e=>`<p>${safe(e.name)} · ${safe(e.reason)}</p>`).join("")}</details>`:""}
    ${!funds.ok?`<p>${safe(funds.shortfall+" gold short")}</p>`:""}
    <button type="button" data-team-confirm ${!plan.workers.length||!funds.ok?"disabled":""}>Confirm training · ${coin(plan.price)}</button>
-   <button type="button" data-team-close>Cancel</button></div>`;
+   <button type="button" data-team-close>Cancel</button></div>`);
  }
  document.addEventListener("click",event=>{
   const trigger=event.target.closest("[data-team-site]");

@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/install-orchard-art.cjs && node scripts/install-bakery-food-sprites.cjs && node scripts/build-sunpatch-tables.cjs && next dev",
-    "build": "node scripts/install-orchard-art.cjs && node scripts/install-bakery-food-sprites.cjs && node scripts/build-sunpatch-tables.cjs && node scripts/test-sunpatch-tables.cjs && next build",
+    "build": "node scripts/install-orchard-art.cjs && node scripts/install-bakery-food-sprites.cjs && node scripts/build-sunpatch-tables.cjs && node scripts/test-sunpatch-tables.cjs && npm run test:sunpatch-wallet && next build",
     "prepare:orchard": "node scripts/install-orchard-art.cjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:sunpatch-wallet": "node --test scripts/test-sunpatch-wallet.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.2",

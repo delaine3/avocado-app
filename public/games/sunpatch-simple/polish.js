@@ -141,25 +141,58 @@ window.visualViewport?.addEventListener("resize",updateViewport);
 window.visualViewport?.addEventListener("scroll",updateViewport);
 updateViewport();
 const seconds=ms=>ms<1000?`${Number(ms.toFixed(1))} ms`:`${Number((ms/1000).toFixed(1))}s`;
+// Keep the actual shared nodes alive even if a facility replaces its contents.
+let walletBox=document.getElementById("farmWallet");
+let walletCount=walletBox?.querySelector("#coin");
+let walletChange=document.getElementById("walletDelta");
+let walletHome=document.getElementById("walletHome");
+function walletNodes(){
+ if(!walletHome?.isConnected){
+  walletHome=document.createElement("div");walletHome.id="walletHome";document.body.append(walletHome);
+ }
+ if(!walletBox){
+  walletBox=document.createElement("div");walletBox.id="farmWallet";walletBox.className="money";
+  const img=document.createElement("img");img.src=coinPath;img.alt="";walletBox.append(img);
+ }
+ if(!walletCount){
+  walletCount=document.createElement("span");walletCount.id="coin";
+ }
+ if(!walletBox.contains(walletCount))walletBox.append(walletCount);
+ if(!walletChange){
+  walletChange=document.createElement("span");walletChange.id="walletDelta";
+  walletChange.setAttribute("aria-live","polite");walletChange.hidden=true;
+ }
+ return {box:walletBox,count:walletCount,change:walletChange,home:walletHome};
+}
 function wallet(value){
- const box=document.getElementById("farmWallet"),home=document.getElementById("walletHome");
- const dialog=topDialog();
- const target=dialog?dialogBar(dialog):home;
- const count=box.querySelector("#coin"),change=document.getElementById("walletDelta");
- if(box.parentElement!==target){target.append(box);target.insertBefore(change,box);}
+ const {box,count,change,home}=walletNodes();
+ const dialog=topDialog(),target=dialog?dialogBar(dialog):home;
+ if(box.parentElement!==target)target.append(box);
+ if(change.parentElement!==target||change.nextSibling!==box)target.insertBefore(change,box);
+ if(value===undefined)return;
+ const label=value.toLocaleString();
+ if(count.textContent!==label)count.textContent=label;
  if(value===balance)return;
- count.textContent=value.toLocaleString();
  if(balance!==undefined){
   const amount=delta+=value-balance;
   change.classList.toggle("income",amount>0);
   change.replaceChildren(gold(amount,amount>0?"+"+amount+" gold":undefined));
   change.setAttribute("aria-label",amount>0?amount+" gold gained":(-amount)+" gold spent");
   change.hidden=amount===0;
-  if(!motion.matches){change.getAnimations().forEach(animation=>animation.cancel());change.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],1600); }
+  if(!motion.matches&&change.getAnimations&&change.animate){change.getAnimations().forEach(animation=>animation.cancel());change.animate([{opacity:1},{opacity:1,offset:.7},{opacity:0}],1600);}
   clearTimeout(deltaTimer);
   deltaTimer=setTimeout(()=>{change.hidden=true;delta=0;},1600);
  }
  balance=value;
+}
+// Replace only after parking shared chrome outside the subtree being discarded.
+function replaceDialogContent(dialog,html){
+ const {box,change,home}=walletNodes();
+ if(dialog.contains(box))home.append(box);
+ if(dialog.contains(change))home.insertBefore(change,box.parentElement===home?box:null);
+ if(dialog.contains(shiftStrip))shiftStrip.remove();
+ dialog.innerHTML=html;
+ if(dialog.open){dialogBar(dialog);wallet(balance);staffing(coverage,gaps);}
 }
 function blockerContent(farm,cost,reasons=[],protectSeeds=true){
  const info=window.SunpatchSimple.affordability(farm,cost,reasons,protectSeeds);
@@ -286,5 +319,5 @@ new MutationObserver(records=>{
   }
   while(current.childNodes.length>children.length)current.lastChild.remove();
  }
-window.SunpatchPolish={seconds,wallet,staffing,syncControls,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
+window.SunpatchPolish={seconds,wallet,replaceDialogContent,staffing,syncControls,actionFeedback,explain,blockerContent,gold,showDay,processStrip,pulse,reward};
 })();
