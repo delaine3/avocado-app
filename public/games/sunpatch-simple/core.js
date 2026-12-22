@@ -552,7 +552,7 @@ function normalize(raw,now=Date.now(),onStage){
   s.market=root.SunpatchMarket?.normalize(migrateMarketCrops(raw.market))??null;
  }
  if(previousVersion>=BAKERY_SAVE_VERSION){
-  s.bakery=root.SunpatchBakery?.normalize(raw.bakery)??null;
+  s.bakery=root.SunpatchBakery?.normalize(raw.bakery,Number.isInteger(raw.grocery?.level)&&raw.grocery.level>0&&raw.grocery.level<=groceryModule.UPGRADES.length)??null;
   if(previousVersion>=20)s.juicery=juicery.restore(raw.juicery);
   if(previousVersion>=21)s.logistics=logistics.restore(raw.logistics);
   s.confectionery=confectioneryModule.normalize(raw.confectionery);
@@ -1401,3 +1401,4 @@ if(typeof module==="object"&&module.exports)module.exports=api;
 api.grocery=groceryModule.create(api);
  root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);
+

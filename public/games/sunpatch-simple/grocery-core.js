@@ -12,6 +12,7 @@ const amount=(n,max=1e9)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message}),fail=message=>({ok:false,message});
 function initial(){return {level:0,stock:{},backroom:{},transit:{},box:null,boxes:[],equipment:null,shelves:[],prices:{},discounts:{},reserves:{},routing:{},queue:[],serial:1,elapsed:0,day:0,stats:{revenue:0,units:0,customers:0,lost:0,expenses:0,sold:{},demand:{}},auto:false,automation:0,backroomExpiry:{},threshold:4};}
 function create(rules){
+ const carrying=new WeakMap(); // Transient employee cargo; saves retain the actual box at receiving.
  const p=()=>rules.production,b=()=>root.SunpatchBakery,a=()=>rules.artisan;
  const spec=id=>b()?.RECIPES[id]||p().product(id);
  function category(id){
@@ -234,11 +235,55 @@ function create(rules){
  }
  function selectBox(f,stage,index=0){
   const g=f.grocery;if(g.box&&["unloaded","carried"].includes(g.box.stage))return false;
-  const target=allBoxes(f).filter(b=>b.stage===stage)[index];if(!target)return false;
+  const target=allBoxes(f).filter(b=>b.stage===stage&&!carrying.has(b))[index];if(!target)return false;
   if(target!==g.box){g.boxes=g.boxes.filter(b=>b!==target);if(g.box)g.boxes.push(g.box);g.box=target;}
   return true;
  }
  function finishBox(g){g.box=g.boxes.shift()||null;}
+ function removeBox(g,box){if(g.box===box)finishBox(g);else g.boxes=g.boxes.filter(b=>b!==box);}
+ function staffCan(f,worker,duty){
+  if(f.business?.suspended?.grocery||b()?.staffStatus(f,worker)!=="working")return false;
+  const role=duty==="checkout"?"groceryCashier":duty==="stock"?"groceryStocker":"groceryClerk";
+  if(worker===role||duty==="checkout"&&/^groceryCashier[234]$/.test(worker))return true;
+  if(worker!=="groceryManager")return false;
+  const key="bakery:"+worker,source=rules.operations.coverIdentity(f,key)||key;
+  // Agency cover has no persistent qualifications beyond its assigned role.
+  if(source===key&&rules.operations.extraStaff(f,key))return false;
+  return rules.operations.qualifies(f,source,"bakery:"+role);
+ }
+ function freeBoxes(f,stage){return allBoxes(f).filter(box=>box.stage===stage&&!carrying.has(box));}
+ function workerPickup(f,worker,box,duty){
+  if(!staffCan(f,worker,duty)||!freeBoxes(f,duty==="unload"?"truck":"bay").includes(box)||!boxCount(f,box))return fail("Box no longer available.");
+  box.stage="bay";carrying.set(box,{worker,duty});
+  return ok("Box collected.");
+ }
+ function workerPack(f,worker,id,index){
+  const g=f.grocery,s=g.shelves[index],t=tier(f);
+  if(!staffCan(f,worker,"stock")||!s||!fits(s.type,id)||s.id!==id&&s.qty||allBoxes(f).some(box=>box.id===id))return null;
+  const expires=g.backroomExpiry[id]||0;
+  const result=receive(f,id,Math.min(6,t.capacity-s.qty),"grocery-backroom","grocery-transit");
+  if(!result.ok)return null;
+  if(!available(f,id,"grocery-backroom"))delete g.backroomExpiry[id];
+  const box={id,qty:result.count,stage:"bay",expires};
+  if(!g.box)g.box=box;else g.boxes.push(box);
+  carrying.set(box,{worker,duty:"stock"});return box;
+ }
+ function workerRelease(box,worker){if(box&&carrying.get(box)?.worker===worker)carrying.delete(box);}
+ function workerFinish(f,worker,box,duty,target){
+  const owner=carrying.get(box);
+  if(owner?.worker!==worker||owner.duty!==duty||!staffCan(f,worker,duty)||!allBoxes(f).includes(box))return fail("Task no longer available.");
+  carrying.delete(box);
+  if(duty==="unload")return ok("Delivery box placed in receiving.");
+  return placeBox(f,box,duty,target);
+ }
+ function workerCheckout(f,worker,index,id,scanned){
+  const t=tier(f),g=f.grocery;
+  if(!t||!staffCan(f,worker,"checkout")||index<0||index>=t.counters)return fail("Checkout unavailable.");
+  if(worker!=="groceryManager"&&worker!==("groceryCashier"+(index?index+1:"")))return fail("Wrong till.");
+  const q=g.queue.find((q,i)=>i%t.counters===index&&q.ready);
+  if(!q||q.id!==id||q.scanned!==scanned)return fail("Checkout has changed.");
+  return scanned<Object.keys(q.basket).length?scan(f,id):pay(f,id);
+ }
  function handleBox(f,action,index){
   const g=f.grocery;
   if(action==="unload"&&!selectBox(f,"truck",index||0))return fail("Put your carried box down first.");
@@ -247,22 +292,27 @@ function create(rules){
   if(action==="unload"&&box.stage==="truck"){box.stage="unloaded";return ok("Carry the box to the receiving bay.");}
   if(action==="drop"&&["unloaded","carried"].includes(box.stage)){box.stage="bay";return ok("Box placed in the receiving bay.");}
   if(action==="pick"&&box.stage==="bay"){box.stage="carried";return ok("Carry the box to a compatible shelf.");}
-  if(action==="store"&&box.stage==="carried"){
+  if(["store","stock"].includes(action)&&box.stage==="carried")return placeBox(f,box,action,index);
+  return fail("Walk to the receiving bay before stocking the shelf.");
+ }
+ function placeBox(f,box,action,index){
+  const g=f.grocery;
+  if(action==="store"){
    const cold=category(box.id)==="cold",type=cold?"chill":"dry";
    if(index!==type||!g.equipment?.[type])return fail("Choose suitable storage.");
    const used=Object.entries(p().stockTotals(f,"grocery-backroom")).filter(([id])=>(category(id)==="cold")===cold).reduce((n,[,qty])=>n+qty,0);
-   if(used+boxCount(f)>120*g.equipment[type])return fail("Storage room is full.");
-   const result=receive(f,box.id,boxCount(f),"grocery-transit","grocery-backroom");
-   if(result.ok){if(box.expires)g.backroomExpiry[box.id]=Math.min(box.expires,g.backroomExpiry[box.id]||Infinity);finishBox(g);}
+   if(used+boxCount(f,box)>120*g.equipment[type])return fail("Storage room is full.");
+   const result=receive(f,box.id,boxCount(f,box),"grocery-transit","grocery-backroom");
+   if(result.ok){if(box.expires)g.backroomExpiry[box.id]=Math.min(box.expires,g.backroomExpiry[box.id]||Infinity);removeBox(g,box);}
    return result;
   }
-  if(action==="stock"&&box.stage==="carried"){
+  if(action==="stock"){
    const s=g.shelves[index];
    if(!s||!fits(s.type,box.id)||s.qty&&s.id!==box.id)return fail("This box needs a compatible empty or matching shelf.");
    if(s.id!==box.id){const result=assign(f,index,box.id);if(!result.ok)return result;}
-   const result=restock(f,index,"grocery-transit",boxCount(f));
+   const result=restock(f,index,"grocery-transit",boxCount(f,box));
    if(result.ok&&box.expires)s.expires=Math.min(s.expires||Infinity,box.expires);
-   if(result.ok){box.qty-=result.count;if(box.qty<=0)finishBox(g);}
+   if(result.ok){box.qty-=result.count;if(box.qty<=0)removeBox(g,box);}
    return result;
   }
   return fail("Walk to the receiving bay before stocking the shelf.");
@@ -345,20 +395,37 @@ function create(rules){
    g.queue=g.queue.filter(q=>!Object.hasOwn(q.basket,s.id));remove(f,s,s.qty);s.expires=0;changed=true;
   }
   if(g.day!==day){g.day=day;g.stats=initial().stats;changed=true;}
-  const open=rules.operations.opening(f,"grocery").open;if(!open||f.business.suspended.grocery)return changed;
+  const open=rules.operations.opening(f,"grocery").open;if(!open||f.business?.suspended?.grocery)return changed;
   g.elapsed+=delta;if(g.elapsed<Math.max(2500,6000-(g.level-1)*750))return changed;g.elapsed=0;
   const working=id=>b()?.staffStatus(f,id)==="working";
+  if(!player){
+   const clerk=["groceryClerk","groceryManager"].find(id=>staffCan(f,id,"unload"));
+   const stocker=["groceryStocker","groceryManager"].find(id=>staffCan(f,id,"stock"));
+   if(clerk){
+    const box=freeBoxes(f,"truck")[0];
+    if(box&&workerPickup(f,clerk,box,"unload").ok){workerFinish(f,clerk,box,"unload");changed=true;}
+   }
+   for(const box of freeBoxes(f,"bay")){
+    const index=g.shelves.findIndex(s=>s.id===box.id),target=index>=0?index:g.shelves.findIndex(s=>!s.qty&&fits(s.type,box.id));
+    if(stocker&&target>=0&&g.shelves[target].qty<t.capacity&&workerPickup(f,stocker,box,"stock").ok){
+     workerFinish(f,stocker,box,"stock",target);changed=true;break;
+    }
+    if(clerk&&storageRoom(f,box.id)>=boxCount(f,box)&&workerPickup(f,clerk,box,"store").ok){
+     workerFinish(f,clerk,box,"store",category(box.id)==="cold"?"chill":"dry");changed=true;break;
+    }
+   }
+  }
   if(!player&&working("groceryClerk"))for(const id of Object.keys(f.market.stock)){
    if(processed(id)&&!p().isConfectionery(id)&&receive(f,id,12).ok)changed=true;
   }
-  if(!player&&(g.auto&&g.automation||working("groceryStocker")||working("groceryManager"))){
+  if(!player&&(g.auto&&g.automation||working("groceryStocker")||staffCan(f,"groceryManager","stock"))){
    for(let i=0;i<g.shelves.length;i++){
     const s=g.shelves[i];if(!s.id||s.qty>g.threshold||allBoxes(f).some(box=>box.id===s.id))continue;
     for(const loc of ["grocery-backroom","market","pantry","juice-finished","baked"]){if(p().isConfectionery(s.id)&&loc!=="grocery-backroom")continue;const result=restock(f,i,loc);if(result.ok){changed=true;break;}}
    }
   }
   if(!player){
-   const cashiers=["groceryCashier","groceryCashier2","groceryCashier3","groceryCashier4","groceryManager"].filter(working).length;
+   const cashiers=["groceryCashier","groceryCashier2","groceryCashier3","groceryCashier4","groceryManager"].filter(id=>staffCan(f,id,"checkout")).length;
    for(let i=0;i<Math.min(t.counters,cashiers);i++){const q=g.queue.find(q=>q.ready);if(!q)break;pay(f,q.id,true);changed=true;}
   }
   if(arrive(f))changed=true;
@@ -400,7 +467,8 @@ function create(rules){
   rules.recordCoins(f,earned,"revenue",{category:"wholesale",label:"Processed wholesale",product:id});
   return {...ok("Sold wholesale."),earned};
  }
- return {UPGRADES,BUILDS,build,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox};
+ return {UPGRADES,BUILDS,build,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox,staffCan,freeBoxes,storageRoom,workerPickup,workerPack,workerRelease,workerFinish,workerCheckout};
 }
 const api={UPGRADES,roles,initial,create};if(typeof module==="object"&&module.exports)module.exports=api;root.SunpatchGroceryModule=api;
 })(typeof window==="undefined"?globalThis:window);
+

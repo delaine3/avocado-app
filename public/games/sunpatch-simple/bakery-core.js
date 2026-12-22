@@ -231,12 +231,29 @@ function migrateGrainBakery(raw){
  const factories={...raw.factories,mill:{tier,jobs,grainLines:slots,parallel:slots>1}};delete factories.gristmill;
  return {...raw,factories};
 }
-function normalize(raw){
+function restoreStaff(state,raw,include=()=>true){
+ const limit=Number.MAX_SAFE_INTEGER;
+ for(const id of Object.keys(STAFF).filter(include)){
+  const saved=raw.staff?.[id];
+  if(saved?.hired!==true)continue;
+  const assignment=validAssignment(id,saved.assignment)?saved.assignment:"";
+  // Blank assignments from before the Creamery default shipped were never marked as intentional.
+  const assignmentPaused=id==="creamOperator"&&!assignment&&saved.assignmentPaused===true;
+  const defaultSkills=assignment==="cream+butter"?["cream","butter"]:assignment?[assignment]:
+   id==="creamOperator"&&!assignmentPaused?["cream","butter"]:[];
+  const skills=Array.isArray(saved.skills)?[...new Set(saved.skills.filter(value=>value&&value!=="cream+butter"&&(id==="baker"?Object.hasOwn(RECIPES,value):Object.hasOwn(PROCESSING,value))))]:defaultSkills;
+  state.staff[id]={skills,hired:true,paidUntil:integer(saved.paidUntil,0,8.64e15,0),
+   assignment:id==="creamOperator"&&!assignment&&!assignmentPaused?"cream+butter":assignment,
+   ...(assignmentPaused?{assignmentPaused}:{}),
+   rotation:integer(saved.rotation,0,Math.max(1,skills.length-1),0),nextAt:integer(saved.nextAt,0,limit,0)};
+ }
+}
+function normalize(raw,groceryPurchased=false){
  const state=initial();
  if(!raw||typeof raw!=="object")return state;
  raw=migrateGrainBakery(raw);
  state.level=integer(raw.level,1,BAKERY_TIERS.length-1,0);
- if(!state.level)return state;
+ if(!state.level){if(groceryPurchased)restoreStaff(state,raw,id=>STAFF[id].facility==="grocery");return state;}
  const limit=Number.MAX_SAFE_INTEGER;
  state.clock=integer(raw.clock,0,limit,0);
  state.pantryLevel=integer(raw.pantryLevel,0,PANTRY_TIERS.length-1,0);
@@ -417,20 +434,7 @@ function normalize(raw){
   }
   factory.jobs.sort((a,b)=>id==="mill"?a.dueAt-b.dueAt||a.id-b.id:a.startedAt-b.startedAt||a.id-b.id);
  }
- for(const id of Object.keys(STAFF)){
-  const saved=raw.staff?.[id];
-  if(saved?.hired!==true)continue;
-  const assignment=validAssignment(id,saved.assignment)?saved.assignment:"";
-  // Blank assignments from before the Creamery default shipped were never marked as intentional.
-  const assignmentPaused=id==="creamOperator"&&!assignment&&saved.assignmentPaused===true;
-  const defaultSkills=assignment==="cream+butter"?["cream","butter"]:assignment?[assignment]:
-   id==="creamOperator"&&!assignmentPaused?["cream","butter"]:[];
-  const skills=Array.isArray(saved.skills)?[...new Set(saved.skills.filter(value=>value&&value!=="cream+butter"&&(id==="baker"?Object.hasOwn(RECIPES,value):Object.hasOwn(PROCESSING,value))))]:defaultSkills;
-  state.staff[id]={skills,hired:true,paidUntil:integer(saved.paidUntil,0,8.64e15,0),
-   assignment:id==="creamOperator"&&!assignment&&!assignmentPaused?"cream+butter":assignment,
-   ...(assignmentPaused?{assignmentPaused}:{}),
-   rotation:integer(saved.rotation,0,Math.max(1,skills.length-1),0),nextAt:integer(saved.nextAt,0,limit,0)};
- }
+ restoreStaff(state,raw);
  return state;
 }
 
@@ -2346,3 +2350,4 @@ const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);
+
