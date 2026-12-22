@@ -25,10 +25,22 @@ assert.equal(g.category("strawberryJam"),"ambient");assert.equal(g.category("but
 f.market.stock.strawberryJam=50;
 p.add(f,"market","strawberryJam",{premium:5});
 rules.artisan.put(f,"market","strawberryJam","signature","premium",2);
-assert.ok(g.buy(f).ok);assert.ok(g.receive(f,"strawberryJam",20).ok);
-assert.ok(g.assign(f,0,"strawberryJam").ok);assert.ok(g.restock(f,0,"grocery-backroom").ok);
+assert.ok(g.buy(f).ok);assert.ok(g.build(f,"dry").ok);
+f.logistics.tier=1;assert.ok(rules.operations.hireDriver(f,"commercial",8).ok);
+assert.ok(rules.logistics.requestGrocery(f,"strawberryJam","market",20,"Player",12).ok);
+require("./sunpatch-grocery-test-helpers.cjs").travel(rules,f);
+assert.ok(g.assign(f,0,"strawberryJam").ok);
+for(const action of ["unload","drop","pick"])assert.ok(g.handleBox(f,action).ok);
+assert.ok(g.handleBox(f,"stock",0).ok);
+for(const action of ["unload","drop","pick"])assert.ok(g.handleBox(f,action).ok);
+assert.ok(g.handleBox(f,"store","dry").ok);
 assert.equal(p.stockBalance(f,"market","strawberryJam").total+p.stockBalance(f,"grocery-backroom","strawberryJam").total+p.stockBalance(f,"grocery","strawberryJam").total,52);
-assert.ok(g.returnShelf(f,0).ok);assert.ok(g.restock(f,0,"grocery-backroom").ok);
+assert.ok(g.returnShelf(f,0).ok);
+f.bakery.staff.groceryStocker.hired=true;f.bakery.staff.groceryStocker.paidUntil=rules.WORKER_DAY_MS*3;
+for(let i=0;i<2;i++){
+ const box=g.workerPack(f,"groceryStocker","strawberryJam",0);assert.ok(box);
+ assert.ok(g.workerFinish(f,"groceryStocker",box,"stock",0).ok);
+}
 f.grocery.queue=[{id:123,basket:{strawberryJam:3},quote:{strawberryJam:g.price(f,"strawberryJam")},scanned:0,ready:true}];
 assert.equal(g.pay(f,123).ok,false);g.scan(f,123);
 const coins=f.coins;const sale=g.pay(f,123);assert.ok(sale.ok);assert.equal(f.coins,coins+sale.earned);assert.equal(g.pay(f,123).ok,false);
