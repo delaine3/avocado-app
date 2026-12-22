@@ -40,6 +40,7 @@ test("full storage prevents item loss; packing cannot duplicate inventory",()=>{
  const s=farm(),b=game.board(s);
  s.bakery.pantry.turkishDelight=bakery.pantryCapacity(s);
  s.market.stock.turkishDelight=market.stockCapacity(s);
+ s.production.reserve.turkishDelight=rules.production.reserveCapacity(s);
  b.pieces=[{id:1,family:"turkishDelight",level:0,x:100,y:100,vx:0,vy:0},{id:2,family:"turkishDelight",level:0,x:110,y:100,vx:0,vy:0}];
  assert.equal(game.step(s,1/60).length,0);
  assert.equal(b.pieces.length,2);
@@ -237,3 +238,4 @@ test("legacy prepaid pieces and progress are grandfathered without deleting inve
  assert.ok(game.unlocked(restored,"blueberryJam"));assert.equal(game.unlocked(restored,"fruitGummies"),false);
  assert.equal(game.remaining(restored,"blueberryJam"),3);
 });
+

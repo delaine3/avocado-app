@@ -217,7 +217,7 @@ function create(rules){
    return {pantry:artisan.storage,market:0,reserve:artisan.reserve||0,grade:artisan.grade,artisan};
   }
   const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry",route);
-  return deposit.count===1?{pantry:deposit.storage,market:0,reserve:deposit.reserve||0,grade}:null;
+  return deposit.count===1?{pantry:deposit.storage,market:0,...(deposit.reserve?{reserve:deposit.reserve}:{}),grade}:null;
  }
  function reward(farm,b,id,stage,handcrafted){
   const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);
