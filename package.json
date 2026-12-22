@@ -8,7 +8,7 @@
     "prepare:orchard": "node scripts/install-orchard-art.cjs",
     "start": "next start",
     "lint": "eslint",
-    "test:sunpatch-wallet": "node --test scripts/test-sunpatch-wallet.cjs"
+    "test:sunpatch-wallet": "node --test scripts/test-sunpatch-wallet.cjs scripts/test-sunpatch-walk.cjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.10.2",
