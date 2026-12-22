@@ -44,7 +44,7 @@
   return path+"estate-icons/"+id+(customArt.has(id)?".svg":".webp");
  }
  function icon(id,size=24){
-  if(!iconNames.has(id)&&!candy(id))return null;
+  if(!iconNames.has(id)&&!candy(id)&&!bakeryArt.pastry(id))return null;
   const dairy=window.SunpatchCreameryCatalog?.tile(id);
   if(dairy){
    const tile=document.createElement("span");
@@ -57,7 +57,7 @@
   }
   const image=document.createElement("img");
   const pastry=bakeryArt.pastry(id);
-  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id)||resourcePath(id));
+  if(pastry)bakeryArt.use(image,pastry,bakeryArt.fallback(id));
   else if(orchardFruit(id))bakeryArt.use(image,orchardIcon(id),resourcePath(id));
   else image.src=id==="chocolate"||candy(id)?candyPath(id):id==="gold"?path+"gold_coin.webp":resourcePath(id);
   if(id==="chocolate"||candy(id))image.style.objectFit="contain";
@@ -283,3 +283,4 @@
 
  window.SunpatchEstateArt={preload,loadConfectioneryGoods,icon,cropTexture,produceFrame,anchors,confectionery,create:scene=>new EstateDistrict(scene)};
 })();
+

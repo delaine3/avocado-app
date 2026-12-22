@@ -21,6 +21,7 @@ function sprite(name,size){
  return Object.assign(make("img"),{src:sheet+name+".webp",alt:"",width:size,height:size,draggable:false});
 }
 function picture(id,size=38,aged=false){
+ if(bakeryArt.needsArt(id)){const node=make("span");node.hidden=true;return node;}
  if(id==="blueberryPie")return sprite(aged?"pie-aging":"pie",size);
  return sheetIngredients.has(id)?sprite(id,size):art.icon(id,size)||make("span","kitchen-fallback-icon",bakery.RECIPES[id]?.icon||bakery.INGREDIENTS[id]?.icon||"•");
 }
@@ -78,6 +79,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  bowl.alt="";bowl.draggable=false;mixer.disabled=true;mixer.append(bowl);mix.append(mixer);
  let selected="",pendingRecipe="",useBest=false,mixing=null,mixTimer=0;
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
+ const stock=(farm,item)=>bakery.recipeStock(farm,selected,item);
  function update(node,key,build){
   if(node.dataset.render===key)return;
   const active=document.activeElement;
@@ -214,11 +216,12 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const preview=make("details","kitchen-value-preview"),summary=make("summary","","Batch value"),body=make("p","","");body.dataset.valuePreview="";preview.append(summary,body);
    return [name,details,fee,preview];
   });
-  const plans=inputs.map(item=>bakery.ingredientPlan(farm,selected,item,handcrafted));
+  const butterPlans=inputs.map(item=>item.from==="pantry"&&Object.hasOwn(window.SunpatchCreameryCatalog.products,item.id)?bakery.butterPlan(farm,selected,item,handcrafted):null);
+  const choices=inputs.map((item,i)=>butterPlans[i]?null:(handcrafted||stock(farm,item)<item.qty)?rules.artisan.ingredient(farm,item.id,item.qty):null);
   const handButton=find("[data-kitchen=handcrafted]");
   handButton.setAttribute("aria-pressed",String(handcrafted));
   handButton.textContent=handcrafted?"Prefer handcrafted ingredients · On":"Prefer handcrafted ingredients";
-  const counts=plans.map(plan=>plan.available);
+  const counts=inputs.map(item=>bakery.manualRecipeStock(farm,selected,item,handcrafted));
   const preview=bakery.bakeryValuePreview(farm,selected,useBest,handcrafted),valueNode=find("[data-value-preview]");
   const gold=n=>n.toLocaleString()+" gold";
   if(valueNode){
@@ -244,14 +247,12 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    button.dataset.missing=String(!available&&!complete);
    const mustUse=rules.production.allocate(lots[i],qty,"standard",useBest);
    const grade=Object.keys(mustUse).filter(id=>id!=="standard").join(", ");
-   const picks=plans[i].picks,usesHandcrafted=picks.some(p=>p.handmade);
-   const sources=picks.map(p=>p.count+" "+(rules.CROPS[p.id]||bakery.INGREDIENTS[p.id]).name+
-    (p.handmade?" (handcrafted)":"")+" · "+rules.artisan.LOCATIONS[p.from]);
-   button.title=complete?`${name} in bowl`:`${counts[i]}/${qty} ${name}${sources.length?" · "+sources.join(", "):""}`;
+   const butter=butterPlans[i];
+   button.title=complete?`${name} in bowl`:butter?`${counts[i]}/${qty} ${name} · ${butter.picks.map(p=>p.count+" "+bakery.INGREDIENTS[p.id].name+(p.handmade?" (handcrafted)":"")).join(", ")||"None available"}`:choices[i]?`${name} · ${rules.artisan.DESIGNATIONS[choices[i].designation].name} · ${choices[i].grade} · ${rules.artisan.LOCATIONS[choices[i].location]}`:`${counts[i]}/${qty} ${name}${grade?" · "+grade:""}`;
    button.setAttribute("aria-label",button.title+(!available&&!complete?" · Missing":""));
    if(grade&&!complete)button.dataset.quality=grade;
    else delete button.dataset.quality;
-   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}${usesHandcrafted?" ✦":""}`;
+   const quantity=button.querySelector("b"),label=complete?"✓":`${available?"":"! "}${counts[i]}/${qty}${choices[i]||butter?.picks.some(p=>p.handmade)?" ✦":""}`;
    if(quantity.textContent!==label)quantity.textContent=label;
   });
   const shade=bakeryArt.shade(selected),filled=added.length>0;

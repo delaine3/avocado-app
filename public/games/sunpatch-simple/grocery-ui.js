@@ -10,6 +10,7 @@ function mount({getFarm,onChange,onStaff}){
  const unit=id=>rules.production.unit(id);
  const btn=(action,label,value="",disabled=false)=>`<button type="button" data-g-action="${action}" data-value="${esc(value)}" ${disabled?"disabled":""}>${esc(label)}</button>`;
  function picture(id){
+  if(root.SunpatchBakeryArt?.needsArt(id))return "";
   const tile=root.SunpatchCreameryCatalog?.tile(id);
   if(tile)return `<span class="g-food g-tile" style="background-image:url('${esc(tile.sheet)}');background-position:${tile.index%3*50}% ${Math.floor(tile.index/3)*50}%"></span>`;
   const confection=Object.hasOwn(root.SunpatchConfectionery?.FAMILIES||{},id)||id==="chocolate";
