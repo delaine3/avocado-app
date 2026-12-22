@@ -43,7 +43,7 @@ test("existing shelves and backroom stock are preserved and can supply the physi
 });
 const chrome=[process.env.CHROME_BIN,"/usr/bin/chromium","/usr/bin/chromium-browser","/usr/bin/google-chrome","/opt/google/chrome/chrome"].find(p=>p&&fs.existsSync(p)&&spawnSync(p,["--version"],{timeout:5000}).status===0);
 for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-screen walk, multiple boxes, customer checkout, equipment and reload",{
- skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:90000
+ skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:110000
 },async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
  const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
@@ -65,12 +65,15 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
  try{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+server.address().port+"/?viewport="+viewport+"&screenshots="+(process.env.SUNPATCH_SCREENSHOTS?"1":"0");
-  const profile=path.join(dir,"profile"),child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+profile,"--remote-debugging-port=0","about:blank"],{stdio:"ignore"});
+  const profile=path.join(dir,"profile"),child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+profile,"--remote-debugging-port=0","about:blank"],{stdio:["ignore","ignore","pipe"]});
+  let browserErrors="";child.stderr.on("data",chunk=>{browserErrors=(browserErrors+chunk).slice(-2500);});
   let socket;
   try{
    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    const portFile=path.join(profile,"DevToolsActivePort");
-   for(let i=0;!fs.existsSync(portFile)&&i<100;i++)await wait(50);
+   const startupDeadline=Date.now()+15000;
+   while(!fs.existsSync(portFile)&&child.exitCode===null&&child.signalCode===null&&Date.now()<startupDeadline)await wait(100);
+   assert.ok(fs.existsSync(portFile),"Chromium did not start its debugging server. "+browserErrors);
    const port=fs.readFileSync(portFile,"utf8").split("\n")[0];
    const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
    socket=new WebSocket(targets.find(t=>t.type==="page").webSocketDebuggerUrl);
@@ -88,20 +91,31 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
    while(Date.now()<deadline){
     const state=await evaluate('({result:document.getElementById("result")?.textContent,stage:window.__groceryStage,gesture:window.__groceryGesture})');
     if(!state){await wait(80);continue;}
-    if(state.gesture==="joystick"){
-     const bounds=await evaluate('(()=>{const r=document.querySelector(".g-joystick").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,dx:r.width*.35}})()');
-     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:bounds.x,y:bounds.y,id:1}]});
-     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:bounds.x+bounds.dx,y:bounds.y,id:1}]});
-     await wait(420);
+    if(state.gesture==="touch-drag"){
+     const point=await evaluate('(()=>{const world=document.querySelector(".g-walk-world"),r=world.getBoundingClientRect(),p=document.querySelector(".g-player"),s=r.width/world.offsetWidth;return {x:r.x+parseFloat(p.style.left)*s,y:r.y+(parseFloat(p.style.top)+22)*s,s}})()');
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:point.x,y:point.y,id:1}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x-170*point.s,y:point.y,id:1}]});
+     await wait(260);
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x-196*point.s,y:point.y-13*point.s,id:1}]});
+     await wait(240);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    }
+    if(state.gesture==="touch-truck"){
+     const point=await evaluate('(()=>{const r=document.querySelector(".g-truck").getBoundingClientRect();return {x:r.x+r.width*.6,y:r.y+r.height*.53}})()');
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...point,id:1}]});
      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="joystick"');
     }
-    if(state.gesture==="pinch"){
-     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:width*.4,y:height*.4,id:1},{x:width*.6,y:height*.4,id:2}]});
-     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:width*.32,y:height*.4,id:1},{x:width*.68,y:height*.4,id:2}]});
-     await wait(180);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="pinch"');
+    if(state.gesture==="layout-collision"||state.gesture==="layout-drag"){
+     const target=state.gesture==="layout-drag"?".g-placement":'.g-world-shelf[data-value="1"]';
+     const points=await evaluate(`(()=>{
+      const from=document.querySelector('[data-fixture="shelf:0"]').getBoundingClientRect(),to=document.querySelector(${JSON.stringify(target)}).getBoundingClientRect();
+      const x=from.x+from.width/2,y=from.y+from.height*.48;
+      return {x,y,tx:to.x+to.width/2,ty:y+to.bottom-from.bottom};
+     })()`);
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:points.x,y:points.y,id:1}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:points.tx,y:points.ty,id:1}]});
+     await wait(140);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     }
+    if(state.gesture)await evaluate("window.__groceryGesture=null;window.__groceryGestureDone="+JSON.stringify(state.gesture));
     if(screens&&state.stage&&!seen.has(state.stage)){
      seen.add(state.stage);fs.mkdirSync(screens,{recursive:true});
      await wait(220);const shot=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
@@ -112,8 +126,8 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     if(state.result?.startsWith("PASS:")){result=state.result;break;}
     await wait(70);
    }
-   assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
-   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","stocked"],"Missing store screenshots");
+   assert.equal(result,"PASS: full screen; direct touch; click movement; layout editing and removal; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
+   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","layout-editor","stocked"],"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));

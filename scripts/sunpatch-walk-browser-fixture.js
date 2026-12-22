@@ -57,36 +57,29 @@ window.addEventListener("load", async () => {
 
   [...scene.children].find(node=>node.textContent==="Test product")?.remove();
   const world=scene.querySelector(".g-walk-world");
-  const startX=parseFloat(scene.querySelector(".g-player").style.left);
-  await gesture("joystick");
-  check(parseFloat(scene.querySelector(".g-player").style.left)>startX+20,"Held joystick did not move the player");
-  const oldZoom=new DOMMatrix(getComputedStyle(world).transform).a;
-  await gesture("pinch");await pause(180);
-  check(new DOMMatrix(getComputedStyle(world).transform).a>oldZoom*1.2,"Pinch did not zoom the camera");
-  ui.close();ui.open();await pause(220);
-  // Original camera and tap control remain usable after changing zoom.
-  const rect=world.getBoundingClientRect();
-  const initial=scene.querySelector(".g-player").style.left;
-  world.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.left+rect.width*.39,clientY:rect.top+rect.height*.65}));
-  await until(()=>scene.querySelector(".g-player").style.left!==initial,"Floor tap did not move the player");
-  click("walk-truck");
-  check(farm.grocery.box.stage==="truck","Unloaded before walking");
+  const player=()=>scene.querySelector(".g-player");
+  const startX=parseFloat(player().style.left);
+  check(!scene.querySelector(".g-joystick,.g-walk-instructions"),"Legacy movement controls or prompts are still present");
+  await gesture("touch-drag");
+  check(parseFloat(player().style.left)<startX-25,"Dragging on the floor did not guide the player");
+  const rect=world.getBoundingClientRect(),initial=parseFloat(player().style.left);
+  world.dispatchEvent(new MouseEvent("click",{bubbles:true,clientX:rect.left+rect.width*.48,clientY:rect.top+rect.height*.92}));
+  await until(()=>Math.abs(parseFloat(player().style.left)-initial)>5,"Floor click did not move the player");
+  await gesture("touch-truck");
   await until(()=>farm.grocery.box?.stage==="unloaded","Player did not reach delivery vehicle");
   await capture("delivery");
   check(scene.querySelector(".g-avatar-cargo .g-crate"),"Carried box is invisible");
   click("walk-bay");
   await until(()=>farm.grocery.box?.stage==="bay","Player did not put box down");
   check(scene.querySelector(".g-receiving .g-crate")&&!scene.querySelector(".g-avatar-cargo .g-crate"),"Receiving box state");
-  // Exercise the proximity button itself, then leave the box on the bay.
-  click("interact");check(farm.grocery.box.stage==="carried","Contextual collect did not work");
-  click("interact");check(farm.grocery.box.stage==="bay","Contextual put down did not work");
+  click("walk-bay");await until(()=>farm.grocery.box.stage==="carried","Tapping receiving did not collect the box");
+  click("walk-bay");await until(()=>farm.grocery.box.stage==="bay","Tapping receiving did not put the box down");
   ui.close();await pause(30);
   farm=rules.normalize(JSON.parse(saved));ui.open();
   check(farm.grocery.box?.stage==="bay"&&G.allBoxes(farm).length===2,"Boxes disappeared across save restore");
   click("walk-bay");
   await until(()=>farm.grocery.box?.stage==="carried","Player did not collect the box");
-  // The contextual action is also available at the bay without navigating menus.
-  check(!scene.querySelector(".g-interact").hidden,"Missing nearby interaction button");
+  check(scene.querySelector(".g-world-shelf").classList.contains("g-task-target"),"Compatible shelf is not highlighted");
   click("walk-shelf");
   check(farm.grocery.shelves[0].qty===0,"Stock moved before player reached shelf");
   await until(()=>farm.grocery.shelves[0].qty===6,"Player did not stock first box");
@@ -176,9 +169,46 @@ window.addEventListener("load", async () => {
    }),"Product lies outside its furniture");
   }
   await capture("furniture");
+  click("manage");click("layout");
+  check(scene.classList.contains("g-editing")&&!dialog.open,"Manage did not open the layout editor");
+  const original=G.floor(farm).positions["shelf:0"];
+  const stocked=farm.grocery.shelves[0].qty;
+  await gesture("layout-collision");
+  check(JSON.stringify(G.floor(farm).positions["shelf:0"])===JSON.stringify(original),"Occupied layout slot accepted a drop");
+  const stockNode=()=>scene.querySelector('[data-fixture="shelf:0"]');
+  stockNode().click();
+  await capture("layout-editor");
+  await gesture("layout-drag");
+  const moved=G.floor(farm).positions["shelf:0"];
+  check(moved.row!==original.row||moved.col!==original.col,"Dragging did not move the shelf");
+  check(farm.grocery.shelves[0].qty===stocked,"Shelf stock changed after moving");
+  click("finish-layout");ui.close();farm=rules.normalize(JSON.parse(saved));ui.open();
+  check(JSON.stringify(G.floor(farm).positions["shelf:0"])===JSON.stringify(moved),"Shelf position did not survive saving");
+  click("manage");click("layout");
+  const freezer=()=>scene.querySelector(".g-world-shelf.freezer");
+  freezer().click();
+  check(scene.querySelector('[data-g-action="quote-removal"]').disabled&&scene.querySelector(".g-layout-warning").textContent.includes("8 more units"),"Stocked freezer lacked a capacity explanation");
+  check(G.build(farm,"chill").ok);ui.render();
+  const resale=G.BUILDS.freezer.cost/2,balance=farm.coins;
+  click("quote-removal");
+  check(scene.querySelector('[data-g-action="confirm-removal"]').textContent.includes(resale.toLocaleString()),"Resale confirmation did not show proceeds");
+  check(farm.coins===balance&&freezer(),"Equipment was sold before confirmation");
+  click("confirm-removal");
+  check(!freezer()&&farm.coins===balance+resale,"Confirmed equipment sale did not complete");
+  check(p.stockBalance(farm,"grocery-backroom","vanillaIceCream").total===8,"Removing freezer lost inventory");
+  scene.querySelector('[data-fixture="till:0"]').click();
+  const checkoutBefore=G.floor(farm).positions["till:0"].col;
+  click("place-fixture");
+  check(G.floor(farm).positions["till:0"].col!==checkoutBefore,"Checkout did not move by selecting a slot");
+  click("finish-layout");
+  check(!scene.classList.contains("g-editing")&&scene.querySelector(".g-layout-tools").hidden,"Done did not return to shopping");
+  check(G.arrive(farm),"No shopper after changing the floor");
+  const shopper=farm.grocery.queue[0];
+  farm.dayClock=shopper.readyAt;G.tick(farm,1,true);ui.render();
+  await until(()=>!farm.grocery.queue.some(q=>q.id===shopper.id),"Cashier did not reach the moved checkout");
   ui.close();
   check(!ui.active()&&scene.hidden,"Inactive Grocery Store still renders");
-  result.textContent="PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
+  result.textContent="PASS: full screen; direct touch; click movement; layout editing and removal; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
 
