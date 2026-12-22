@@ -162,9 +162,10 @@ function mount({host,board,shelf,activate,onIdle}){
    if(gem>=0&&!hidden)stamp(ctx,gem,3,x,y,step*(gem===goal?1.05:.98));
   }
  }
- function schedule(){if(!frame&&size)frame=requestAnimationFrame(render);}
+ function schedule(){if(!frame&&size&&!document.hidden)frame=requestAnimationFrame(render);}
  function render(){
   frame=0;
+  if(!puzzle||document.hidden)return;
   const group=selection?.source==="board"?selection:null;
   const key=group?group.color+":"+group.indices.length+":"+group.indices[0]:null;
   if((raised?.key??null)!==key){
@@ -203,17 +204,28 @@ function mount({host,board,shelf,activate,onIdle}){
  function circulate(node,phase){
   beltAnimations.get(node)?.animation?.cancel();
   const animation=track.length?node.animate(track,{duration:BELT_PERIOD,iterations:Infinity,delay:phase}):null;
-  if(animation&&(motion.matches||node.matches(":focus-visible"))){animation.currentTime=0;animation.pause();}
+  if(animation&&(document.hidden||motion.matches||node.matches(":focus-visible"))){animation.currentTime=0;animation.pause();}
   beltAnimations.set(node,{phase,animation});
  }
  function setMotion(){
   for(const [node,{animation}] of beltAnimations){
    if(!animation)continue;
-   if(motion.matches||node.matches(":focus-visible"))animation.pause();
+   if(document.hidden||motion.matches||node.matches(":focus-visible"))animation.pause();
    else animation.play();
   }
  }
  motion.addEventListener("change",setMotion);
+ function visibility(){
+  setMotion();
+  if(document.hidden){
+   cancelAnimationFrame(frame);frame=0;liftAnimation?.cancel();stopFlight();
+  }else if(puzzle){
+   // A move is already committed to the puzzle; repaint it rather than replaying a flight.
+   raised=null;lift.ctx.clearRect(0,0,size,size);boardDirty=true;
+   schedule();onIdle();
+  }
+ }
+ document.addEventListener("visibilitychange",visibility);
  function groups(){
   const byColor=new Map(),next=new Map();
   puzzle.shelf.forEach((color,index)=>{
@@ -278,7 +290,7 @@ function mount({host,board,shelf,activate,onIdle}){
   flight.node.remove();flight=null;boardDirty=true;
  }
  function transfer(main,origins){
-  if(!main||motion.matches||!size)return;
+  if(!main||motion.matches||!size||document.hidden)return;
   const node=document.createElement("div");node.className="grain-flight";node.setAttribute("aria-hidden","true");
   host.append(node);
   const hidden=new Set();
@@ -384,7 +396,7 @@ function mount({host,board,shelf,activate,onIdle}){
  return {show(){observer.observe(board);observer.observe(shelf);resize();},update,busy:()=>Boolean(flight),
   dispose(){
    puzzle=null;observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();
-   motion.removeEventListener("change",setMotion);
+   motion.removeEventListener("change",setMotion);document.removeEventListener("visibilitychange",visibility);
    for(const {animation} of beltAnimations.values())animation?.cancel();
    beltAnimations.clear();base.canvas.width=lift.canvas.width=1;
   }};

@@ -163,6 +163,8 @@
     const grainOffset=target==="mill"?(['millOperator','millAssistant','gristOperator','gristAssistant'].indexOf(id)-1)*24:0;
     const x=anchor.x+grainOffset+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
     const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
+    if(moving&&view.job.resource&&view.carry.texture.key!=="estate-resource-"+view.job.resource)
+     view.carry.setTexture("estate-resource-"+view.job.resource).setDisplaySize(23,23);
     view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";
     const actor=ops.workingPerson(farm,"bakery:"+id);
@@ -275,12 +277,11 @@
   }
   staffAction(id,resource,time,facility){
    const worker=this.staff[id];
-   if(!worker||!resource||!this.scene.mapDrawing()||!this.scene.textures.exists("estate-resource-"+resource))return;
-   const anchor=anchors[facility||worker.job?.facility||window.SunpatchBakery.STAFF[id]?.facility]||positions[id];
-   if(!anchor||!this.scene.visualAt(anchor.x,anchor.y,280))return;
-   worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
+   if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
+   // Retain the latest activity, not an animation queue, even while offscreen.
+   // Texture and sprite updates happen only when the current job is visible.
    const animal=id.startsWith("dairy")||id.startsWith("coop");
-   worker.job={start:time,facility,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
+   worker.job={start:time,facility,resource,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
   }
   setLight(alpha){Object.values(this.layouts).forEach(view=>view.windowLight.setAlpha(alpha*.75));}
   anchor(id){return anchors[id]||null;}
