@@ -1402,7 +1402,7 @@ function ingredientPlan(farm,recipe,input,preferHandmade=false,allowHandmade=tru
  const ordinary=variants.map(id=>({id,from:input.from,count:trade.ingredientAvailable(farm,recipe,input.from,id)}))
   .filter(p=>p.count>0)
   .sort((a,b)=>Number(b.id==="butter")-Number(a.id==="butter")||production.unit(a.id)-production.unit(b.id));
- const artisan=allowHandmade?variants.flatMap(id=>[input.from].flatMap(from=>
+ const artisan=allowHandmade?variants.flatMap(id=>(production.isConfectionery(id)?[input.from]:["pantry","market","reserve"]).flatMap(from=>
   rules.artisan.lots(farm,from,id).map(lot=>({...lot,from,handmade:true}))))
   .sort((a,b)=>Number(b.from===input.from)-Number(a.from===input.from)||rules.artisan.price(a,1)-rules.artisan.price(b,1)):[];
  const candidates=preferHandmade?[...artisan,...ordinary]:[...ordinary,...artisan];

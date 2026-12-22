@@ -26,7 +26,7 @@ test("saved handcrafted dairy shares pantry capacity and can bake without conver
  assert.equal(production.stockTotals(farm,"pantry").culturedButter,360);
  assert.deepEqual(production.stockBalance(farm,"pantry","culturedButter"),{ordinary:0,handcrafted:360,total:360});
  assert.equal(bakery.pantryRoom(farm,"culturedButter"),bakery.pantryCapacity(farm)-360);
- assert.equal(bakery.canBake(farm,recipe,true),false);
+ assert.equal(bakery.canBake(farm,recipe,true),true);
  assert.equal(bakery.canBake(farm,recipe),true);
  assert.ok(bakery.bake(farm,recipe).ok);
  assert.equal(artisan.total(farm,"pantry","culturedButter"),358);
@@ -66,3 +66,4 @@ test("handcrafted transfers update the same totals used by the pantry",()=>{
  assert.equal(production.stockTotals(farm,"pantry").culturedButter,4);
  assert.equal(production.stockTotals(farm,"market").culturedButter,1);
 });
+
