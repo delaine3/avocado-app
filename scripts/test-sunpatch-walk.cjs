@@ -49,7 +49,7 @@ test("Chromium: tap to walk, unload, carry, place, reload, pick up and stock",{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
  const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
  const prefix="/games/sunpatch-simple/";
- const html='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'+
+ const html='<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
  '<link rel="stylesheet" href="'+prefix+'polish.css"><link rel="stylesheet" href="'+prefix+'grocery.css"></head><body>'+
  '<div id="farmDay"><span>Day 1</span></div><div id="walletHome"><span id="walletDelta" hidden></span><div id="farmWallet"><span id="coin">50000</span></div></div><pre id="result">pending</pre>'+
   '<script>window.__walkErrors=[];window.addEventListener("error",e=>{window.__walkErrors.push(e.message?e.message+" @ "+e.filename+":"+e.lineno:e.target.src||"resource error")},true);</script>'+
@@ -57,10 +57,11 @@ test("Chromium: tap to walk, unload, carry, place, reload, pick up and stock",{
  const mime={".webp":"image/webp",".png":"image/png",".svg":"image/svg+xml",".js":"application/javascript",".css":"text/css",".json":"application/json"};
  const server=http.createServer((req,res)=>{
   const pathname=new URL(req.url,"http://localhost").pathname;
-  if(pathname==="/"){res.setHeader("Content-Type","text/html");res.end(html);return;}
+  if(pathname==="/"){res.setHeader("Content-Type","text/html; charset=utf-8");res.end(html);return;}
   const file=pathname==="/fixture.js"?path.join(__dirname,"sunpatch-walk-browser-fixture.js"):path.resolve(webRoot,"."+pathname);
   if(pathname!=="/fixture.js"&&!file.startsWith(webRoot+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);res.end();return;}
-  res.setHeader("Content-Type",mime[path.extname(file)]||"application/octet-stream");fs.createReadStream(file).pipe(res);
+  const type=mime[path.extname(file)]||"application/octet-stream";
+  res.setHeader("Content-Type",type.startsWith("image/")?type:type+"; charset=utf-8");fs.createReadStream(file).pipe(res);
  });
  try{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
