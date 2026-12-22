@@ -23,17 +23,17 @@ function create(rules){
   return "";
  }
  const processed=id=>["bakery","cold","ambient"].includes(category(id));
- const fits=(type,id)=>category(id)==="cold"?type==="cold":category(id)==="bakery"?type==="bakery":category(id)==="ambient"&&type==="ambient";
+ const fits=(type,id)=>category(id)==="cold"?type==="cold"||(type==="freezer"&&root.SunpatchCreameryCatalog?.tile(id)?.collection==="frozen"):category(id)==="bakery"?type==="bakery":category(id)==="ambient"&&type==="ambient";
  const tier=f=>{
   const g=f.grocery,t=UPGRADES[g.level-1];if(!t)return null;
   return {...t,shelves:Math.max(t.shelves,g.shelves.length),counters:g.equipment?.counters||t.counters,
    cold:Math.max(t.cold,g.shelves.filter(s=>s.type==="cold").length)};
  };
- const BUILDS={ambient:{name:"Standard shelf",cost:900},bakery:{name:"Bakery display",cost:1200},cold:{name:"Refrigerator",cost:1800},till:{name:"Checkout till",cost:2200},dry:{name:"Dry storage",cost:1600},chill:{name:"Cold storage",cost:2400}};
+ const BUILDS={ambient:{name:"Standard shelf",cost:900},bakery:{name:"Bakery display",cost:1200},cold:{name:"Refrigerator",cost:1800},freezer:{name:"Freezer",cost:2100},till:{name:"Checkout till",cost:2200},dry:{name:"Dry storage",cost:1600},chill:{name:"Cold storage",cost:2400}};
  function build(f,type){
   const g=f.grocery,item=BUILDS[type];if(!g.level||!item)return fail("Equipment unavailable.");
   const e=g.equipment||(g.equipment={counters:tier(f).counters,dry:0,chill:0});
-  if((type==="till"&&e.counters>=4)||(["dry","chill"].includes(type)&&e[type]>=4)||(["ambient","cold","bakery"].includes(type)&&g.shelves.length>=24))return fail("No more construction space.");
+  if((type==="till"&&e.counters>=4)||(["dry","chill"].includes(type)&&e[type]>=4)||(["ambient","cold","bakery","freezer"].includes(type)&&g.shelves.length>=24))return fail("No more construction space.");
   if(!rules.affordability(f,item.cost).ok)return fail("Not enough gold.");
   rules.recordCoins(f,-item.cost,"expenses",{category:"otherExpense",label:item.name});
   if(type==="till")e.counters++;else if(type==="dry"||type==="chill")e[type]++;else g.shelves.push({type,id:"",qty:0,expires:0});
@@ -62,7 +62,7 @@ function create(rules){
   g.box=boxes.shift()||null;g.boxes=boxes;
   const used={};
   for(const s of (Array.isArray(raw.shelves)?raw.shelves:[]).slice(0,24)){
-   if(!s||!["ambient","cold","bakery"].includes(s.type))continue;
+   if(!s||!["ambient","cold","bakery","freezer"].includes(s.type))continue;
    const id=processed(s.id)&&fits(s.type,s.id)?s.id:"";
    if(id&&used[id])continue;
    if(id)used[id]=true;

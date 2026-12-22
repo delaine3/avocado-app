@@ -65,17 +65,57 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
  });
  try{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  const url="http://127.0.0.1:"+server.address().port+"/?viewport="+viewport;
-  const run=await new Promise((resolve,reject)=>{
-   const child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+path.join(dir,"profile"),"--window-size="+viewport.split(",").map((n,i)=>Number(n)+(i===1?143:0)).join(","),"--virtual-time-budget=42000","--dump-dom",url]);
-   let out="",err="";
-   child.stdout.on("data",chunk=>out+=chunk);child.stderr.on("data",chunk=>err+=chunk);
-   const timeout=setTimeout(()=>{child.kill("SIGKILL");reject(Error("Browser timed out"));},50000);
-   child.on("error",error=>{clearTimeout(timeout);reject(error);});
-   child.on("close",status=>{clearTimeout(timeout);resolve({status,out,err});});
-  });
-  assert.equal(run.status,0,run.err);
-  assert.match(run.out,/<pre id="result">PASS: full screen; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save<\/pre>/,(run.out.match(/<pre id="result">[\s\S]*?<\/pre>/)||[])[0]||run.out.slice(0,5000));
+  const url="http://127.0.0.1:"+server.address().port+"/?viewport="+viewport+"&screenshots="+(process.env.SUNPATCH_SCREENSHOTS?"1":"0");
+  const profile=path.join(dir,"profile"),child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+profile,"--remote-debugging-port=0","about:blank"],{stdio:"ignore"});
+  let socket;
+  try{
+   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+   const portFile=path.join(profile,"DevToolsActivePort");
+   for(let i=0;!fs.existsSync(portFile)&&i<100;i++)await wait(50);
+   const port=fs.readFileSync(portFile,"utf8").split("\n")[0];
+   const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
+   socket=new WebSocket(targets.find(t=>t.type==="page").webSocketDebuggerUrl);
+   await new Promise((resolve,reject)=>{socket.addEventListener("open",resolve,{once:true});socket.addEventListener("error",reject,{once:true});});
+   let seq=0;const pending=new Map();
+   socket.addEventListener("message",e=>{const msg=JSON.parse(e.data);if(!msg.id)return;const p=pending.get(msg.id);if(!p)return;pending.delete(msg.id);if(msg.error)p.reject(Error(JSON.stringify(msg.error)));else p.resolve(msg.result);});
+   const send=(method,params={})=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});socket.send(JSON.stringify({id,method,params}));});
+   const evaluate=async expression=>(await send("Runtime.evaluate",{expression,returnByValue:true})).result.value;
+   const [width,height]=viewport.split(",").map(Number);
+   await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:true});
+   await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
+   await send("Page.enable");await send("Page.navigate",{url});
+   const screens=process.env.SUNPATCH_SCREENSHOTS,seen=new Set(),deadline=Date.now()+52000;
+   let result;
+   while(Date.now()<deadline){
+    const state=await evaluate('({result:document.getElementById("result")?.textContent,stage:window.__groceryStage,gesture:window.__groceryGesture})');
+    if(!state){await wait(80);continue;}
+    if(state.gesture==="joystick"){
+     const bounds=await evaluate('(()=>{const r=document.querySelector(".g-joystick").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,dx:r.width*.35}})()');
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:bounds.x,y:bounds.y,id:1}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:bounds.x+bounds.dx,y:bounds.y,id:1}]});
+     await wait(420);
+     await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="joystick"');
+    }
+    if(state.gesture==="pinch"){
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:width*.4,y:height*.4,id:1},{x:width*.6,y:height*.4,id:2}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:width*.32,y:height*.4,id:1},{x:width*.68,y:height*.4,id:2}]});
+     await wait(180);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="pinch"');
+    }
+    if(screens&&state.stage&&!seen.has(state.stage)){
+     seen.add(state.stage);fs.mkdirSync(screens,{recursive:true});
+     await wait(220);const shot=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
+     fs.writeFileSync(path.join(screens,viewport.replace(",","x")+"-"+state.stage+".png"),Buffer.from(shot.data,"base64"));
+     await evaluate("window.__groceryCaptureDone="+JSON.stringify(state.stage));
+    }
+    if(state.result&&state.result!=="pending"&&!state.result.startsWith("PASS:"))throw Error(state.result);
+    if(state.result?.startsWith("PASS:")){result=state.result;break;}
+    await wait(70);
+   }
+   assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save");
+   if(screens)assert.equal(seen.size,3,"Missing store screenshots");
+  }finally{socket?.close();child.kill();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));
   fs.rmSync(dir,{recursive:true,force:true});
@@ -125,4 +165,22 @@ test("delivery manifest accepts different factory products and respects independ
  assert.equal(f.bakery.products[id]||0,0);assert.equal(p.stockBalance(f,"grocery-transit",id).total,3);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",2).ok);
  assert.equal(p.grades(f,"grocery",id).premium,2);assert.equal(p.stockBalance(f,"grocery",id).total,3);
+});
+
+
+test("freezer purchase is incremental, frozen products only, and save preserves it",()=>{
+ const f=rules.initial(),G=rules.grocery;f.unlocked=24;f.coins=50000;G.buy(f);
+ const before=f.coins;assert.ok(G.build(f,"freezer").ok);assert.equal(f.coins,before-G.BUILDS.freezer.cost);
+ const frozen=global.SunpatchCreameryCatalog.collections.frozen.products[0].id;
+ assert.ok(G.fits("freezer",frozen));assert.ok(G.fits("cold",frozen));assert.equal(G.fits("freezer","butter"),false);
+ f.market.stock[frozen]=4;assert.ok(G.dispatch(f,frozen,"market",true).ok);
+ for(const action of ["unload","drop","pick"])assert.ok(G.handleBox(f,action).ok);
+ assert.ok(G.handleBox(f,"stock",1).ok);
+ const restored=rules.normalize(JSON.parse(JSON.stringify(f)));assert.equal(restored.grocery.shelves[1].type,"freezer");assert.equal(restored.grocery.shelves[1].qty,4);
+});
+test("all supplied jam pastries have distinct registered transparent WebP assets",()=>{
+ const art=require(path.join(game,"bakery-art.js"));
+ const ids=["strawberryJamSwirlBuns","blueberryJamThumbprints","jamLayerCake","strawberryJamDoughnuts","blueberryJamDoughnuts","strawberryVictoria","blueberryVictoria","jamSwissRoll","jamFilledShortbread","jamCreamScones","mixedBerryJamTart","strawberryMascarponeCake","blueberryCheesecake"];
+ const files=ids.map(id=>{assert.equal(art.needsArt(id),false);assert.ok(global.SunpatchBakery.RECIPES[id]);return path.join(webRoot,art.pastry(id));});
+ assert.equal(new Set(files).size,13);for(const file of files){const buf=fs.readFileSync(file);assert.equal(buf.subarray(8,12).toString(),"WEBP");assert.ok(buf.includes(Buffer.from("ALPH")),"Missing alpha channel "+file);}
 });
