@@ -438,7 +438,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
    const signature=JSON.stringify(roles.map(role=>[state.staff[role].hired,simulation.staffStatus(farm,role),rules.operations.employeeName(farm,restaurant.key(role))]));
    if(staffKey===signature)return;
    staffKey=signature;
-   panel.innerHTML='<h3>Restaurant staff</h3><p>Day shift · 09:00–17:00</p>'+
+   panel.innerHTML='<h3>Restaurant staff</h3><button type="button" data-team-site="restaurant">Train All Staff</button><p>Day shift · 09:00–17:00</p>'+
     roles.map(role=>{
      const spec=catalog.ROLES[role],id=restaurant.key(role),hired=state.staff[role].hired;
      const name=hired?rules.operations.employeeName(farm,id,spec.name):"Vacancy";
@@ -680,3 +680,4 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
 }
 root.SunpatchRestaurantUI={mount,assets};
 })(window);
+
