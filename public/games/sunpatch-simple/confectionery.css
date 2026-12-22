@@ -160,3 +160,5 @@
  padding:8px;border:2px solid #a86e3d;border-radius:12px;background:#fff1d3;
  box-shadow:0 5px 20px #62412a70;
 }
+
+.confection-receipts .confection-pantry {flex-basis:100%;font-variant-numeric:tabular-nums;}

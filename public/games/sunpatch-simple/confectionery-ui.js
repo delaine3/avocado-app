@@ -35,6 +35,7 @@ function mount({host,getFarm,onChange}){
     <button type="button" data-slide hidden>Slide</button>
    </div>
    <div class="confection-receipts">
+    <p class="confection-pantry" aria-label="Current Bakery pantry stock"></p>
     <p class="confection-feedback" role="status"></p>
     <p class="confection-totals" aria-label="Session production totals"></p>
    </div>
@@ -49,10 +50,18 @@ function mount({host,getFarm,onChange}){
  let drawnHits=[],launcherReady=false;
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
  let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
+ const pantry=find(".confection-pantry");
+ let pantryReadAt=-Infinity;
+ function refreshPantry(farm){
+  const ids=COLLECTIONS[game.state(farm).selected].ids;
+  const stock=rules.production.stockTotals(farm,"pantry");
+  const line="Bakery pantry · "+ids.map(id=>FAMILIES[id].name+" "+(stock[id]||0)).join(" · ");
+  if(pantry.textContent!==line)pantry.textContent=line;
+ }
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
  const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
  function showTotals(){
-  totals.textContent=`Session ${session.count} · Pantry ${session.pantry} · Market ${session.market}`;
+  totals.textContent=`Sent this session · ${session.pantry} to Pantry · ${session.market} to Market`;
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
@@ -233,13 +242,16 @@ function mount({host,getFarm,onChange}){
  function tick(now){
   frame=0;if(!visible||document.hidden)return;
   const elapsed=last?Math.min(.08,(now-last)/1000):0;last=now;
+  if(now-pantryReadAt>=1000){refreshPantry(getFarm());pantryReadAt=now;}
   if(!assets){frame=requestAnimationFrame(tick);return;}
   if(artRevision!==art.revision()){artRevision=art.revision();syncArtwork();redraw=true;}
   acc+=elapsed;
   const farm=getFarm(),pieces=game.board(farm).pieces,moving=pieces.some(p=>p.vx||p.vy);
   const animated=sparks.length>0;
   while(acc>=1/60){
-   for(const event of game.step(farm,1/60)){
+   const events=game.step(farm,1/60);
+   if(events.length){refreshPantry(farm);pantryReadAt=now;}
+   for(const event of events){
     chain=now-latestMerge<700?chain+1:1;latestMerge=now;
     sparks.push({...event,chain,life:1});
     const {pantry,market,grade}=event.deposit,where=pantry&&market?`Pantry ${pantry} · Market ${market}`:pantry?"Pantry":"Market";
@@ -270,7 +282,7 @@ function mount({host,getFarm,onChange}){
   else say(result.message);
   draw();
  }
- collection.addEventListener("change",()=>{game.choose(getFarm(),Number(collection.value));pack=false;startX=W/2;sparks=[];save();refresh();});
+ collection.addEventListener("change",()=>{game.choose(getFarm(),Number(collection.value));refreshPantry(getFarm());pack=false;startX=W/2;sparks=[];save();refresh();});
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;
   if(recipe&&game.selectNext(getFarm(),recipe)){
@@ -321,7 +333,7 @@ function mount({host,getFarm,onChange}){
   show(){
    if(visible)return;
    visible=true;last=0;acc=0;lastUI="";redraw=true;sparks=[];
-   session={count:0,pantry:0,market:0};showTotals();
+   session={count:0,pantry:0,market:0};showTotals();refreshPantry(getFarm());pantryReadAt=performance.now();
    if(assets)refresh();else preload();
    frame=requestAnimationFrame(tick);
   },
