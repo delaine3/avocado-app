@@ -88,20 +88,20 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
    while(Date.now()<deadline){
     const state=await evaluate('({result:document.getElementById("result")?.textContent,stage:window.__groceryStage,gesture:window.__groceryGesture})');
     if(!state){await wait(80);continue;}
-    if(state.gesture==="joystick"){
-     const bounds=await evaluate('(()=>{const r=document.querySelector(".g-joystick").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,dx:r.width*.35}})()');
-     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:bounds.x,y:bounds.y,id:1}]});
-     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:bounds.x+bounds.dx,y:bounds.y,id:1}]});
-     await wait(420);
+    if(state.gesture==="touch-drag"){
+     const point=await evaluate('(()=>{const world=document.querySelector(".g-walk-world"),r=world.getBoundingClientRect(),p=document.querySelector(".g-player"),s=r.width/world.offsetWidth;return {x:r.x+parseFloat(p.style.left)*s,y:r.y+(parseFloat(p.style.top)+22)*s,s}})()');
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:point.x,y:point.y,id:1}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x-170*point.s,y:point.y,id:1}]});
+     await wait(260);
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:point.x-196*point.s,y:point.y-13*point.s,id:1}]});
+     await wait(240);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    }
+    if(state.gesture==="touch-truck"){
+     const point=await evaluate('(()=>{const r=document.querySelector(".g-truck").getBoundingClientRect();return {x:r.x+r.width*.6,y:r.y+r.height*.53}})()');
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...point,id:1}]});
      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="joystick"');
     }
-    if(state.gesture==="pinch"){
-     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:width*.4,y:height*.4,id:1},{x:width*.6,y:height*.4,id:2}]});
-     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:width*.32,y:height*.4,id:1},{x:width*.68,y:height*.4,id:2}]});
-     await wait(180);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
-     await evaluate('window.__groceryGesture=null;window.__groceryGestureDone="pinch"');
-    }
+    if(state.gesture)await evaluate("window.__groceryGesture=null;window.__groceryGestureDone="+JSON.stringify(state.gesture));
     if(screens&&state.stage&&!seen.has(state.stage)){
      seen.add(state.stage);fs.mkdirSync(screens,{recursive:true});
      await wait(220);const shot=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:false});
@@ -112,7 +112,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     if(state.result?.startsWith("PASS:")){result=state.result;break;}
     await wait(70);
    }
-   assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
+   assert.equal(result,"PASS: full screen; direct touch; click movement; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
    if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","stocked"],"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{

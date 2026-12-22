@@ -43,7 +43,6 @@
 .grocery-dialog .g-body{padding:6px 10px}
 .grocery-dialog .g-tabs{position:static;padding:3px 0;gap:5px}
 .grocery-dialog .g-tabs button{min-height:36px;padding:4px 10px}
-.g-walk-instructions{color:#3c5535;font-weight:600;padding:6px 4px;min-height:28px;font-size:14px}
 .g-walk-scroll{overflow:auto;border:2px solid #735b39;border-radius:10px;background:#b5bf8d}
 .g-walk-world{width:100%;min-width:600px;position:relative;isolation:isolate;overflow:hidden;touch-action:manipulation;background:#9fb676;cursor:crosshair}
 .g-store-floor{position:absolute;left:24%;right:0;top:0;bottom:0;background:repeating-linear-gradient(0deg,#cba57d 0 1px,transparent 1px 30px),repeating-linear-gradient(90deg,#d8b88c 0 1px,#ebd1ab 1px 94px);box-shadow:inset 0 0 26px #73492939;pointer-events:none}
@@ -83,7 +82,7 @@
 .grocery-playing{overflow:hidden}
 .grocery-scene[hidden],.g-context[hidden]{display:none!important}
 .grocery-scene{position:fixed;inset:0;z-index:10000;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;overflow:hidden;background:#aab984;isolation:isolate}
-.grocery-scene .g-camera{position:absolute;inset:0;overflow:hidden;touch-action:none}
+.grocery-scene .g-camera{position:absolute;inset:64px 0 12px;overflow:hidden;touch-action:none;user-select:none}
 .grocery-scene .g-walk-world{position:absolute;top:0;left:0;min-width:0;transform-origin:0 0;overflow:hidden;isolation:isolate;touch-action:none;background:#aab984}
 .grocery-scene .g-store-wall{height:64px;background:linear-gradient(#ba8854,#99683e);font-size:26px;line-height:44px;left:24%}
 .grocery-scene .g-store-floor{background:repeating-linear-gradient(0deg,#c49d76 0 1px,transparent 1px 32px),repeating-linear-gradient(90deg,#d8b88c 0 1px,#ebd1ab 1px 100px)}
@@ -112,7 +111,6 @@
 .g-hud button{min-height:44px;padding:8px 12px;flex-shrink:0}
 .g-hud-gold{display:flex;align-items:center;gap:5px}.g-hud-gold img{width:22px;height:22px;object-fit:contain}
 .g-hud-carry{overflow:hidden;text-overflow:ellipsis;min-width:0;margin-right:auto}
-.grocery-scene .g-walk-instructions{position:absolute;z-index:2000;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;background:#fff5dcef;padding:8px 14px;border-radius:9px;pointer-events:none;box-shadow:0 2px 8px #533b2930;text-align:center}
 .g-context{position:absolute;right:12px;bottom:max(64px,calc(env(safe-area-inset-bottom) + 54px));z-index:2001;width:min(330px,calc(100% - 24px));max-height:65%;overflow:auto;padding:12px;background:#fff4dceb;border:2px solid #a07b4e;border-radius:12px;box-shadow:0 6px 18px #44362050;color:#392b22}
 .g-context-head{display:flex;align-items:center;justify-content:space-between;gap:8px}.g-context-head button{min-width:44px;font-size:20px}
 .g-context p{margin:7px 0}.g-context .g-panel{padding:6px;margin:3px 0;border:0;background:none}
@@ -169,15 +167,7 @@
 .grocery-scene [data-bag="bag"] .g-shopping-basket{border-radius:2px 2px 8px 8px;background:linear-gradient(100deg,#a99860,#ded1a1 60%,#b8a778);width:24px;height:23px}
 .g-shopping-basket::before{content:"";position:absolute;left:5px;right:5px;top:-8px;height:9px;border:2px solid #795234;border-bottom:0;border-radius:8px 8px 0 0}
 .g-staffer::after{content:"";position:absolute;width:13px;height:10px;left:54%;top:42%;background:#f8e8c9;border:2px solid #507558;border-radius:3px;box-shadow:0 1px #3f624a}
-.grocery-scene .g-joystick{position:absolute;z-index:2002;left:max(24px,env(safe-area-inset-left));bottom:max(27px,env(safe-area-inset-bottom));width:clamp(112px,16vw,156px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle,#fbedd340,#f6e4c0a8);border:3px solid #fff3d9b8;box-shadow:0 4px 14px #3e513b55,inset 0 0 0 4px #7b986966;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
-.g-joystick-knob{width:48%;height:48%;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6d9,#e1bd83 65%,#9c784b);border:2px solid #a88757;box-shadow:0 3px 6px #6c512c66;pointer-events:none}
-.g-joystick.active{cursor:grabbing;background:#fbedd380}
-.grocery-scene .g-interact{position:absolute;z-index:2002;right:max(24px,env(safe-area-inset-right));bottom:max(27px,env(safe-area-inset-bottom));min-width:116px;min-height:64px;max-width:170px;border-radius:30px;background:linear-gradient(#96c582,#4e814c);color:white;border:3px solid #f3ebc7;box-shadow:0 4px 12px #3b553a60;font-size:18px}
-.g-interact[hidden]{display:none!important}
-.grocery-scene .g-walk-instructions{bottom:12px;max-width:calc(100% - 320px);font-size:13px;white-space:normal}
-.grocery-scene .g-context{bottom:112px}
-@media(orientation:portrait){.grocery-scene .g-walk-instructions{bottom:185px;max-width:calc(100% - 36px)}.grocery-scene .g-context{bottom:185px}.grocery-scene .g-joystick{bottom:max(38px,env(safe-area-inset-bottom))}.grocery-scene .g-interact{bottom:max(52px,env(safe-area-inset-bottom))}}
-@media(max-width:520px){.grocery-scene .g-walk-instructions,.grocery-scene .g-context{bottom:155px}.grocery-scene .g-interact{min-width:95px;min-height:56px;font-size:15px}}
+.grocery-scene .g-context{bottom:max(12px,env(safe-area-inset-bottom))}
 
 
 /* Staff use the same directional atlas and cargo as the player. Scanning is
@@ -227,4 +217,21 @@
 .grocery-scene .g-storage::before{content:none}
 .grocery-scene .g-crate{
  border:0;box-shadow:none;background:transparent url("./sprites/grocery/prop_box_closed.webp") center/contain no-repeat;
+}
+
+.grocery-scene{background:radial-gradient(ellipse at 48% 42%,#bbca9b,#8fa67b)}
+.g-hud-carry:empty{opacity:0;pointer-events:none}
+.g-notice{
+ position:absolute;z-index:2004;top:60px;left:50%;transform:translateX(-50%);width:max-content;
+ max-width:calc(100% - 24px);background:#fff0d1;color:#634122;border:1px solid #ad8255;
+ border-radius:8px;padding:8px 12px;box-shadow:0 3px 11px #41372940;font-size:14px;pointer-events:none;
+}
+.grocery-scene .g-task-target .g-world-tag,.grocery-scene .g-task-target .g-shelf-foot{
+ outline:2px solid #62884c;background:#ebf0ca;
+}
+.grocery-scene .g-build-site{height:42px;width:70px;font-size:13px}
+@media(max-width:650px){
+ .grocery-scene .g-camera{top:72px}
+ .g-hud-carry:empty{display:none}
+ .g-hud-time{margin-right:auto}
 }

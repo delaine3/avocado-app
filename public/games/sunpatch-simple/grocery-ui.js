@@ -32,7 +32,7 @@ function mount({getFarm,onChange,onStaff}){
  // A dedicated world surface, separate from the optional management dialog.
  const scene=document.createElement("section");
  scene.className="grocery-dialog grocery-scene";scene.hidden=true;scene.setAttribute("aria-label","Grocery Store gameplay");
- scene.innerHTML='<div class="g-camera"><div class="g-walk-world" aria-label="Sunpatch Grocery walkable floor"></div></div><div class="g-hud"><button type="button" data-g-action="exit">← Farm</button><span class="g-hud-gold"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold"> <b></b></span><span class="g-hud-time"></span><span class="g-hud-carry"></span><button type="button" data-g-action="manage">Manage</button></div><div class="g-walk-instructions" role="status"></div><div class="g-joystick" role="group" aria-label="Hold and drag to walk"><div class="g-joystick-knob"></div></div><button class="g-interact" type="button" data-g-action="interact" hidden></button><div class="g-context" hidden></div>';
+ scene.innerHTML='<div class="g-camera"><div class="g-walk-world" aria-label="Sunpatch Grocery walkable floor"></div></div><div class="g-hud"><button type="button" data-g-action="exit">← Farm</button><span class="g-hud-gold"><img src="/games/sunpatch-simple/sprites/gold_coin.webp" alt="Gold"> <b></b></span><span class="g-hud-time"></span><span class="g-hud-carry"></span><button type="button" data-g-action="manage">Manage</button></div><div class="g-notice" role="status" hidden></div><div class="g-context" hidden></div>';
  document.body.append(scene);
  // Missing or failed artwork remains identifiable on every surface.
  const imageFallback=e=>{const img=e.target;if(!(img instanceof HTMLImageElement)||!img.classList.contains("g-food"))return;
@@ -41,8 +41,8 @@ function mount({getFarm,onChange,onStaff}){
 
  let position={x:385,y:440},facing="front",flipped=false,route=[],intent=null,timer=0,stepTime=0,lastFrame=0,signature="",lastTruck=false,context=null;
  let lastStaffSync=-Infinity;
- let zoomFactor=1,camX=null,camY=null,stick=null,skipClickUntil=0,pinch=null;
- const touches=new Map(),joystick=scene.querySelector(".g-joystick"),knob=scene.querySelector(".g-joystick-knob"),interact=scene.querySelector(".g-interact");
+ let camX=null,camY=null,gesture=null,ignoreClick=false,noticeTimer=0;
+ const view=scene.querySelector(".g-camera"),notice=scene.querySelector(".g-notice");
  const employees=new Map(),actors=new Map(),truck={x:111,y:111},bay={x:243,y:157};
  let plan;
  const furniture={
@@ -89,21 +89,13 @@ function mount({getFarm,onChange,onStaff}){
  const incoming=f=>f.operations.driver.groceryRoute&&f.operations.driver.phase==="hauling";
  const carried=f=>f.grocery.box&&["unloaded","carried"].includes(f.grocery.box.stage)?f.grocery.box:null;
  const boxesAt=(f,stage)=>G.freeBoxes(f,stage);
- function status(f){
-  const box=carried(f);
-  if(box)return box.stage==="unloaded"?"Carry the box to the receiving bay.":"Carry the box to a shelf or storage room.";
-  if(boxesAt(f,"truck").length)return "Walk to the delivery vehicle to unload.";
-  if(boxesAt(f,"bay").length)return "Walk to receiving to collect a box.";
-  if(f.grocery.queue.some(q=>q.ready))return "Customers are waiting at checkout.";
-  return "Drag the joystick or tap to walk.";
- }
  function updateHUD(){
   if(scene.hidden)return;
   const f=getFarm(),box=carried(f);
   const set=(selector,v)=>{const n=scene.querySelector(selector);if(n.textContent!==v)n.textContent=v;};
   set(".g-hud-gold b",f.coins.toLocaleString());
   set(".g-hud-time",rules.operations.clock?.(f)?.text||"");
-  set(".g-hud-carry",box?name(box.id)+" × "+G.boxCount(f,box):"Hands free");
+  set(".g-hud-carry",box?name(box.id)+" × "+G.boxCount(f,box):"");
  }
  function visibleQty(f,s){
   const picked=f.grocery.queue.reduce((n,q)=>n+(actors.get(q.id)?.collected.includes(s.id)?q.basket[s.id]||0:0),0);
@@ -276,7 +268,7 @@ function mount({getFarm,onChange,onStaff}){
   const viewport=scene.querySelector(".g-camera"),world=scene.querySelector(".g-walk-world");
   const vw=viewport.clientWidth,vh=viewport.clientHeight,{width,height:h}=plan;
   if(!vw||!vh)return;
-  const zoom=Math.min(1.34,vw/(width+28),Math.max(.94,(vh-104)/h))*zoomFactor;
+  const zoom=Math.min(1.34,vw/(width+28),Math.max(.94,(vh-104)/h));
   const axis=(center,size,view,old)=>{
    if(size*zoom<=view)return (view-size*zoom)/2;
    const pos=center*zoom,dead=view*.22;
@@ -306,7 +298,7 @@ function mount({getFarm,onChange,onStaff}){
   drawCharacter(avatar,position,facing,flipped,walking?Math.floor(stepTime/135)%2+1:0);
   const f=getFarm(),cargo=avatar.querySelector(".g-avatar-cargo"),box=carried(f),key=box?box.id+":"+G.boxCount(f,box):"";
   if(cargo.dataset.key!==key){cargo.dataset.key=key;cargo.innerHTML=box?boxArt(f,box):"";}
-  camera();updateInteraction();
+  camera();
  }
  function queuePoint(f,i){
   const tills=tillPoints(f),pt=tills[i%tills.length];
@@ -352,9 +344,16 @@ function mount({getFarm,onChange,onStaff}){
    node.classList.toggle("queued",actor.ready);
   }
  }
- function showStatus(message){scene.querySelector(".g-walk-instructions").textContent=message;}
- function stopWalk(){route=[];intent=null;releaseStick();drawPlayer();}
- function halt(){releaseStick();touches.clear();pinch=null;if(timer)clearTimeout(timer);timer=0;route=[];intent=null;actors.clear();lastStaffSync=-Infinity;for(const a of employees.values())releaseJob(a);employees.clear();lastFrame=0;}
+ function clearNotice(){clearTimeout(noticeTimer);notice.hidden=true;}
+ function showNotice(message){
+  if(!message)return;
+  clearNotice();notice.textContent=message;notice.hidden=false;noticeTimer=setTimeout(clearNotice,4200);
+ }
+ function stopWalk(){route=[];intent=null;}
+ function halt(){
+  gesture=null;clearNotice();if(timer)clearTimeout(timer);timer=0;stopWalk();
+  actors.clear();lastStaffSync=-Infinity;for(const a of employees.values())releaseJob(a);employees.clear();lastFrame=0;
+ }
  function move(entity,speed,dt){
   let distance=dt*speed;
   while(entity.route.length&&distance>0){
@@ -369,86 +368,83 @@ function mount({getFarm,onChange,onStaff}){
   timer=0;if(scene.hidden||document.hidden){halt();return;}
   const now=performance.now(),dt=Math.min(80,Math.max(1,now-lastFrame));lastFrame=now;stepTime+=dt;
   const player={position,route,facing,flip:flipped};
-  if(stick&&(stick.dx||stick.dy)){
-   const f=getFarm(),distance=dt*.34,steps=Math.max(1,Math.ceil(distance/4));
-   for(let i=0;i<steps;i++){
-    const dx=stick.dx*distance/steps,dy=stick.dy*distance/steps,x=player.position.x,y=player.position.y;
-    if(!blocked(f,x+dx,y+dy))player.position={x:x+dx,y:y+dy};
-    else if(!blocked(f,x+dx,y))player.position.x+=dx;
-    else if(!blocked(f,x,y+dy))player.position.y+=dy;
-   }
-   player.facing=rules.facing(stick.dx,stick.dy,player.facing);if(player.facing==="side")player.flip=stick.dx<0;
-  }else move(player,.47,dt);
-  position=player.position;facing=player.facing;flipped=player.flip;drawPlayer(route.length>0||Boolean(stick&&(stick.dx||stick.dy)));
+  move(player,.47,dt);
+  position=player.position;facing=player.facing;flipped=player.flip;drawPlayer(route.length>0);
+  if(gesture?.dragging)guide(gesture,now);
   for(const actor of actors.values())if(actor.route.length)move(actor,.32,dt);
   drawCustomers();stepEmployees(getFarm(),dt);
   if(!route.length&&intent){
    const task=intent;intent=null;arrived(task);
   }
-  if(stick||route.length||[...actors.values()].some(a=>a.route.length)||[...employees.values()].some(a=>a.route.length||a.job)){if(!timer)timer=setTimeout(advance,32);}
+  if(route.length||[...actors.values()].some(a=>a.route.length)||[...employees.values()].some(a=>a.route.length||a.job)){if(!timer)timer=setTimeout(advance,32);}
   else if(context?.kind==="till")showContext();
  }
- function nearby(f){
-  const targets=[{kind:"truck",x:truck.x+12,y:truck.y+65},{kind:"bay",x:bay.x,y:bay.y+55},
-   ...shelfPoints(f).map((pt,index)=>({kind:"shelf",index,x:pt.x,y:footing(pt)+22})),
-   ...tillPoints(f).map((pt,index)=>({kind:"till",index,x:pt.x,y:pt.y+50})),
-   ...storePoints().map(pt=>({kind:"storage",type:pt.type,...storagePoint(f,pt.type,pt.index)})),
-   {kind:"build",x:buildPoint().x,y:buildPoint().y-24},{kind:"desk",x:deskPoint(f).x,y:deskPoint(f).y+48}];
-  return targets.map(t=>({...t,d:Math.hypot(t.x-position.x,t.y-position.y)})).filter(t=>t.d<56).sort((a,b)=>a.d-b.d)[0];
- }
  function updateInteraction(){
-  const f=getFarm(),box=carried(f),task=nearby(f);
-  let text="";
-  if(task&&!route.length&&!context){
-   if(task.kind==="truck")text=!box&&boxesAt(f,"truck").length?"Unload":"Delivery";
-   if(task.kind==="bay")text=box?"Put down":boxesAt(f,"bay").length?"Collect box":"Receiving";
-   if(task.kind==="shelf")text=box?.stage==="carried"?"Stock shelf":"Shelf";
-   if(task.kind==="storage")text=box?.stage==="carried"?"Store box":"Storage";
-   if(task.kind==="till")text="Checkout";
-   if(task.kind==="build")text="Build";
-   if(task.kind==="desk")text="Staff";
+  const f=getFarm(),box=carried(f);
+  const mark=(selector,test)=>{
+   for(const node of view.querySelectorAll(selector))node.classList.toggle("g-task-target",test(node));
+  };
+  mark(".g-truck",()=>!box&&boxesAt(f,"truck").length>0);
+  mark(".g-receiving",()=>box?.stage==="unloaded"||!box&&boxesAt(f,"bay").length>0);
+  mark(".g-world-shelf",node=>{
+   if(box?.stage!=="carried")return false;
+   const shelf=f.grocery.shelves[Number(node.dataset.value)];
+   return G.fits(shelf.type,box.id)&&(!shelf.id||shelf.id===box.id)&&shelf.qty<G.tier(f).capacity;
+  });
+  mark(".g-storage",node=>box?.stage==="carried"&&node.dataset.value.startsWith(G.category(box.id)==="cold"?"chill:":"dry:")&&G.storageRoom(f,box.id)>0);
+ }
+ function worldPoint(x,y){
+  const rect=view.querySelector(".g-walk-world").getBoundingClientRect();
+  return {x:(x-rect.left)*plan.width/rect.width,y:(y-rect.top)*plan.height/rect.height};
+ }
+ function walkable(f,point){
+  const p={x:Math.max(18,Math.min(plan.width-18,point.x)),y:Math.max(20,Math.min(plan.height-16,point.y))};
+  if(!blocked(f,p.x,p.y))return p;
+  // Touch targets may land on a fixture while dragging. Seek the nearest aisle edge.
+  for(let radius=14;radius<=84;radius+=14){
+   for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4,q={x:p.x+Math.cos(angle)*radius,y:p.y+Math.sin(angle)*radius};
+    if(!blocked(f,q.x,q.y))return q;
+   }
   }
-  interact.hidden=!text; if(interact.textContent!==text)interact.textContent=text;
+  return null;
  }
- function releaseStick(){
-  stick=null;knob.style.transform="";joystick.classList.remove("active");
+ function guide(input,now){
+  if(now-input.checked<75)return;
+  input.checked=now;
+  const f=getFarm(),point=walkable(f,worldPoint(input.x,input.y));
+  if(!point||input.point&&Math.hypot(point.x-input.point.x,point.y-input.point.y)<12)return;
+  input.point=point;
+  route=pathTo(f,position,point)||[];
+  if(route.length)wake();
  }
- function stickMove(e){
-  const r=joystick.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2;
-  const len=Math.hypot(dx,dy),rad=r.width*.35,amount=Math.max(0,Math.min(1,(len-5)/(rad-5)));
-  stick.dx=len?dx/len*amount:0;stick.dy=len?dy/len*amount:0;
-  knob.style.transform="translate("+stick.dx*rad+"px,"+stick.dy*rad+"px)";
- }
- joystick.addEventListener("pointerdown",e=>{
-  if(stick||dialog.open||e.button>0)return;e.preventDefault();e.stopPropagation();stopWalk();closeContext();
-  stick={id:e.pointerId,dx:0,dy:0};joystick.setPointerCapture(e.pointerId);joystick.classList.add("active");stickMove(e);
-  lastFrame=performance.now();if(!timer)advance();
- });
- joystick.addEventListener("pointermove",e=>{if(stick?.id===e.pointerId)stickMove(e);});
- for(const type of ["pointerup","pointercancel","lostpointercapture"])joystick.addEventListener(type,e=>{
-  if(stick?.id===e.pointerId){releaseStick();drawPlayer();}
- });
- const view=scene.querySelector(".g-camera");
  view.addEventListener("pointerdown",e=>{
-  if(e.pointerType!=="touch")return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(touches.size===2){const [a,b]=touches.values();pinch={distance:Math.hypot(a.x-b.x,a.y-b.y),zoom:zoomFactor};stopWalk();skipClickUntil=performance.now()+400;}
+  if(gesture||dialog.open||!e.isPrimary||e.button!==0)return;
+  stopWalk();drawPlayer();clearNotice();ignoreClick=false;
+  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,startX:e.clientX,startY:e.clientY,checked:-Infinity};
  });
  view.addEventListener("pointermove",e=>{
-  if(!touches.has(e.pointerId))return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
-  if(pinch&&touches.size===2){const [a,b]=touches.values();zoomFactor=Math.max(.82,Math.min(1.85,pinch.zoom*Math.hypot(a.x-b.x,a.y-b.y)/Math.max(1,pinch.distance)));camera(true);skipClickUntil=performance.now()+400;}
+  if(gesture?.id!==e.pointerId)return;
+  gesture.x=e.clientX;gesture.y=e.clientY;
+  if(!gesture.dragging&&Math.hypot(e.clientX-gesture.startX,e.clientY-gesture.startY)>=7){
+   gesture.dragging=true;ignoreClick=true;view.setPointerCapture(e.pointerId);closeContext();
+  }
+  if(gesture.dragging)guide(gesture,performance.now());
  });
  for(const type of ["pointerup","pointercancel","lostpointercapture"])view.addEventListener(type,e=>{
-  touches.delete(e.pointerId);if(pinch){skipClickUntil=performance.now()+400;if(!touches.size)pinch=null;}
+  if(gesture?.id!==e.pointerId)return;
+  if(type==="pointerup"&&gesture.dragging)guide(gesture,Infinity);
+  gesture=null;
  });
  function walkTo(point,task=null){
-  const f=getFarm();stopWalk();closeContext();
+  const f=getFarm();stopWalk();closeContext();clearNotice();
   if(blocked(f,position.x,position.y))position=entrance();
-  const next=pathTo(f,position,point);
-  if(!next){showStatus("That spot is blocked. Tap a clear aisle.");return;}
-  route=next;intent=task||{kind:"proximity"};lastFrame=performance.now();if(!timer)advance();
+  const target=task?point:walkable(f,point),next=target&&pathTo(f,position,target);
+  if(!next){drawPlayer();showNotice("Choose a clear aisle.");return;}
+  route=next;intent=task;wake();
  }
  function walkTarget(action,value){
-  const f=getFarm(),index=Number(value),box=carried(f);
+  const f=getFarm(),index=Number(value);
   if(action==="walk-truck")return walkTo({x:truck.x+12,y:truck.y+65},{kind:"truck",index:Number.isInteger(index)?index:0});
   if(action==="walk-bay")return walkTo({x:bay.x,y:bay.y+55},{kind:"bay",index:Number.isInteger(index)?index:0});
   if(action==="walk-shelf"){const pt=shelfPoints(f)[index];if(pt)return walkTo({x:pt.x,y:footing(pt)+22},{kind:"shelf",index});}
@@ -459,7 +455,6 @@ function mount({getFarm,onChange,onStaff}){
  }
  function arrived(task){
   const f=getFarm(),box=carried(f);let r;
-  if(task.kind==="proximity"){task=nearby(f);if(!task)return;}
   if(task.kind==="truck"&&!box&&boxesAt(f,"truck").length)r=G.handleBox(f,"unload",task.index);
   if(task.kind==="bay"){
    if(box)r=G.handleBox(f,"drop");
@@ -467,10 +462,10 @@ function mount({getFarm,onChange,onStaff}){
   }
   if(task.kind==="shelf"&&box?.stage==="carried")r=G.handleBox(f,"stock",task.index);
   if(task.kind==="storage"&&box?.stage==="carried")r=G.handleBox(f,"store",task.type);
-  if(r){changed(r);showStatus(r.message);if(r.ok)return;}
+  if(r){changed(r);if(r.ok)return;showNotice(r.message);}
   context=task;showContext();updateInteraction();
  }
- function closeContext(){context=null;scene.querySelector(".g-context").hidden=true;updateInteraction();}
+ function closeContext(){context=null;scene.querySelector(".g-context").hidden=true;}
  function tillCustomer(f,index){
   const tills=tillPoints(f).length;
   return f.grocery.queue.find((q,i)=>i%tills===index&&q.ready&&actors.get(q.id)&&!actors.get(q.id).route.length);
@@ -483,7 +478,7 @@ function mount({getFarm,onChange,onStaff}){
    const s=g.shelves[context.index];title=s.id?name(s.id):"Empty shelf";
    const options=catalogue(f).filter(id=>G.fits(s.type,id)&&id!==s.id&&!g.shelves.some(other=>other.id===id));
    const assignment=!s.qty&&options.length?`<form data-g-form="assignment" data-index="${context.index}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign shelf</button></form>`:"";
-   html=s.id?'<p>'+s.qty+' units · '+G.price(f,s.id)+' gold</p><form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(s.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[s.id]||unit(s.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[s.id]||0)+'"></label><button>Save price</button></form>':'<p>Collect a box from receiving to stock this shelf.</p>';
+   html=s.id?'<p>'+s.qty+' units · '+G.price(f,s.id)+' gold</p><form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(s.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[s.id]||unit(s.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[s.id]||0)+'"></label><button>Save price</button></form>' :'';
    html+=assignment;
   }
   if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
@@ -497,6 +492,10 @@ function mount({getFarm,onChange,onStaff}){
    title="Build equipment";html=Object.entries(G.BUILDS).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
   }
   if(context.kind==="desk"){title="Staff desk";html=btn("staff","Manage staff & training");}
+  if(context.kind==="help"){
+   title="Grocery controls";
+   html="<p>Tap where you want to walk, or drag on the floor to steer. Tap a fixture to walk to it and use it.</p><p>To restock, collect a box from receiving and tap a compatible shelf.</p>";
+  }
   panel.hidden=false;panel.innerHTML='<div class="g-context-head"><strong>'+esc(title)+'</strong>'+btn("dismiss","×")+'</div>'+html;
  }
  function checkout(f,q){
@@ -575,8 +574,8 @@ function mount({getFarm,onChange,onStaff}){
     truckNode.classList.toggle("arrived",truckHere);truckNode.classList.toggle("parked",!truckHere);
     truckNode.classList.toggle("arriving",truckHere);truckNode.classList.toggle("leaving",!truckHere);lastTruck=truckHere;
    }
-   ensureActors(f);drawEmployees();drawPlayer(route.length>0);
-   if(context?.kind==="till"){const q=tillCustomer(f,context.index),panel=scene.querySelector(".g-context"),key=q?q.id+":"+q.scanned:"none";if(panel.dataset.checkoutKey!==key)showContext();}else showStatus(status(f));
+   ensureActors(f);drawEmployees();drawPlayer(route.length>0);updateInteraction();
+   if(context?.kind==="till"){const q=tillCustomer(f,context.index),panel=scene.querySelector(".g-context"),key=q?q.id+":"+q.scanned:"none";if(panel.dataset.checkoutKey!==key)showContext();}
   }
   if(!dialog.open)return;
   if(dialog.contains(document.activeElement)&&document.activeElement.matches("input,select"))return;
@@ -586,30 +585,28 @@ function mount({getFarm,onChange,onStaff}){
     ${btn("buy","Purchase Grocery Store","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}
     ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}
     ${[...new Set([...Object.keys(f.bakery.pantry),...rules.artisan.lots(f,"pantry").map(l=>l.id)])].filter(id=>rules.production.isConfectionery(id)).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · Pantry</span>${btn("legacy-pantry","Wholesale 12",id)}</div>`).join("")}`:
-    `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}</nav>
+    `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}${btn("help","Help")}</nav>
     ${tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`);
  }
  function changed(result){if(result?.message)onChange(result);render();if(context)showContext();}
  function enter(notify=true){
   if(dialog.open)dialog.close();
   scene.hidden=false;document.body.classList.add("grocery-playing");signature="";context=null;
-  plan=G.floor(getFarm());position={x:plan.width-58,y:plan.height-78};camX=null;camY=null;zoomFactor=1;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();showStatus(status(getFarm()));
+  plan=G.floor(getFarm());position={x:plan.width-58,y:plan.height-78};camX=null;camY=null;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();
  }
  function exit(){halt();closeContext();scene.hidden=true;document.body.classList.remove("grocery-playing");signature="";if(dialog.open)dialog.close();}
  function click(e){
-  if(e.target.closest(".g-joystick")||e.target.closest(".g-camera")&&performance.now()<skipClickUntil)return;
+  if(ignoreClick&&e.detail&&view.contains(e.target)){ignoreClick=false;return;}
   const el=e.target.closest("[data-g-action]");
   if(!el){
-   const world=e.target.closest(".g-walk-world");
-   if(world&&!scene.hidden){
-    const rect=world.getBoundingClientRect();
-    walkTo({x:(e.clientX-rect.left)/rect.width*plan.width,y:(e.clientY-rect.top)/rect.height*plan.height});
-   }
+   if(view.contains(e.target)&&!scene.hidden)walkTo(worldPoint(e.clientX,e.clientY));
    return;
   }
   const action=el.dataset.gAction,v=el.dataset.value,f=getFarm();
   if(action==="exit"){exit();return;}
-  if(action==="interact"){const task=nearby(f);if(task&&!route.length)arrived(task);return;}
+  if(action==="help"){
+   if(dialog.open)dialog.close();context={kind:"help"};showContext();return;
+  }
   if(action==="dismiss"){closeContext();return;}
   if(action==="manage"){stopWalk();closeContext();tab="dashboard";if(!dialog.open)dialog.showModal();render();return;}
   if(action==="close"){dialog.close();return;}
@@ -629,7 +626,7 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="pay"&&context?.kind==="till"&&tillCustomer(f,context.index)?.id===Number(v))r=G.pay(f,Number(v));
   if(action==="automation")r=G.upgradeAutomation(f);
   if(action==="hours")r=rules.operations.upgradeHours(f,"grocery");
-  if(r){changed(r);showStatus(r.message);}
+  if(r){changed(r);if(r.ok===false)showNotice(r.message);}
  }
  scene.addEventListener("click",click);dialog.addEventListener("click",click);
  function submit(e){
@@ -640,7 +637,7 @@ function mount({getFarm,onChange,onStaff}){
   if(mode==="pricing"){const id=d.get("id");r=G.configure(f,id,"prices",Number(d.get("price")));if(r.ok)r=G.configure(f,id,"discounts",Number(d.get("discount")));}
   if(mode==="routing"){const id=d.get("id");r=G.configure(f,id,"routing",Number(d.get("share")));if(r.ok)r=G.configure(f,id,"reserves",Number(d.get("reserve")));}
   if(mode==="bulk"){for(const s of f.grocery.shelves)if(s.id)G.configure(f,s.id,"prices",Math.max(1,Math.round(unit(s.id)*Number(d.get("percent"))/100)));r={message:"Shelf prices updated."};}
-  if(r){document.activeElement?.blur();changed(r);}
+  if(r){document.activeElement?.blur();changed(r);if(r.ok===false)showNotice(r.message);}
  }
  scene.addEventListener("submit",submit);dialog.addEventListener("submit",submit);
  window.addEventListener("resize",()=>{if(!scene.hidden)camera(true);});
