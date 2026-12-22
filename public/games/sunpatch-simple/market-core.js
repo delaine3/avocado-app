@@ -424,13 +424,17 @@ function stageFinishedRetail(farm,limit){
   if(moved>=limit)break;
   if(production.retailRoute(id)!=="market")continue;
   const held=farm.bakery.orders.reduce((n,o)=>n+(o.dueAt>farm.bakery.clock?(o.items[id]||0):0),0);
-  const normal=farm.bakery.pantry[id]||0,handmade=rules.artisan.total(farm,"pantry",id);
+  // Handcrafted dairy deposited in the pantry was routed there by Creamery production.
+  // Only handcrafted dairy already routed or transferred to Market is available to its retail counter.
+  const normal=farm.bakery.pantry[id]||0;
+  const lots=root.SunpatchBakery?.PROCESSING[id]?.facility==="creamery"?[]:rules.artisan.lots(farm,"pantry",id);
+  const handmade=lots.reduce((total,lot)=>total+lot.count,0);
   let n=Math.min(limit-moved,Math.max(0,normal+handmade-held),production.outputRooms(farm,id).market);
   if(!n)continue;
   const take=production.allocate(production.grades(farm,"pantry",id),Math.min(n,normal));
   const q=production.sum(take);
   if(q){const result=production.transferLots(farm,id,"pantry","market",take);if(result.ok){moved+=result.count;n-=result.count;}}
-  for(const lot of rules.artisan.lots(farm,"pantry",id)){
+  for(const lot of lots){
    if(n<=0)break;const result=rules.artisan.transfer(farm,"pantry",lot.code,"market",n);
    if(result.ok){moved+=result.count;n-=result.count;}
   }
