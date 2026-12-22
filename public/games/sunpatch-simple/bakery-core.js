@@ -765,13 +765,51 @@ function operator(farm,facility,product=farm.bakery.factories[facility]?.jobs[0]
   assignedProducts(state[id]).some(id=>!product||id===product));
  return delegated||backup||assignedProducts(workingEmployee(farm,"processor")).some(skill=>PROCESSING[skill]?.facility===facility)?"processor":"";
 }
+// Count outstanding Bakery orders once, net of finished and already baking products.
+function creameryIngredientDemand(farm){
+ const state=farm.bakery,orders={},pending={},ingredients={};
+ for(const order of state.orders){
+  if(order.dueAt<=state.clock)continue;
+  for(const [recipe,count] of Object.entries(order.items))if(Object.hasOwn(RECIPES,recipe))orders[recipe]=(orders[recipe]||0)+count;
+ }
+ for(const job of state.jobs)if(orders[job.recipe])pending[job.recipe]=(pending[job.recipe]||0)+RECIPES[job.recipe].yield;
+ for(const [recipe,count] of Object.entries(orders)){
+  const spec=RECIPES[recipe],ready=(state.products[recipe]||0)+rules.artisan.total(farm,"baked",recipe)+(pending[recipe]||0);
+  const batches=Math.ceil(Math.max(0,count-ready)/spec.yield);
+  if(batches)for(const [ingredient,qty] of Object.entries(spec.ingredients))if(dairyCatalog.products[ingredient])ingredients[ingredient]=(ingredients[ingredient]||0)+qty*batches;
+ }
+ return ingredients;
+}
+// Reorder only qualified Creamery candidates, retaining non-Creamery slots and delegated requests.
+function prioritizeCreamery(farm,products,need){
+ const dairy=products.filter(id=>dairyCatalog.products[id]);
+ if(dairy.length<2||!dairy.some(id=>creameryAutomation(id).bonus))return products;
+ const demand=creameryIngredientDemand(farm);
+ const priorities=new Map(dairy.map(id=>{
+  const rank=dairyCatalog.tile(id).index+1;
+  const stock=production.stockBalance(farm,"pantry",id).total+queuedIngredient(farm,id);
+  const target=3*(PROCESSING[id].quantity+creameryAutomation(id).bonus);
+  const shortage=Math.max(0,1-stock/target);
+  return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)-stock)),shortage,rank}];
+ }));
+ dairy.sort((a,b)=>{
+  const x=priorities.get(a),y=priorities.get(b);
+  return y.demand-x.demand||y.shortage-x.shortage||(x.shortage>0?y.rank-x.rank:0);
+ });
+ let next=0;
+ return products.map(id=>dairyCatalog.products[id]?dairy[next++]:id);
+}
 function operatorWork(farm,id,activeDepartment){
  const worker=workingEmployee(farm,id),state=farm.bakery;
  const shift=staffStatus(farm,id);
  if(shift!=="working")return {reason:({training:"In training",unqualified:"Required training missing",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
  const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
- const need=product=>Math.max(0,state.orders.reduce((sum,o)=>sum+(o.items[product]||0),0)-cafeStock(farm,product,100000).reduce((sum,p)=>sum+p.count,0)-(state.factories[PROCESSING[product]?.facility]?.jobs||[]).filter(j=>j.product===product).reduce((sum,j)=>sum+j.count,0));
- const products=assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a));
+ const needs=new Map();
+ const need=product=>{
+  if(!needs.has(product))needs.set(product,Math.max(0,state.orders.reduce((sum,o)=>sum+(o.items[product]||0),0)-cafeStock(farm,product,100000).reduce((sum,p)=>sum+p.count,0)-(state.factories[PROCESSING[product]?.facility]?.jobs||[]).filter(j=>j.product===product).reduce((sum,j)=>sum+j.count,0)));
+  return needs.get(product);
+ };
+ const products=prioritizeCreamery(farm,assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a)),need);
  const requests=Object.values(farm.production.delegated).filter(job=>job&&Object.hasOwn(PROCESSING,job.product)&&operator(farm,PROCESSING[job.product].facility,job.product,true)===id);
  const candidates=[...requests.map(delegated=>({product:delegated.product,delegated})),
   ...products.map(product=>({product})),...(id==="processor"?operatorIds().filter(role=>role!==id&&state.staff[role].hired)
