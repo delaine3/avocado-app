@@ -49,15 +49,21 @@ function mount({host,getFarm,onChange}){
  let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,reserve:0},width=0,height=0;
  const pantryLine=find(".confection-pantry");
  let pantryReadAt=-Infinity;
- function refreshPantry(farm){
+ function refreshPantry(farm,now=performance.now()){
   const ids=COLLECTIONS[game.state(farm).selected].ids;
-  const line="Bakery pantry · "+ids.map(id=>FAMILIES[id].name+" "+rules.production.stockBalance(farm,"pantry",id).total).join(" · ");
+  // Match Bakery Supplies: ordinary stock plus handcrafted pantry lots, never reserve or session output.
+  const stock=rules.production.stockTotals(farm,"pantry");
+  const line="Bakery pantry · "+ids.map(id=>{
+   const total=stock[id]||0,handcrafted=total-(farm.bakery.pantry[id]||0);
+   return FAMILIES[id].name+" "+total+(handcrafted?" ("+handcrafted+" handcrafted)":"");
+  }).join(" · ");
   if(pantryLine.textContent!==line)pantryLine.textContent=line;
+  pantryReadAt=now;
  }
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
  const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
  function showTotals(){
-  totals.textContent=`Session ${session.count} · Pantry ${session.pantry} · Reserve ${session.reserve}`;
+  totals.textContent=`Sent this session · ${session.pantry} to Pantry · ${session.reserve} to Reserve`;
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
@@ -235,23 +241,23 @@ function mount({host,getFarm,onChange}){
   if(document.hidden){
    cancelAnimationFrame(frame);frame=0;last=0;
    if(dirty)save();
-  }else if(!frame)frame=requestAnimationFrame(tick);
+  }else if(!frame){refreshPantry(getFarm());frame=requestAnimationFrame(tick);}
  });
  function tick(now){
   frame=0;if(!visible||document.hidden)return;
   const elapsed=last?Math.min(.08,(now-last)/1000):0;last=now;
-  if(!assets){frame=requestAnimationFrame(tick);return;}
+  if(!assets){if(now-pantryReadAt>=1000)refreshPantry(getFarm(),now);frame=requestAnimationFrame(tick);return;}
   if(artRevision!==art.revision()){artRevision=art.revision();syncArtwork();redraw=true;}
   acc+=elapsed;
   const farm=getFarm(),pieces=game.board(farm).pieces,moving=pieces.some(p=>p.vx||p.vy);
   const animated=sparks.length>0;
-  if(now-pantryReadAt>=1000){refreshPantry(getFarm());pantryReadAt=now;}
+  let deposited=false;
   while(acc>=1/60){
    for(const event of game.step(farm,1/60)){
     chain=now-latestMerge<700?chain+1:1;latestMerge=now;
     sparks.push({...event,chain,life:1});
     const {pantry,reserve=0,grade}=event.deposit,where=pantry?"Pantry":"Reserve";
-    refreshPantry(farm);pantryReadAt=now;
+    deposited=true;
     session.count+=pantry+reserve;session.pantry+=pantry;session.reserve+=reserve;
     showTotals();
     say(`+${pantry+reserve} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
@@ -260,6 +266,7 @@ function mount({host,getFarm,onChange}){
    }
    acc-=1/60;
   }
+  if(deposited||now-pantryReadAt>=1000)refreshPantry(farm,now);
   sparks=sparks.filter(s=>(s.life-=elapsed)>0);
   if(moving)dirty=true;
   if(dirty&&now-lastSave>=900){lastSave=now;save();}
@@ -279,7 +286,7 @@ function mount({host,getFarm,onChange}){
   else say(result.message);
   draw();
  }
- collection.addEventListener("change",()=>{refreshPantry(getFarm());game.choose(getFarm(),Number(collection.value));pack=false;startX=W/2;sparks=[];save();refresh();});
+ collection.addEventListener("change",()=>{const farm=getFarm();game.choose(farm,Number(collection.value));refreshPantry(farm);pack=false;startX=W/2;sparks=[];save();refresh();});
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;
   if(recipe&&game.selectNext(getFarm(),recipe)){save();refresh();}
@@ -326,7 +333,7 @@ function mount({host,getFarm,onChange}){
   show(){
    if(visible)return;
    visible=true;last=0;acc=0;lastUI="";redraw=true;sparks=[];
-   session={count:0,pantry:0,reserve:0};showTotals();refreshPantry(getFarm());pantryReadAt=performance.now();
+   session={count:0,pantry:0,reserve:0};showTotals();refreshPantry(getFarm());
    if(assets)refresh();else preload();
    frame=requestAnimationFrame(tick);
   },
