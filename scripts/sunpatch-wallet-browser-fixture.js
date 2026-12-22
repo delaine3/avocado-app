@@ -8,7 +8,7 @@ window.SunpatchJuicery = { PRODUCTS: {} };
 window.SunpatchBakeryArt = { customers: [], fallback: () => "" };
 const rules = window.SunpatchSimple = {
   CROPS: {}, production: { product: () => null, unit: () => 10, MARKET_INGREDIENTS: {},
-    isConfectionery: () => false },
+    isConfectionery: () => false, stockTotals: (f, from) => from==="market"?f.market.stock:from==="pantry"?f.bakery.pantry:f.grocery.backroom, stockBalance: () => ({ total: 0 }) },
   artisan: { total: () => 0, lots: () => [] },
   operations: { hoursQuote: () => null, opening: () => ({ label: "Day" }) },
   affordability: (f, cost) => ({ ok: f.coins >= cost }),
