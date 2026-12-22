@@ -87,10 +87,11 @@ function mount({getFarm,onChange,onStaff}){
    <form data-g-form="bulk"><label>All assigned shelves · percent of recommended price <input name="percent" type="number" min="20" max="300" value="100" required></label><button>Apply bulk prices</button></form>
    ${g.shelves.filter(s=>s.id).map(s=>`<p>${esc(name(s.id))} · ${G.price(f,s.id)} gold</p>`).join("")}`;
   return `<p>Protect pantry ingredients before routing factory output to the delivery bay.</p>
-   <form data-g-form="routing"><label>Product <select name="id">${ids.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label>
+   <form data-g-form="routing"><label>Product <select name="id">${ids.filter(id=>!rules.production.isConfectionery(id)).map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label>
    <label>Grocery share of split output % <input name="share" type="number" min="0" max="100" value="50" required></label>
    <label>Minimum pantry reserve <input name="reserve" type="number" min="0" max="1000000000" value="12" required></label><button>Save routing</button></form>
-   ${Object.keys(g.routing).map(id=>`<p>${esc(name(id))} · ${g.routing[id]}% grocery · reserve ${g.reserves[id]??0}</p>`).join("")}
+   ${Object.keys(g.routing).filter(id=>!rules.production.isConfectionery(id)).map(id=>`<p>${esc(name(id))} · ${g.routing[id]}% grocery · reserve ${g.reserves[id]??0}</p>`).join("")}
+   <h3>Manual pantry transfers</h3>${Object.keys(f.bakery.pantry).filter(id=>rules.production.isConfectionery(id)).concat(rules.artisan.lots(f,"pantry").map(l=>l.id).filter(id=>rules.production.isConfectionery(id))).filter((id,i,a)=>a.indexOf(id)===i).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · ${G.available(f,id,"pantry")} available</span>${btn("receive-pantry","Transfer 12 to grocery",id)}</div>`).join("")||"<p>No confectionery stock in the pantry.</p>"}
    <h3>Delivery bay</h3>${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · ${G.available(f,id,"market")} available</span>${btn("receive","Receive",id)}${btn("legacy","Wholesale 12",id)}</div>`).join("")||"<p>No processed stock in the delivery bay.</p>"}`;
  }
  function render(){
@@ -102,7 +103,8 @@ function mount({getFarm,onChange,onStaff}){
   dialog.innerHTML=`<header class="sunpatch-dialog-bar"><h2>Grocery Store</h2>${btn("close","Close")}</header>
    <div class="g-body">${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
     ${btn("buy","Purchase Grocery Store","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}
-    ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}`:
+    ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}
+    ${[...new Set([...Object.keys(f.bakery.pantry),...rules.artisan.lots(f,"pantry").map(l=>l.id)])].filter(id=>rules.production.isConfectionery(id)).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · Pantry</span>${btn("legacy-pantry","Wholesale 12",id)}</div>`).join("")}`:
     `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}</nav>
     ${tab==="floor"?floor(f):tab==="checkout"?checkout(f):tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`;
  }
@@ -120,8 +122,10 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="restock")r=G.restock(f,selected,v);
   if(action==="return")r=G.returnShelf(f,selected);
   if(action==="receive")r=G.receive(f,v);
+  if(action==="receive-pantry")r=G.receive(f,v,12,"pantry");
   if(action==="receive-all"){let n=0;for(const id of Object.keys(f.market.stock)){if(G.processed(id)){const x=G.receive(f,id);n+=x.count||0;}}r={message:n+" units received."};}
   if(action==="legacy")r=G.legacySell(f,v,12);
+  if(action==="legacy-pantry")r=G.legacySell(f,v,12,"pantry");
   if(action==="scan")r=G.scan(f,Number(v));
   if(action==="pay")r=G.pay(f,Number(v));
   if(action==="automation")r=G.upgradeAutomation(f);

@@ -78,6 +78,7 @@ function create(rules){
   const stock=farm.artisan.lots[location];
   if(!amount(count)||!stock||!(stock[code]>=count))return false;
   stock[code]-=count;
+  if(location==="reserve")production.consumeOverflow(farm,code.split(":")[0],count);
   if(!stock[code])delete stock[code];
   return true;
  }
@@ -172,8 +173,12 @@ function create(rules){
    count+=bonus;row.remainder=progress-bonus*YIELD_STEPS;
   }
   if(location==="market"&&!farm.market)location="reserve";
-  let market=0,storage=count;
-  if(route){
+  let market=0,storage=count,reserve=0;
+  if(location==="pantry"&&production.isConfectionery(id)){
+   const room=production.confectioneryRoom(farm,id,false);
+   storage=Math.min(count,room.storage);reserve=count-storage;
+
+  }else if(route){
    const room=production.outputRooms(farm,id,location,false);
    const storageRoom=Math.max(0,room.storage-storageHold);
    const share=route==="market"?0:route==="split"?Math.floor(count/2)+Number(room.next&&count%2===1):count;
@@ -185,10 +190,11 @@ function create(rules){
   }
   const bonus=ingredientBonus?Math.ceil(ingredientBonus/count):0;
   put(farm,location,id,designation,grade,storage,bonus);
+  if(reserve){put(farm,"reserve",id,designation,grade,reserve,bonus);production.markOverflow(farm,id,reserve);}
   put(farm,"market",id,designation,grade,market,bonus);
   row.products+=count;
   const award=batch?complete(farm,profession):null;
-  return {id,count,grade,designation,storage,market,...(bonus?{bonus,ingredientBonus:bonus*count}:{}),xp:award?.xp||0,
+  return {id,count,grade,designation,storage,market,reserve,...(bonus?{bonus,ingredientBonus:bonus*count}:{}),xp:award?.xp||0,
    message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(bonus?" · +"+bonus*count+" gold ingredient value":"")+(award?" · "+award.message:"")};
  }
  function destinations(lot){

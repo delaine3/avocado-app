@@ -20,7 +20,7 @@ const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;
 const SPEED=920,DRAG=1.5,REBOUND=.73,STEP=1/120,ORDER_COUNT=5,ORDER_STAGE=3;
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n)),valid=(x,a,b,d)=>Number.isFinite(x)?clamp(x,a,b):d;
 const blank=()=>({pieces:[],next:0,goals:{},orders:{},prepared:{},earned:0,shots:0,serial:1});
-const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,splitOutput:false,boards:COLLECTIONS.map(blank)});
+const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,boards:COLLECTIONS.map(blank)});
 const unlocked=(farm,id)=>id==="chocolate"||UNLOCK_ORDER.indexOf(id)>=0&&UNLOCK_ORDER.indexOf(id)<(farm.confectionery?.unlockedCount||1);
 function shotVector(aimX,aimY,startX){
  const x=clamp(startX,RADII[0],W-RADII[0]);
@@ -58,7 +58,7 @@ function order(board,id){
 }
 function normalize(raw){
  const state=initial();
- state.splitOutput=raw?.splitOutput===true;
+
  state.selected=Number.isInteger(raw?.selected)?clamp(raw.selected,0,COLLECTIONS.length-1):0;
  for(const [i,board] of state.boards.entries()){
   const saved=raw?.boards?.[i],ids=COLLECTIONS[i].ids;
@@ -209,15 +209,15 @@ function create(rules){
   return {ok:true};
  }
  function receive(farm,id,stage,handcrafted){
-  const room=prod.outputRooms(farm,id,"pantry",true);
-  if(room.storage+room.market<1)return false;
-  const grade=stage>=ORDER_STAGE?"premium":"standard",route=state(farm).splitOutput?"split":prod.retailRoute(id,"split");
+  const room=prod.confectioneryRoom(farm,id,true);
+  if(room.storage+room.reserve<1)return false;
+  const grade=stage>=ORDER_STAGE?"premium":"standard",route="pantry";
   if(handcrafted){
-   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route,bonusRoom:room.storage+room.market-1});
-   return {pantry:artisan.storage,market:artisan.market,grade:artisan.grade,artisan};
+   const artisan=rules.artisan.finish(farm,"confectionery",id,1,grade,"pantry",{batch:false,route,bonusRoom:room.storage+room.reserve-1});
+   return {pantry:artisan.storage,market:0,reserve:artisan.reserve||0,grade:artisan.grade,artisan};
   }
   const deposit=prod.distribute(farm,id,1,n=>({[grade]:n}),"pantry",route);
-  return deposit.count===1?{pantry:deposit.storage,market:deposit.market,grade}:null;
+  return deposit.count===1?{pantry:deposit.storage,market:0,reserve:deposit.reserve||0,grade}:null;
  }
  function reward(farm,b,id,stage,handcrafted){
   const ticket=order(b,id),best=Math.max(stage,ticket.best),count=Math.min(ticket.target,ticket.count+1);

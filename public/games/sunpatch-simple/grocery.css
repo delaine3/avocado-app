@@ -26,3 +26,9 @@
 .g-shelf{position:relative}.g-browse-person{position:absolute;right:3px;top:-22px;pointer-events:none}.g-browse-person img{width:27px;height:44px;object-fit:contain}
 .g-browsers{display:flex;align-items:end;gap:9px;padding:0 14px}.g-employee{display:inline-flex;align-items:center;gap:3px;background:#f2e4c8;border-radius:8px;padding:2px 6px;font-size:12px}
 .g-employee img{width:24px;height:36px;object-fit:contain}.g-counters{display:flex;gap:7px}.g-counter{background:linear-gradient(150deg,#e1bd84,#95623a);border:2px solid #704a2e;border-radius:5px;box-shadow:2px 3px 0 #704a2e;padding:5px 10px}
+
+/* The store wall stays static. Shelf contents and people render only in the open dialog. */
+.g-wall{min-height:clamp(110px,18vw,180px);position:relative;align-items:end;background:#c99460 url("./grocery-interior.svg") center center/cover no-repeat;padding:8px 12px}
+.g-wall strong{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.g-wall span{margin-left:auto;padding:5px 9px;border-radius:7px;background:#f8eacfe8;color:#50351f;text-shadow:none;font-size:13px}
+.g-room{background-color:#e7cba3;background-image:repeating-linear-gradient(90deg,#cba77a 0 1px,transparent 1px 65px),repeating-linear-gradient(0deg,#d3b48b 0 1px,#e7cba3 1px 43px)}

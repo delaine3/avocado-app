@@ -410,7 +410,7 @@ function retailPlan(farm){
  const m=farm.market,held={};
  for(const order of m.orders)if(order.dueAt>m.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
  const ids=[...new Set([...goods,...rules.artisan.lots(farm,"market").map(l=>l.id)])];
- const rows=ids.map(id=>{
+ const rows=ids.filter(id=>Object.hasOwn(rules.CROPS,id)||id==="milk"||id==="eggs").map(id=>{
   const ordinary=production.sum(production.availableMarket(farm,id)),handmade=saleableArtisan(farm,id,Infinity).reduce((n,l)=>n+l.count,0);
   return {id,ordinary,handmade,free:Math.max(0,ordinary+handmade-(held[id]||0))};
  }).filter(r=>r.free>0&&(!Object.hasOwn(rules.CROPS,r.id)||r.handmade>0)).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||Number(!Object.hasOwn(rules.CROPS,b.id))-Number(!Object.hasOwn(rules.CROPS,a.id))||b.free-a.free||a.id.localeCompare(b.id));
@@ -422,7 +422,7 @@ function stageFinishedRetail(farm,limit){
  const ids=[...new Set([...Object.keys(farm.bakery.pantry),...rules.artisan.lots(farm,"pantry").map(l=>l.id)])];
  for(const id of ids){
   if(moved>=limit)break;
-  if(production.retailRoute(id)!=="market")continue;
+  if(production.isConfectionery(id)||production.retailRoute(id)!=="market")continue;
   const held=farm.bakery.orders.reduce((n,o)=>n+(o.dueAt>farm.bakery.clock?(o.items[id]||0):0),0);
   // Handcrafted dairy deposited in the pantry was routed there by Creamery production.
   // Only handcrafted dairy already routed or transferred to Market is available to its retail counter.
@@ -485,6 +485,8 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  const events=[];
  if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  const market=farm.market;
+ const replenished=production.refillConfectionery(farm);
+ if(replenished)events.push({type:"pantry-refill",message:"Confectionery reserve replenished the Bakery pantry."});
  market.clock+=Math.floor(deltaMs);
  if(!openForTrade(farm,now))for(const order of market.orders)order.dueAt+=Math.floor(deltaMs);
  market.orders=market.orders.filter(order=>{

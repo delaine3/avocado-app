@@ -25,7 +25,7 @@ const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 function initial(){
- return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},reserve:{},reserveLevel:0,holding:{},feed:{},standards:{},staged:{},delegated:{},alerts:{},
+ return {lots:{},routing:{dairy:"split",coop:"split"},splitNext:{},confectioneryOverflow:{},reserve:{},reserveLevel:0,holding:{},feed:{},standards:{},staged:{},delegated:{},alerts:{},
   days:[],pressure:"stable",commercial:{done:0,missed:0,nextDay:0,order:null},cash:{days:{},recent:[]}};
 }
 function create(rules){
@@ -81,6 +81,7 @@ function create(rules){
   return result;
  }
  function removeGrades(farm,location,id,result){
+  if(location==="reserve")consumeOverflow(farm,id,sum(result));
   const pools=farm.production.lots[location],lot=pools?.[id];
   if(lot){
    for(const grade of GRADES.slice(1)){
@@ -251,7 +252,58 @@ function create(rules){
   return [...Object.values(bakery?.RECIPES||{}),...Object.values(bakery?.PROCESSING||{})].some(r=>Object.hasOwn(r.ingredients||{},id))||
    Object.values(confectionery.FAMILIES).some(r=>Object.hasOwn(r.inputs,id));
  }
+ function isConfectionery(id){return Object.hasOwn(confectionery.FAMILIES,id)||id==="chocolate";}
+ function confectioneryRoom(farm,id,queued=true){
+  let storage=Math.max(0,(specs()?.pantryCapacity(farm)||0)-stockBalance(farm,"pantry",id).total-(specs()?.heldIngredient(farm,"pantry",id)||0));
+  let reserve=Math.max(0,reserveCapacity(farm)-stockBalance(farm,"reserve",id).total-(specs()?.heldIngredient(farm,"reserve",id)||0));
+  if(queued)for(const job of farm.bakery.factories.chocolateFactory.jobs){
+   if(job.product!==id)continue;
+   const a=Math.min(storage,job.count),b=Math.min(reserve,job.count-a);
+   storage-=a;reserve-=b;
+  }
+  return {storage,reserve,market:0,next:false};
+ }
+ function consumeOverflow(farm,id,n){
+  const ledger=farm.production.confectioneryOverflow;
+  if(!ledger?.[id])return;
+  ledger[id]=Math.max(0,ledger[id]-n);if(!ledger[id])delete ledger[id];
+ }
+ function markOverflow(farm,id,n){
+  if(n>0)farm.production.confectioneryOverflow[id]=(farm.production.confectioneryOverflow[id]||0)+n;
+ }
+ function depositConfectionery(farm,id,count,lotFor,queued=true){
+  const room=confectioneryRoom(farm,id,queued),storage=Math.min(count,room.storage),reserve=Math.min(count-storage,room.reserve);
+  for(const [loc,n] of [["pantry",storage],["reserve",reserve]]){
+   if(!n)continue;
+   const ledger=stock(farm,loc);ledger[id]=(ledger[id]||0)+n;add(farm,loc,id,lotFor(n));
+  }
+  markOverflow(farm,id,reserve);
+  return {storage,reserve,market:0,count:storage+reserve,next:false};
+ }
+ function refillConfectionery(farm){
+  let moved=0;
+  for(const [id,tracked] of Object.entries(farm.production.confectioneryOverflow||{})){
+   if(!isConfectionery(id))continue;
+   let n=Math.min(tracked,confectioneryRoom(farm,id,false).storage,stockBalance(farm,"reserve",id).total);
+   const plain=Math.min(n,stock(farm,"reserve")[id]||0);
+   if(plain){
+    const lot=allocate(grades(farm,"reserve",id),plain);
+    removeGrades(farm,"reserve",id,lot);stock(farm,"reserve")[id]-=plain;if(!stock(farm,"reserve")[id])delete stock(farm,"reserve")[id];
+    stock(farm,"pantry")[id]=(stock(farm,"pantry")[id]||0)+plain;add(farm,"pantry",id,lot);
+    n-=plain;moved+=plain;
+   }
+   for(const lot of rules.artisan.lots(farm,"reserve",id)){
+    const q=Math.min(n,lot.count);if(!q)break;
+    if(rules.artisan.take(farm,"reserve",lot.code,q)){
+     rules.artisan.put(farm,"pantry",id,lot.designation,lot.grade,q,lot.bonus);
+     n-=q;moved+=q;
+    }
+   }
+  }
+  return moved;
+ }
  function retailRoute(id,destination="split"){
+  if(isConfectionery(id))return "pantry";
   return destination==="split"&&Object.hasOwn(MARKET_INGREDIENTS,id)&&!reusable(id)?"market":destination;
  }
  function splitPlan(count,storageRoom,marketRoom,storageFirst=false,destination="split"){
@@ -294,6 +346,7 @@ function create(rules){
   return {storage:stored,market,next,queuedStorage};
  }
  function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true,storageHold=0){
+  if(storage==="pantry"&&isConfectionery(id))return depositConfectionery(farm,id,count,lotFor,reserveJobs);
   const room=outputRooms(farm,id,storage,reserveJobs);
   const plan=routePlan(farm,id,count,Math.max(0,room.storage-storageHold),room.market,room.next,destination,storage,room.queuedStorage);
   for(const [location,qty] of [[storage,plan.storage],["market",plan.market]]){
@@ -365,6 +418,7 @@ function create(rules){
   return {...ok("Moved "+qty+" "+product(id)[qty===1?"singular":"plural"]+"."),count:qty};
  }
  function distributionQuote(farm,id,count,destination="split",reserveJobs=true){
+  if(isConfectionery(id)){const r=confectioneryRoom(farm,id,reserveJobs),storage=Math.min(count,r.storage),reserve=Math.min(count-storage,r.reserve);return {storage,reserve,market:0,next:false};}
   const room=outputRooms(farm,id,"pantry",reserveJobs);
   return splitPlan(count,room.storage,room.market,room.next,destination);
  }
@@ -568,6 +622,8 @@ function create(rules){
   }
   for(const id of [...Object.keys(PRODUCTS),...Object.keys(MARKET_INGREDIENTS),...Object.keys(rules.CROPS)])
    if(raw.splitNext?.[id]===true)state.splitNext[id]=true;
+  for(const [id,n] of Object.entries(raw.confectioneryOverflow||{}))if(isConfectionery(id)&&integer(n,1e9))
+   state.confectioneryOverflow[id]=Math.min(n,stockBalance(farm,"reserve",id).total);
   for(const id of ["dairy","coop"]){
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
@@ -612,6 +668,7 @@ function create(rules){
    ({...entry,label:entry.label.slice(0,110),product:typeof entry.product==="string"?entry.product.slice(0,30):""}));
  }
  return {normalize,product,unit,stock,grades,add,take,removeGrades,move,merge,sum,allocate,proceeds,recent,summary,certification,certify,nextCertificate,certNotice,
+  isConfectionery,confectioneryRoom,depositConfectionery,refillConfectionery,consumeOverflow,markOverflow,
   cropGrade,feedGrade,factoryGrade,recipeGrade,finishedGrade,setRouting,reserveCapacity,reserveQuote,upgradeReserve,RESERVE_TIERS,inventory,outputRooms,distributionQuote,distribute,reusable,retailRoute,stockBalance,stockTotals,transferQuote,transferLots,availableMarket,transferReserve,transferLivestock,sample,tickDay,contractOffer,contractOffers,contractCapacity,contractGrades,contractEligibility,contractLine,handcraftedContract,moveContractStock,contract,GRADES,PREMIUM,PRODUCTS,MARKET_INGREDIENTS,STANDARDS,ROUTES,CASH};
 }
 const api={create,initial};

@@ -79,17 +79,19 @@ function create(rules){
   const orders=f.market.orders.reduce((n,o)=>n+(o.dueAt>f.market.clock?(o.items[id]||0):0),0);
   return Math.min(p().sum(p().availableMarket(f,id)),Math.max(0,(f.market.stock[id]||0)-orders));
  }
- function receive(f,id,requested=1e9){
+ function receive(f,id,requested=1e9,from="market"){
+  if(!["market","pantry"].includes(from))return fail("Choose a delivery source.");
   const g=f.grocery,t=tier(f);if(!t||!processed(id)||!Number.isSafeInteger(requested)||requested<=0)return fail("Choose processed stock.");
   const capacity=[180,420,900,1800][g.level-1],used=Object.values(g.backroom).reduce((n,x)=>n+x,0)+a().total(f,"grocery-backroom");
-  const n=Math.min(requested,available(f,id,"market"),Math.max(0,capacity-used));if(!n)return fail("No unreserved delivery stock or backroom space.");
-  const prod=p(),plain=Math.min(n,marketPlain(f,id)),lot=prod.allocate(prod.availableMarket(f,id),plain);
-  if(plain){prod.removeGrades(f,"market",id,lot);f.market.stock[id]-=plain;if(!f.market.stock[id])delete f.market.stock[id];
+  const n=Math.min(requested,available(f,id,from),Math.max(0,capacity-used));if(!n)return fail("No unreserved delivery stock or backroom space.");
+  const prod=p(),plain=Math.min(n,from==="market"?marketPlain(f,id):prod.stockBalance(f,from,id).ordinary),
+   lot=prod.allocate(from==="market"?prod.availableMarket(f,id):prod.grades(f,from,id),plain);
+  if(plain){prod.removeGrades(f,from,id,lot);const ledger=prod.stock(f,from);ledger[id]-=plain;if(!ledger[id])delete ledger[id];
    prod.add(f,"grocery-backroom",id,lot);g.backroom[id]=(g.backroom[id]||0)+plain;}
   let moved=plain;
-  for(const l of a().lots(f,"market",id)){
+  for(const l of a().lots(f,from,id)){
    const k=Math.min(n-moved,l.count);if(!k)break;
-   if(a().take(f,"market",l.code,k)){a().put(f,"grocery-backroom",id,l.designation,l.grade,k,l.bonus);moved+=k;}
+   if(a().take(f,from,l.code,k)){a().put(f,"grocery-backroom",id,l.designation,l.grade,k,l.bonus);moved+=k;}
   }
   return moved?{...ok("Received "+moved+" units."),count:moved}:fail("No stock moved.");
  }
@@ -100,7 +102,7 @@ function create(rules){
  }
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
-  const held=from==="pantry"?Math.max(f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0):0;
+  const held=from==="pantry"?(p().isConfectionery(id)?(b()?.heldIngredient(f,from,id)||0):Math.max(f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0)):0;
   if(from==="grocery-backroom")return total;
   if(from==="market"){
    const orders=f.market.orders.reduce((n,o)=>n+(o.dueAt>f.market.clock?(o.items[id]||0):0),0);
@@ -216,12 +218,12 @@ function create(rules){
   g.elapsed+=delta;if(g.elapsed<Math.max(2500,6000-(g.level-1)*750))return changed;g.elapsed=0;
   const working=id=>b()?.staffStatus(f,id)==="working";
   if(working("groceryClerk"))for(const id of Object.keys(f.market.stock)){
-   if(processed(id)&&receive(f,id,12).ok)changed=true;
+   if(processed(id)&&!p().isConfectionery(id)&&receive(f,id,12).ok)changed=true;
   }
   if(g.auto&&g.automation||working("groceryStocker")||working("groceryManager")){
    for(let i=0;i<g.shelves.length;i++){
     const s=g.shelves[i];if(!s.id||s.qty>g.threshold)continue;
-    for(const loc of ["grocery-backroom","market","pantry","juice-finished","baked"]){const result=restock(f,i,loc);if(result.ok){changed=true;break;}}
+    for(const loc of ["grocery-backroom","market","pantry","juice-finished","baked"]){if(p().isConfectionery(s.id)&&loc!=="grocery-backroom")continue;const result=restock(f,i,loc);if(result.ok){changed=true;break;}}
    }
   }
   if(!player){
@@ -243,23 +245,29 @@ function create(rules){
   g.stats.expenses+=wage;
  }
  function configure(f,id,field,value){
+  if(p().isConfectionery(id)&&["reserves","routing"].includes(field))return fail("Confectionery uses pantry-first production.");
   if(!processed(id)||!["prices","discounts","reserves","routing"].includes(field)||!Number.isSafeInteger(value)||value<0||
    field==="prices"&&(value<1||value>1000000)||field==="discounts"&&value>80||field==="routing"&&value>100||field==="reserves"&&value>1e9)return fail("Invalid setting.");
   f.grocery[field][id]=value;return ok("Setting saved.");
  }
- function legacySell(f,id,n){
-  if(!processed(id)||!Number.isSafeInteger(n)||n<1)return fail("Choose processed stock.");
-  n=Math.min(n,available(f,id,"market"));if(!n)return fail("No unreserved stock.");
-  const prod=p(),plain=Math.min(n,marketPlain(f,id)),lot=prod.allocate(prod.availableMarket(f,id),plain);
-  const count=prod.sum(lot);prod.removeGrades(f,"market",id,lot);
-  if(count){f.market.stock[id]-=count;if(!f.market.stock[id])delete f.market.stock[id];}
+ function legacySell(f,id,n,from="market"){
+  if(!processed(id)||!Number.isSafeInteger(n)||n<1||!["market","pantry"].includes(from))return fail("Choose processed stock.");
+  const prod=p();
+  const held=from==="pantry"?(b()?.heldIngredient(f,from,id)||0):0;
+  n=Math.min(n,from==="market"?available(f,id,from):Math.max(0,prod.stockBalance(f,from,id).total-held));
+  if(!n)return fail("No unreserved stock.");
+  const plain=Math.min(n,from==="market"?marketPlain(f,id):prod.stockBalance(f,from,id).ordinary);
+  const lot=prod.allocate(from==="market"?prod.availableMarket(f,id):prod.grades(f,from,id),plain);
+  const count=prod.sum(lot);prod.removeGrades(f,from,id,lot);
+  if(count){const ledger=prod.stock(f,from);ledger[id]-=count;if(!ledger[id])delete ledger[id];}
   let earned=prod.proceeds(id,lot,.7),remaining=n-count;
-  for(const l of a().lots(f,"market",id)){
+  for(const l of a().lots(f,from,id)){
    const k=Math.min(remaining,l.count);if(!k)break;
-   if(a().take(f,"market",l.code,k)){earned+=Math.floor(a().price(l,k)*.7);remaining-=k;}
+   if(a().take(f,from,l.code,k)){earned+=Math.floor(a().price(l,k)*.7);remaining-=k;}
   }
   if(!earned)return fail("No unreserved stock.");
-  rules.recordCoins(f,earned,"revenue",{category:"wholesale",label:"Processed wholesale",product:id});return {...ok("Sold wholesale."),earned};
+  rules.recordCoins(f,earned,"revenue",{category:"wholesale",label:"Processed wholesale",product:id});
+  return {...ok("Sold wholesale."),earned};
  }
  return {UPGRADES,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf};
 }
