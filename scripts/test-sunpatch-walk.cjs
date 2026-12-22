@@ -43,7 +43,7 @@ test("existing shelves and backroom stock are preserved and can supply the physi
 });
 const chrome=[process.env.CHROME_BIN,"/usr/bin/chromium","/usr/bin/chromium-browser","/usr/bin/google-chrome","/opt/google/chrome/chrome"].find(p=>p&&fs.existsSync(p)&&spawnSync(p,["--version"],{timeout:5000}).status===0);
 for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-screen walk, multiple boxes, customer checkout, equipment and reload",{
- skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:90000
+ skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:110000
 },async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
  const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
@@ -65,12 +65,15 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
  try{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+server.address().port+"/?viewport="+viewport+"&screenshots="+(process.env.SUNPATCH_SCREENSHOTS?"1":"0");
-  const profile=path.join(dir,"profile"),child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+profile,"--remote-debugging-port=0","about:blank"],{stdio:"ignore"});
+  const profile=path.join(dir,"profile"),child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+profile,"--remote-debugging-port=0","about:blank"],{stdio:["ignore","ignore","pipe"]});
+  let browserErrors="";child.stderr.on("data",chunk=>{browserErrors=(browserErrors+chunk).slice(-2500);});
   let socket;
   try{
    const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
    const portFile=path.join(profile,"DevToolsActivePort");
-   for(let i=0;!fs.existsSync(portFile)&&i<100;i++)await wait(50);
+   const startupDeadline=Date.now()+15000;
+   while(!fs.existsSync(portFile)&&child.exitCode===null&&child.signalCode===null&&Date.now()<startupDeadline)await wait(100);
+   assert.ok(fs.existsSync(portFile),"Chromium did not start its debugging server. "+browserErrors);
    const port=fs.readFileSync(portFile,"utf8").split("\n")[0];
    const targets=await (await fetch("http://127.0.0.1:"+port+"/json/list")).json();
    socket=new WebSocket(targets.find(t=>t.type==="page").webSocketDebuggerUrl);
