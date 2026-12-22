@@ -162,7 +162,7 @@ function mount(host){
   ctx.restore();
  }
  function render(anim=null){
-  if(!run||!host.isConnected||!ctx)return;
+  if(!run||document.hidden||!host.isConnected||!ctx)return;
   if(geometry.length!==run.tanks.length)layout();
   if(width<2||height<2)return;
   if(canvas.width!==Math.round(width*dpr)||canvas.height!==Math.round(height*dpr)){
@@ -260,7 +260,7 @@ function mount(host){
  function animate(state,duration){
   stopAnimation();
   const token=++generation;
-  if(reduced.matches){render();return Promise.resolve();}
+  if(document.hidden||reduced.matches){render();return Promise.resolve();}
   return new Promise(resolve=>{
    resolveFrame=resolve;
    const start=performance.now();
@@ -272,7 +272,7 @@ function mount(host){
    }
    function next(now){
     if(token!==generation)return;
-    if(!host.isConnected){stopAnimation();return;}
+    if(document.hidden||!host.isConnected){stopAnimation();return;}
     const t=clamp((now-start)/duration);
     try{
      render({...state,t});
@@ -285,7 +285,12 @@ function mount(host){
    catch(error){recover(error);}
   });
  }
- const resizing=new ResizeObserver(()=>{layout();if(!frame)render();});
+ function visibility(){
+  if(document.hidden){++generation;stopAnimation();}
+  else if(run&&host.isConnected){layout();render();}
+ }
+ document.addEventListener("visibilitychange",visibility);
+ const resizing=new ResizeObserver(()=>{if(!document.hidden){layout();if(!frame)render();}});
  resizing.observe(host);
  return {
   update(next,source,marks,help){
@@ -299,7 +304,7 @@ function mount(host){
    await animate({pour:true,before,...result},650);
    if(run&&result.sealed){await animate({seal:result.to},340);}
   },
-  close(){run=null;resizing.disconnect();++generation;stopAnimation();}
+  close(){run=null;resizing.disconnect();document.removeEventListener("visibilitychange",visibility);++generation;stopAnimation();}
  };
 }
 root.SunpatchArtisanPress={mount};

@@ -2558,7 +2558,8 @@ class LittleFarm extends Phaser.Scene{
   // The Market counter intentionally shares the exterior view. Small dialogs
   // retain the background artwork, but stop its decorative animation.
   const covered=mapCovered();
-  const foreground=covered||modalOpen()&&!marketUI.atCounter();
+  const marketCounter=marketUI.isOpen()&&marketUI.dialog.dataset.mode==="counter";
+  const foreground=covered||modalOpen()&&!marketCounter;
   const previous=this.mapGraphics;
   const current=visualLifecycle.sync({hidden:document.hidden,covered,foreground});
   this.mapGraphics=current.drawMap;

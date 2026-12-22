@@ -186,19 +186,27 @@
   }
 
   createWorker(index,{x,y}){
-   const s=this.scene;
-   const art=WORKER_ART[(index+this.workerVariant)%WORKER_ART.length];
-   const sprite=s.add.image(x,y,"workerArt",art+"-front-idle").setOrigin(.5,WORKER_GROUND).setScale(.46);
-   if(this.withoutStations)sprite.setTint(0xe2f0cb);
    return {
-    art,
-    x,y,
-    sprite,
-    shadow:s.add.ellipse(x,y-2,40,13,0x52623c,.22),
-    cue:s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
-     .setOrigin(.5).setVisible(false),
+    art:WORKER_ART[(index+this.workerVariant)%WORKER_ART.length],
+    x,y,sprite:null,shadow:null,cue:null,
     facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,plantingUntil:0,working:true
    };
+  }
+
+  ensureWorkerView(worker){
+   if(worker.sprite)return;
+   const s=this.scene,{x,y}=worker;
+   worker.sprite=s.add.image(x,y,worker.texture||"workerArt",worker.art+"-front-idle").setOrigin(.5,WORKER_GROUND).setScale(.46);
+   if(this.withoutStations)worker.sprite.setTint(0xe2f0cb);
+   worker.shadow=s.add.ellipse(x,y-2,40,13,0x52623c,.22);
+   worker.cue=s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
+    .setOrigin(.5).setVisible(false);
+  }
+
+  hideWorkerView(worker){
+   if(!worker.drawn)return;
+   worker.drawn=false;
+   worker.sprite.setVisible(false);worker.shadow.setVisible(false);worker.cue.setVisible(false);
   }
 
   update(state,time,delta,canAct,now=Date.now()){
@@ -221,25 +229,23 @@
      if(worker.working)this.resetWorker(worker,home);
      continue;
     }
-    if(!worker.working){
-     worker.working=true;
-     if(drawing){worker.sprite.setVisible(true);worker.shadow.setVisible(true);}
-    }
-    const key=this.job.key+":"+index,ops=rules.operations,borrower=ops.coverIdentity(state,key);
-    const actor=borrower?ops.person(state,borrower):ops.extraStaff(state,key)||ops.person(state,key);
-    if(actor.identity&&worker.person!==actor.identity){
-     const visual=ops.employeeVisual(actor.name,actor.identity,state);
-     worker.person=actor.identity;
-     worker.art=visual.worldArt;worker.texture=visual.worldTexture;
-     worker.tint=visual.color;
-    }
+    if(!worker.working)worker.working=true;
     const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
     this.scene.performanceCount?.(drawing?"workerDraw":"workerSuppressed");
     if(drawing){
-     worker.sprite.setVisible(true);worker.shadow.setVisible(true);
+     const key=this.job.key+":"+index,ops=rules.operations,borrower=ops.coverIdentity(state,key);
+     const actor=borrower?ops.person(state,borrower):ops.extraStaff(state,key)||ops.person(state,key);
+     if(actor.identity&&worker.person!==actor.identity){
+      const visual=ops.employeeVisual(actor.name,actor.identity,state);
+      worker.person=actor.identity;
+      worker.art=visual.worldArt;worker.texture=visual.worldTexture;
+      worker.tint=visual.color;
+     }
+     this.ensureWorkerView(worker);
+     if(!worker.drawn){worker.drawn=true;worker.sprite.setVisible(true);worker.shadow.setVisible(true);}
      if(worker.tint!==undefined&&worker.sprite.tintTopLeft!==worker.tint)worker.sprite.setTint(worker.tint);
      this.drawWorker(worker,time,walking);
-    }
+    }else this.hideWorkerView(worker);
    }
   }
 
@@ -337,9 +343,7 @@
 
   resetWorker(worker,{x,y}){
    worker.x=x;worker.y=y;
-   worker.sprite.setPosition(x,y).setVisible(false);
-   worker.shadow.setVisible(false);
-   worker.cue.setVisible(false);
+   this.hideWorkerView(worker);
    Object.assign(worker,{facing:"front",flip:false,route:[],target:-1,nextJob:this.clock,cueUntil:0,plantingUntil:0,working:false});
   }
 

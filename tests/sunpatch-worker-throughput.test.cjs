@@ -188,3 +188,18 @@ test("navigation and covered map leave worker output and contractor freight unch
  assert.deepEqual(simulate({...fixture,visibility:t=>Math.floor(t/5000)%2===0}),baseline);
  assert.deepEqual(simulate({...fixture,visibility:()=>false}),baseline);
 });
+
+test("offscreen field workers allocate no actor sprites and reuse views on repeated returns",()=>{
+ const state=rules.initial();state.coins=200000;state.unlocked=6;
+ assert.ok(rules.hireFieldWorker(state,0).ok);
+ let visible=false;
+ const {harvest}=crews(()=>state,()=>{},()=>{},()=>visible);
+ harvest.update(state,0,50,true,10000);
+ const worker=harvest.workers[0];assert.ok(worker);assert.equal(worker.sprite,null);
+ visible=true;harvest.update(state,50,50,true,10050);
+ const sprite=worker.sprite;assert.ok(sprite);
+ for(let i=2;i<20;i++){
+  visible=i%2===0;harvest.update(state,i*50,50,true,10000+i*50);
+  assert.equal(worker.sprite,sprite);
+ }
+});
