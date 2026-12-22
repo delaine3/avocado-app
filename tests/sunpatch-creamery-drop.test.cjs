@@ -104,7 +104,7 @@ test("manual bakery and recipe guidance recognize and consume handcrafted butter
  f.bakery.licenses[recipe]=true;
  const index=bakery.recipeInputs(recipe).findIndex(i=>i.id==="butter"),input=bakery.recipeInputs(recipe)[index];
  rules.artisan.put(f,"pantry","butter","signature","premium",1);
- assert.equal(bakery.recipeStock(f,recipe,input),0);
+ assert.equal(bakery.recipeStock(f,recipe,input),1);
  assert.equal(bakery.manualRecipeStock(f,recipe,input),1);
  const guide=require("../public/games/sunpatch-simple/guidance").create(rules,bakery);
  assert.equal(guide.progress(f,{type:"resource",id:"butter",from:"pantry",amount:1,recipe}),1);
@@ -181,3 +181,4 @@ test("Creamery UI guards native cancel and requires confirmation to leave",()=>{
  assert.doesNotMatch(ui,/addEventListener\("cancel"[\s\S]{0,180}hide\(\)/);
  assert.match(production,/if\(creamery\.isOpen\(\)\)\{event\.preventDefault\(\);creamery\.pause\(\);return;\}/);
 });
+

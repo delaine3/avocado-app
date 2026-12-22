@@ -17,20 +17,22 @@ test("bakery serves mixed ordinary and artisan cakes at full price without a spe
  assert.ok(result.ok,result.message);assert.equal(f.coins-cash,q.earned);
  assert.equal(f.bakery.products[id]||0,0);assert.equal(rules.artisan.total(f,"baked",id),0);assert.equal(bakery.serve(f,100).ok,false);
 });
-test("market walk-in sells artisan products at their actual value, protects existing order stock and pantry ingredients",()=>{
+test("market walk-in does not sell processed stock or touch pantry ingredients",()=>{
  const f=estate();rules.artisan.put(f,"market","whippedButter","master","standard",6);
  rules.artisan.put(f,"pantry","whippedButter","signature","standard",3);
  f.market.orders=[{id:100,dueAt:10000,items:{whippedButter:2}}];
- const q=market.retailPlan(f);assert.equal(q.id,"whippedButter");assert.equal(q.free,4);
- const price=rules.artisan.price(rules.artisan.lots(f,"market","whippedButter")[0],4),cash=f.coins;
- const result=market.retailSale(f,"Rosa");assert.ok(result.ok);
- assert.equal(result.count,4);assert.equal(f.coins-cash,price);
- assert.equal(rules.artisan.total(f,"market","whippedButter"),2);assert.equal(rules.artisan.total(f,"pantry","whippedButter"),3);
+ const cash=f.coins;
+ assert.equal(market.retailPlan(f),null);
+ assert.equal(market.retailSale(f,"Rosa"),null);assert.equal(f.coins,cash);
+ assert.equal(rules.artisan.total(f,"market","whippedButter"),6);
+ assert.equal(rules.artisan.total(f,"pantry","whippedButter"),3);
 });
 test("reusable products split by default while final workshop products are routed to market",()=>{
  const f=estate();
  for(const id of ["butter","whippedButter","cream","milk","flour","sugar","mascarpone","greekYoghurt","cheddar"])assert.equal(rules.production.retailRoute(id),"split",id);
- for(const id of ["turkishDelight","iceCreamCake","truffles"])assert.equal(rules.production.retailRoute(id),"market",id);
+ for(const id of ["iceCreamCake"])assert.equal(rules.production.retailRoute(id),"market",id);
+ for(const id of ["turkishDelight","truffles"])assert.equal(rules.production.retailRoute(id),"pantry",id);
  const output=rules.artisan.finish(f,"creamery","iceCreamCake",4,"standard","pantry",{route:rules.production.retailRoute("iceCreamCake")});
  assert.equal(output.market,4);assert.equal(output.storage,0);
 });
+

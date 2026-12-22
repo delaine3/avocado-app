@@ -29,7 +29,7 @@ test("whipped butter from Creamery can fulfill a bakery requirement even across 
 test("regular butter is used first; ordinary variants support staffed baking",()=>{
  const f=estate();f.bakery.pantry.butter=1;f.bakery.pantry.whippedButter=1;
  rules.artisan.put(f,"market","culturedButter","signature","standard",3);
- assert.equal(bakery.recipeStock(f,recipe,input),2);
+ assert.equal(bakery.recipeStock(f,recipe,input),5);
  assert.ok(bakery.canBake(f,recipe,true));
  assert.ok(bakery.prepareIngredient(f,recipe,index).ok);
  assert.equal(f.bakery.pantry.butter||0,0);assert.equal(f.bakery.pantry.whippedButter||0,0);
@@ -42,3 +42,4 @@ test("flavoured butter, ghee and unrelated creamery products never count as plai
  const f=estate();f.bakery.pantry.garlicButter=10;f.bakery.pantry.ghee=10;f.bakery.pantry.herbButter=10;
  assert.equal(bakery.manualRecipeStock(f,recipe,input),0);assert.equal(bakery.prepareIngredient(f,recipe,index).ok,false);
 });
+

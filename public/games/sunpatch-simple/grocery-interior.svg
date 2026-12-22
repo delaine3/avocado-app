@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 180" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="wall" x2="0" y2="1"><stop stop-color="#f3dca8"/><stop offset="1" stop-color="#c99460"/></linearGradient>
+ <linearGradient id="glass" x2="0" y2="1"><stop stop-color="#9bc7be"/><stop offset=".65" stop-color="#e9e0a8"/><stop offset="1" stop-color="#79936a"/></linearGradient>
+ <linearGradient id="wood" x2="0" y2="1"><stop stop-color="#ba8152"/><stop offset="1" stop-color="#714628"/></linearGradient>
+ <pattern id="planks" width="45" height="34" patternUnits="userSpaceOnUse"><path d="M0 0v34M0 33h45" fill="none" stroke="#875334" stroke-opacity=".23"/><path d="M8 11q8 3 18 0M19 24q7 -2 16 0" fill="none" stroke="#875334" stroke-opacity=".18"/></pattern>
+</defs>
+<path fill="url(#wall)" d="M0 0h960v180H0z"/>
+<path fill="url(#planks)" d="M0 0h960v180H0z"/>
+<path d="M0 0h960v10H0zM0 151h960v29H0z" fill="url(#wood)" stroke="#70482d" stroke-width="2"/>
+<g stroke="#754c30" stroke-width="4" stroke-linejoin="round">
+ <path d="M38 133V52q0-34 36-34h108q36 0 36 34v81z" fill="#895537"/>
+ <path d="M48 124V53q0-25 28-25h105q27 0 27 25v71z" fill="url(#glass)"/>
+ <path d="M48 94q25-25 59-10 35-24 67-9 18-12 34 5v44H48z" fill="#77915d" stroke="none"/>
+ <path d="M48 108q45-18 77-7 40-18 83-1v24H48z" fill="#96a66b" stroke="none"/>
+ <path d="M128 29v94M49 73h158" fill="none"/>
+ <path d="M33 130h190v9H33z" fill="#ad754a"/>
+ <path d="M737 148V32h130v116z" fill="url(#wood)"/>
+ <path d="M749 43h106v60H749z" fill="url(#glass)"/>
+ <path d="M802 44v58M750 74h104" fill="none"/>
+ <path d="M752 110h100v30H752z" fill="#96613d"/>
+ <circle cx="842" cy="116" r="4" fill="#e3bb6f"/>
+</g>
+<g stroke="#684225" stroke-width="2">
+ <path d="M301 18h350v69H301z" fill="#a67446"/>
+ <path d="M307 24h338v57H307z" fill="#345941"/>
+ <path d="M325 31q10 8 13 17m-11-7q-10-5-13 0 7 8 16 4m4 0q-1-10 5-15 5 10-2 18M627 31q-10 8-13 17m11-7q10-5 13 0-7 8-16 4m-4 0q1-10-5-15-5 10 2 18" fill="#a3ac70" stroke="#b7b57a"/>
+</g>
+<text x="476" y="51" text-anchor="middle" fill="#f8e7b9" font-family="Georgia,serif" font-size="24" letter-spacing="2">SUNPATCH</text>
+<text x="476" y="71" text-anchor="middle" fill="#e8cc94" font-family="Georgia,serif" font-size="13" letter-spacing="3">GROCERY</text>
+<g stroke="#76502f" stroke-width="2" fill="none">
+ <path d="M276 99q194 20 404 0"/>
+ <path d="M290 101l9 16 10-14m25 3 9 15 11-14m25 2 10 15 10-14m25 1 10 15 10-15m25 0 10 14 10-14m25-1 10 14 10-15m25-2 10 14 10-15m25-3 10 14 10-16m24-4 10 14 10-16" fill="#b96f55" stroke="#916143"/>
+</g>
+<g fill="#577349" stroke="#47623a" stroke-width="2">
+ <path d="M12 143q-7-29 12-34-1 23-12 34m3 1q5-31 23-30-5 22-23 30m-4-3q-18-13-9-28 11 10 9 28"/>
+ <path d="M895 145q-7-29 12-34-1 23-12 34m3 1q5-31 23-30-5 22-23 30m-4-3q-18-13-9-28 11 10 9 28"/>
+</g>
+<g fill="#a86c42" stroke="#70482d" stroke-width="2"><path d="M1 140h30l-4 17H5z"/><path d="M883 141h30l-4 16h-22z"/></g>
+</svg>

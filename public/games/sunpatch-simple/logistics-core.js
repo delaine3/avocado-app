@@ -162,6 +162,7 @@ function create(rules){
   if(!market?.openForTrade(farm)||!farm.market)return 0;
   let moved=0;
   const fill=(id,qty,grade="standard")=>{
+   if(production.isConfectionery(id)||rules.grocery?.processed(id))return;
    for(const from of ["reserve","logistics-warehouse"]){
     if(qty<=0||moved>=limit)break;
     const n=claim(farm,id,from,"market",Math.min(qty,limit-moved),"retail",grade);
@@ -198,6 +199,13 @@ function create(rules){
   for(const recipe of priority.slice(0,5))for(const [id,amount] of Object.entries(rules.juicery.plan(farm,recipe)?.inputs||{}))
    fruit[id]=Math.max(fruit[id]||0,amount*2);
   const push=(id,from,to,qty,kind,label,min="standard",floor=0,site="",spaceFor=0)=>{
+   if(rules.grocery?.processed(id)&&to==="market"&&kind!=="contract")return;
+   if(production.isConfectionery(id)&&to!=="pantry"&&kind!=="contract")return;
+   if(production.isConfectionery(id)&&from==="pantry"&&to!=="pantry")return;
+   if(farm.grocery?.level&&from==="pantry"&&kind==="output"&&rules.grocery.processed(id)){
+    floor=Math.max(floor,farm.grocery.reserves[id]??(production.reusable(id)?12:0));
+    qty=Math.min(qty,Math.max(0,(farm.bakery.pantry[id]||0)-floor));
+   }
    if(qty>0)tasks.push({id,from,to,qty,kind,label,min,floor,site,spaceFor,target:kind==="input"?qty+(production.stock(farm,to)?.[id]||0):undefined});
   };
   const order=farm.production.commercial.order;

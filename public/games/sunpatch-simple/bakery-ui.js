@@ -25,6 +25,7 @@ function setText(node,value){
  if(node.textContent!==value)node.textContent=value;
 }
 function icon(id,size){
+ if(window.SunpatchBakeryArt?.needsArt(id)){const node=make("span");node.hidden=true;return node;}
  const image=window.SunpatchEstateArt?.icon(id,size);
  if(image)return image;
  return make("span","bakery-resource-fallback",id.slice(0,2));
