@@ -114,7 +114,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     await wait(70);
    }
    assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
-   if(screens)assert.equal(seen.size,3,"Missing store screenshots");
+   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","stocked"],"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));
