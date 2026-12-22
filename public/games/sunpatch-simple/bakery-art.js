@@ -7,7 +7,10 @@ const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shor
  greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
  mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread"};
 const spriteFallbacks={greekYoghurtCake:"shortcake",cheddarScones:"shortcake",
- mascarponeBerryTart:"pie",culturedButterShortbread:"shortcake"};
+ mascarponeBerryTart:"pie",culturedButterShortbread:"shortcake",
+ strawberryJamDoughnuts:"shortcake",blueberryJamDoughnuts:"shortcake",strawberryVictoria:"shortcake",
+ blueberryVictoria:"shortcake",jamSwissRoll:"shortcake",jamFilledShortbread:"shortcake",
+ jamCreamScones:"shortcake",mixedBerryJamTart:"pie",strawberryMascarponeCake:"shortcake",blueberryCheesecake:"pie"};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
  celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla",mascarponeBerryTart:"berry"};

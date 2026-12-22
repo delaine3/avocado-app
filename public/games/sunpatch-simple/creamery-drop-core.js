@@ -13,7 +13,7 @@ function create(collection,mode="endless",seed=1234567){
 function drop(s,x){
  if(!s||s.status!=="playing"||s.cooldown>0||!Number.isFinite(x)||s.bodies.length>=100||s.mode==="orders"&&s.drops>=s.limit)return false;
  const tier=s.next,r=R[tier];s.bodies.push({id:s.serial++,tier,x:clamp(x,r,W-r),y:36,vx:0,vy:20,a:0,spin:0});
- s.drops++;s.next=Math.floor(random(s)*3);s.cooldown=.62;return true;
+ s.drops++;s.next=Math.floor(random(s)*3);s.cooldown=.30;return true;
 }
 function merge(s,a,b){
  const tier=Math.min(a.tier+1,R.length-1);
@@ -37,7 +37,7 @@ function step(s,seconds){
  while(remaining>1e-7&&s.status==="playing"){
   const dt=Math.min(DT,remaining);remaining-=dt;s.cooldown=Math.max(0,s.cooldown-dt);
   for(const b of s.bodies){
-   const r=R[b.tier];b.vy+=1750*dt;b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
+   const r=R[b.tier];b.vy=Math.min(1400,b.vy+3500*dt);b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
    if(b.x<r||b.x>W-r){b.x=clamp(b.x,r,W-r);b.vx*=-cfg.bounce;b.spin=b.vy*.009;}
    if(b.y>H-r){b.y=H-r;b.vy=Math.abs(b.vy)<25?0:-Math.abs(b.vy)*cfg.bounce;b.vx*=cfg.friction;b.spin=b.vx/r;}
   }
@@ -81,7 +81,7 @@ function normalize(raw){
  }
  const seen=new Set();s.bodies=raw.bodies.flatMap(b=>{
   const id=int(b?.id,1,1e8,0),tier=int(b?.tier,0,8,-1);if(!id||tier<0||seen.has(id))return [];seen.add(id);
-  return [{id,tier,x:num(b.x,R[tier],W-R[tier]),y:num(b.y,0,H-R[tier]),vx:num(b.vx,-1500,1500),vy:num(b.vy,-1500,1500),a:num(b.a,-1e6,1e6),spin:num(b.spin,-100,100)}];
+  return [{id,tier,x:num(b.x,R[tier],W-R[tier]),y:num(b.y,0,H-R[tier]),vx:num(b.vx,-1500,1500),vy:num(b.vy,-1600,1600),a:num(b.a,-1e6,1e6),spin:num(b.spin,-100,100)}];
  });
  s.serial=Math.max(1,...s.bodies.map(b=>b.id+1),int(raw.serial,1,1e8,1));s.discovered=[...new Set((Array.isArray(raw.discovered)?raw.discovered:[]).filter(t=>Number.isInteger(t)&&t>=1&&t<=s.best))];s.cooldown=num(raw.cooldown,0,1);s.overflow=num(raw.overflow,0,1.2);return s;
 }

@@ -42,7 +42,7 @@ const DRIVERS={
 };
 const HOURS=[{name:"Standard",label:"09:00–17:00",price:0},{name:"Extended",label:"09:00–22:00",price:4800},{name:"Continuous",label:"24 hours",price:12800}];
 const SHIFTS=[{name:"Day",label:"09:00–17:00",premium:1},{name:"Evening",label:"17:00–22:00",premium:1.3},{name:"Overnight",label:"22:00–09:00",premium:1.6}];
-const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};
+const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",grocery:"Grocery Store",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};
 const WEAR_RATES=[.28,.17,.09];
 const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
@@ -85,7 +85,7 @@ function create(rules){
  }
  function businessTier(farm,id){
   const b=farm.bakery;
-  return id==="restaurant"?Number(farm.restaurant?.built):id==="logistics"?farm.logistics?.tier:id==="juicery"?farm.juicery.tier:id==="market"?(farm.market?.tier??-1)+1:id==="bakery"?b?.level:
+  return id==="grocery"?farm.grocery.level:id==="restaurant"?Number(farm.restaurant?.built):id==="logistics"?farm.logistics?.tier:id==="juicery"?farm.juicery.tier:id==="market"?(farm.market?.tier??-1)+1:id==="bakery"?b?.level:
    id==="dairy"?b?.dairyLevel:id==="coop"?b?.coopLevel:b?.factories[id]?.tier;
  }
  function opening(farm,id,now=farm.dayClock){
@@ -1915,6 +1915,10 @@ function create(rules){
  function bakeryVacancy(farm,key){
   const bakery=root.SunpatchBakery,id=key.slice(7),site=department(key);
   if(!bakery?.STAFF[id]||farm.bakery.staff[id].hired)return false;
+  if(site==="grocery"){
+   const level=({groceryCashier2:2,groceryCashier3:3,groceryCashier4:4})[id]||1;
+   return farm.grocery.level>=level;
+  }
   if(site==="logistics")return logisticsPosition(farm,key);
   if(bakery.STAFF[id].expansion)return bakery.extraLineOpen(farm,id);
   if(id==="dairyHand")return farm.bakery.dairyLevel>=4;
@@ -2096,7 +2100,7 @@ function create(rules){
  function foodSafetyRequired(key){
   const prepared=root.SunpatchTables?.roles[key];
   if(prepared&&Object.hasOwn(prepared,"safety"))return prepared.safety;
-  if(key==="market"||key==="bakery:marketAssistant"||key==="bakery:processor")return true;
+  if(key==="market"||key.startsWith("bakery:grocery")||key==="bakery:marketAssistant"||key==="bakery:processor")return true;
   if(key.startsWith("restaurant:")){
    const role=root.SunpatchRestaurant?.catalog?.ROLES?.[key.slice(11)];
    return Boolean(role?.tasks?.some(task=>FOOD_CONTACT_TASKS.has(task)));
@@ -2119,6 +2123,8 @@ function create(rules){
     chef:["equipment","allergens"],lineChef:["equipment","allergens"],sousChef:["equipment","allergens"],
     beverageAttendant:["equipment"],dishwasher:["equipment"],busser:[],cleaner:[]
    })[role]||[];
+  }else if(key.startsWith("bakery:grocery")){
+   topics=id.startsWith("groceryCashier")?["customers","retail"]:id==="groceryManager"?["supervision","retail"]:["logistics","retail"];
   }else if(key==="market"||key==="bakery:marketAssistant")topics=["customers","retail"];
   else if(key==="bakery:counter")topics=["customers","retail","allergens"];
   else if(["bakery:dairy","bakery:dairyHand","bakery:coop","bakery:coopHand"].includes(key))topics=["animals"];
@@ -2676,7 +2682,7 @@ function create(rules){
  }
  function teamTrainingQuote(farm,site){
   const bakery=root.SunpatchBakery;
-  const applicable=new Set(["bakery","dairy","coop","juicery","logistics","restaurant",...Object.keys(bakery.FACILITIES)]);
+  const applicable=new Set(["bakery","dairy","coop","juicery","logistics","restaurant","grocery",...Object.keys(bakery.FACILITIES)]);
   const workers=[],excluded=[];
   if(!applicable.has(site))return {workers,excluded,price:0,courseCount:0};
   const rows=roster(farm).filter(row=>staffingSite(row.key)===site||
@@ -3120,6 +3126,7 @@ function create(rules){
   const reserve=key.startsWith("civic:")&&farm.neighborhood.administrator?0:rules.seedReserve(farm);
   if(!shiftIndex&&worker.hired&&!(person(farm,key).fromDay>rules.dayNumber(now))&&worker.paidUntil<=now&&farm.coins>=wage+reserve){
    rules.recordCoins(farm,-wage,"wages",{category:"wages",label:"Payroll · "+(person(farm,key).name||roster(farm).find(row=>row.key===key)?.spec.name||"Staff")});
+   if(key.startsWith("bakery:grocery"))rules.grocery.expense(farm,wage);
    worker.paidUntil=rules.dayEnd(now);paid+=wage;
    const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};
    const record=farm.operations.workforce.people[key]??=employeeRecord();

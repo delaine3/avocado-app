@@ -69,3 +69,5 @@ console.log("Sunpatch tables, shuffled solutions and saved puzzle restore passed
 
 
 require("./test-sunpatch-team-training.cjs");
+
+require("./test-sunpatch-grocery.cjs");

@@ -17,7 +17,7 @@ const STANDARDS={
  dairy:{name:"Specialty dairy",fee:2350,term:12,grade:"certified",buyer:"Northside cafés",products:"Milk"}
 };
 const ROUTES={pantry:"Bakery",market:"Market",split:"Split",manual:"Manual"};
-const CASH={market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
+const CASH={grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
  commercial:"Commercial revenue",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
  supplies:"Ingredients and supplies",training:"Training",premiums:"Insurance",repayments:"Financing repayments",supplier:"Supplier payments",
  incidents:"Incident losses",housing:"Housing",infrastructure:"Neighborhood services",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};
@@ -42,6 +42,8 @@ function create(rules){
   if(location==="logistics-warehouse")return farm.logistics?.warehouse;
   if(location==="juice-intake")return farm.juicery.intake;
   if(location==="juice-finished")return farm.juicery.finished;
+  if(location==="grocery")return farm.grocery?.stock;
+  if(location==="grocery-backroom")return farm.grocery?.backroom;
   if(location==="market")return farm.market?.stock;
   if(location==="pantry")return farm.bakery?.pantry;
   if(location==="baked")return farm.bakery?.products;
@@ -130,7 +132,7 @@ function create(rules){
   const debt=farm.business.loans.reduce((sum,loan)=>sum+loan.balance,0);
   const bills=farm.business.loans.filter(loan=>loan.due<=day(farm)+1).reduce((sum,loan)=>sum+Math.min(loan.balance,loan.payment),0)
    +Object.entries(farm.business.policies).filter(([,policy])=>policy.renew).reduce((sum,[id])=>sum+rules.business.POLICIES[id].premium,0);
-  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["grocery","grocery-backroom","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
    net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
@@ -261,6 +263,20 @@ function create(rules){
   storage=Math.min(storageRoom,count-market);
   return {storage,market,next:destination==="split"&&count%2===1&&storageRoom>=half&&marketRoom>=count-half?!storageFirst:storageFirst};
  }
+ function routePlan(farm,id,count,storageRoom,marketRoom,next,destination,storage="pantry",queued=0){
+  if(!farm.grocery?.level||storage!=="pantry"||!rules.grocery?.processed(id)||destination==="pantry")
+   return splitPlan(count,storageRoom,marketRoom,next,destination);
+  const g=farm.grocery,share=g.routing[id]??50,minimum=g.reserves[id]??(reusable(id)?12:0);
+  const have=stockBalance(farm,"pantry",id).total+queued;
+  const wanted=Math.min(count,Math.max(0,minimum-have),storageRoom);
+  if(destination==="market"){
+   let market=Math.min(count-wanted,marketRoom),stored=Math.min(storageRoom,count-market);
+   return {storage:stored,market,next};
+  }
+  let stored=Math.min(storageRoom,Math.max(wanted,Math.round(count*(100-share)/100)));
+  const market=Math.min(marketRoom,count-stored);stored=Math.min(storageRoom,count-market);
+  return {storage:stored,market,next};
+ }
  function outputRooms(farm,id,storage="pantry",reserveJobs=true){
   let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity(farm):(specs()?.pantryCapacity(farm)||0))-
    stockBalance(farm,storage,id).total-(specs()?.heldIngredient(farm,storage,id)||0));
@@ -270,7 +286,7 @@ function create(rules){
   const facility=reserveJobs&&storage==="pantry"&&specs()?.PROCESSING[id]?.facility;
   if(facility)for(const job of farm.bakery.factories[facility].jobs){
    if(job.product!==id)continue;
-   const plan=splitPlan(job.count,stored,market,next,job.destination||"pantry");
+   const plan=routePlan(farm,id,job.count,stored,market,next,job.destination||"pantry",storage,queuedStorage);
    stored-=plan.storage;market-=plan.market;next=plan.next;
    if(plan.storage+plan.market<job.count)break;
    queuedStorage+=plan.storage;
@@ -279,7 +295,7 @@ function create(rules){
  }
  function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true,storageHold=0){
   const room=outputRooms(farm,id,storage,reserveJobs);
-  const plan=splitPlan(count,Math.max(0,room.storage-storageHold),room.market,room.next,destination);
+  const plan=routePlan(farm,id,count,Math.max(0,room.storage-storageHold),room.market,room.next,destination,storage,room.queuedStorage);
   for(const [location,qty] of [[storage,plan.storage],["market",plan.market]]){
    if(!qty)continue;
    const ledger=stock(farm,location);
@@ -555,7 +571,7 @@ function create(rules){
   for(const id of ["dairy","coop"]){
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
-  const locations=["market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["grocery","grocery-backroom","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   for(const location of locations)for(const [id,total] of Object.entries(stock(farm,location)||{})){
    const source=raw.lots?.[location]?.[id];
    if(!source)continue;
