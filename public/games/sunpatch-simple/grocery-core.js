@@ -113,21 +113,31 @@ function create(rules){
   return Math.min(p().sum(p().availableMarket(f,id)),Math.max(0,(f.market.stock[id]||0)-orders));
  }
  function receive(f,id,requested=1e9,from="market",destination="grocery-backroom"){
-  if(!["market","pantry","grocery-backroom","grocery-transit"].includes(from)||!["grocery-backroom","grocery-transit"].includes(destination)||from===destination)return fail("Choose a delivery source.");
+  if(!["market","pantry","grocery-backroom","grocery-transit","baked","juice-finished"].includes(from)||!["grocery-backroom","grocery-transit"].includes(destination)||from===destination)return fail("Choose a delivery source.");
   const g=f.grocery,t=tier(f);if(!t||!processed(id)||!Number.isSafeInteger(requested)||requested<=0)return fail("Choose processed stock.");
   const capacity=storageCapacity(f),used=Object.values(g.backroom).reduce((n,x)=>n+x,0)+a().total(f,"grocery-backroom");
   const transit=Object.values(g.transit).reduce((n,x)=>n+x,0)+a().total(f,"grocery-transit");
   const n=Math.min(requested,available(f,id,from),["grocery-backroom","grocery-transit"].includes(from)?Infinity:Math.max(0,capacity-used-transit));if(!n)return fail("No unreserved delivery stock or backroom space.");
-  const prod=p(),plain=Math.min(n,from==="market"?marketPlain(f,id):prod.stockBalance(f,from,id).ordinary),
+  const prod=p();
+  let baked=0,expires=0;
+  if(from==="baked"){
+   const picks=b().trade.pick(f,id,n,{fresh:true});baked=b().trade.count(picks);
+   if(baked){
+    const lot={};for(const {lot:l,qty:k} of picks)lot[l.grade]=(lot[l.grade]||0)+k;
+    b().trade.remove(f,id,picks);prod.add(f,destination,id,lot);const target=prod.stock(f,destination);target[id]=(target[id]||0)+baked;
+    expires=f.dayClock+Math.round(rules.WORKER_DAY_MS*.85);
+   }
+  }
+  const plain=from==="baked"?0:Math.min(n,from==="market"?marketPlain(f,id):prod.stockBalance(f,from,id).ordinary),
    lot=prod.allocate(from==="market"?prod.availableMarket(f,id):prod.grades(f,from,id),plain);
   if(plain){prod.removeGrades(f,from,id,lot);const ledger=prod.stock(f,from);ledger[id]-=plain;if(!ledger[id])delete ledger[id];
    prod.add(f,destination,id,lot);const target=prod.stock(f,destination);target[id]=(target[id]||0)+plain;}
-  let moved=plain;
+  let moved=plain+baked;
   for(const l of a().lots(f,from,id)){
    const k=Math.min(n-moved,l.count);if(!k)break;
    if(a().take(f,from,l.code,k)){a().put(f,destination,id,l.designation,l.grade,k,l.bonus);moved+=k;}
   }
-  return moved?{...ok("Received "+moved+" units."),count:moved}:fail("No stock moved.");
+  return moved?{...ok("Received "+moved+" units."),count:moved,expires:from==="baked"?expires||f.dayClock+Math.round(rules.WORKER_DAY_MS*.85):expires}:fail("No stock moved.");
  }
  function assign(f,index,id){
   const g=f.grocery,s=g.shelves[index];if(!s||!processed(id)||!fits(s.type,id)||g.shelves.some(x=>x!==s&&x.id===id))return fail("Choose a compatible unassigned product.");
@@ -137,7 +147,8 @@ function create(rules){
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
   const held=from==="pantry"?(p().isConfectionery(id)?(b()?.heldIngredient(f,from,id)||0):Math.max(f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0)):0;
-  if(from==="grocery-backroom"||from==="grocery-transit")return total;
+  if(from==="baked")return b().trade.count(b().trade.pick(f,id,total,{fresh:true}))+a().total(f,"baked",id);
+  if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){
    const orders=f.market.orders.reduce((n,o)=>n+(o.dueAt>f.market.clock?(o.items[id]||0):0),0);
    const contract=f.production.commercial.order;
@@ -179,27 +190,38 @@ function create(rules){
  // Box metadata partitions real transit inventory; the ledger retains grades.
  function allBoxes(f){return [f.grocery.box,...f.grocery.boxes].filter(Boolean);}
  function boxCount(f,box=f.grocery.box){return box?Math.min(box.qty||Infinity,p().stockBalance(f,"grocery-transit",box.id).total):0;}
+ function storageRoom(f,id){
+  const cold=category(id)==="cold",type=cold?"chill":"dry";
+  const count=f.grocery.equipment?.[type]||0;if(!count)return 0;
+  const used=Object.entries(p().stockTotals(f,"grocery-backroom")).filter(([key])=>(category(key)==="cold")===cold).reduce((n,[,qty])=>n+qty,0);
+  return Math.max(0,count*120-used);
+ }
  function deliveryChoices(f){
   const g=f.grocery,t=tier(f);if(!t)return [];
   const rows=[];
-  for(const from of ["market","pantry","grocery-backroom"]){
+  for(const from of ["market","pantry","grocery-backroom","baked","juice-finished"]){
    const stock=p().stockTotals(f,from);
    for(const id of Object.keys(stock)){
     const target=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&fits(s.type,id));
-    if(!processed(id)||!target||target.qty>=t.capacity)continue;
+    if(!processed(id)||(!target||target.qty>=t.capacity)&&(from==="grocery-backroom"||!storageRoom(f,id)))continue;
     const n=available(f,id,from);if(n>0)rows.push({id,from,count:n});
    }
   }
   return rows;
  }
- function dispatch(f,id,from="market",multiple=false){
+ function dispatch(f,id,from="market",multiple=false,append=false){
   const g=f.grocery,t=tier(f);
-  if(!t||g.box)return fail("Finish the current delivery first.");
+  if(!t||g.box&&(!append||allBoxes(f).some(b=>b.stage!=="truck"||b.id===id)||allBoxes(f).length>=4))return fail("Finish the current delivery first.");
   if(!deliveryChoices(f).some(row=>row.id===id&&row.from===from))return fail("No compatible shelf space or available stock.");
   const s=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&fits(s.type,id));
-  const result=receive(f,id,Math.min(multiple?24:12,t.capacity-s.qty),from,"grocery-transit");
+  if(append&&!g.shelves.some(s=>s.id===id)){
+   const pending=new Set(allBoxes(f).map(b=>b.id).filter(key=>category(key)===category(id)&&!g.shelves.some(s=>s.id===key)));
+   if(g.shelves.filter(s=>!s.qty&&fits(s.type,id)&&!pending.has(s.id)).length<=pending.size&&!storageRoom(f,id))return fail("No additional compatible space.");
+  }
+  const room=Math.max(s?Math.max(0,t.capacity-s.qty):0,from==="grocery-backroom"?0:storageRoom(f,id));
+  const result=receive(f,id,Math.min(multiple?Math.max(0,4-allBoxes(f).length)*6:12,room),from,"grocery-transit");
   if(result.ok){
-   const expires=from==="grocery-backroom"?g.backroomExpiry[id]||0:0;
+   const expires=from==="grocery-backroom"?g.backroomExpiry[id]||0:result.expires||0;
    if(expires&&!p().stockBalance(f,from,id).total)delete g.backroomExpiry[id];
    const size=multiple?6:12;
    for(let n=result.count;n>0;n-=size){

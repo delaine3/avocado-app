@@ -48,6 +48,7 @@ window.addEventListener("load", async () => {
     check(!rules.grocery.buy(farm).ok && farm.coins === 36000, "Duplicate purchase charged");
     for (let i = 0; i < 4; i++) {
       click("manage"); await tick(); verify();
+      for(const tab of ["pricing","routing","upgrades","dashboard"]){click("tab",tab);verify();}
       click("tab", "upgrades"); verify();
       click("close"); await tick(); ui.render(); verify();
     }

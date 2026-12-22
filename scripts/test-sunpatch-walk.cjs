@@ -104,3 +104,25 @@ test("multiple boxes, individual equipment, cold storage and checkout conserve i
  assert.equal(restored.coins,f.coins);assert.equal(restored.grocery.shelves[1].qty,f.grocery.shelves[1].qty);
  assert.equal(G.tier(restored).counters,2);assert.equal(restored.grocery.equipment.chill,1);
 });
+
+test("delivery manifest accepts different factory products and respects independent till roles",()=>{
+ const f=rules.initial(),G=rules.grocery,p=rules.production;
+ f.unlocked=24;f.coins=50000;assert.ok(G.buy(f).ok);assert.ok(G.build(f,"cold").ok);assert.ok(G.build(f,"till").ok);
+ assert.ok(rules.operations.bakeryVacancy(f,"bakery:groceryCashier2"));
+ f.market.stock.flour=12;f.market.stock.butter=6;
+ assert.ok(G.dispatch(f,"flour","market",true).ok);
+ assert.ok(G.dispatch(f,"butter","market",true,true).ok);
+ assert.deepEqual(G.allBoxes(f).map(b=>b.id),["flour","flour","butter"]);
+ assert.ok(G.handleBox(f,"unload",2).ok);assert.equal(f.grocery.box.id,"butter");
+ assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",1).ok);
+ assert.equal(p.stockBalance(f,"grocery","butter").total,6);
+ assert.equal(p.stockBalance(f,"grocery-transit","flour").total,12);
+ // Explicitly transfer available finished bakery stock, without touching market inventory.
+ assert.ok(G.build(f,"bakery").ok);
+ const id="strawberryJamDoughnuts";f.bakery.products[id]=3;p.add(f,"baked",id,{premium:2});
+ while(f.grocery.box){assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",0).ok);}
+ assert.ok(G.dispatch(f,id,"baked",true).ok);
+ assert.equal(f.bakery.products[id]||0,0);assert.equal(p.stockBalance(f,"grocery-transit",id).total,3);
+ assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",2).ok);
+ assert.equal(p.grades(f,"grocery",id).premium,2);assert.equal(p.stockBalance(f,"grocery",id).total,3);
+});

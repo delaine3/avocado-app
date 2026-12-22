@@ -82,8 +82,8 @@ function mount({getFarm,onChange,onStaff}){
   const truckBoxes=boxesAt(f,"truck"),bayBoxes=boxesAt(f,"bay"),arriving=truckBoxes.length&&!lastTruck;lastTruck=Boolean(truckBoxes.length);
   return '<div class="g-store-wall" aria-hidden="true">Sunpatch Grocery</div><div class="g-store-floor" aria-hidden="true"></div><div class="g-road" aria-hidden="true"></div><div class="g-divider" aria-hidden="true"></div>'+
    '<div class="g-door" style="'+at(259,370)+'">Receiving entrance</div><div class="g-customer-door" style="'+at(1000,h-18)+'">Entrance</div>'+
-   '<button type="button" class="g-truck '+(truckBoxes.length?"arrived":"parked")+(arriving?" arriving":"")+'" data-g-action="walk-truck" style="'+at(truck.x,truck.y)+'" aria-label="Delivery vehicle"><span class="g-tractor-art"></span><span class="g-truck-boxes">'+truckBoxes.slice(0,4).map(box=>boxArt(f,box)).join("")+'</span><span class="g-world-tag">Delivery · '+truckBoxes.length+' boxes</span></button>'+
-   '<button type="button" class="g-receiving" style="'+at(bay.x,bay.y)+'" data-g-action="walk-bay" aria-label="Receiving bay"><span class="g-bay-boxes">'+bayBoxes.slice(0,4).map(box=>boxArt(f,box)).join("")+'</span><span class="g-world-tag">Receiving · '+bayBoxes.length+' boxes</span></button>'+
+   '<button type="button" class="g-truck '+(truckBoxes.length?"arrived":"parked")+(arriving?" arriving":"")+'" data-g-action="walk-truck" style="'+at(truck.x,truck.y)+'" aria-label="Delivery vehicle"><span class="g-tractor-art"></span><span class="g-truck-boxes">'+truckBoxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="walk-truck" data-value="'+i+'"')).join("")+'</span><span class="g-world-tag">Delivery · '+truckBoxes.length+' boxes</span></button>'+
+   '<button type="button" class="g-receiving" style="'+at(bay.x,bay.y)+'" data-g-action="walk-bay" aria-label="Receiving bay"><span class="g-bay-boxes">'+bayBoxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="walk-bay" data-value="'+i+'"')).join("")+'</span><span class="g-world-tag">Receiving · '+bayBoxes.length+' boxes</span></button>'+
    shelves+tillPoints(f).map((pt,i)=>'<button type="button" class="g-till" style="'+at(pt.x,pt.y)+'" data-g-action="walk-till" data-value="'+i+'"><span class="g-till-register"></span><span class="g-world-tag">Till '+(i+1)+'</span></button>').join("")+
    storePoints(f).map(pt=>'<button class="g-storage '+pt.type+'" type="button" style="'+at(pt.x,pt.y)+'" data-g-action="walk-storage" data-value="'+pt.type+'"><span class="g-world-tag">'+(pt.type==="dry"?"Dry storage":"Cold storage")+'</span></button>').join("")+
    '<button type="button" class="g-build-site" style="'+at(buildPoint(f).x,buildPoint(f).y)+'" data-g-action="walk-build">+ Build</button>'+
@@ -192,17 +192,25 @@ function mount({getFarm,onChange,onStaff}){
   if(route.length||[...actors.values()].some(a=>a.route.length)){if(!timer)timer=setTimeout(advance,32);}
   else if(context?.kind==="till")showContext();
  }
+ function nearby(f){
+  const targets=[{kind:"truck",x:truck.x+12,y:truck.y+65},{kind:"bay",x:bay.x,y:bay.y+55},
+   ...shelfPoints(f).map((pt,index)=>({kind:"shelf",index,x:pt.x,y:pt.y+58})),
+   ...tillPoints(f).map((pt,index)=>({kind:"till",index,x:pt.x,y:pt.y+50})),
+   ...storePoints(f).map(pt=>({kind:"storage",type:pt.type,x:pt.x,y:pt.y+55})),
+   {kind:"build",x:buildPoint(f).x-70,y:buildPoint(f).y},{kind:"desk",x:deskPoint(f).x,y:deskPoint(f).y+48}];
+  return targets.map(t=>({...t,d:Math.hypot(t.x-position.x,t.y-position.y)})).filter(t=>t.d<30).sort((a,b)=>a.d-b.d)[0];
+ }
  function walkTo(point,task=null){
   const f=getFarm();stopWalk();closeContext();
   if(blocked(f,position.x,position.y))position={x:385,y:440};
   const next=pathTo(f,position,point);
   if(!next){showStatus("That spot is blocked. Tap a clear aisle.");return;}
-  route=next;intent=task;lastFrame=performance.now();if(!timer)advance();
+  route=next;intent=task||{kind:"proximity"};lastFrame=performance.now();if(!timer)advance();
  }
  function walkTarget(action,value){
   const f=getFarm(),index=Number(value),box=carried(f);
-  if(action==="walk-truck")return walkTo({x:truck.x+12,y:truck.y+65},{kind:"truck"});
-  if(action==="walk-bay")return walkTo({x:bay.x,y:bay.y+55},{kind:"bay"});
+  if(action==="walk-truck")return walkTo({x:truck.x+12,y:truck.y+65},{kind:"truck",index:Number.isInteger(index)?index:0});
+  if(action==="walk-bay")return walkTo({x:bay.x,y:bay.y+55},{kind:"bay",index:Number.isInteger(index)?index:0});
   if(action==="walk-shelf"){const pt=shelfPoints(f)[index];if(pt)return walkTo({x:pt.x,y:pt.y+58},{kind:"shelf",index});}
   if(action==="walk-till"){const pt=tillPoints(f)[index];if(pt)return walkTo({x:pt.x,y:pt.y+50},{kind:"till",index});}
   if(action==="walk-storage"){const pt=storePoints(f).find(pt=>pt.type===value);if(pt)return walkTo({x:pt.x,y:pt.y+55},{kind:"storage",type:value});}
@@ -211,10 +219,11 @@ function mount({getFarm,onChange,onStaff}){
  }
  function arrived(task){
   const f=getFarm(),box=carried(f);let r;
-  if(task.kind==="truck"&&!box&&boxesAt(f,"truck").length)r=G.handleBox(f,"unload");
+  if(task.kind==="proximity"){task=nearby(f);if(!task)return;}
+  if(task.kind==="truck"&&!box&&boxesAt(f,"truck").length)r=G.handleBox(f,"unload",task.index);
   if(task.kind==="bay"){
    if(box)r=G.handleBox(f,"drop");
-   else if(boxesAt(f,"bay").length)r=G.handleBox(f,"pick");
+   else if(boxesAt(f,"bay").length)r=G.handleBox(f,"pick",task.index);
   }
   if(task.kind==="shelf"&&box?.stage==="carried")r=G.handleBox(f,"stock",task.index);
   if(task.kind==="storage"&&box?.stage==="carried")r=G.handleBox(f,"store",task.type);
@@ -224,7 +233,12 @@ function mount({getFarm,onChange,onStaff}){
  function autoArrival(notify=true){
   const f=getFarm();if(!f.grocery.level||f.grocery.box)return;
   const next=G.deliveryChoices(f).find(row=>row.from==="market");
-  if(next){const result=G.dispatch(f,next.id,next.from,true);if(result.ok&&notify)onChange(result);}
+  if(next){
+   const result=G.dispatch(f,next.id,next.from,true);
+   if(result.ok){for(const row of G.deliveryChoices(f).filter(row=>row.from==="market"&&row.id!==next.id)){
+    if(G.allBoxes(f).length>=4)break;G.dispatch(f,row.id,row.from,true,true);
+   }if(notify)onChange(result);}
+  }
  }
  function closeContext(){context=null;scene.querySelector(".g-context").hidden=true;}
  function tillCustomer(f,index){
@@ -242,7 +256,7 @@ function mount({getFarm,onChange,onStaff}){
   if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
    title=context.kind==="storage"?"Storage":"Receiving";
    const choices=G.deliveryChoices(f);
-   html=g.box?'<p>Finish the current boxes first.</p>':choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No compatible stock available. Build another shelf or produce goods.</p>';
+   html=g.box?'<p>Finish the current boxes first.</p>':choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":row.from==="baked"?"bakery":row.from==="juice-finished"?"juicery":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No compatible stock available. Build another shelf or produce goods.</p>';
   }
   if(context.kind==="build"){
    title="Build equipment";html=Object.entries(G.BUILDS).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
@@ -261,7 +275,7 @@ function mount({getFarm,onChange,onStaff}){
  function dashboard(f){
   const g=f.grocery,s=g.stats,t=G.tier(f),sum=g.shelves.reduce((n,x)=>n+x.qty,0);
   const table=(values)=>Object.entries(values).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([id,n])=>`<p>${esc(name(id))} · ${n}</p>`).join("")||"<p>None yet.</p>";
-  return `<div class="g-metrics">${[["Revenue",s.revenue],["Units sold",s.units],["Customers",s.customers],["Lost units",s.lost],["Shelf utilisation",Math.round(sum/(t.shelves*t.capacity)*100)+"%"],["Operating expenses",s.expenses],["Net operating profit",s.revenue-s.expenses]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
+  return `<div class="g-metrics">${[["Revenue",s.revenue],["Units sold",s.units],["Customers",s.customers],["Lost units",s.lost],["Shelf utilisation",Math.round(sum/(Math.max(1,g.shelves.length)*t.capacity)*100)+"%"],["Operating expenses",s.expenses],["Net operating profit",s.revenue-s.expenses]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
   <h3>Best sellers today</h3>${table(s.sold)}
   <h3>Slow sellers</h3>${g.shelves.filter(x=>x.id).sort((a,b)=>(s.sold[a.id]||0)-(s.sold[b.id]||0)).slice(0,5).map(x=>`<p>${esc(name(x.id))} · ${s.sold[x.id]||0} sold</p>`).join("")||"<p>None yet.</p>"}<h3>Unmet demand today</h3>${table(s.demand)}
   <h3>Low shelves</h3>${g.shelves.filter(s=>s.id&&s.qty<=g.threshold).map(s=>`<p>${esc(name(s.id))} · ${s.qty}</p>`).join("")||"<p>None.</p>"}
@@ -271,7 +285,7 @@ function mount({getFarm,onChange,onStaff}){
   const g=f.grocery,ids=catalogue(f);
   if(mode==="upgrades"){
    const next=G.UPGRADES[g.level],hours=rules.operations.hoursQuote(f,"grocery");
-   return `<p>Current · ${esc(G.tier(f).name)} · ${G.tier(f).shelves} shelves · ${G.tier(f).cold} refrigerated · ${G.tier(f).counters} counters</p>
+   return `<p>Current · ${esc(G.tier(f).name)} · ${g.shelves.length} shelves · ${g.shelves.filter(s=>s.type==="cold").length} refrigerated · ${G.tier(f).counters} counters</p>
    ${next?`<p>Next · ${esc(next.name)} · ${next.shelves} shelves · ${next.capacity} units per shelf · ${next.cold} refrigerated · ${next.counters} counters · ${next.price} gold · ${next.beds} beds required</p>${btn("upgrade","Purchase upgrade","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}`:"<p>Maximum expansion reached.</p>"}
    <p>Opening hours · ${esc(rules.operations.opening(f,"grocery").label)}</p>${hours?`<p>Next hours · ${esc(hours.label)} · ${hours.price} gold · ${esc(hours.blockers.join(" · "))}</p>${btn("hours","Upgrade hours","",Boolean(hours.blockers.length)||!rules.affordability(f,hours.price).ok)}`:""}
    <p>Replenishment level · ${g.automation} / 2</p>
@@ -317,10 +331,10 @@ function mount({getFarm,onChange,onStaff}){
     ${tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`);
  }
  function changed(result){if(result?.message)onChange(result);render();if(context)showContext();}
- function enter(){
+ function enter(notify=true){
   if(dialog.open)dialog.close();
   scene.hidden=false;document.body.classList.add("grocery-playing");signature="";context=null;
-  position={x:385,y:440};autoArrival();render();showStatus(status(getFarm()));
+  position={x:385,y:440};autoArrival(notify);render();showStatus(status(getFarm()));
  }
  function exit(){halt();closeContext();scene.hidden=true;document.body.classList.remove("grocery-playing");signature="";if(dialog.open)dialog.close();}
  function click(e){
@@ -342,7 +356,7 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="tab"){tab=v;render();return;}
   if(action.startsWith("walk-")){walkTarget(action,v);return;}
   let r;
-  if(action==="buy"){r=G.buy(f);if(r.ok){enter();onChange(r);return;}}
+  if(action==="buy"){r=G.buy(f);if(r.ok){enter(false);onChange(r);return;}}
   if(action==="dispatch"){const [from,id]=(scene.querySelector("#g-delivery")?.value||"").split("|");r=G.dispatch(f,id,from,true);if(r.ok)closeContext();}
   if(action==="build")r=G.build(f,v);
   if(action==="upgrade")r=G.buy(f,true);
