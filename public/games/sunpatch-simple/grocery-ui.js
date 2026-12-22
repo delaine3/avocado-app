@@ -78,7 +78,7 @@ function mount({getFarm,onChange,onStaff}){
  function workingStaff(f){
   const points=tillPoints(f).map((pt,i)=>({id:"groceryCashier"+(i?i+1:""),x:pt.x,y:pt.y+44,index:i}));
   points.push({id:"groceryStocker",x:390,y:268},{id:"groceryClerk",x:bay.x-55,y:bay.y+55},{id:"groceryManager",x:320,y:heightFor(f)-72});
-  return points.filter(pt=>!f.business.suspended.grocery&&root.SunpatchBakery.staffStatus(f,pt.id)==="working").map(pt=>({...pt,name:rules.operations.employeeName(f,"bakery:"+pt.id,root.SunpatchBakery.STAFF[pt.id].name,true)}));
+  return points.filter(pt=>!f.business?.suspended?.grocery&&root.SunpatchBakery.staffStatus(f,pt.id)==="working").map(pt=>({...pt,name:rules.operations.employeeName(f,"bakery:"+pt.id,root.SunpatchBakery.STAFF[pt.id].name,true)}));
  }
  const bayPoint={x:bay.x,y:bay.y+55},truckPoint={x:truck.x+12,y:truck.y+65};
  const shelfPoint=(f,i)=>{const pt=shelfPoints(f)[i];return pt&&{x:pt.x,y:pt.y+58};};

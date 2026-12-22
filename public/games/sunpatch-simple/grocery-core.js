@@ -242,7 +242,7 @@ function create(rules){
  function finishBox(g){g.box=g.boxes.shift()||null;}
  function removeBox(g,box){if(g.box===box)finishBox(g);else g.boxes=g.boxes.filter(b=>b!==box);}
  function staffCan(f,worker,duty){
-  if(f.business.suspended.grocery||b()?.staffStatus(f,worker)!=="working")return false;
+  if(f.business?.suspended?.grocery||b()?.staffStatus(f,worker)!=="working")return false;
   const role=duty==="checkout"?"groceryCashier":duty==="stock"?"groceryStocker":"groceryClerk";
   if(worker===role||duty==="checkout"&&/^groceryCashier[234]$/.test(worker))return true;
   if(worker!=="groceryManager")return false;
@@ -395,7 +395,7 @@ function create(rules){
    g.queue=g.queue.filter(q=>!Object.hasOwn(q.basket,s.id));remove(f,s,s.qty);s.expires=0;changed=true;
   }
   if(g.day!==day){g.day=day;g.stats=initial().stats;changed=true;}
-  const open=rules.operations.opening(f,"grocery").open;if(!open||f.business.suspended.grocery)return changed;
+  const open=rules.operations.opening(f,"grocery").open;if(!open||f.business?.suspended?.grocery)return changed;
   g.elapsed+=delta;if(g.elapsed<Math.max(2500,6000-(g.level-1)*750))return changed;g.elapsed=0;
   const working=id=>b()?.staffStatus(f,id)==="working";
   if(!player){
