@@ -169,9 +169,46 @@ window.addEventListener("load", async () => {
    }),"Product lies outside its furniture");
   }
   await capture("furniture");
+  click("manage");click("layout");
+  check(scene.classList.contains("g-editing")&&!dialog.open,"Manage did not open the layout editor");
+  const original=G.floor(farm).positions["shelf:0"];
+  const stocked=farm.grocery.shelves[0].qty;
+  await gesture("layout-collision");
+  check(JSON.stringify(G.floor(farm).positions["shelf:0"])===JSON.stringify(original),"Occupied layout slot accepted a drop");
+  const stockNode=()=>scene.querySelector('[data-fixture="shelf:0"]');
+  stockNode().click();
+  await capture("layout-editor");
+  await gesture("layout-drag");
+  const moved=G.floor(farm).positions["shelf:0"];
+  check(moved.row!==original.row||moved.col!==original.col,"Dragging did not move the shelf");
+  check(farm.grocery.shelves[0].qty===stocked,"Shelf stock changed after moving");
+  click("finish-layout");ui.close();farm=rules.normalize(JSON.parse(saved));ui.open();
+  check(JSON.stringify(G.floor(farm).positions["shelf:0"])===JSON.stringify(moved),"Shelf position did not survive saving");
+  click("manage");click("layout");
+  const freezer=()=>scene.querySelector(".g-world-shelf.freezer");
+  freezer().click();
+  check(scene.querySelector('[data-g-action="quote-removal"]').disabled&&scene.querySelector(".g-layout-warning").textContent.includes("8 more units"),"Stocked freezer lacked a capacity explanation");
+  check(G.build(farm,"chill").ok);ui.render();
+  const resale=G.BUILDS.freezer.cost/2,balance=farm.coins;
+  click("quote-removal");
+  check(scene.querySelector('[data-g-action="confirm-removal"]').textContent.includes(resale.toLocaleString()),"Resale confirmation did not show proceeds");
+  check(farm.coins===balance&&freezer(),"Equipment was sold before confirmation");
+  click("confirm-removal");
+  check(!freezer()&&farm.coins===balance+resale,"Confirmed equipment sale did not complete");
+  check(p.stockBalance(farm,"grocery-backroom","vanillaIceCream").total===8,"Removing freezer lost inventory");
+  scene.querySelector('[data-fixture="till:0"]').click();
+  const checkoutBefore=G.floor(farm).positions["till:0"].col;
+  click("place-fixture");
+  check(G.floor(farm).positions["till:0"].col!==checkoutBefore,"Checkout did not move by selecting a slot");
+  click("finish-layout");
+  check(!scene.classList.contains("g-editing")&&scene.querySelector(".g-layout-tools").hidden,"Done did not return to shopping");
+  check(G.arrive(farm),"No shopper after changing the floor");
+  const shopper=farm.grocery.queue[0];
+  farm.dayClock=shopper.readyAt;G.tick(farm,1,true);ui.render();
+  await until(()=>!farm.grocery.queue.some(q=>q.id===shopper.id),"Cashier did not reach the moved checkout");
   ui.close();
   check(!ui.active()&&scene.hidden,"Inactive Grocery Store still renders");
-  result.textContent="PASS: full screen; direct touch; click movement; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
+  result.textContent="PASS: full screen; direct touch; click movement; layout editing and removal; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
 

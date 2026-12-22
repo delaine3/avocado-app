@@ -63,7 +63,7 @@ function create(rules){
    if(positions[item.key])continue;
    const checkout=item.type==="till";
    for(let i=0;i<(checkout?tills:columns*MAX_FLOOR_ROWS);i++){
-    const row=checkout?0:1+Math.floor(i/columns),col=checkout?i:i%columns,slot=keyFor(row,col);
+    const row=checkout?0:1+Math.floor(i/columns),col=checkout?tills-i-1:i%columns,slot=keyFor(row,col);
     if(used.has(slot))continue;
     positions[item.key]={row,col};used.add(slot);break;
    }

@@ -101,6 +101,17 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
      await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{...point,id:1}]});
      await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
     }
+    if(state.gesture==="layout-collision"||state.gesture==="layout-drag"){
+     const target=state.gesture==="layout-drag"?".g-placement":'.g-world-shelf[data-value="1"]';
+     const points=await evaluate(`(()=>{
+      const from=document.querySelector('[data-fixture="shelf:0"]').getBoundingClientRect(),to=document.querySelector(${JSON.stringify(target)}).getBoundingClientRect();
+      const x=from.x+from.width/2,y=from.y+from.height*.48;
+      return {x,y,tx:to.x+to.width/2,ty:y+to.bottom-from.bottom};
+     })()`);
+     await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[{x:points.x,y:points.y,id:1}]});
+     await send("Input.dispatchTouchEvent",{type:"touchMove",touchPoints:[{x:points.tx,y:points.ty,id:1}]});
+     await wait(140);await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]});
+    }
     if(state.gesture)await evaluate("window.__groceryGesture=null;window.__groceryGestureDone="+JSON.stringify(state.gesture));
     if(screens&&state.stage&&!seen.has(state.stage)){
      seen.add(state.stage);fs.mkdirSync(screens,{recursive:true});
@@ -112,8 +123,8 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     if(state.result?.startsWith("PASS:")){result=state.result;break;}
     await wait(70);
    }
-   assert.equal(result,"PASS: full screen; direct touch; click movement; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
-   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","stocked"],"Missing store screenshots");
+   assert.equal(result,"PASS: full screen; direct touch; click movement; layout editing and removal; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
+   if(screens)assert.deepEqual([...seen].sort(),["checkout","delivery","employee-checkout","employee-stocking","furniture","layout-editor","stocked"],"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));
