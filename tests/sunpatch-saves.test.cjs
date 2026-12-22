@@ -587,7 +587,8 @@ test("managed grocery checkpoint preserves multiple delivery boxes, grades, gold
   f.unlocked=48;f.coins=50000;
   f.market.stock.flour=12;p.add(f,"market","flour",{premium:4});
   assert.ok(g.buy(f).ok);assert.ok(g.build(f,"cold").ok);
-  assert.ok(g.dispatch(f,"flour","market",true).ok);
+  const {dispatch}=require("../scripts/sunpatch-grocery-test-helpers.cjs");
+  assert.ok(dispatch(rules,f,"flour","market",true).ok);
   assert.ok(g.handleBox(f,"unload").ok);assert.ok(g.handleBox(f,"drop").ok);
   const text=JSON.stringify(f),gateway=server(estate()),client=session(t,gateway);
   assert.ok(saveSummary(text));await client.sync.load();

@@ -17,7 +17,7 @@ const PROFESSIONS={
  bakery:{name:"Baking",xp:100,topic:"safety"},
  confectionery:{name:"Confectionery",xp:125,topic:"equipment"}
 };
-const LOCATIONS={"grocery-transit":"Grocery delivery boxes","grocery-backroom":"Grocery backroom",grocery:"Grocery shelves",carried:"Basket",loaded:"Vehicle",market:"Market",holding:"After-hours delivery bay",reserve:"Reserve",pantry:"Bakery pantry",baked:"Cooling rack","juice-finished":"Juicery rack","pen:dairy":"Dairy","pen:coop":"Chicken coop"};
+const LOCATIONS={"grocery-reserved":"Dispatch reservations","grocery-freight":"Tractor freight","grocery-transit":"Grocery delivery boxes","grocery-backroom":"Grocery backroom",grocery:"Grocery shelves",carried:"Basket",loaded:"Vehicle",market:"Market",holding:"After-hours delivery bay",reserve:"Reserve",pantry:"Bakery pantry",baked:"Cooling rack","juice-finished":"Juicery rack","pen:dairy":"Dairy","pen:coop":"Chicken coop"};
 const QUALIFICATION_PRACTICE=3,MASTER_COMPETENCY=3,YIELD_STEPS=10;
 const LESSON_RANKS=[0,2,3,5],MENTOR_DISCOUNT=.20;
 const amount=n=>Number.isSafeInteger(n)&&n>0?n:0;
@@ -198,7 +198,7 @@ function create(rules){
    message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(bonus?" · +"+bonus*count+" gold ingredient value":"")+(award?" · "+award.message:"")};
  }
  function destinations(lot){
-  if(["carried","loaded","holding","grocery-transit"].includes(lot.location))return [];
+  if(["carried","loaded","holding","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
   const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
   return ["market","reserve",...(pantry?["pantry"]:[])].filter(to=>to!==lot.location);
  }

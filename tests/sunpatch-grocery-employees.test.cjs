@@ -1,3 +1,4 @@
+const {dispatch:send}=require("../scripts/sunpatch-grocery-test-helpers.cjs");
 const test=require("node:test"),assert=require("node:assert/strict");
 const rules=require("../public/games/sunpatch-simple/core");
 require("../public/games/sunpatch-simple/market-core");
@@ -14,7 +15,7 @@ function farm(){
 }
 test("employee unloading and stocking share real transit, cannot take a player's box or duplicate stock",()=>{
  const f=farm();f.market.stock.flour=9;p.add(f,"market","flour",{premium:3});a.put(f,"market","flour","signature","certified",3,8);
- assert.ok(G.dispatch(f,"flour","market",true).ok);
+ assert.ok(send(rules,f,"flour","market",true).ok);
  const [box,other]=G.allBoxes(f);
  assert.ok(G.workerPickup(f,"groceryClerk",box,"unload").ok);
  assert.equal(G.freeBoxes(f,"bay").length,0);
@@ -34,7 +35,7 @@ test("employee unloading and stocking share real transit, cannot take a player's
 });
 test("storage and backroom pickup conserve quantities, grades and unfinished jobs on reload",()=>{
  const f=farm();G.build(f,"dry");f.market.stock.flour=6;p.add(f,"market","flour",{premium:4});
- assert.ok(G.dispatch(f,"flour").ok);const box=f.grocery.box;
+ assert.ok(send(rules,f,"flour").ok);const box=f.grocery.box;
  assert.ok(G.workerPickup(f,"groceryClerk",box,"unload").ok);assert.ok(G.workerFinish(f,"groceryClerk",box,"unload").ok);
  assert.ok(G.workerPickup(f,"groceryClerk",box,"store").ok);assert.ok(G.workerFinish(f,"groceryClerk",box,"store","dry").ok);
  assert.equal(p.stockBalance(f,"grocery-backroom","flour").total,6);
@@ -47,7 +48,9 @@ test("storage and backroom pickup conserve quantities, grades and unfinished job
  assert.equal(p.grades(f,"grocery","flour").premium,4);assert.equal(p.stockBalance(f,"grocery-transit","flour").total,0);
 });
 test("cashier checks role, assigned till, scan version and sale identity; visible tick does not duplicate work",()=>{
- const f=farm();f.market.stock.flour=12;G.assign(f,0,"flour");G.restock(f,0);
+ const f=farm();f.market.stock.flour=12;G.assign(f,0,"flour");assert.equal(G.restock(f,0,"market").ok,false);
+ assert.ok(send(rules,f,"flour","market",true).ok);
+ while(f.grocery.box){for(const action of ["unload","drop","pick"])assert.ok(G.handleBox(f,action).ok);assert.ok(G.handleBox(f,"stock",0).ok);}
  assert.ok(G.arrive(f));const q=f.grocery.queue[0];q.ready=true;
  assert.equal(G.workerCheckout(f,"groceryStocker",0,q.id,0).ok,false);
  assert.equal(G.staffCan(f,"groceryManager","checkout"),false);
@@ -59,7 +62,7 @@ test("cashier checks role, assigned till, scan version and sale identity; visibl
  assert.equal(f.grocery.stats.units,n);assert.equal(f.grocery.shelves[0].qty,12-n);assert.equal(f.coins-before,f.grocery.stats.revenue);
 });
 test("a worker who goes off shift cannot commit a carried box; it remains recoverable",()=>{
- const f=farm();f.market.stock.flour=6;G.dispatch(f,"flour");const box=f.grocery.box;
+ const f=farm();f.market.stock.flour=6;send(rules,f,"flour");const box=f.grocery.box;
  G.workerPickup(f,"groceryClerk",box,"unload");G.workerFinish(f,"groceryClerk",box,"unload");
  assert.ok(G.workerPickup(f,"groceryStocker",box,"stock").ok);
  f.bakery.staff.groceryStocker.paidUntil=0;
@@ -79,3 +82,4 @@ test("hired Grocery employees and their identity survive a save without a purcha
  for(const id of ["groceryCashier","groceryStocker","groceryClerk","groceryManager"])assert.equal(bakery.staffStatus(restored,id),"working");
  assert.equal(rules.operations.person(restored,"bakery:groceryCashier").identity,record.identity);
 });
+

@@ -68,7 +68,12 @@ console.log("Confectionery production, merges, overflow, saved lots and bakery c
 
 const g=r.grocery,f=fresh();assert.ok(g.buy(f).ok);
 add(f,"pantry","strawberryJam",10,"premium");r.artisan.put(f,"pantry","strawberryJam","signature","premium",2,7);
-assert.ok(g.receive(f,"strawberryJam",12,"pantry").ok);
+assert.ok(g.build(f,"dry").ok);f.logistics.tier=1;
+assert.ok(r.operations.hireDriver(f,"local",8).ok);
+assert.ok(r.logistics.requestGrocery(f,"strawberryJam","pantry",12,"Player",12).ok);
+require("./sunpatch-grocery-test-helpers.cjs").travel(r,f);
+for(const action of ["unload","drop","pick"])assert.ok(g.handleBox(f,action).ok);
+assert.ok(g.handleBox(f,"store","dry").ok);
 assert.equal(total(f,"pantry","strawberryJam"),0);assert.equal(total(f,"grocery-backroom","strawberryJam"),12);
 assert.equal(r.artisan.total(f,"grocery-backroom","strawberryJam"),2);
 const legacy=fresh();add(legacy,"pantry","blueberryJam",8,"premium");const coins=legacy.coins;

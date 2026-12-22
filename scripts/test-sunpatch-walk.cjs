@@ -1,3 +1,4 @@
+const {dispatch:send}=require("../scripts/sunpatch-grocery-test-helpers.cjs");
 const test=require("node:test"),assert=require("node:assert/strict");
 const path=require("node:path"),fs=require("node:fs"),os=require("node:os"),http=require("node:http");
 const {spawn,spawnSync}=require("node:child_process");
@@ -8,9 +9,9 @@ test("physical delivery conserves standard, premium and handcrafted goods throug
  f.unlocked=24;f.coins=50000;assert.ok(g.buy(f).ok);assert.equal(f.grocery.shelves.length,1);
  f.bakery.pantry.strawberryJam=6;p.add(f,"pantry","strawberryJam",{premium:4});
  a.put(f,"pantry","strawberryJam","signature","certified",3,12);
- assert.ok(g.dispatch(f,"strawberryJam","pantry").ok);
+ assert.ok(send(rules,f,"strawberryJam","pantry").ok);
  assert.equal(g.boxCount(f),9);assert.equal(p.stockBalance(f,"pantry","strawberryJam").total,0);
- assert.equal(g.dispatch(f,"strawberryJam","pantry").ok,false);
+ assert.equal(send(rules,f,"strawberryJam","pantry").ok,false);
  assert.equal(g.handleBox(f,"stock",0).ok,false);assert.equal(g.handleBox(f,"pick").ok,false);
  assert.ok(g.handleBox(f,"unload").ok);assert.equal(g.handleBox(f,"stock",0).ok,false);assert.ok(g.handleBox(f,"drop").ok);
  const restored=rules.normalize(JSON.parse(JSON.stringify(f)));
@@ -31,13 +32,11 @@ test("existing shelves and backroom stock are preserved and can supply the physi
  f.grocery.shelves.push({type:"cold",id:"butter",qty:3});f.grocery.stock.butter=3;f.grocery.backroom.flour=5;
  const restored=rules.normalize(JSON.parse(JSON.stringify(f)));
  assert.equal(restored.grocery.shelves.length,2);assert.equal(restored.grocery.shelves[1].qty,3);
- assert.ok(g.dispatch(restored,"flour","grocery-backroom").ok);assert.equal(restored.grocery.box.stage,"bay");
- assert.equal(p.stockBalance(restored,"grocery-backroom","flour").total,0);
- assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
- assert.equal(restored.grocery.shelves[0].qty,5);assert.equal(restored.coins,f.coins);
- // An exhausted shelf can be used for another compatible product.
- assert.ok(g.returnShelf(restored,0).ok);
- restored.market.stock.sugar=4;assert.ok(g.dispatch(restored,"sugar","market").ok);
+ assert.equal(g.dispatch(restored,"flour","grocery-backroom").ok,false);
+ assert.equal(p.stockBalance(restored,"grocery-backroom","flour").total,5);
+ // Backroom stock stays put until a physical stocking task collects it.
+ assert.equal(g.handleBox(restored,"pick").ok,false);
+ restored.market.stock.sugar=4;assert.ok(send(rules,restored,"sugar","market").ok);
  assert.ok(g.handleBox(restored,"unload").ok);assert.ok(g.handleBox(restored,"drop").ok);
  assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
  assert.equal(restored.grocery.shelves[0].id,"sugar");assert.equal(restored.grocery.shelves[0].qty,4);
@@ -129,7 +128,7 @@ test("multiple boxes, individual equipment, cold storage and checkout conserve i
  assert.ok(G.build(f,"cold").ok);assert.ok(G.build(f,"till").ok);assert.ok(G.build(f,"chill").ok);
  assert.equal(G.tier(f).counters,2);
  f.market.stock.butter=12;p.add(f,"market","butter",{premium:3});
- assert.ok(G.dispatch(f,"butter","market",true).ok);assert.equal(G.allBoxes(f).length,2);
+ assert.ok(send(rules,f,"butter","market",true).ok);assert.equal(G.allBoxes(f).length,2);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);
  assert.ok(G.handleBox(f,"pick").ok);assert.equal(G.handleBox(f,"store","dry").ok,false);assert.ok(G.handleBox(f,"store","chill").ok);
@@ -150,8 +149,8 @@ test("delivery manifest accepts different factory products and respects independ
  f.unlocked=24;f.coins=50000;assert.ok(G.buy(f).ok);assert.ok(G.build(f,"cold").ok);assert.ok(G.build(f,"till").ok);
  assert.ok(rules.operations.bakeryVacancy(f,"bakery:groceryCashier2"));
  f.market.stock.flour=12;f.market.stock.butter=6;
- assert.ok(G.dispatch(f,"flour","market",true).ok);
- assert.ok(G.dispatch(f,"butter","market",true,true).ok);
+ assert.ok(send(rules,f,"flour","market",true).ok);
+ assert.ok(send(rules,f,"butter","market",true,true).ok);
  assert.deepEqual(G.allBoxes(f).map(b=>b.id),["flour","flour","butter"]);
  assert.ok(G.handleBox(f,"unload",2).ok);assert.equal(f.grocery.box.id,"butter");
  assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",1).ok);
@@ -161,7 +160,7 @@ test("delivery manifest accepts different factory products and respects independ
  assert.ok(G.build(f,"bakery").ok);
  const id="strawberryJamDoughnuts";f.bakery.products[id]=3;p.add(f,"baked",id,{premium:2});
  while(f.grocery.box){assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",0).ok);}
- assert.ok(G.dispatch(f,id,"baked",true).ok);
+ assert.ok(send(rules,f,id,"baked",true).ok);
  assert.equal(f.bakery.products[id]||0,0);assert.equal(p.stockBalance(f,"grocery-transit",id).total,3);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",2).ok);
  assert.equal(p.grades(f,"grocery",id).premium,2);assert.equal(p.stockBalance(f,"grocery",id).total,3);
@@ -173,7 +172,7 @@ test("freezer purchase is incremental, frozen products only, and save preserves 
  const before=f.coins;assert.ok(G.build(f,"freezer").ok);assert.equal(f.coins,before-G.BUILDS.freezer.cost);
  const frozen=global.SunpatchCreameryCatalog.collections.frozen.products[0].id;
  assert.ok(G.fits("freezer",frozen));assert.ok(G.fits("cold",frozen));assert.equal(G.fits("freezer","butter"),false);
- f.market.stock[frozen]=4;assert.ok(G.dispatch(f,frozen,"market",true).ok);
+ f.market.stock[frozen]=4;assert.ok(send(rules,f,frozen,"market",true).ok);
  for(const action of ["unload","drop","pick"])assert.ok(G.handleBox(f,action).ok);
  assert.ok(G.handleBox(f,"stock",1).ok);
  const restored=rules.normalize(JSON.parse(JSON.stringify(f)));assert.equal(restored.grocery.shelves[1].type,"freezer");assert.equal(restored.grocery.shelves[1].qty,4);
@@ -184,4 +183,5 @@ test("all supplied jam pastries have distinct registered transparent WebP assets
  const files=ids.map(id=>{assert.equal(art.needsArt(id),false);assert.ok(global.SunpatchBakery.RECIPES[id]);return path.join(webRoot,art.pastry(id));});
  assert.equal(new Set(files).size,13);for(const file of files){const buf=fs.readFileSync(file);assert.equal(buf.subarray(8,12).toString(),"WEBP");assert.ok(buf.includes(Buffer.from("ALPH")),"Missing alpha channel "+file);}
 });
+
 

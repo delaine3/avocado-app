@@ -32,6 +32,18 @@ window.addEventListener("load", async () => {
   click("buy");
   check(farm.coins===36000&&farm.grocery.shelves.length===1&&G.tier(farm).counters===1,"Purchase or starter equipment");
   check(!dialog.open&&!scene.hidden&&!scene.querySelector(".g-tabs"),"Gameplay still in modal or tabs");
+  function deliver(id){
+   farm.logistics.tier=1;
+   if(!rules.operations.driverActive(farm))check(rules.operations.hireDriver(farm,"local",8).ok,"Hire tractor");
+   check(G.dispatch(farm,id,"market",true).ok,"Request "+id);
+   const driver=farm.operations.driver;
+   for(let i=0;i<8&&(rules.logistics.groceryPending(farm)||driver.groceryRoute&&driver.phase==="hauling");i++){
+    if(driver.phase)farm.dayClock=Math.max(farm.dayClock,driver.arrival);
+    rules.operations.tickDriver(farm,()=>0);
+   }
+   ui.render();
+  }
+  deliver("flour");
   const [expectedWidth,expectedHeight]=new URLSearchParams(location.search).get("viewport").split(",").map(Number);
   check(innerWidth===expectedWidth&&Math.abs(innerHeight-expectedHeight)<=3,"Viewport size "+innerWidth+"×"+innerHeight);
   const bounds=scene.getBoundingClientRect();
@@ -39,6 +51,10 @@ window.addEventListener("load", async () => {
   check(G.allBoxes(farm).length===2&&G.boxCount(farm)===6,"Multiple delivery boxes absent");
   check(p.stockBalance(farm,"market","flour").total===0&&p.stockBalance(farm,"grocery","flour").total===0,"Truck stock ledger");
   check(scene.querySelectorAll(".g-truck .g-crate").length===2,"Truck boxes invisible");
+  const missing=document.createElement("img");missing.className="g-food";missing.dataset.productName="Test product";
+  scene.append(missing);missing.dispatchEvent(new Event("error"));
+  check(!missing.isConnected&&scene.textContent.includes("Test product"),"Missing product artwork has no identifiable fallback");
+
   const world=scene.querySelector(".g-walk-world");
   const startX=parseFloat(scene.querySelector(".g-player").style.left);
   await gesture("joystick");
@@ -116,7 +132,7 @@ window.addEventListener("load", async () => {
   for(const id of ["groceryClerk","groceryStocker","groceryCashier"]){
    check(SunpatchBakery.hireStaff(farm,id).ok,"Could not hire "+id);
   }
-  farm.market.stock.butter=6;ui.close();ui.open();
+  farm.market.stock.butter=6;deliver("butter");ui.close();ui.open();
   window.__syncGroceryStaff=()=>ui.syncEmployees();
   const employee=id=>scene.querySelector('[data-employee="'+id+'"]');
   await until(()=>employee("groceryClerk")&&employee("groceryStocker"),"Employees did not enter");
@@ -138,4 +154,5 @@ window.addEventListener("load", async () => {
   result.textContent="PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
+
 
