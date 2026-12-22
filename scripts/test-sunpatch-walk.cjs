@@ -115,10 +115,10 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
    }
    assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save");
    if(screens)assert.equal(seen.size,3,"Missing store screenshots");
-  }finally{socket?.close();if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));child.kill();await stopped;}}
+  }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));
-  fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150});
+  // CI runners discard the temporary directory; Chrome helper processes can briefly retain it.\n  try{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});}catch(error){if(!["ENOTEMPTY","EBUSY"].includes(error.code))throw error;console.warn("Chrome temporary profile still closing:",dir);}
  }
 });
 
