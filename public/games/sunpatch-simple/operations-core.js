@@ -2676,10 +2676,11 @@ function create(rules){
  }
  function teamTrainingQuote(farm,site){
   const bakery=root.SunpatchBakery;
-  const applicable=new Set(["bakery","dairy","coop","juicery","logistics",...Object.keys(bakery.FACILITIES)]);
+  const applicable=new Set(["bakery","dairy","coop","juicery","logistics","restaurant",...Object.keys(bakery.FACILITIES)]);
   const workers=[],excluded=[];
   if(!applicable.has(site))return {workers,excluded,price:0,courseCount:0};
-  const rows=roster(farm).filter(row=>staffingSite(row.key)===site);
+  const rows=roster(farm).filter(row=>staffingSite(row.key)===site||
+   row.key==="bakery:processor"&&bakery.qualifications(farm,"processor").some(id=>bakery.PROCESSING[id]?.facility===site));
   const candidates=[];
   for(const row of rows){
    const key=row.key,id=key.slice(7),req=roleRequirement(farm,key);
@@ -2690,7 +2691,7 @@ function create(rules){
     const name=record.name||worker.name||row.spec.name;
     if(worker.until){excluded.push({name,reason:"Temporary cover cannot study outside its booked shift"});continue;}
     const topics=req?.topics||[];
-    const products=(req?.products||[]).filter(product=>{
+    const products=(key==="bakery:processor"?(bakery.FACILITIES[site]?.products||[]):req?.products||[]).filter(product=>{
      const facility=bakery.PROCESSING[product]?.facility;
      return !facility||facility===site;
     });
@@ -2771,7 +2772,7 @@ function create(rules){
    const record=worker.shift===undefined?(farm.operations.workforce.people[worker.key]??={}):farm.operations.workforce.extra[worker.key][worker.shift];
    record.teamTraining={until:worker.until,lessons:worker.lessons};
   }
-  spend(farm,plan.price,{category:"training",label:BUSINESS[site]+" · facility training"});
+  spend(farm,plan.price,{category:"training",label:(BUSINESS[site]||(site==="restaurant"?"Sunpatch Restaurant":site))+" · facility training"});
   return success("Started "+plan.courseCount+" courses for "+plan.workers.length+" employees.");
  }
  function teamTrainingSignature(plan){

@@ -1163,7 +1163,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     button("cover-dismiss",row.key+"|"+index,"Release booking · no refund"),"booking:"+row.key+":"+index))).join("");
 
   const heading=`<h3 data-workforce-clock>${clock.text} · ${clock.name} shift</h3>`;
-  const teamButton=local&&["bakery","dairy","coop","juicery","logistics",...Object.keys(bakery.FACILITIES)].includes(local)?
+  const teamButton=local&&["bakery","dairy","coop","juicery","logistics","restaurant",...Object.keys(bakery.FACILITIES)].includes(local)?
    `<button type="button" class="secondary" data-team-site="${safe(local)}">Train All Staff</button>`:"";
 
   if(view==="requests")return ((inbox+residentProjects(farm,false)+housingRequests(farm,true))||"<p>No actionable approvals.</p>")+lazyDetails("blocked-approvals","Waiting for prerequisites",()=>requestCards(true)+residentProjects(farm,false,true)+housingRequests(farm,false,true)||"<p>No blocked requests.</p>");
@@ -1915,7 +1915,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function showTeamPlan(message=""){
   const farm=getFarm(),plan=ops.withRoster(farm,()=>ops.teamTrainingQuote(farm,teamSite));
   teamSignature=ops.teamTrainingSignature(plan);
-  const name=ops.BUSINESS[teamSite]||teamSite;
+  const name=ops.BUSINESS[teamSite]||(teamSite==="restaurant"?"Sunpatch Restaurant":teamSite);
   const funds=rules.affordability(farm,plan.price);
   teamDialog.innerHTML=`<header class="sunpatch-dialog-bar"><h2>Train All Staff · ${safe(name)}</h2>
    <button type="button" data-team-close aria-label="Close training">×</button></header>

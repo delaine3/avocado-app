@@ -64,4 +64,13 @@ for (const [site, id] of Object.entries({
   assert.ok(farm.operations.workforce.extra[key][1].teamTraining);
   assert.equal(ops.shift(farm,key,farm.bakery.staff.millOperator), "working");
 }
+{
+  const farm=fixture("creamery","processor");
+  farm.bakery.staff.processor.skills=["butter"];
+  farm.operations.workforce.people["bakery:processor"]={levels:{equipment:1,safety:1}};
+  const plan=ops.teamTrainingQuote(farm,"creamery");
+  assert.equal(plan.workers[0].key,"bakery:processor");
+  assert.ok(plan.workers[0].lessons.some(l=>l.id==="butter"));
+  assert.equal(ops.teamTrainingQuote(farm,"mill").workers.length,0);
+}
 console.log("Facility team training passed.");
