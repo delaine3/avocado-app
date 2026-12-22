@@ -694,6 +694,7 @@ function renderHUD(){
  return ops.withRoster(state,updateHUD);
 }
 function updateHUD(){
+ groceryUI.updateHUD();
  $("restaurantBtn").hidden=!state.restaurant.built;
  $("restaurantPlans").hidden=true; // Standalone restaurant plans temporarily retired.
  scene?.syncRestaurantGround();

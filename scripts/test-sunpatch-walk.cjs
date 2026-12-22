@@ -43,8 +43,8 @@ test("existing shelves and backroom stock are preserved and can supply the physi
  assert.equal(restored.grocery.shelves[0].id,"sugar");assert.equal(restored.grocery.shelves[0].qty,4);
 });
 const chrome=[process.env.CHROME_BIN,"/usr/bin/chromium","/usr/bin/chromium-browser","/usr/bin/google-chrome","/opt/google/chrome/chrome"].find(p=>p&&fs.existsSync(p)&&spawnSync(p,["--version"],{timeout:5000}).status===0);
-test("Chromium: tap to walk, unload, carry, place, reload, pick up and stock",{
- skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:45000
+for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-screen walk, multiple boxes, customer checkout, equipment and reload",{
+ skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:60000
 },async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
  const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
@@ -67,17 +67,40 @@ test("Chromium: tap to walk, unload, carry, place, reload, pick up and stock",{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
   const url="http://127.0.0.1:"+server.address().port+"/";
   const run=await new Promise((resolve,reject)=>{
-   const child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+path.join(dir,"profile"),"--window-size=1180,820","--virtual-time-budget=18000","--dump-dom",url]);
+   const child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+path.join(dir,"profile"),"--window-size="+viewport,"--virtual-time-budget=42000","--dump-dom",url]);
    let out="",err="";
    child.stdout.on("data",chunk=>out+=chunk);child.stderr.on("data",chunk=>err+=chunk);
-   const timeout=setTimeout(()=>{child.kill("SIGKILL");reject(Error("Browser timed out"));},35000);
+   const timeout=setTimeout(()=>{child.kill("SIGKILL");reject(Error("Browser timed out"));},50000);
    child.on("error",error=>{clearTimeout(timeout);reject(error);});
    child.on("close",status=>{clearTimeout(timeout);resolve({status,out,err});});
   });
   assert.equal(run.status,0,run.err);
-  assert.match(run.out,/<pre id="result">PASS: walked; unloaded; carried; placed; restored; collected; stocked; product and character sprites loaded<\/pre>/,run.out.slice(0,5000));
+  assert.match(run.out,/<pre id="result">PASS: full screen; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save<\/pre>/,(run.out.match(/<pre id="result">[\s\S]*?<\/pre>/)||[])[0]||run.out.slice(0,5000));
  }finally{
   server.closeAllConnections?.();await new Promise(resolve=>server.close(resolve));
   fs.rmSync(dir,{recursive:true,force:true});
  }
+});
+
+
+test("multiple boxes, individual equipment, cold storage and checkout conserve inventory and gold",()=>{
+ const f=rules.initial(),G=rules.grocery,p=rules.production;
+ f.unlocked=24;f.coins=50000;assert.ok(G.buy(f).ok);
+ assert.ok(G.build(f,"cold").ok);assert.ok(G.build(f,"till").ok);assert.ok(G.build(f,"chill").ok);
+ assert.equal(G.tier(f).counters,2);
+ f.market.stock.butter=12;p.add(f,"market","butter",{premium:3});
+ assert.ok(G.dispatch(f,"butter","market",true).ok);assert.equal(G.allBoxes(f).length,2);
+ assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);
+ assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);
+ assert.ok(G.handleBox(f,"pick").ok);assert.equal(G.handleBox(f,"store","dry").ok,false);assert.ok(G.handleBox(f,"store","chill").ok);
+ assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",1).ok);
+ assert.equal(p.stockBalance(f,"grocery-backroom","butter").total,6);
+ assert.equal(p.stockBalance(f,"grocery","butter").total,6);assert.equal(p.stockBalance(f,"grocery-transit","butter").total,0);
+ assert.ok(G.arrive(f));const q=f.grocery.queue[0];q.ready=true;
+ for(const id of Object.keys(q.basket))assert.ok(G.scan(f,q.id).ok);
+ const gold=f.coins,paid=G.pay(f,q.id);assert.ok(paid.ok);assert.equal(f.coins,gold+paid.earned);
+ assert.equal(G.pay(f,q.id,true).ok,false);
+ const restored=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(restored.coins,f.coins);assert.equal(restored.grocery.shelves[1].qty,f.grocery.shelves[1].qty);
+ assert.equal(G.tier(restored).counters,2);assert.equal(restored.grocery.equipment.chill,1);
 });
