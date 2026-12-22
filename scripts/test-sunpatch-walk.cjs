@@ -35,17 +35,24 @@ test("existing shelves and backroom stock are preserved and can supply the physi
  assert.equal(p.stockBalance(restored,"grocery-backroom","flour").total,0);
  assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
  assert.equal(restored.grocery.shelves[0].qty,5);assert.equal(restored.coins,f.coins);
+ // An exhausted shelf can be used for another compatible product.
+ assert.ok(g.returnShelf(restored,0).ok);
+ restored.market.stock.sugar=4;assert.ok(g.dispatch(restored,"sugar","market").ok);
+ assert.ok(g.handleBox(restored,"unload").ok);assert.ok(g.handleBox(restored,"drop").ok);
+ assert.ok(g.handleBox(restored,"pick").ok);assert.ok(g.handleBox(restored,"stock",0).ok);
+ assert.equal(restored.grocery.shelves[0].id,"sugar");assert.equal(restored.grocery.shelves[0].qty,4);
 });
 const chrome=[process.env.CHROME_BIN,"/usr/bin/chromium","/usr/bin/chromium-browser","/usr/bin/google-chrome","/opt/google/chrome/chrome"].find(p=>p&&fs.existsSync(p)&&spawnSync(p,["--version"],{timeout:5000}).status===0);
 test("Chromium: tap to walk, unload, carry, place, reload, pick up and stock",{
  skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:45000
 },async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
- const sources=["artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
+ const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
  const prefix="/games/sunpatch-simple/";
  const html='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'+
  '<link rel="stylesheet" href="'+prefix+'polish.css"><link rel="stylesheet" href="'+prefix+'grocery.css"></head><body>'+
  '<div id="farmDay"><span>Day 1</span></div><div id="walletHome"><span id="walletDelta" hidden></span><div id="farmWallet"><span id="coin">50000</span></div></div><pre id="result">pending</pre>'+
+  '<script>window.__walkErrors=[];window.addEventListener("error",e=>{window.__walkErrors.push(e.message?e.message+" @ "+e.filename+":"+e.lineno:e.target.src||"resource error")},true);</script>'+
  sources.map(p=>'<script src="'+prefix+p+'"></script>').join("")+'<script src="/fixture.js"></script></body></html>';
  const mime={".webp":"image/webp",".png":"image/png",".svg":"image/svg+xml",".js":"application/javascript",".css":"text/css",".json":"application/json"};
  const server=http.createServer((req,res)=>{

@@ -161,7 +161,7 @@ function create(rules){
   for(const from of ["market","pantry","grocery-backroom"]){
    const stock=p().stockTotals(f,from);
    for(const id of Object.keys(stock)){
-    const target=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.id&&fits(s.type,id));
+    const target=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&fits(s.type,id));
     if(!processed(id)||!target||target.qty>=t.capacity)continue;
     const n=available(f,id,from);if(n>0)rows.push({id,from,count:n});
    }
@@ -172,7 +172,7 @@ function create(rules){
   const g=f.grocery,t=tier(f);
   if(!t||g.box||a().total(f,"grocery-transit")||Object.keys(g.transit).length)return fail("Finish the current delivery first.");
   if(!deliveryChoices(f).some(row=>row.id===id&&row.from===from))return fail("No compatible shelf space or available stock.");
-  const s=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.id&&fits(s.type,id));
+  const s=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&fits(s.type,id));
   if(!s||s.qty>=t.capacity)return fail("This product needs an available compatible shelf.");
   const result=receive(f,id,Math.min(12,t.capacity-s.qty),from,"grocery-transit");
   if(result.ok){
@@ -193,8 +193,8 @@ function create(rules){
   if(action==="pick"&&box.stage==="bay"){box.stage="carried";return ok("Carry the box to a compatible shelf.");}
   if(action==="stock"&&box.stage==="carried"){
    const s=g.shelves[index];
-   if(!s||!fits(s.type,box.id)||s.id&&s.id!==box.id)return fail("This box needs a compatible empty or matching shelf.");
-   if(!s.id){const result=assign(f,index,box.id);if(!result.ok)return result;}
+   if(!s||!fits(s.type,box.id)||s.qty&&s.id!==box.id)return fail("This box needs a compatible empty or matching shelf.");
+   if(s.id!==box.id){const result=assign(f,index,box.id);if(!result.ok)return result;}
    const result=restock(f,index,"grocery-transit",boxCount(f));
    if(result.ok&&box.expires)s.expires=Math.min(s.expires||Infinity,box.expires);
    if(result.ok&&!boxCount(f)){
@@ -222,7 +222,7 @@ function create(rules){
  function returnShelf(f,index){
   const g=f.grocery,s=g.shelves[index];if(!s?.id||!s.qty||reserved(f,s.id))return fail("Shelf is empty or reserved by a shopper.");
   const capacity=[180,420,900,1800][g.level-1],used=Object.values(g.backroom).reduce((n,x)=>n+x,0)+a().total(f,"grocery-backroom");
-  if(s.qty>capacity-used)return fail("Backroom has insufficient space.");
+  if(s.qty>capacity-used-Object.values(g.transit).reduce((n,x)=>n+x,0)-a().total(f,"grocery-transit"))return fail("Backroom has insufficient space.");
   const id=s.id,n=s.qty,prod=p(),plain=g.stock[id]||0,lot=prod.allocate(prod.grades(f,"grocery",id),plain);
   prod.removeGrades(f,"grocery",id,lot);prod.add(f,"grocery-backroom",id,lot);
   if(plain){g.backroom[id]=(g.backroom[id]||0)+plain;delete g.stock[id];}

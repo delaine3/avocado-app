@@ -61,5 +61,5 @@ window.addEventListener("load", async () => {
   }
   farm=rules.normalize(JSON.parse(saved));check(farm.grocery.shelves[0].qty===10&&farm.coins===36000,"Final save did not retain progress");
   result.textContent="PASS: walked; unloaded; carried; placed; restored; collected; stocked; product and character sprites loaded";
- }catch(error){result.textContent="FAIL "+error.stack;}
+ }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
