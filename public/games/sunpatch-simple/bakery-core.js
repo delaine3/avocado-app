@@ -766,7 +766,7 @@ function operator(farm,facility,product=farm.bakery.factories[facility]?.jobs[0]
  return delegated||backup||assignedProducts(workingEmployee(farm,"processor")).some(skill=>PROCESSING[skill]?.facility===facility)?"processor":"";
 }
 // Count outstanding Bakery orders once, net of finished and already baking products.
-function creameryIngredientDemand(farm){
+function bakeryIngredientDemand(farm,includes){
  const state=farm.bakery,orders={},pending={},ingredients={};
  for(const order of state.orders){
   if(order.dueAt<=state.clock)continue;
@@ -776,9 +776,15 @@ function creameryIngredientDemand(farm){
  for(const [recipe,count] of Object.entries(orders)){
   const spec=RECIPES[recipe],ready=(state.products[recipe]||0)+rules.artisan.total(farm,"baked",recipe)+(pending[recipe]||0);
   const batches=Math.ceil(Math.max(0,count-ready)/spec.yield);
-  if(batches)for(const [ingredient,qty] of Object.entries(spec.ingredients))if(dairyCatalog.products[ingredient])ingredients[ingredient]=(ingredients[ingredient]||0)+qty*batches;
+  if(batches)for(const [ingredient,qty] of Object.entries(spec.ingredients))if(includes(ingredient))ingredients[ingredient]=(ingredients[ingredient]||0)+qty*batches;
  }
  return ingredients;
+}
+const creameryIngredientDemand=farm=>bakeryIngredientDemand(farm,id=>Object.hasOwn(dairyCatalog.products,id));
+function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery)){
+ const nextBake=Object.entries(RECIPES).reduce((max,[recipe,spec])=>farm.bakery.licenses[recipe]?
+  Math.max(max,spec.ingredients[id]||0):max,0);
+ return Math.max(nextBake,demand[id]||0);
 }
 // A small buffer is enough to stop one depleted ingredient monopolizing the queue.
 function creameryPantryTarget(farm,id,demand){
@@ -2399,7 +2405,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={creameryPantryTarget,stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
+const api={creameryPantryTarget,confectioneryPantryTarget,stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,availableTrainingProducts,factoryTrainingQuote,trainFactoryTeam,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,ingredientPlan,butterPlan:ingredientPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,

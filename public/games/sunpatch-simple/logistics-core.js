@@ -495,7 +495,7 @@ function create(rules){
  function tick(farm){
   const state=farm.logistics,installed=tier(farm);
   if(!installed||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
-  const groceryRequested=state.auto&&requestGroceryStaff(farm);
+  const groceryRequested=requestGroceryStaff(farm);
   const working=onDuty(farm);
   state.next=Math.floor(farm.dayClock)+installed.interval;
   const delegated=oversee(farm),runner=duty(farm,"ingredientRunner"),keeper=duty(farm,"storageKeeper");

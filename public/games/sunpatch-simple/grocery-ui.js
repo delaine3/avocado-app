@@ -23,6 +23,7 @@ function mount({getFarm,onChange,onStaff}){
  function catalogue(f){
   return [...new Set([...Object.keys(f.market.stock),...Object.keys(f.bakery.pantry),...Object.keys(f.bakery.products),
    ...Object.keys(f.juicery.finished),...Object.keys(f.grocery.backroom),...f.grocery.shelves.map(s=>s.id),
+   ...Object.keys(root.SunpatchConfectionery.FAMILIES).filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
    ...Object.keys(root.SunpatchBakery.RECIPES).filter(id=>f.bakery.licenses[id]),
    ...Object.keys(root.SunpatchBakery.PROCESSING).filter(id=>root.SunpatchBakery.FACILITIES[root.SunpatchBakery.PROCESSING[id].facility]&&f.bakery.factories[root.SunpatchBakery.PROCESSING[id].facility]?.tier),
    ...Object.keys(root.SunpatchJuicery.PRODUCTS).filter(id=>f.juicery.tier)
@@ -479,7 +480,10 @@ function mount({getFarm,onChange,onStaff}){
   if(context.kind==="till"){const q=tillCustomer(f,context.index);panel.dataset.checkoutKey=q?q.id+":"+q.scanned:"none";title="Checkout";html=checkout(f,q);}
   if(context.kind==="shelf"){
    const s=g.shelves[context.index];title=s.id?name(s.id):"Empty shelf";
+   const options=catalogue(f).filter(id=>G.fits(s.type,id)&&id!==s.id&&!g.shelves.some(other=>other.id===id));
+   const assignment=!s.qty&&options.length?`<form data-g-form="assignment" data-index="${context.index}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign shelf</button></form>`:"";
    html=s.id?'<p>'+s.qty+' units · '+G.price(f,s.id)+' gold</p><form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(s.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[s.id]||unit(s.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[s.id]||0)+'"></label><button>Save price</button></form>':'<p>Collect a box from receiving to stock this shelf.</p>';
+   html+=assignment;
   }
   if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
    title=context.kind==="storage"?"Storage":"Receiving";
@@ -629,6 +633,7 @@ function mount({getFarm,onChange,onStaff}){
  function submit(e){
   const form=e.target;if(!form.dataset.gForm)return;e.preventDefault();
   const f=getFarm(),d=new FormData(form),mode=form.dataset.gForm;let r;
+  if(mode==="assignment")r=G.assign(f,Number(form.dataset.index),d.get("id"));
   if(mode==="auto"){f.grocery.threshold=Number(d.get("threshold"));f.grocery.auto=d.has("enabled");r={message:"Replenishment settings saved."};}
   if(mode==="pricing"){const id=d.get("id");r=G.configure(f,id,"prices",Number(d.get("price")));if(r.ok)r=G.configure(f,id,"discounts",Number(d.get("discount")));}
   if(mode==="routing"){const id=d.get("id");r=G.configure(f,id,"routing",Number(d.get("share")));if(r.ok)r=G.configure(f,id,"reserves",Number(d.get("reserve")));}
