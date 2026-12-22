@@ -147,7 +147,8 @@ function create(rules){
  }
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
-  const held=from==="pantry"?(p().isConfectionery(id)?(b()?.heldIngredient(f,from,id)||0):Math.max(f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0)):0;
+  const creameryFloor=from==="pantry"&&p().reusable(id)?(b()?.creameryPantryTarget(f,id)||0):0;
+  const held=from==="pantry"?(p().isConfectionery(id)?(b()?.heldIngredient(f,from,id)||0):Math.max(creameryFloor,f.grocery.reserves[id]??(p().reusable(id)?12:0),b()?.heldIngredient(f,from,id)||0)):0;
   if(from==="baked")return b().trade.count(b().trade.pick(f,id,total,{fresh:true}))+a().total(f,"baked",id);
   if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){
