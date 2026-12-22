@@ -78,7 +78,7 @@ function mount({getFarm,onChange,onStaff}){
  function workingStaff(f){
   const points=tillPoints(f).map((pt,i)=>({id:"groceryCashier"+(i?i+1:""),x:pt.x,y:pt.y+44,index:i}));
   points.push({id:"groceryStocker",x:390,y:268},{id:"groceryClerk",x:bay.x-55,y:bay.y+55},{id:"groceryManager",x:320,y:heightFor(f)-72});
-  return points.filter(pt=>!f.business.suspended.grocery&&root.SunpatchBakery.staffStatus(f,pt.id)==="working");
+  return points.filter(pt=>!f.business.suspended.grocery&&root.SunpatchBakery.staffStatus(f,pt.id)==="working").map(pt=>({...pt,name:rules.operations.employeeName(f,"bakery:"+pt.id,root.SunpatchBakery.STAFF[pt.id].name,true)}));
  }
  const bayPoint={x:bay.x,y:bay.y+55},truckPoint={x:truck.x+12,y:truck.y+65};
  const shelfPoint=(f,i)=>{const pt=shelfPoints(f)[i];return pt&&{x:pt.x,y:pt.y+58};};
@@ -112,7 +112,7 @@ function mount({getFarm,onChange,onStaff}){
   if(G.staffCan(f,a.id,"unload")){
    const box=boxesAt(f,"truck").find(b=>!busy(b));
    if(box&&boxTask("unload",box,truckPoint))return true;
-   const stored=boxesAt(f,"bay").find(b=>!busy(b)&&G.storageRoom(f,b.id)>=G.boxCount(f,b)&&targetShelf(f,b.id)<0);
+   const stored=boxesAt(f,"bay").find(b=>!busy(b)&&G.storageRoom(f,b.id)>=G.boxCount(f,b)&&(targetShelf(f,b.id)<0||!([...employees.values()].some(other=>!other.leaving&&G.staffCan(f,other.id,"stock")))));
    if(stored&&boxTask("store",stored,bayPoint,G.category(stored.id)==="cold"?"chill":"dry"))return true;
   }
   if(G.staffCan(f,a.id,"stock")){
@@ -141,13 +141,13 @@ function mount({getFarm,onChange,onStaff}){
   const f=getFarm(),live=new Map(workingStaff(f).map(pt=>[pt.id,pt]));
   let changed=false,released=false;
   for(const [id,a] of employees){
-   if(!live.has(id)&&!a.leaving){released||=a.job?.phase==="deliver";releaseJob(a);a.leaving=true;go(f,a,entrance(f));changed=true;}
-   else if(live.has(id)&&a.leaving){a.leaving=false;a.route=[];changed=true;}
+   if((!live.has(id)||live.get(id).name!==a.home.name)&&!a.leaving){released||=a.job?.phase==="deliver";releaseJob(a);a.leaving=true;go(f,a,entrance(f));changed=true;}
+   else if(live.get(id)?.name===a.home.name&&a.leaving){a.leaving=false;a.route=[];changed=true;}
   }
   for(const [id,home] of live){
    let a=employees.get(id);
    if(!a){a={id,home,position:entrance(f),route:[],facing:"back",flip:false,job:null,wait:0};employees.set(id,a);go(f,a,home);changed=true;}
-   a.home=home;
+   if(!a.leaving)a.home=home;
   }
   // An empty receiving ledger lets the clerk request real farm deliveries.
   if(!f.grocery.box&&[...employees.values()].some(a=>!a.leaving&&G.staffCan(f,a.id,"unload"))&&autoArrival(false)){changed=true;onChange({});render();}
@@ -163,7 +163,7 @@ function mount({getFarm,onChange,onStaff}){
    if(a.leaving&&!a.route.length){node?.remove();employees.delete(id);continue;}
    if(!node){
     node=document.createElement("div");node.className="g-avatar g-staffer";node.dataset.employee=id;node.dataset.outfit=Object.keys(root.SunpatchBakery.STAFF).indexOf(id)%4;
-    node.setAttribute("aria-label",root.SunpatchBakery.STAFF[id].role);
+    node.setAttribute("aria-label",a.home.name+" · "+root.SunpatchBakery.STAFF[id].role);
     node.innerHTML='<span class="g-avatar-art"></span><span class="g-avatar-cargo"></span><span class="g-staff-scan"></span>';layer.append(node);
    }
    drawCharacter(node,a.position,a.facing,a.flip,a.route.length?Math.floor(stepTime/135)%2+1:0);
@@ -181,6 +181,7 @@ function mount({getFarm,onChange,onStaff}){
   for(const a of employees.values()){
    if(a.route.length)move(a,.29,dt);
    const job=a.job;if(a.leaving||!job)continue;
+   if(job.box&&!G.allBoxes(f).includes(job.box)){releaseJob(a);changed=true;continue;}
    if(a.route.length)continue;
    if(job.duty==="checkout"){
     const q=tillCustomer(f,job.index);if(!q){releaseJob(a);continue;}

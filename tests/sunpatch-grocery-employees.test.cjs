@@ -68,3 +68,14 @@ test("a worker who goes off shift cannot commit a carried box; it remains recove
  assert.equal(p.stockBalance(f,"grocery-transit","flour").total,6);
  assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",0).ok);
 });
+
+test("hired Grocery employees and their identity survive a save without a purchased Bakery",()=>{
+ const f=rules.initial();f.unlocked=48;f.coins=100000;f.farmhouse=6;G.buy(f);
+ assert.equal(f.bakery.level,0);
+ for(const id of ["groceryCashier","groceryStocker","groceryClerk","groceryManager"])assert.ok(bakery.hireStaff(f,id).ok);
+ const money=f.coins,record=rules.operations.person(f,"bakery:groceryCashier");
+ const restored=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(restored.bakery.level,0);assert.equal(restored.coins,money);
+ for(const id of ["groceryCashier","groceryStocker","groceryClerk","groceryManager"])assert.equal(bakery.staffStatus(restored,id),"working");
+ assert.equal(rules.operations.person(restored,"bakery:groceryCashier").identity,record.identity);
+});

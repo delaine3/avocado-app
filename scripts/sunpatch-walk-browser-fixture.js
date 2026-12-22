@@ -112,8 +112,9 @@ window.addEventListener("load", async () => {
   check(!dialog.open&&!scene.querySelector(".g-tabs"),"Reload opened administration instead of gameplay");
   // Existing production tick invokes syncEmployees. Drive that same entry point
   // here while the real browser movement loop handles walking and commits.
+  farm.farmhouse=6;
   for(const id of ["groceryClerk","groceryStocker","groceryCashier"]){
-   farm.bakery.staff[id].hired=true;farm.bakery.staff[id].paidUntil=rules.WORKER_DAY_MS*3;
+   check(SunpatchBakery.hireStaff(farm,id).ok,"Could not hire "+id);
   }
   farm.market.stock.butter=6;ui.close();ui.open();
   window.__syncGroceryStaff=()=>ui.syncEmployees();
