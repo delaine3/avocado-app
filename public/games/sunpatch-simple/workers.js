@@ -192,6 +192,7 @@
    if(this.withoutStations)sprite.setTint(0xe2f0cb);
    return {
     art,
+    x,y,
     sprite,
     shadow:s.add.ellipse(x,y-2,40,13,0x52623c,.22),
     cue:s.add.text(x,y-82,"",{fontFamily:FONT,fontSize:"27px",stroke:"#405730",strokeThickness:4})
@@ -206,7 +207,10 @@
    for(const [index,location] of this.fields.entries()){
     const {field,crate,crateView,markerView,home}=location;
     const status=this.job.status(state,index);
-    if(!this.withoutStations){
+    // Routes and action deadlines continue for every field. Only presentation
+    // of workers in the camera's neighborhood needs updating.
+    const drawing=this.scene.visualAt(home.x,home.y,600);
+    if(!this.withoutStations&&drawing){
      this.drawCrate(state,index,crateView,crate,state.unlocked>field.start);
      this.drawMarker(markerView,index===this.scene.fieldPage?status:null);
     }
@@ -219,8 +223,7 @@
     }
     if(!worker.working){
      worker.working=true;
-     worker.sprite.setVisible(true);
-     worker.shadow.setVisible(true);
+     if(drawing){worker.sprite.setVisible(true);worker.shadow.setVisible(true);}
     }
     const key=this.job.key+":"+index,ops=rules.operations,borrower=ops.coverIdentity(state,key);
     const actor=borrower?ops.person(state,borrower):ops.extraStaff(state,key)||ops.person(state,key);
@@ -228,10 +231,14 @@
      const visual=ops.employeeVisual(actor.name,actor.identity,state);
      worker.person=actor.identity;
      worker.art=visual.worldArt;worker.texture=visual.worldTexture;
-     worker.sprite.setTint(visual.color);
+     worker.tint=visual.color;
     }
     const walking=canAct&&this.advanceWorker(state,index,worker,location,dt,now);
-    this.drawWorker(worker,time,walking);
+    if(drawing){
+     worker.sprite.setVisible(true);worker.shadow.setVisible(true);
+     if(worker.tint!==undefined&&worker.sprite.tintTopLeft!==worker.tint)worker.sprite.setTint(worker.tint);
+     this.drawWorker(worker,time,walking);
+    }
    }
   }
 
@@ -245,20 +252,19 @@
     worker.target=target.index;worker.group=target.group;
    }
    const point=worker.route[0];
-   const {sprite}=worker;
-   const dx=point.x-sprite.x,dy=point.y-sprite.y;
+   const dx=point.x-worker.x,dy=point.y-worker.y;
    const distance=Math.hypot(dx,dy);
    const timing=rules.operations.fieldWorkTiming(state,this.job.key,index);
    const speed=WORKER_SPEED*timing.walkingFactor;
    const step=speed*delta/1000;
    const ratio=distance>step?step/distance:1;
-   const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
+   const x=worker.x+dx*ratio,y=worker.y+dy*ratio;
    if(this.scene.blocked(x,y)){
     worker.route=[];
     worker.nextJob=this.clock+600;
     return false;
    }
-   sprite.setPosition(x,y);
+   worker.x=x;worker.y=y;
    if(distance>0){
     worker.facing=rules.facing(dx,dy,worker.facing);
     if(worker.facing==="side")worker.flip=dx<0;
@@ -274,27 +280,25 @@
    worker.nextJob=this.clock+(result.ok?timing.rest:IDLE_POLL_MS);
    if(result.action==="plant")worker.plantingUntil=worker.nextJob;
    if(result.ok){
-    worker.cue.setText(result.action==="water"?"💧":rules.CROPS[result.crop].icon);
+    worker.cueText=result.action==="water"?"💧":rules.CROPS[result.crop].icon;
     worker.cueUntil=this.clock+900;
-    if(!this.withoutStations)this.drawCrate(state,index,location.crateView,location.crate,true);
+    if(!this.withoutStations&&this.scene.visualAt(location.home.x,location.home.y,600))this.drawCrate(state,index,location.crateView,location.crate,true);
     this.onAction(result,index,target);
    }
    return false;
   }
 
   routeToIrrigation(worker,{approach,home}){
-   const {sprite}=worker;
-   if(this.scene.blocked(sprite.x,sprite.y))sprite.setPosition(home.x,home.y);
-   if(Math.hypot(sprite.x-approach.x,sprite.y-approach.y)<20)return [approach];
-   return rules.searchPath({x:sprite.x,y:sprite.y},approach,(x,y)=>this.scene.blocked(x,y),
+   if(this.scene.blocked(worker.x,worker.y)){worker.x=home.x;worker.y=home.y;}
+   if(Math.hypot(worker.x-approach.x,worker.y-approach.y)<20)return [approach];
+   return rules.searchPath({x:worker.x,y:worker.y},approach,(x,y)=>this.scene.blocked(x,y),
     {width:this.scene.worldWidth,height:this.scene.worldHeight,step:26})||[];
   }
 
   routeToBed(worker,{field,home},index){
    const plot=rules.PLOTS[index];
-   const {sprite}=worker;
-   if(this.scene.blocked(sprite.x,sprite.y))sprite.setPosition(home.x,home.y);
-   const start={x:sprite.x,y:sprite.y};
+   if(this.scene.blocked(worker.x,worker.y)){worker.x=home.x;worker.y=home.y;}
+   const start={x:worker.x,y:worker.y};
    const candidates=[
     {x:plot.x-105,y:plot.y},{x:plot.x+105,y:plot.y},
     {x:plot.x,y:plot.y-83},{x:plot.x,y:plot.y+83}
@@ -316,6 +320,8 @@
 
   drawWorker(worker,time,walking){
    const {sprite,facing}=worker;
+   sprite.setPosition(worker.x,worker.y);
+   if(this.clock<worker.cueUntil&&worker.cue.text!==worker.cueText)worker.cue.setText(worker.cueText);
    const frame=worker.art+"-"+facing+(walking?"-step-"+(Math.floor(time/155)%2+1):"-idle");
    if(sprite.texture&&sprite.texture.key!==(worker.texture||"workerArt"))sprite.setTexture(worker.texture||"workerArt",frame);
    else if(sprite.frame.name!==frame)sprite.setFrame(frame);
@@ -329,6 +335,7 @@
   }
 
   resetWorker(worker,{x,y}){
+   worker.x=x;worker.y=y;
    worker.sprite.setPosition(x,y).setVisible(false);
    worker.shadow.setVisible(false);
    worker.cue.setVisible(false);

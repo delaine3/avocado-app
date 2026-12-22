@@ -109,6 +109,10 @@ const saver=$("batterySaver"),saverKey="sunpatch-battery-saver";
 saver.checked=storage.get(saverKey)==="1";
 saver.addEventListener("change",()=>storage.set(saverKey,saver.checked?"1":"0"));
 
+const visualLifecycle=window.SunpatchVisualLifecycle.create();
+// Counters contain no save data and add no timers or logging.
+window.SunpatchPerformance=Object.freeze({snapshot:()=>visualLifecycle.snapshot()});
+
 // Phaser binds step after postBoot. Keep its input, scene and renderer lifecycle
 // together and pass through elapsed time from frames we didn't draw.
 function paceFarm(game){
@@ -117,10 +121,10 @@ function paceFarm(game){
  const wake=()=>{activeUntil=performance.now()+1500;};
  for(const event of ["pointerdown","pointermove","keydown","wheel"])
   window.addEventListener(event,wake,{passive:true});
- document.addEventListener("visibilitychange",()=>{elapsed=credit=0;wake();});
+ document.addEventListener("visibilitychange",()=>{elapsed=credit=0;wake();if(document.hidden)visualLifecycle.sync({hidden:true});});
  game.step=(time,delta)=>{
   if(game.pendingDestroy)return step(time,delta);
-  if(document.hidden||gameFailed){elapsed=credit=0;return;}
+  if(document.hidden||gameFailed){if(document.hidden)visualLifecycle.hiddenStep();elapsed=credit=0;return;}
   const idle=!scene?.isWalking&&!scene?.destination&&!scene?.pointerDrag&&
    (performance.now()>activeUntil||productionRoom.isOpen());
   const interval=1000/30;
@@ -338,7 +342,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const restaurantUI=window.SunpatchRestaurantUI.mount({
  getFarm:()=>state,resetInput,onSave:save,
- onVisibility(active){scene?.sys.setVisible(!active);},
+ onVisibility(){/* The shared map lifecycle resolves all overlapping covers on the next update. */},
  onChange(){save();renderHUD();if(scene?.fieldPage===1)scene.fitCamera();},
  onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
 });
@@ -349,7 +353,6 @@ const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
  // The mill covers the map. Leave the farm simulation running without drawing the covered scene.
  onGrainActive(active){
-  scene?.sys.setVisible(!active);
   if(!active)queueMicrotask(renderHUD);
  },
  onFinance:()=>operationsUI.open("finance"),
@@ -697,10 +700,10 @@ function updateHUD(){
  groceryUI.updateHUD();
  $("restaurantBtn").hidden=!state.restaurant.built;
  $("restaurantPlans").hidden=true; // Standalone restaurant plans temporarily retired.
- scene?.syncRestaurantGround();
+ if(scene?.mapDrawing())scene.syncRestaurantGround();
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
- scene?.lightBuildings(windows);
+ if(scene?.mapDrawing())scene.lightBuildings(windows);
  const hasVehicle=rules.hasVehicle(state);
  const total=rules.totalProduce(state);
  const broken=state.carrier===4&&ops.tractor(state).unavailable;
@@ -766,7 +769,7 @@ function updateHUD(){
  }
  setText("settingsEquipment",`${unavailable>=0?rules.CARRIERS[unavailable].name+" unavailable · Using ":""}${equipment.name} · Capacity ${rules.capacity(state)}`);
  $("bakeryBtn").hidden=state.bakery.level===0;
- if(scene)scene.updateStations();
+ if(scene?.mapDrawing())scene.updateStations();
  marketUI.render();
  bakeryUI.render();kitchen.render();
  expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();juiceryUI.render();operationsUI.renderLocal();
@@ -1452,6 +1455,7 @@ class LittleFarm extends Phaser.Scene{
   this.restaurantBuilding?.setVisible(south&&built);
  }
  drawBeds(){
+  if(!this.mapDrawing())return;
   const now=Date.now();
   const [,southField,eastField,southeastField]=rules.FIELDS;
   const south=state.unlocked>southField.start;
@@ -1683,7 +1687,7 @@ class LittleFarm extends Phaser.Scene{
   if(rules.canUpgrade(state)&&Math.hypot(x-UPGRADE.x,y-UPGRADE.y)<32)return true;
   if(this.crew?.blocksCrate(state,x,y))return true;
   if(this.expansions?.blocked(state,x,y))return true;
-  if(this.estate?.blocked(x,y)||this.juicery?.blocked(state,x,y))return true;
+  if(this.estate?.blocked(state,x,y)||this.juicery?.blocked(state,x,y))return true;
   for(const [tx,ty,size] of this.trees){
    if(Math.hypot(x-tx,y-ty)<26*size)return true;
   }
@@ -2259,7 +2263,9 @@ class LittleFarm extends Phaser.Scene{
   this.estate.setLight(alpha);
  }
  buildingEffect(building,icon,resource){
+  if(!this.mapDrawing())return;
   const point=this.estate?.anchor(building)||this.expansions.anchor(building);
+  if(!this.visualAt(point.x,point.y))return;
   const pastry=window.SunpatchBakeryArt.pastry(resource);
   if(pastry&&!this.textures.exists("estate-resource-"+resource)){
    const image=window.SunpatchBakeryArt.preload(pastry);
@@ -2289,7 +2295,7 @@ class LittleFarm extends Phaser.Scene{
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
       this.customers.depart(event.order.id,event.type==="expired");
-      if(event.type==="served"&&this.fieldPage===0&&!marketUI.isOpen())polish.reward($("stage"));
+      if(event.type==="served"&&this.mapDrawing()&&this.fieldPage===0&&!marketUI.isOpen())polish.reward($("stage"));
      }
     }
     for(const event of baking.events){
@@ -2297,7 +2303,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="staff-served"){
       this.bakeryCustomers.depart(event.order.id,false);
       this.estate.staffAction(event.staff,Object.keys(event.order.items)[0],t);
-      if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
+      if(this.mapDrawing()&&this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
      if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
      if(event.type==="process-start")this.estate.staffAction(event.staff,event.product,t,event.facility);
@@ -2306,7 +2312,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="oven-burnt"&&kitchen.isOpen())kitchen.burnt(event.slot,event.recipe);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
      if(event.type==="feed"){
-      this.expansions.feed(event.pen,event.crop,t);
+      if(this.mapDrawing()&&this.visualAt(this.expansions.anchor(event.pen).x,this.expansions.anchor(event.pen).y))this.expansions.feed(event.pen,event.crop,t);
       this.estate.staffAction(event.staff,event.crop,t);
      }
      if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
@@ -2437,6 +2443,7 @@ class LittleFarm extends Phaser.Scene{
   if(rules.loadedCount(state)>0)this.drawVehicleCargo(gear,this.parkedVehicle,"park");
  }
  drawHeroPose(dx=0,dy=0){
+  if(!this.mapDrawing())return;
   if(Math.abs(dx)+Math.abs(dy)>.05){
    this.facing=rules.facing(dx,dy,this.facing);
    if(this.facing==="side")this.sideFlipped=dx<0;
@@ -2491,6 +2498,7 @@ class LittleFarm extends Phaser.Scene{
   this.neighborhood?.update(state);
  }
  drawContract(){
+  if(!this.mapDrawing())return;
   const driver=state.operations.driver,field=driver.field;
   const show=ops.driverActive(state)&&field>=0;
   this.contractVehicle.setVisible(show);this.contractShadow.setVisible(show);
@@ -2525,8 +2533,23 @@ class LittleFarm extends Phaser.Scene{
   this.contractShadow.setPosition(x,y-3).setDepth(y-1).setScale(scale*1.6,1);
   if(quantity)this.drawCargo(this.contractCargo,this.cargoSpot("tractor",this.contractVehicle,view),cargo,quantity,capacity,y+3);
  }
+ mapDrawing(){return !document.hidden&&this.mapGraphics!==false;}
+ visualAt(x,y,padding){return this.mapDrawing()&&window.SunpatchVisualLifecycle.intersects(this.cameras.main,x,y,padding);}
+ syncMapVisuals(){
+  // The Market counter intentionally shares the exterior view. Small dialogs
+  // retain the background artwork, but stop its decorative animation.
+  const covered=groceryUI.active()||restaurantUI.isOpen()||productionRoom.grainPlaying();
+  const foreground=covered||modalOpen()&&!marketUI.atCounter();
+  const previous=this.mapGraphics;
+  const current=visualLifecycle.sync({hidden:document.hidden,covered,foreground});
+  this.mapGraphics=current.drawMap;
+  if(this.sys.settings.visible!==current.renderMap)this.sys.setVisible(current.renderMap);
+  if(current.drawMap&&previous===false){this.drawBeds();renderHUD();}
+  visualLifecycle.step();
+ }
  update(t,delta){
   if(gameFailed)return;
+  this.syncMapVisuals();
   renderStage="Update restored crops and farm controls";
   const dt=Math.min(50,delta);
   this.tintClock+=dt;uiClock+=dt;

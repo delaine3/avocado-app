@@ -28,7 +28,13 @@
    return {sprite,shadow,label,outfit,departure:null};
   }
 
+  canDraw(){return this.scene.visualAt(this.entry.x,this.entry.y,420)||this.stops.some(point=>this.scene.visualAt(point.x,point.y,220));}
+
   update(market,t,dt,active){
+   if(!this.canDraw()){this.wasVisible=false;return;}
+   const resume=this.wasVisible===false;
+   this.wasVisible=true;
+   if(resume)this.reset();
    const positions=new Map(market.orders.map((order,index)=>[order.id,{order,index}]));
    for(const [id] of positions){
     if(!this.actors.has(id))this.actors.set(id,this.create(positions.get(id).order));
@@ -37,7 +43,7 @@
     const entry=positions.get(id);
     if(!entry&&!actor.departure){this.remove(id);continue;}
     const goal=entry?(this.stops[entry.index]||this.stops.at(-1)):this.entry;
-    const walking=this.move(actor,goal,t,active?dt:0);
+    const walking=this.move(actor,goal,t,active?dt:0,resume);
     if(!entry&&!walking&&active){this.remove(id);continue;}
     if(entry){
      const {order}=entry;
@@ -48,11 +54,11 @@
    }
   }
 
-  move(actor,target,t,dt){
+  move(actor,target,t,dt,snap=false){
    const {sprite,shadow,label,outfit}=actor;
    const dx=target.x-sprite.x,dy=target.y-sprite.y;
    const remaining=Math.hypot(dx,dy);
-   const ratio=remaining&&!reducedMotion.matches?Math.min(1,170*dt/1000/remaining):1;
+   const ratio=!snap&&remaining&&!reducedMotion.matches?Math.min(1,170*dt/1000/remaining):1;
    const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
    const walking=ratio<1&&remaining>0;
    const facing=walking?rules.facing(dx,dy):"front";
@@ -65,6 +71,7 @@
   }
 
   depart(orderId,annoyed){
+   if(!this.canDraw())return;
    const actor=this.actors.get(orderId);
    if(!actor)return;
    actor.departure=annoyed?"expired":"served";

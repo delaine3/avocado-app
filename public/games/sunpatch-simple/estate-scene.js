@@ -141,6 +141,7 @@
    const bakery=window.SunpatchBakery,ops=window.SunpatchSimple.operations;
 
    for(const [id,details] of Object.entries(factories)){
+    if(!this.scene.visualAt(details.x,details.y,280))continue;
     const stock=bakery.FACILITIES[id].products.reduce((sum,product)=>sum+(business.pantry[product]||0),0);
     const visible=window.SunpatchSimple.fieldOpened(farm,details.field);
     this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time,visible,id,window.SunpatchSimple.operations.condition(farm,id).broken,farm.business.suspended[id]);
@@ -148,8 +149,9 @@
    for(const [id,view] of Object.entries(this.staff)){
     const target=bakery.STAFF[id].facility||view.job?.facility||bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
     const workshop=Boolean(bakery.STAFF[id].facility)||id==="processor";
-    const atFactory=workshop&&this.layouts[target]?.visible;
+    const atFactory=workshop&&factories[target]&&window.SunpatchSimple.fieldOpened(farm,factories[target].field);
     const anchor=atFactory?anchors[target]:positions[id];
+    if(!anchor||!this.scene.visualAt(anchor.x,anchor.y,280)){view.picture.setVisible(false);view.shadow.setVisible(false);view.carry.setVisible(false);continue;}
     const working=bakery.staffStatus(farm,id)==="working"&&(!workshop||atFactory)&&
      (!id.startsWith("dairy")&&!id.startsWith("coop")||window.SunpatchSimple.fieldOpened(farm,livestock.livestockField));
     view.picture.setVisible(working);view.shadow.setVisible(working);
@@ -266,13 +268,16 @@
   hit(x,y){
    return Object.entries(factories).find(([id,point])=>this.layouts[id].visible&&(point.hit?contains(point.hit,x,y):Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25))?.[0]||null;
   }
-  blocked(x,y){
-   return Object.entries(factories).some(([id,point])=>this.layouts[id].visible&&this.layouts[id].level>0&&
+  blocked(farm,x,y){
+   // Collision and worker pathing must not depend on a rendered factory.
+   return Object.entries(factories).some(([id,point])=>window.SunpatchSimple.fieldOpened(farm,point.field)&&(farm.bakery.factories?.[id]?.tier||0)>0&&
     (point.foot?contains(point.foot,x,y):Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5));
   }
   staffAction(id,resource,time,facility){
    const worker=this.staff[id];
-   if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
+   if(!worker||!resource||!this.scene.mapDrawing()||!this.scene.textures.exists("estate-resource-"+resource))return;
+   const anchor=anchors[facility||worker.job?.facility||window.SunpatchBakery.STAFF[id]?.facility]||positions[id];
+   if(!anchor||!this.scene.visualAt(anchor.x,anchor.y,280))return;
    worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
    const animal=id.startsWith("dairy")||id.startsWith("coop");
    worker.job={start:time,facility,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
