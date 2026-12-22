@@ -5,7 +5,7 @@ window.addEventListener("load", async () => {
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
  async function until(predicate,message){
   const deadline=performance.now()+8500;
-  while(!predicate()&&performance.now()<deadline)await pause(32);
+  while(!predicate()&&performance.now()<deadline){await pause(32);window.__syncGroceryStaff?.();}
   check(predicate(),message);
  }
  async function capture(stage){
@@ -110,6 +110,31 @@ window.addEventListener("load", async () => {
   ui.close();farm=rules.normalize(JSON.parse(saved));ui.open();
   check(farm.grocery.shelves[0].qty===12-sold&&farm.grocery.shelves[1].type==="cold"&&farm.coins===goldAfter,"Final save did not retain stock, sale and equipment");
   check(!dialog.open&&!scene.querySelector(".g-tabs"),"Reload opened administration instead of gameplay");
-  result.textContent="PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save";
+  // Existing production tick invokes syncEmployees. Drive that same entry point
+  // here while the real browser movement loop handles walking and commits.
+  for(const id of ["groceryClerk","groceryStocker","groceryCashier"]){
+   farm.bakery.staff[id].hired=true;farm.bakery.staff[id].paidUntil=rules.WORKER_DAY_MS*3;
+  }
+  farm.market.stock.butter=6;ui.close();ui.open();
+  window.__syncGroceryStaff=()=>ui.syncEmployees();
+  const employee=id=>scene.querySelector('[data-employee="'+id+'"]');
+  await until(()=>employee("groceryClerk")&&employee("groceryStocker"),"Employees did not enter");
+  const start=employee("groceryClerk").style.left;
+  await until(()=>employee("groceryClerk").style.left!==start,"Clerk did not walk");
+  await until(()=>employee("groceryClerk").querySelector(".g-avatar-cargo .g-crate"),"Clerk did not visibly carry delivery");
+  await until(()=>employee("groceryStocker").querySelector(".g-avatar-cargo .g-crate"),"Stocker did not visibly collect box");
+  await capture("employee-stocking");
+  await until(()=>farm.grocery.shelves[1].qty===6,"Employee did not fill refrigerator");
+  check(p.stockBalance(farm,"grocery-transit","butter").total===0,"Employee duplicated transit");
+  check(G.arrive(farm),"Employee customer not created");farm.dayClock+=1600;G.tick(farm,1,true);ui.render();
+  const order=farm.grocery.queue[0],before=farm.coins;
+  await until(()=>employee("groceryCashier").classList.contains("scanning"),"Cashier did not start scanning");
+  await capture("employee-checkout");
+  await until(()=>!farm.grocery.queue.some(q=>q.id===order.id),"Cashier did not complete checkout");
+  check(farm.coins>before&&!G.pay(farm,order.id,true).ok,"Employee payment duplicated or missing");
+  const final=JSON.stringify(farm);ui.close();farm=rules.normalize(JSON.parse(final));ui.open();
+  check(farm.coins>before&&farm.bakery.staff.groceryCashier.hired,"Employee sale or employment not restored");
+  result.textContent="PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout";
  }catch(error){result.textContent="FAIL "+error.stack+"\n"+(window.__walkErrors||[]).join("\n");}
 });
+

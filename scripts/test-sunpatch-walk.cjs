@@ -44,7 +44,7 @@ test("existing shelves and backroom stock are preserved and can supply the physi
 });
 const chrome=[process.env.CHROME_BIN,"/usr/bin/chromium","/usr/bin/chromium-browser","/usr/bin/google-chrome","/opt/google/chrome/chrome"].find(p=>p&&fs.existsSync(p)&&spawnSync(p,["--version"],{timeout:5000}).status===0);
 for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-screen walk, multiple boxes, customer checkout, equipment and reload",{
- skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:60000
+ skip:!chrome&&"Set CHROME_BIN to run the browser regression",timeout:90000
 },async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"sunpatch-walk-"));
  const sources=["farm-tables.js","artisan-puzzle.js","juicery-core.js","confectionery-core.js","confectionery-art.js","artisan-core.js","creamery-catalog.js","creamery-drop-core.js","production-core.js","business-core.js","employee-identities.js","operations-core.js","neighborhood-core.js","logistics-core.js","restaurant-catalog.js","restaurant-stock.js","restaurant-core.js","grocery-core.js","core.js","market-core.js","bakery-trade.js","sugarworks-puzzle.js","sugarworks-sand/sand.js","sugarworks-sand/crescent-moon.js","sugarworks-sand/levels.js","sugarworks-sand/session.js","bakery-core.js","bakery-art.js","polish.js","grocery-ui.js"];
@@ -84,7 +84,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
    await send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:true});
    await send("Emulation.setTouchEmulationEnabled",{enabled:true,maxTouchPoints:5});
    await send("Page.enable");await send("Page.navigate",{url});
-   const screens=process.env.SUNPATCH_SCREENSHOTS,seen=new Set(),deadline=Date.now()+52000;
+   const screens=process.env.SUNPATCH_SCREENSHOTS,seen=new Set(),deadline=Date.now()+82000;
    let result;
    while(Date.now()<deadline){
     const state=await evaluate('({result:document.getElementById("result")?.textContent,stage:window.__groceryStage,gesture:window.__groceryGesture})');
@@ -113,7 +113,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
     if(state.result?.startsWith("PASS:")){result=state.result;break;}
     await wait(70);
    }
-   assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save");
+   assert.equal(result,"PASS: full screen; joystick; pinch; walked; multiple boxes; restored; stocked; sprites; customer; checkout; equipment; final save; employee delivery, stocking and checkout");
    if(screens)assert.equal(seen.size,3,"Missing store screenshots");
   }finally{if(child.exitCode===null&&child.signalCode===null){const stopped=new Promise(resolve=>child.once("close",resolve));if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({id:999999,method:"Browser.close"}));else child.kill();const kill=setTimeout(()=>child.kill("SIGKILL"),1500);await stopped;clearTimeout(kill);}socket?.close();}
  }finally{
@@ -184,3 +184,4 @@ test("all supplied jam pastries have distinct registered transparent WebP assets
  const files=ids.map(id=>{assert.equal(art.needsArt(id),false);assert.ok(global.SunpatchBakery.RECIPES[id]);return path.join(webRoot,art.pastry(id));});
  assert.equal(new Set(files).size,13);for(const file of files){const buf=fs.readFileSync(file);assert.equal(buf.subarray(8,12).toString(),"WEBP");assert.ok(buf.includes(Buffer.from("ALPH")),"Missing alpha channel "+file);}
 });
+

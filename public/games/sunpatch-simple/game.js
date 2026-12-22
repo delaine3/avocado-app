@@ -2279,11 +2279,12 @@ class LittleFarm extends Phaser.Scene{
    if(this.marketElapsed>=250){
     const changes=marketRules.tick(state,this.marketElapsed,now,marketUI.atCounter());
     const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department(),kitchen.isManaging()||modalOpen()&&!kitchen.isOpen()&&!bakeryUI.isServing());
-    const groceryChanged=rules.grocery.tick(state,this.marketElapsed,groceryUI.isOpen());
+    const groceryChanged=rules.grocery.tick(state,this.marketElapsed,groceryUI.active());
     const juicy=rules.juicery.tick(state,this.marketElapsed,juiceryUI.holdsLine());
     this.marketElapsed=0;
     const transferred=rules.logistics.tick(state);
     if(groceryChanged)groceryUI.render();
+    groceryUI.syncEmployees();
     if(juicy||transferred)juiceryUI.render();
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
@@ -2699,3 +2700,4 @@ async function bootGame(text,canvas=false){
 startManaged=bootGame;
 if(!managed&&!gameFailed)bootGame();
 })();
+

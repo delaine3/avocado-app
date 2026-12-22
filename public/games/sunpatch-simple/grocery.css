@@ -187,3 +187,10 @@
 .grocery-scene .g-context{bottom:112px}
 @media(orientation:portrait){.grocery-scene .g-walk-instructions{bottom:185px;max-width:calc(100% - 36px)}.grocery-scene .g-context{bottom:185px}.grocery-scene .g-joystick{bottom:max(38px,env(safe-area-inset-bottom))}.grocery-scene .g-interact{bottom:max(52px,env(safe-area-inset-bottom))}}
 @media(max-width:520px){.grocery-scene .g-walk-instructions,.grocery-scene .g-context{bottom:155px}.grocery-scene .g-interact{min-width:95px;min-height:56px;font-size:15px}}
+
+
+/* Staff use the same directional atlas and cargo as the player. Scanning is
+   driven by the existing walking tick, not a separate animation. */
+.g-staff-scan{position:absolute;left:8%;bottom:22%;width:30px;height:30px;pointer-events:none}
+.g-staff-scan .g-food{width:30px;height:30px;object-fit:contain}
+.g-staffer .g-avatar-cargo{z-index:1}
