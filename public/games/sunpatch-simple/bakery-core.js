@@ -410,7 +410,7 @@ function normalize(raw,groceryPurchased=false){
    const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
    const earnedBatches=id==="creamery"&&job.manual===true&&job.handcrafted===true?integer(job.creameryBatches,1,8,0):0;
-   const automatedBonus=id==="creamery"&&job.manual!==true&&batchOperator(job.operator).operator?creameryAutomation(job.product).bonus:0;
+   const automatedBonus=id==="creamery"&&batchOperator(job.operator).operator?creameryAutomation(job.product).bonus:0;
    const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1)+automatedBonus,0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
    const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:["split","market"].includes(job.destination)?job.destination:"pantry"};
@@ -780,15 +780,25 @@ function creameryIngredientDemand(farm){
  }
  return ingredients;
 }
+// A small buffer is enough to stop one depleted ingredient monopolizing the queue.
+function creameryPantryTarget(farm,id,demand){
+ if(!dairyCatalog.products[id]||!creameryAutomation(id).bonus)return 0;
+ const base=3*(PROCESSING[id].quantity+creameryAutomation(id).bonus);
+ return Math.min(pantryCapacity(farm),Math.max(base,(demand??creameryIngredientDemand(farm))[id]||0));
+}
+function creameryDestination(farm,id,quote,demand){
+ const room=production.outputRooms(farm,id);
+ const stock=production.stockBalance(farm,"pantry",id).total+room.queuedStorage;
+ return stock<creameryPantryTarget(farm,id,demand)&&room.storage>=quote.count?"pantry":"split";
+}
 // Reorder only qualified Creamery candidates, retaining non-Creamery slots and delegated requests.
-function prioritizeCreamery(farm,products,need){
+function prioritizeCreamery(farm,products,need,demand){
  const dairy=products.filter(id=>dairyCatalog.products[id]);
  if(dairy.length<2||!dairy.some(id=>creameryAutomation(id).bonus))return products;
- const demand=creameryIngredientDemand(farm);
  const priorities=new Map(dairy.map(id=>{
   const rank=dairyCatalog.tile(id).index+1;
   const stock=production.stockBalance(farm,"pantry",id).total+queuedIngredient(farm,id);
-  const target=3*(PROCESSING[id].quantity+creameryAutomation(id).bonus);
+  const target=creameryPantryTarget(farm,id,demand)||3*PROCESSING[id].quantity;
   const shortage=Math.max(0,1-stock/target);
   return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)-stock)),shortage,rank}];
  }));
@@ -809,7 +819,8 @@ function operatorWork(farm,id,activeDepartment){
   if(!needs.has(product))needs.set(product,Math.max(0,state.orders.reduce((sum,o)=>sum+(o.items[product]||0),0)-cafeStock(farm,product,100000).reduce((sum,p)=>sum+p.count,0)-(state.factories[PROCESSING[product]?.facility]?.jobs||[]).filter(j=>j.product===product).reduce((sum,j)=>sum+j.count,0)));
   return needs.get(product);
  };
- const products=prioritizeCreamery(farm,assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a)),need);
+ const demand=STAFF[id].facility==="creamery"||id==="processor"?creameryIngredientDemand(farm):{};
+ const products=prioritizeCreamery(farm,assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a)),need,demand);
  const requests=Object.values(farm.production.delegated).filter(job=>job&&Object.hasOwn(PROCESSING,job.product)&&operator(farm,PROCESSING[job.product].facility,job.product,true)===id);
  const candidates=[...requests.map(delegated=>({product:delegated.product,delegated})),
   ...products.map(product=>({product})),...(id==="processor"?operatorIds().filter(role=>role!==id&&state.staff[role].hired)
@@ -819,12 +830,13 @@ function operatorWork(farm,id,activeDepartment){
   const quote=factoryQuote(farm,product,id);
    if(!quote)continue; // Cross-trained employees may have non-factory qualifications.
    const facility=quote.facility;
-  const work={product,quote,facility,delegated};
+  const destination=delegated?"pantry":facility==="creamery"?creameryDestination(farm,product,quote,demand):"split";
+  const work={product,quote,facility,delegated,destination};
   let block;
   if(facility===activeDepartment)block={reason:"Player operating this line"};
   else if(!rules.operations.opening(farm,facility).open)block={reason:"Workshop closed · opens 09:00"};
   else if(operator(farm,facility,product,Boolean(delegated))!==id&&!STAFF[id].expansion)block={reason:"Dedicated operator covers this product"};
-  else block=processingBlock(farm,product,delegated?"pantry":"split",true,false,false,quote);
+  else block=processingBlock(farm,product,destination,true,false,false,quote);
   if(!block)return {...work,reason:"Ready to make "+INGREDIENTS[product].name,ready:true};
   if(!blocked||blocked.delegated&&!delegated)blocked={...work,...block};
   else if(id==="creamOperator"&&!delegated&&blocked.product!==product&&blocked.reason!==block.reason)
@@ -2252,7 +2264,7 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  if(operatorIds().includes(id)){
   const work=operatorWork(farm,id,activeDepartment);
   if(!work.ready)return;
-  const result=startProcess(farm,work.product,now,false,id,work.delegated?"pantry":"split");
+  const result=startProcess(farm,work.product,now,false,id,work.destination);
   if(!result.ok)return;
   const assigned=assignedProducts(worker);
   if(assigned.includes(work.product))worker.rotation=(assigned.indexOf(work.product)+1)%assigned.length;
@@ -2387,7 +2399,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
+const api={creameryPantryTarget,stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,availableTrainingProducts,factoryTrainingQuote,trainFactoryTeam,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,ingredientPlan,butterPlan:ingredientPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,
