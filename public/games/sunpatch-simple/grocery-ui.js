@@ -515,6 +515,7 @@ function mount({getFarm,onChange,onStaff}){
    <h3>Delivery bay</h3>${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · ${G.available(f,id,"market")} available</span>${btn("receive","Request delivery",id)}${btn("legacy","Wholesale 12",id)}</div>`).join("")||"<p>No processed stock in the delivery bay.</p>"}`;
  }
  function render(){
+  if(document.hidden||scene.hidden&&!dialog.open)return;
   const f=getFarm(),g=f.grocery,next=G.UPGRADES[g.level];
   if(!scene.hidden){
    updateHUD();

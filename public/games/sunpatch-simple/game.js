@@ -109,6 +109,10 @@ const saver=$("batterySaver"),saverKey="sunpatch-battery-saver";
 saver.checked=storage.get(saverKey)==="1";
 saver.addEventListener("change",()=>storage.set(saverKey,saver.checked?"1":"0"));
 
+const visualLifecycle=window.SunpatchVisualLifecycle.create();
+// Counters contain no save data and add no timers or logging.
+window.SunpatchPerformance=Object.freeze({snapshot:()=>visualLifecycle.snapshot()});
+
 // Phaser binds step after postBoot. Keep its input, scene and renderer lifecycle
 // together and pass through elapsed time from frames we didn't draw.
 function paceFarm(game){
@@ -117,10 +121,13 @@ function paceFarm(game){
  const wake=()=>{activeUntil=performance.now()+1500;};
  for(const event of ["pointerdown","pointermove","keydown","wheel"])
   window.addEventListener(event,wake,{passive:true});
- document.addEventListener("visibilitychange",()=>{elapsed=credit=0;wake();});
+ document.addEventListener("visibilitychange",()=>{
+  elapsed=credit=0;wake();document.documentElement.toggleAttribute("data-sunpatch-tab-hidden",document.hidden);
+  if(document.hidden)visualLifecycle.sync({hidden:true});
+ });
  game.step=(time,delta)=>{
   if(game.pendingDestroy)return step(time,delta);
-  if(document.hidden||gameFailed){elapsed=credit=0;return;}
+  if(document.hidden||gameFailed){if(document.hidden)visualLifecycle.hiddenStep();elapsed=credit=0;return;}
   const idle=!scene?.isWalking&&!scene?.destination&&!scene?.pointerDrag&&
    (performance.now()>activeUntil||productionRoom.isOpen());
   const interval=1000/30;
@@ -133,7 +140,12 @@ function paceFarm(game){
   // The scene caps a step at 50 ms. Retain skipped time through a slow frame.
   const dt=Math.min(elapsed,Math.max(delta,50));
   elapsed-=dt;
-  step(time,dt);
+  // The bundled Phaser headlessStep runs exactly the same scene update and
+  // step events without renderer preRender/render/postRender. Only use it
+  // when the entire map is covered, never while a visible backdrop is needed.
+  if(gameReady&&mapCovered()&&typeof game.headlessStep==="function"){
+   visualLifecycle.headlessStep();game.headlessStep(time,dt);
+  }else step(time,dt);
  };
 }
 let key="avolog-sunpatch-simple-guest-v1",state=rules.initial(),scene=null;
@@ -338,7 +350,7 @@ const juiceryUI=window.SunpatchJuiceryUI.mount({
 });
 const restaurantUI=window.SunpatchRestaurantUI.mount({
  getFarm:()=>state,resetInput,onSave:save,
- onVisibility(active){scene?.sys.setVisible(!active);},
+ onVisibility(){/* The shared map lifecycle resolves all overlapping covers on the next update. */},
  onChange(){save();renderHUD();if(scene?.fieldPage===1)scene.fitCamera();},
  onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
 });
@@ -349,7 +361,6 @@ const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
  // The mill covers the map. Leave the farm simulation running without drawing the covered scene.
  onGrainActive(active){
-  scene?.sys.setVisible(!active);
   if(!active)queueMicrotask(renderHUD);
  },
  onFinance:()=>operationsUI.open("finance"),
@@ -382,7 +393,7 @@ const homestead=window.SunpatchHomesteadUI.mount({
  onChange(result){
   save();renderHUD();
   const badge={feed:"🌾",collectAnimal:result.pen==="dairy"?"🥛":"🥚",buyAnimal:"✨"}[result.action]||"✨";
-  if(result.action==="feed")scene?.expansions.feed(result.pen,result.crop,scene.time.now);
+  if(result.action==="feed"&&scene?.mapDrawing())scene.expansions.feed(result.pen,result.crop,scene.time.now);
   const product=result.action==="collectAnimal"?(result.pen==="dairy"?"milk":"eggs"):null;
   scene?.buildingEffect(result.building,badge,product);
  }
@@ -460,6 +471,7 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
+function mapCovered(){return groceryUI.active()||restaurantUI.isOpen()||productionRoom.grainPlaying();}
 function modalOpen(){return groceryUI.isOpen()||restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
@@ -697,10 +709,10 @@ function updateHUD(){
  groceryUI.updateHUD();
  $("restaurantBtn").hidden=!state.restaurant.built;
  $("restaurantPlans").hidden=true; // Standalone restaurant plans temporarily retired.
- scene?.syncRestaurantGround();
+ if(scene?.mapDrawing())scene.syncRestaurantGround();
  polish.wallet(state.coins);
  const windows=polish.showDay(state.dayClock,rules.WORKER_DAY_MS);
- scene?.lightBuildings(windows);
+ if(scene?.mapDrawing())scene.lightBuildings(windows);
  const hasVehicle=rules.hasVehicle(state);
  const total=rules.totalProduce(state);
  const broken=state.carrier===4&&ops.tractor(state).unavailable;
@@ -766,7 +778,7 @@ function updateHUD(){
  }
  setText("settingsEquipment",`${unavailable>=0?rules.CARRIERS[unavailable].name+" unavailable · Using ":""}${equipment.name} · Capacity ${rules.capacity(state)}`);
  $("bakeryBtn").hidden=state.bakery.level===0;
- if(scene)scene.updateStations();
+ if(scene?.mapDrawing())scene.updateStations();
  marketUI.render();
  bakeryUI.render();kitchen.render();
  expansionUI.render();homestead.render();operationsUI.render();productionRoom.render();juiceryUI.render();operationsUI.renderLocal();
@@ -1452,6 +1464,8 @@ class LittleFarm extends Phaser.Scene{
   this.restaurantBuilding?.setVisible(south&&built);
  }
  drawBeds(){
+  if(!this.mapDrawing())return;
+  this.bedCamera=window.SunpatchVisualLifecycle.cameraStamp(this.cameras.main);
   const now=Date.now();
   const [,southField,eastField,southeastField]=rules.FIELDS;
   const south=state.unlocked>southField.start;
@@ -1473,6 +1487,7 @@ class LittleFarm extends Phaser.Scene{
   const unlockCost=rules.nextCost(state);
   this.bedViews.forEach(({shade,art,cropArt,progress,marker,count,priceCoin},i)=>{
    const {x,y}=S[i],plot=state.plots[i];
+   if(!this.visualAt(x,y,300))return;
    const open=i<state.unlocked;
    const cultivation=state.cultivation[Math.floor(i/rules.STARTER_TOTAL)];
    art.setTint(cultivation>=4?0xe4efae:cultivation>=2?0xf4dfb9:0xffffff);
@@ -1683,7 +1698,7 @@ class LittleFarm extends Phaser.Scene{
   if(rules.canUpgrade(state)&&Math.hypot(x-UPGRADE.x,y-UPGRADE.y)<32)return true;
   if(this.crew?.blocksCrate(state,x,y))return true;
   if(this.expansions?.blocked(state,x,y))return true;
-  if(this.estate?.blocked(x,y)||this.juicery?.blocked(state,x,y))return true;
+  if(this.estate?.blocked(state,x,y)||this.juicery?.blocked(state,x,y))return true;
   for(const [tx,ty,size] of this.trees){
    if(Math.hypot(x-tx,y-ty)<26*size)return true;
   }
@@ -2259,7 +2274,9 @@ class LittleFarm extends Phaser.Scene{
   this.estate.setLight(alpha);
  }
  buildingEffect(building,icon,resource){
+  if(!this.mapDrawing())return;
   const point=this.estate?.anchor(building)||this.expansions.anchor(building);
+  if(!this.visualAt(point.x,point.y))return;
   const pastry=window.SunpatchBakeryArt.pastry(resource);
   if(pastry&&!this.textures.exists("estate-resource-"+resource)){
    const image=window.SunpatchBakeryArt.preload(pastry);
@@ -2289,7 +2306,7 @@ class LittleFarm extends Phaser.Scene{
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
       this.customers.depart(event.order.id,event.type==="expired");
-      if(event.type==="served"&&this.fieldPage===0&&!marketUI.isOpen())polish.reward($("stage"));
+      if(event.type==="served"&&this.mapDrawing()&&this.fieldPage===0&&!marketUI.isOpen())polish.reward($("stage"));
      }
     }
     for(const event of baking.events){
@@ -2297,7 +2314,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="staff-served"){
       this.bakeryCustomers.depart(event.order.id,false);
       this.estate.staffAction(event.staff,Object.keys(event.order.items)[0],t);
-      if(this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
+      if(this.mapDrawing()&&this.fieldPage===2&&!bakeryUI.isOpen()&&!kitchen.isOpen())polish.reward($("stage"));
      }
      if(event.type==="staff-baking"||event.type==="staff-tended"||event.type==="staff-unloaded")this.estate.staffAction("baker",event.recipe,t);
      if(event.type==="process-start")this.estate.staffAction(event.staff,event.product,t,event.facility);
@@ -2306,7 +2323,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.type==="oven-burnt"&&kitchen.isOpen())kitchen.burnt(event.slot,event.recipe);
      if(event.type==="baked")this.buildingEffect("bakery","",event.recipe);
      if(event.type==="feed"){
-      this.expansions.feed(event.pen,event.crop,t);
+      if(this.mapDrawing()&&this.visualAt(this.expansions.anchor(event.pen).x,this.expansions.anchor(event.pen).y))this.expansions.feed(event.pen,event.crop,t);
       this.estate.staffAction(event.staff,event.crop,t);
      }
      if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
@@ -2421,7 +2438,7 @@ class LittleFarm extends Phaser.Scene{
   this.vehicleBays.forEach((bay,index)=>{
    bay.setVisible(hasVehicle&&(index===rules.FIELDS.length||rules.fieldOpened(state,index)));
   });
-  const visible=hasVehicle&&!this.vehicleActive;
+  const visible=hasVehicle&&!this.vehicleActive&&this.visualAt(this.vehicleParkedAt.x,this.vehicleParkedAt.y,300);
   this.parkedVehicle.setVisible(visible);
   const tractor=state.carrier===4?ops.tractor(state):null;
   this.parkedVehicle.setTint(tractor?.unavailable?0xc2b5a1:tractor?.level===4?0xffda96:tractor?.level?0xdff0ba:0xffffff);
@@ -2437,6 +2454,7 @@ class LittleFarm extends Phaser.Scene{
   if(rules.loadedCount(state)>0)this.drawVehicleCargo(gear,this.parkedVehicle,"park");
  }
  drawHeroPose(dx=0,dy=0){
+  if(!this.mapDrawing())return;
   if(Math.abs(dx)+Math.abs(dy)>.05){
    this.facing=rules.facing(dx,dy,this.facing);
    if(this.facing==="side")this.sideFlipped=dx<0;
@@ -2487,15 +2505,20 @@ class LittleFarm extends Phaser.Scene{
   this.hero.setTint(driving&&state.carrier===4&&ops.tractor(state).level?0xffe0a7:0xffffff);
   this.expansions?.draw(state,this.time.now);
   this.estate?.update(state,this.time.now);
-  this.juicery?.update(state,this.time.now);
-  this.neighborhood?.update(state);
+  const juiceSite=window.SunpatchJuiceryScene.SITE;
+  if(this.visualAt(juiceSite.x,juiceSite.y,280))this.juicery?.update(state,this.time.now);
+  if(this.neighborhood&&this.visualAt(5900,700,820))this.neighborhood.update(state);
  }
  drawContract(){
+  if(!this.mapDrawing())return;
   const driver=state.operations.driver,field=driver.field;
   const show=ops.driverActive(state)&&field>=0;
-  this.contractVehicle.setVisible(show);this.contractShadow.setVisible(show);
-  this.contractCargo.forEach(item=>item.setVisible(false));
-  if(!show)return;
+  const hide=()=>{
+   if(!this.contractDrawn)return;
+   this.contractDrawn=false;this.contractVehicle.setVisible(false);this.contractShadow.setVisible(false);
+   this.contractCargo.forEach(item=>item.setVisible(false));
+  };
+  if(!show){hide();return;}
   const bay=FIELD_TRANSIT[field].bay,gate=FIELD_TRANSIT[field].lane;
   const p=driver.unloading?1:Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
   const loading=driver.phase==="loading",returning=driver.phase==="returning";
@@ -2507,6 +2530,9 @@ class LittleFarm extends Phaser.Scene{
   while(i<distances.length-1&&left>distances[i]){left-=distances[i];i++;}
   const a=points[i],b=points[i+1],t=distances[i]?left/distances[i]:1;
   const x=Phaser.Math.Linear(a.x,b.x,t),y=Phaser.Math.Linear(a.y,b.y,t),dx=b.x-a.x,dy=b.y-a.y;
+  if(!this.visualAt(x,y,220)){hide();return;}
+  if(!this.contractDrawn){this.contractDrawn=true;this.contractVehicle.setVisible(true);this.contractShadow.setVisible(true);}
+  this.contractCargo.forEach(item=>item.setVisible(false));
   const stationary=loading&&p>=.65,view=stationary?"park":rules.facing(dx,dy,"side");
   const capacity=driver.loadCapacity||ops.driverCapacity(state,driver.tier);
   const cargo=Array.isArray(driver.loads)?ops.driverCargo(state):{};
@@ -2525,8 +2551,25 @@ class LittleFarm extends Phaser.Scene{
   this.contractShadow.setPosition(x,y-3).setDepth(y-1).setScale(scale*1.6,1);
   if(quantity)this.drawCargo(this.contractCargo,this.cargoSpot("tractor",this.contractVehicle,view),cargo,quantity,capacity,y+3);
  }
+ mapDrawing(){return !document.hidden&&this.mapGraphics!==false;}
+ visualAt(x,y,padding){return this.mapDrawing()&&window.SunpatchVisualLifecycle.intersects(this.cameras.main,x,y,padding);}
+ performanceCount(name){visualLifecycle.count(name);}
+ syncMapVisuals(){
+  // The Market counter intentionally shares the exterior view. Small dialogs
+  // retain the background artwork, but stop its decorative animation.
+  const covered=mapCovered();
+  const marketCounter=marketUI.isOpen()&&marketUI.dialog.dataset.mode==="counter";
+  const foreground=covered||modalOpen()&&!marketCounter;
+  const previous=this.mapGraphics;
+  const current=visualLifecycle.sync({hidden:document.hidden,covered,foreground});
+  this.mapGraphics=current.drawMap;
+  if(this.sys.settings.visible!==current.renderMap)this.sys.setVisible(current.renderMap);
+  if(current.drawMap&&previous===false){this.drawBeds();renderHUD();}
+  visualLifecycle.step();
+ }
  update(t,delta){
   if(gameFailed)return;
+  this.syncMapVisuals();
   renderStage="Update restored crops and farm controls";
   const dt=Math.min(50,delta);
   this.tintClock+=dt;uiClock+=dt;
@@ -2541,9 +2584,10 @@ class LittleFarm extends Phaser.Scene{
     save();this.drawBeds();renderHUD();
    }
   }
+  if(this.mapDrawing()&&window.SunpatchVisualLifecycle.cameraChanged(this.bedCamera,this.cameras.main))this.drawBeds();
   if(this.tintClock>=500){
    this.tintClock=0;
-   if(state.plots.slice(0,state.unlocked).some(p=>p.phase==="growing"))this.drawBeds();
+   if(this.mapDrawing()&&state.plots.slice(0,state.unlocked).some(p=>p.phase==="growing"))this.drawBeds();
   }
   if(uiClock>=(saver.checked?1000:500))renderHUD();
   const focused=document.hasFocus();

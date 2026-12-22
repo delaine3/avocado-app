@@ -28,7 +28,14 @@
    return {sprite,shadow,label,outfit,departure:null};
   }
 
+  canDraw(){return this.scene.visualAt(this.entry.x,this.entry.y,420)||this.stops.some(point=>this.scene.visualAt(point.x,point.y,220));}
+
   update(market,t,dt,active){
+   const drawing=this.canDraw();this.scene.performanceCount?.(drawing?"customerDraw":"customerSuppressed");
+   if(!drawing){this.wasVisible=false;return;}
+   const resume=this.wasVisible===false;
+   this.wasVisible=true;
+   if(resume)this.reset();
    const positions=new Map(market.orders.map((order,index)=>[order.id,{order,index}]));
    for(const [id] of positions){
     if(!this.actors.has(id))this.actors.set(id,this.create(positions.get(id).order));
@@ -37,7 +44,7 @@
     const entry=positions.get(id);
     if(!entry&&!actor.departure){this.remove(id);continue;}
     const goal=entry?(this.stops[entry.index]||this.stops.at(-1)):this.entry;
-    const walking=this.move(actor,goal,t,active?dt:0);
+    const walking=this.move(actor,goal,t,active?dt:0,resume);
     if(!entry&&!walking&&active){this.remove(id);continue;}
     if(entry){
      const {order}=entry;
@@ -48,11 +55,11 @@
    }
   }
 
-  move(actor,target,t,dt){
+  move(actor,target,t,dt,snap=false){
    const {sprite,shadow,label,outfit}=actor;
    const dx=target.x-sprite.x,dy=target.y-sprite.y;
    const remaining=Math.hypot(dx,dy);
-   const ratio=remaining&&!reducedMotion.matches?Math.min(1,170*dt/1000/remaining):1;
+   const ratio=!snap&&remaining&&!reducedMotion.matches?Math.min(1,170*dt/1000/remaining):1;
    const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
    const walking=ratio<1&&remaining>0;
    const facing=walking?rules.facing(dx,dy):"front";
@@ -65,6 +72,7 @@
   }
 
   depart(orderId,annoyed){
+   if(!this.canDraw())return;
    const actor=this.actors.get(orderId);
    if(!actor)return;
    actor.departure=annoyed?"expired":"served";
@@ -113,22 +121,25 @@
      if(route?.length)break;
     }
     if(!route?.length)return;
-    this.job={field,bay,route};
-    this.sprite.setPosition(start.x,start.y).setVisible(true);
-    const crop=Object.keys(farm.crates[field].cargo)[0];
-    this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(crop),window.SunpatchEstateArt.produceFrame(crop))
-     .setDisplaySize(49,49).setVisible(true);
+    this.job={field,bay,route,x:start.x,y:start.y,crop:Object.keys(farm.crates[field].cargo)[0]};
    }
-   const {sprite}=this,{route}=this.job;
-   const point=route[0],dx=point.x-sprite.x,dy=point.y-sprite.y;
+   const {sprite}=this,job=this.job,{route}=job;
+   const point=route[0],dx=point.x-job.x,dy=point.y-job.y;
    const distance=Math.hypot(dx,dy),step=500*delta/1000;
    const ratio=distance>step?step/distance:1;
-   const x=sprite.x+dx*ratio,y=sprite.y+dy*ratio;
-   const facing=rules.facing(dx,dy,"side");
-   const frame=`${facing}-${reducedMotion.matches?"idle":"step-"+(Math.floor(time/120)%2+1)}`;
-   if(sprite.frame.name!==frame)sprite.setFrame(frame);
-   sprite.setPosition(x,y).setDepth(y+4).setFlipX(facing==="side"&&dx<0);
-   this.cargo.setPosition(x+(dx<0?-10:10),y-26).setDepth(y+5);
+   const x=job.x+dx*ratio,y=job.y+dy*ratio;
+   job.x=x;job.y=y;
+   if(scene.visualAt(x,y,220)){
+    if(!this.drawn){
+     this.drawn=true;sprite.setVisible(true);
+     this.cargo.setTexture(window.SunpatchEstateArt.cropTexture(job.crop),window.SunpatchEstateArt.produceFrame(job.crop)).setDisplaySize(49,49).setVisible(true);
+    }
+    const facing=rules.facing(dx,dy,"side");
+    const frame=`${facing}-${reducedMotion.matches?"idle":"step-"+(Math.floor(time/120)%2+1)}`;
+    if(sprite.frame.name!==frame)sprite.setFrame(frame);
+    sprite.setPosition(x,y).setDepth(y+4).setFlipX(facing==="side"&&dx<0);
+    this.cargo.setPosition(x+(dx<0?-10:10),y-26).setDepth(y+5);
+   }else this.hideVisuals();
    if(ratio<1)return;
    route.shift();
    if(route.length)return;
@@ -140,11 +151,11 @@
    }
   }
 
-  reset(){
-   this.job=null;
-   this.sprite.setVisible(false);
-   this.cargo.setVisible(false);
+  hideVisuals(){
+   if(!this.drawn)return;
+   this.drawn=false;this.sprite.setVisible(false);this.cargo.setVisible(false);
   }
+  reset(){this.job=null;this.hideVisuals();}
  }
 
  window.SunpatchMarketScene={CustomerLine,CrateHauler};

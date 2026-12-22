@@ -141,6 +141,7 @@
    const bakery=window.SunpatchBakery,ops=window.SunpatchSimple.operations;
 
    for(const [id,details] of Object.entries(factories)){
+    if(!this.scene.visualAt(details.x,details.y,280))continue;
     const stock=bakery.FACILITIES[id].products.reduce((sum,product)=>sum+(business.pantry[product]||0),0);
     const visible=window.SunpatchSimple.fieldOpened(farm,details.field);
     this.drawFactory(this.layouts[id],details,business.factories?.[id],stock,business.clock,time,visible,id,window.SunpatchSimple.operations.condition(farm,id).broken,farm.business.suspended[id]);
@@ -148,8 +149,9 @@
    for(const [id,view] of Object.entries(this.staff)){
     const target=bakery.STAFF[id].facility||view.job?.facility||bakery.PROCESSING[business.staff?.processor?.assignment]?.facility||"mill";
     const workshop=Boolean(bakery.STAFF[id].facility)||id==="processor";
-    const atFactory=workshop&&this.layouts[target]?.visible;
+    const atFactory=workshop&&factories[target]&&window.SunpatchSimple.fieldOpened(farm,factories[target].field);
     const anchor=atFactory?anchors[target]:positions[id];
+    if(!anchor||!this.scene.visualAt(anchor.x,anchor.y,280)){view.picture.setVisible(false);view.shadow.setVisible(false);view.carry.setVisible(false);continue;}
     const working=bakery.staffStatus(farm,id)==="working"&&(!workshop||atFactory)&&
      (!id.startsWith("dairy")&&!id.startsWith("coop")||window.SunpatchSimple.fieldOpened(farm,livestock.livestockField));
     view.picture.setVisible(working);view.shadow.setVisible(working);
@@ -161,6 +163,8 @@
     const grainOffset=target==="mill"?(['millOperator','millAssistant','gristOperator','gristAssistant'].indexOf(id)-1)*24:0;
     const x=anchor.x+grainOffset+(atFactory?53:0)+(animate?Math.sin(time/850)*8:0)+(view.job?.dx||0)*reach;
     const y=anchor.y+(atFactory?28:0)+(view.job?.dy||0)*reach;
+    if(moving&&view.job.resource&&view.carry.texture.key!=="estate-resource-"+view.job.resource)
+     view.carry.setTexture("estate-resource-"+view.job.resource).setDisplaySize(23,23);
     view.carry.setVisible(moving).setPosition(x+9,y-25).setDepth(y+2);
     const frame=animate&&phase!==0?`side-step-${phase%2+1}`:"front-idle";
     const actor=ops.workingPerson(farm,"bakery:"+id);
@@ -266,16 +270,18 @@
   hit(x,y){
    return Object.entries(factories).find(([id,point])=>this.layouts[id].visible&&(point.hit?contains(point.hit,x,y):Math.abs(x-point.x)<=91&&y>=point.y-173&&y<=point.y+25))?.[0]||null;
   }
-  blocked(x,y){
-   return Object.entries(factories).some(([id,point])=>this.layouts[id].visible&&this.layouts[id].level>0&&
+  blocked(farm,x,y){
+   // Collision and worker pathing must not depend on a rendered factory.
+   return Object.entries(factories).some(([id,point])=>window.SunpatchSimple.fieldOpened(farm,point.field)&&(farm.bakery.factories?.[id]?.tier||0)>0&&
     (point.foot?contains(point.foot,x,y):Math.abs(x-point.x)<58&&y>point.y-39&&y<point.y+5));
   }
   staffAction(id,resource,time,facility){
    const worker=this.staff[id];
    if(!worker||!resource||!this.scene.textures.exists("estate-resource-"+resource))return;
-   worker.carry.setTexture("estate-resource-"+resource).setDisplaySize(23,23);
+   // Retain the latest activity, not an animation queue, even while offscreen.
+   // Texture and sprite updates happen only when the current job is visible.
    const animal=id.startsWith("dairy")||id.startsWith("coop");
-   worker.job={start:time,facility,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
+   worker.job={start:time,facility,resource,dx:animal?0:36,dy:animal?-48:id==="baker"?17:-18};
   }
   setLight(alpha){Object.values(this.layouts).forEach(view=>view.windowLight.setAlpha(alpha*.75));}
   anchor(id){return anchors[id]||null;}
