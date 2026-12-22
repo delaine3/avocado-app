@@ -112,7 +112,7 @@ function nextOrder(farm,market){
  const crops=cropIds.filter(crop=>rules.hasCrop(farm,crop));
  const livestock=[...(farm.bakery?.dairyLevel?["milk"]:[]),...(farm.bakery?.coopLevel?["eggs"]:[])];
  const tier=MARKET_TIERS[market.tier],every=tier.livestockEvery;
- const bottled=market.tier&&id%5===0?Object.keys(market.stock).filter(product=>(production.PRODUCTS[product]?.color||root.SunpatchConfectionery?.FAMILIES[product])&&(market.stock[product]||0)>=3):[];
+ const bottled=[];
  const crop=bottled.length?bottled[id%bottled.length]:livestock.length&&id%every===0?livestock[Math.floor(id/every)%livestock.length]:crops[(id-1)%crops.length];
  const thrivingBonus=farm.production.pressure==="thriving"?Math.min(5,Math.floor(farm.unlocked/12),Math.floor((market.stock[crop]||0)/6)):0;
  const requested=kind==="premium"?Math.min(24,8+Math.floor(farm.unlocked/4)+id%4):kind==="bulk"?Math.min(tier.bulk+thrivingBonus,3+Math.floor(farm.unlocked/4)+id%3+thrivingBonus+market.tier*4):
@@ -303,7 +303,7 @@ function demand(farm){
  });
 }
 function wholesaleDetails(farm){
- const items=Object.fromEntries(demand(farm).filter(row=>row.surplus).map(row=>[row.crop,row.surplus]));
+ const items=Object.fromEntries(demand(farm).filter(row=>row.surplus&&(Object.hasOwn(rules.CROPS,row.crop)||row.crop==="milk"||row.crop==="eggs")).map(row=>[row.crop,row.surplus]));
  const earned=Object.entries(items).reduce((total,[crop,count])=>total+production.proceeds(crop,production.allocate(production.grades(farm,"market",crop),count),.7),0);
  return {items,count:sum(items),earned};
 }
@@ -410,11 +410,11 @@ function retailPlan(farm){
  const m=farm.market,held={};
  for(const order of m.orders)if(order.dueAt>m.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
  const ids=[...new Set([...goods,...rules.artisan.lots(farm,"market").map(l=>l.id)])];
- const rows=ids.map(id=>{
+ const rows=ids.filter(id=>Object.hasOwn(rules.CROPS,id)||id==="milk"||id==="eggs").map(id=>{
   const ordinary=production.sum(production.availableMarket(farm,id)),handmade=saleableArtisan(farm,id,Infinity).reduce((n,l)=>n+l.count,0);
   return {id,ordinary,handmade,free:Math.max(0,ordinary+handmade-(held[id]||0))};
  }).filter(r=>r.free>0&&(!Object.hasOwn(rules.CROPS,r.id)||r.handmade>0)).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||Number(!Object.hasOwn(rules.CROPS,b.id))-Number(!Object.hasOwn(rules.CROPS,a.id))||b.free-a.free||a.id.localeCompare(b.id));
- return rows[0]||null;
+ return rows.find(r=>Object.hasOwn(rules.CROPS,r.id)||r.id==="milk"||r.id==="eggs")||null;
 }
 function stageFinishedRetail(farm,limit){
  if(!farm.bakery?.pantry||!farm.bakery.level||limit<=0)return 0;
@@ -422,15 +422,20 @@ function stageFinishedRetail(farm,limit){
  const ids=[...new Set([...Object.keys(farm.bakery.pantry),...rules.artisan.lots(farm,"pantry").map(l=>l.id)])];
  for(const id of ids){
   if(moved>=limit)break;
-  if(production.retailRoute(id)!=="market")continue;
+  if(production.isConfectionery(id)||production.retailRoute(id)!=="market")continue;
   const held=farm.bakery.orders.reduce((n,o)=>n+(o.dueAt>farm.bakery.clock?(o.items[id]||0):0),0);
-  const normal=farm.bakery.pantry[id]||0,handmade=rules.artisan.total(farm,"pantry",id);
+  // Handcrafted dairy deposited in the pantry was routed there by Creamery production.
+  // Only handcrafted dairy already routed or transferred to Market is available to its retail counter.
+  const normal=farm.bakery.pantry[id]||0;
+  const lots=root.SunpatchBakery?.PROCESSING[id]?.facility==="creamery"?[]:rules.artisan.lots(farm,"pantry",id);
+  const handmade=lots.reduce((total,lot)=>total+lot.count,0);
   let n=Math.min(limit-moved,Math.max(0,normal+handmade-held),production.outputRooms(farm,id).market);
+  if(farm.grocery?.level)n=Math.min(n,Math.max(0,normal+handmade-(farm.grocery.reserves[id]??(production.reusable(id)?12:0))));
   if(!n)continue;
   const take=production.allocate(production.grades(farm,"pantry",id),Math.min(n,normal));
   const q=production.sum(take);
   if(q){const result=production.transferLots(farm,id,"pantry","market",take);if(result.ok){moved+=result.count;n-=result.count;}}
-  for(const lot of rules.artisan.lots(farm,"pantry",id)){
+  for(const lot of lots){
    if(n<=0)break;const result=rules.artisan.transfer(farm,"pantry",lot.code,"market",n);
    if(result.ok){moved+=result.count;n-=result.count;}
   }
@@ -480,6 +485,8 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  const events=[];
  if(!Number.isFinite(deltaMs)||deltaMs<1)return {changed:false,events};
  const market=farm.market;
+ const replenished=production.refillConfectionery(farm);
+ if(replenished)events.push({type:"pantry-refill",message:"Confectionery reserve replenished the Bakery pantry."});
  market.clock+=Math.floor(deltaMs);
  if(!openForTrade(farm,now))for(const order of market.orders)order.dueAt+=Math.floor(deltaMs);
  market.orders=market.orders.filter(order=>{

@@ -42,7 +42,7 @@ const DRIVERS={
 };
 const HOURS=[{name:"Standard",label:"09:00–17:00",price:0},{name:"Extended",label:"09:00–22:00",price:4800},{name:"Continuous",label:"24 hours",price:12800}];
 const SHIFTS=[{name:"Day",label:"09:00–17:00",premium:1},{name:"Evening",label:"17:00–22:00",premium:1.3},{name:"Overnight",label:"22:00–09:00",premium:1.6}];
-const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};
+const BUSINESS={chocolateFactory:"Confectionery Works",logistics:"Dispatch office",juicery:"Juicery",market:"Market",grocery:"Grocery Store",bakery:"Bakery",dairy:"Dairy",coop:"Coop",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};
 const WEAR_RATES=[.28,.17,.09];
 const WEAR_GRACE_MS=25*60*1000;
 const RAISES=[6,15,30],FERTILIZER_USES=18,DRIVER_PRICE=2850,DRIVER_CAPACITY=48;
@@ -85,7 +85,7 @@ function create(rules){
  }
  function businessTier(farm,id){
   const b=farm.bakery;
-  return id==="restaurant"?Number(farm.restaurant?.built):id==="logistics"?farm.logistics?.tier:id==="juicery"?farm.juicery.tier:id==="market"?(farm.market?.tier??-1)+1:id==="bakery"?b?.level:
+  return id==="grocery"?farm.grocery.level:id==="restaurant"?Number(farm.restaurant?.built):id==="logistics"?farm.logistics?.tier:id==="juicery"?farm.juicery.tier:id==="market"?(farm.market?.tier??-1)+1:id==="bakery"?b?.level:
    id==="dairy"?b?.dairyLevel:id==="coop"?b?.coopLevel:b?.factories[id]?.tier;
  }
  function opening(farm,id,now=farm.dayClock){
@@ -584,18 +584,18 @@ function create(rules){
  }
  function trainingBlockers(farm,key,duration,shift){
   const record=shift===undefined?person(farm,key):farm.operations.workforce.extra[key]?.[shift];
-  if(shift!==undefined)return [record?.skillUntil>farm.dayClock?"Training in progress":"",
+  if(shift!==undefined)return [record?.skillUntil>farm.dayClock||record?.teamTraining?.until>farm.dayClock||record?.suite?.until>farm.dayClock?"Training in progress":"",
    record?.until&&record.until<=farm.dayClock+duration?"Training would outlast this temporary booking":""].filter(Boolean);
   const booked=person(farm,key).overtimeDay;
   const evening=booked?(booked-1)*rules.WORKER_DAY_MS+rules.WORKER_DAY_MS/3:Infinity;
   const overtime=farm.dayClock<evening+rules.WORKER_DAY_MS*5/24&&farm.dayClock+duration>evening;
-  return [trainingUntil(farm,key)>farm.dayClock?"Training in progress":"",
+  return [trainingUntil(farm,key)>farm.dayClock||person(farm,key).teamTraining?.until>farm.dayClock?"Training in progress":"",
    overtime?"Training overlaps booked evening overtime":"",
    reservedDuty(farm,key,farm.dayClock+duration)?"Training overlaps approved leave or coverage":""].filter(Boolean);
  }
  function topicQuote(farm,key,topic,shift){
   const row=roster(farm).find(row=>row.key===key);
-  if(!row?.worker.hired||!topics(farm,key).includes(topic))return null;
+  if(!(shift===undefined?row?.worker.hired:farm.operations.workforce.extra[key]?.[shift]?.hired)||!topics(farm,key).includes(topic))return null;
   const record=shift===undefined?person(farm,key):farm.operations.workforce.extra[key]?.[shift];
   if(!record)return null;
   const level=record.levels?.[topic]||0,limit=key.startsWith("civic:")&&topic===topics(farm,key)[0]?1:3;
@@ -634,6 +634,7 @@ function create(rules){
    add(rules.business.metrics(farm,key,0,0,person(farm,key).promotion||0).course+" course",course?.level||0,course?.target,course?.until);
    if(record?.suite?.until>farm.dayClock)add(record.suite.name,0,1,record.suite.until);
   }
+  if(record?.teamTraining?.until>farm.dayClock)add("Facility training · "+record.teamTraining.lessons.length+" courses",0,1,record.teamTraining.until);
   if(record?.skill){
    const topic=Object.hasOwn(SKILLS,record.skill);
    const worker=shift===undefined?workerAt(farm,key):record;
@@ -642,9 +643,32 @@ function create(rules){
   }
   return result;
  }
+ function restoreTeamTraining(raw){
+  if(!raw||!Number.isFinite(raw.until)||!Array.isArray(raw.lessons))return {};
+  const lessons=raw.lessons.filter(item=>item&&levels({[item.id]:item.level})[item.id]===item.level&&
+   (Object.hasOwn(SKILLS,item.id)||Object.hasOwn(root.SunpatchBakery?.PROCESSING||{},item.id)||Object.hasOwn(root.SunpatchBakery?.RECIPES||{},item.id)))
+   .filter((item,index,all)=>all.findIndex(other=>other.id===item.id)===index).map(({id,level})=>({id,level}));
+  return lessons.length?{teamTraining:{until:bound(raw.until,1e12),lessons}}:{};
+ }
  function finishTopics(farm,now=farm.dayClock){
   let changed=false;
   const {people,extra}=farm.operations.workforce;
+  for(const [key,record,worker] of [
+   ...Object.entries(people).map(([key,record])=>[key,record,workerAt(farm,key)]),
+   ...Object.entries(extra).flatMap(([key,slots])=>Object.values(slots).map(record=>[key,record,record]))
+  ])if(record.teamTraining&&record.teamTraining.until<=now){
+   const values=record.levels??={};
+   const products=[];
+   for(const {id,level} of record.teamTraining.lessons){
+    values[id]=Math.max(values[id]||0,level);
+    if(!Object.hasOwn(SKILLS,id))products.push(id);
+   }
+   if(products.length){
+    record.products=levelsForProducts([...(record.products||[]),...products]);
+    if(worker)worker.skills=levelsForProducts([...(worker.skills||[]),...products]);
+   }
+   delete record.teamTraining;changed=true;
+  }
   for(const [key,record] of Object.entries(people))if(record.suite?.until<=now){
    const worker=workerAt(farm,key),values=record.levels??={};
    for(const product of levelsForProducts(record.suite.products)){
@@ -757,7 +781,7 @@ function create(rules){
    farm.business.suspended[id]?"This workplace is paused":"",
    slot&&(!slot.until||slot.from<until&&slot.until>from)||bookingsOn(farm,day)[bookingKey(key,1)]?"This shift already has coverage":"",
    overlaps(dayStart,until,record)||reservedCover(farm,key,dayStart,until)?"Already on leave or booked to cover another role":"",
-   trainingUntil(farm,key)>from?"Training overlaps the evening shift":""
+   trainingUntil(farm,key)>from||record.teamTraining?.until>from?"Training overlaps the evening shift":""
   ].filter(Boolean);
   return {fee,day,blockers};
  }
@@ -779,7 +803,7 @@ function create(rules){
   const target=department(key),site=bakery?.STAFF[key.slice(7)]?.facility;
   const free=other=>other.worker.hired&&other.key!==key&&wellbeing(farm,other.key).cooperation&&(from>farm.dayClock||other.worker.paidUntil>farm.dayClock)&&
    Math.max(farm.operations.staff[other.key]?.trainingUntil||0,farm.business.courses[other.key]?.until||0)<=from&&!overlaps(from,until,person(farm,other.key))&&
-   !(person(farm,other.key).skillUntil>from)&&!(person(farm,other.key).suite?.until>from)&&!reservedCover(farm,other.key,from,until);
+   !(person(farm,other.key).teamTraining?.until>from)&&!(person(farm,other.key).skillUntil>from)&&!(person(farm,other.key).suite?.until>from)&&!reservedCover(farm,other.key,from,until);
   const regular=rules.business.metrics(farm,key).speed;
   const canArrive=other=>{
    if(!commutes(farm,other.key))return true;
@@ -906,6 +930,7 @@ function create(rules){
     ...(person.restOnLeave===true?{restOnLeave:true}:{}),
     ...(person.overtimeDay>=rules.dayNumber(farm.dayClock)&&person.overtimeDay<=rules.dayNumber(farm.dayClock)+1?{overtimeDay:bound(person.overtimeDay,1e8)}:{}),
     ...(Array.isArray(person.trainingProducts)?{trainingProducts:levelsForProducts(person.trainingProducts),trainingLevel:bound(person.trainingLevel,3)}:{}),...(known(person.skill)?{skillUntil:bound(person.skillUntil,1e12),skill:person.skill}:{}),
+    ...restoreTeamTraining(person.teamTraining),
     ...(person.suite?.until>farm.dayClock&&Array.isArray(person.suite.products)?{suite:{
      id:typeof person.suite.id==="string"?person.suite.id.slice(0,80):"suite",
      name:typeof person.suite.name==="string"?person.suite.name.slice(0,80):"Production suite",
@@ -921,7 +946,7 @@ function create(rules){
    for(const index of [0,1,2]){
     const e=raw.extra?.[key]?.[index];
     if(e?.hired===true&&(e.until>farm.dayClock||!e.until&&staffingSite(key)&&(row.worker.hired||Number(index)>0)))(state.workforce.extra[key]??={})[index]={name:typeof e.name==="string"?e.name.slice(0,60):"",levels:levels(e.levels),...(e.fromDay?{fromDay:bound(e.fromDay,1e8)}:{}),
-     certifications:restoredCertifications(key,e.certifications,e.roleCredential),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(Array.isArray(e.trainingProducts)?{trainingProducts:levelsForProducts(e.trainingProducts),trainingLevel:bound(e.trainingLevel,3)}:{}),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
+     ...restoreTeamTraining(e.teamTraining),certifications:restoredCertifications(key,e.certifications,e.roleCredential),...(typeof e.identity==="string"?{identity:e.identity.slice(0,80)}:{}),hired:true,paidUntil:bound(e.paidUntil,1e12),nextAt:bound(e.nextAt,1e12),rotation:bound(e.rotation,100),...(Array.isArray(e.trainingProducts)?{trainingProducts:levelsForProducts(e.trainingProducts),trainingLevel:bound(e.trainingLevel,3)}:{}),...(e.skillUntil&&known(e.skill)?{skillUntil:bound(e.skillUntil,1e12),skill:e.skill}:{}),skills:Array.isArray(e.skills)?[...new Set(e.skills.filter(known))]:[],
      ...(e.until>farm.dayClock?{from:bound(e.from,1e12),until:bound(e.until,1e12),
      ...(Array.isArray(e.crops)?{crops:e.crops.filter(id=>rules.hasCrop(farm,id)).slice(0,11)}:{})}:{}),
      ...(key.startsWith("planter:")?{cursor:bound(e.cursor,10),bedCursor:bound(e.bedCursor,5)}:{})};
@@ -1890,6 +1915,10 @@ function create(rules){
  function bakeryVacancy(farm,key){
   const bakery=root.SunpatchBakery,id=key.slice(7),site=department(key);
   if(!bakery?.STAFF[id]||farm.bakery.staff[id].hired)return false;
+  if(site==="grocery"){
+   const level=({groceryCashier2:2,groceryCashier3:3,groceryCashier4:4})[id]||1;
+   return farm.grocery.level>0&&(farm.grocery.equipment?.counters||farm.grocery.level)>=level;
+  }
   if(site==="logistics")return logisticsPosition(farm,key);
   if(bakery.STAFF[id].expansion)return bakery.extraLineOpen(farm,id);
   if(id==="dairyHand")return farm.bakery.dairyLevel>=4;
@@ -2044,7 +2073,7 @@ function create(rules){
   if(!workerAt(farm,key)?.hired||!Object.hasOwn(SCHEDULES,preset)||preset==="pool"&&!key.startsWith("reserve:")||
    !Number.isInteger(offset)||offset<0||offset>6)return failure("Choose a valid schedule for this permanent employee.");
   const record=person(farm,key);
-  if(isBakeryTraining(key)&&trainingUntil(farm,key)>farm.dayClock)return failure("Wait for bakery training to finish before changing this schedule.");
+  if(person(farm,key).teamTraining?.until>farm.dayClock||isBakeryTraining(key)&&trainingUntil(farm,key)>farm.dayClock)return failure("Wait for bakery training to finish before changing this schedule.");
   if(scheduledRest(farm,key)&&preset===schedule(farm,key)&&offset===record.scheduleOffset)return failure("That schedule is already selected.");
   if(key.startsWith("reserve:")&&reliefBookings(farm,key).some(booking=>
    shiftInterval(booking.date,booking.index).until>farm.dayClock&&(booking.date-1+offset)%7>=SCHEDULES[preset].work))
@@ -2071,7 +2100,7 @@ function create(rules){
  function foodSafetyRequired(key){
   const prepared=root.SunpatchTables?.roles[key];
   if(prepared&&Object.hasOwn(prepared,"safety"))return prepared.safety;
-  if(key==="market"||key==="bakery:marketAssistant"||key==="bakery:processor")return true;
+  if(key==="market"||key.startsWith("bakery:grocery")||key==="bakery:marketAssistant"||key==="bakery:processor")return true;
   if(key.startsWith("restaurant:")){
    const role=root.SunpatchRestaurant?.catalog?.ROLES?.[key.slice(11)];
    return Boolean(role?.tasks?.some(task=>FOOD_CONTACT_TASKS.has(task)));
@@ -2094,6 +2123,8 @@ function create(rules){
     chef:["equipment","allergens"],lineChef:["equipment","allergens"],sousChef:["equipment","allergens"],
     beverageAttendant:["equipment"],dishwasher:["equipment"],busser:[],cleaner:[]
    })[role]||[];
+  }else if(key.startsWith("bakery:grocery")){
+   topics=id.startsWith("groceryCashier")?["customers","retail"]:id==="groceryManager"?["supervision","retail"]:["logistics","retail"];
   }else if(key==="market"||key==="bakery:marketAssistant")topics=["customers","retail"];
   else if(key==="bakery:counter")topics=["customers","retail","allergens"];
   else if(["bakery:dairy","bakery:dairyHand","bakery:coop","bakery:coopHand"].includes(key))topics=["animals"];
@@ -2649,6 +2680,110 @@ function create(rules){
   }
   return options;
  }
+ function teamTrainingQuote(farm,site){
+  const bakery=root.SunpatchBakery;
+  const applicable=new Set(["bakery","dairy","coop","juicery","logistics","restaurant","grocery",...Object.keys(bakery.FACILITIES)]);
+  const workers=[],excluded=[];
+  if(!applicable.has(site))return {workers,excluded,price:0,courseCount:0};
+  const rows=roster(farm).filter(row=>staffingSite(row.key)===site||
+   row.key==="bakery:processor"&&bakery.qualifications(farm,"processor").some(id=>bakery.PROCESSING[id]?.facility===site));
+  const candidates=[];
+  for(const row of rows){
+   const key=row.key,id=key.slice(7),req=roleRequirement(farm,key);
+   const primary=person(farm,key),slots=farm.operations.workforce.extra[key]||{};
+   const employees=[...(row.worker.hired?[{record:primary,worker:row.worker,shift:undefined}]:[]),
+    ...Object.entries(slots).filter(([,worker])=>worker.hired).map(([shift,worker])=>({record:worker,worker,shift:Number(shift)}))];
+   for(const {record,worker,shift} of employees){
+    const name=record.name||worker.name||row.spec.name;
+    if(worker.until){excluded.push({name,reason:"Temporary cover cannot study outside its booked shift"});continue;}
+    const topics=req?.topics||[];
+    const products=(key==="bakery:processor"?(bakery.FACILITIES[site]?.products||[]):req?.products||[]).filter(product=>{
+     const facility=bakery.PROCESSING[product]?.facility;
+     return !facility||facility===site;
+    });
+    // Product lists include every unlocked recipe at the assigned workshop.
+    const available=new Set(bakery.availableTrainingProducts(site,farm));
+    const lessons=[];
+    let price=0,duration=0;
+    const add=(id,quote,level)=>{
+     lessons.push({id,level:level+1});price+=quote.price;duration+=quote.study||quote.duration;
+    };
+    const busy=trainingBlockers(farm,key,0,shift);
+    if(busy.length||record.teamTraining?.until>farm.dayClock||record.suite?.until>farm.dayClock){
+     excluded.push({name,reason:busy.join(" · ")||"Training in progress"});continue;
+    }
+    for(const topic of topics){
+     const quote=topicQuote(farm,key,topic,shift);
+     if(quote&&quote.level<quote.limit&&!quote.blockers.length)add(topic,quote,quote.level);
+    }
+    for(const product of products){
+     if(!available.has(product)){
+      excluded.push({name,reason:bakery.qualificationName(product)+" is not unlocked"});continue;
+     }
+     const quote=bakery.skillQuote(farm,id,product,shift);
+     if(!quote||quote.level>=3)continue;
+     const prerequisite=topics.filter(topic=>["safety","equipment"].includes(topic)&&
+      !(record.levels?.[topic]>0||certifiedTopics(record).includes(topic)));
+     if(prerequisite.length){
+      excluded.push({name,reason:bakery.qualificationName(product)+" requires "+prerequisite.map(t=>SKILLS[t]).join(", ")});continue;
+     }
+     if(quote.blockers.filter(reason=>!reason.includes("Training in progress")).length){
+      excluded.push({name,reason:bakery.qualificationName(product)+" is unavailable"});continue;
+     }
+     add(product,quote,quote.level);
+    }
+    if(!lessons.length){excluded.push({name,reason:"No remaining eligible courses"});continue;}
+    const blockers=trainingBlockers(farm,key,duration,shift);
+    if(blockers.length){excluded.push({name,reason:blockers.join(" · ")});continue;}
+    candidates.push({key,shift,name,lessons,price,duration,record});
+   }
+  }
+  // Facility courses run outside the employee's assigned shift. Study pauses
+  // during duty and resumes afterwards, including across game days.
+  for(const candidate of candidates){
+   const {key,shift,duration,name}=candidate,index=shift??0;
+   let remaining=duration,cursor=farm.dayClock;
+   for(let day=rules.dayNumber(cursor),limit=day+365;remaining>0&&day<limit;day++){
+    const interval=shiftInterval(day,index),dayEnd=rules.dayEnd((day-1)*rules.WORKER_DAY_MS);
+    if(index===0&&scheduledRest(farm,key,day)){
+     const available=Math.max(0,dayEnd-cursor);
+     if(remaining<=available){cursor+=remaining;remaining=0;break;}
+     remaining-=available;cursor=dayEnd;continue;
+    }
+    for(const [from,until] of [[cursor,interval.from],[Math.max(cursor,interval.until),dayEnd]]){
+     const start=Math.max(cursor,from),available=Math.max(0,until-start);
+     if(remaining<=available){cursor=start+remaining;remaining=0;break;}
+     remaining-=available;cursor=Math.max(cursor,until);
+    }
+    cursor=Math.max(cursor,dayEnd*(remaining>0));
+   }
+   const blockers=trainingBlockers(farm,key,Math.ceil(cursor-farm.dayClock),shift);
+   if(remaining>0||blockers.length){
+    excluded.push({name,reason:remaining>0?"Training exceeds scheduling horizon":blockers.join(" · ")});continue;
+   }
+   const {record,...entry}=candidate;
+   workers.push({...entry,until:Math.ceil(cursor)});
+  }
+  return {workers,excluded,price:workers.reduce((n,w)=>n+w.price,0),
+   courseCount:workers.reduce((n,w)=>n+w.lessons.length,0)};
+ }
+ function trainFacilityTeam(farm,site,expected){
+  const plan=teamTrainingQuote(farm,site);
+  const signature=JSON.stringify(plan.workers.map(({key,shift,lessons,price})=>[key,shift,lessons,price]));
+  if(expected!==signature)return failure("Training availability changed. Review the updated plan.");
+  if(!plan.workers.length)return failure("No employees can start training without leaving a shift uncovered.");
+  const blocked=costFailure(farm,plan.price,[]);
+  if(blocked)return blocked;
+  for(const worker of plan.workers){
+   const record=worker.shift===undefined?(farm.operations.workforce.people[worker.key]??={}):farm.operations.workforce.extra[worker.key][worker.shift];
+   record.teamTraining={until:worker.until,lessons:worker.lessons};
+  }
+  spend(farm,plan.price,{category:"training",label:(BUSINESS[site]||(site==="restaurant"?"Sunpatch Restaurant":site))+" · facility training"});
+  return success("Started "+plan.courseCount+" courses for "+plan.workers.length+" employees.");
+ }
+ function teamTrainingSignature(plan){
+  return JSON.stringify(plan.workers.map(({key,shift,lessons,price})=>[key,shift,lessons,price]));
+ }
  function trainingSuites(farm,row,includeScheduled=false){
   if(!row?.worker.hired||!root.SunpatchBakery?.trainingSuites)return [];
   const options=developmentOptions(farm,row,includeScheduled).filter(option=>
@@ -2991,6 +3126,7 @@ function create(rules){
   const reserve=key.startsWith("civic:")&&farm.neighborhood.administrator?0:rules.seedReserve(farm);
   if(!shiftIndex&&worker.hired&&!(person(farm,key).fromDay>rules.dayNumber(now))&&worker.paidUntil<=now&&farm.coins>=wage+reserve){
    rules.recordCoins(farm,-wage,"wages",{category:"wages",label:"Payroll · "+(person(farm,key).name||roster(farm).find(row=>row.key===key)?.spec.name||"Staff")});
+   if(key.startsWith("bakery:grocery"))rules.grocery.expense(farm,wage);
    worker.paidUntil=rules.dayEnd(now);paid+=wage;
    const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};
    const record=farm.operations.workforce.people[key]??=employeeRecord();
@@ -3093,7 +3229,7 @@ function create(rules){
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {initial,SCHEDULES,RESERVE,RELIEF_OFFICES,foodSafetyRequired,foodSafetyReady,roleRequirement,roleTopics,roleMissing,roleReady,certifiedTopics,hasTopic,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualificationGuide,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,vacantShift,assignGap,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,permanentReliefQuote,placeRelief,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingSuites,startTrainingSuite,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,approvalReady,estateApprovalReady,decideRequest,promotionInfo,wellbeing,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+ return {teamTrainingQuote,trainFacilityTeam,teamTrainingSignature,initial,SCHEDULES,RESERVE,RELIEF_OFFICES,foodSafetyRequired,foodSafetyReady,roleRequirement,roleTopics,roleMissing,roleReady,certifiedTopics,hasTopic,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualificationGuide,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,vacantShift,assignGap,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,permanentReliefQuote,placeRelief,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingSuites,startTrainingSuite,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,approvalReady,estateApprovalReady,decideRequest,promotionInfo,wellbeing,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverCapacity,driverCargo,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }

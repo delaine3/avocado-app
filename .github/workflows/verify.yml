@@ -47,6 +47,19 @@ jobs:
         run: node --experimental-strip-types --test tests/*.test.mjs
       - name: Sunpatch regression suite
         run: node --test tests/sunpatch-*.test.cjs
+      - name: Grocery touch browser and screenshots
+        env:
+          SUNPATCH_SCREENSHOTS: grocery-screenshots
+        run: |
+          export CHROME_BIN="$(command -v google-chrome || command -v chromium)"
+          test -n "$CHROME_BIN"
+          node --test scripts/test-sunpatch-walk.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sunpatch-grocery-ipad-screenshots
+          path: grocery-screenshots/*.png
+          if-no-files-found: warn
       - name: Production build
         run: npm run build
         env:

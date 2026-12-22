@@ -193,6 +193,8 @@ const marketUI=window.SunpatchMarketUI.mount({
  onGoMarket:()=>scene?.goToMarket(),onContracts:()=>operationsUI.open("contracts"),
  onStaff:()=>navigateWorkplace("market","staffing",marketUI.openStaff)
 });
+const groceryUI=window.SunpatchGroceryUI.mount({getFarm:()=>state,onChange(result){if(result?.message)feedback(result.message);save();renderHUD();},
+ onStaff:()=>navigateWorkplace("grocery","staffing",()=>groceryUI.open())});
 let returnToKitchen=false,returnFromService=false,returnFromStaff=null;
 function onBakeryChange(result){
  if(result.action==="bake"||result.action==="upgradeBakery"||result.action==="tendBake")scene?.buildingEffect("bakery",result.action==="upgradeBakery"?"✨":"♨");
@@ -251,6 +253,7 @@ function navigateWorkplace(id,action="work",back,product,directed){
   case "bakery":openBakery(view);break;
   case "juice":juiceryUI.open(view,product);break;
   case "restaurant":restaurantUI.open(view);break;
+  case "grocery":groceryUI.open();break;
   case "homestead":homestead.open(view);break;
   case "market-upgrade":
    expansionUI.openUpgrades(scene?.fieldPage??0);
@@ -339,6 +342,7 @@ const restaurantUI=window.SunpatchRestaurantUI.mount({
  onChange(){save();renderHUD();if(scene?.fieldPage===1)scene.fitCamera();},
  onStaff(id,view){operationsUI.open(view,id,true);returnFromStaff=()=>restaurantUI.open("staff");}
 });
+$("groceryBtn").addEventListener("click",()=>groceryUI.open());
 $("restaurantBtn").addEventListener("click",()=>restaurantUI.open());
 $("restaurantPlans").addEventListener("click",()=>{$("farmUpgrades").close();restaurantUI.open();});
 const productionRoom=window.SunpatchProductionUI.mount({
@@ -456,7 +460,7 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-function modalOpen(){return restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
+function modalOpen(){return groceryUI.isOpen()||restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -519,7 +523,7 @@ function openSaved(next){
  if(scene){
   if(restart){
    dialogs.forEach(dialog=>{if(dialog.open)dialog.close();});
-   marketUI.close();
+   groceryUI.close();marketUI.close();
    returnToKitchen=false;returnFromService=false;returnFromStaff=null;
    guided.reset();productionRoom.close();juiceryUI.close();notices.close();operationsUI.close();kitchen.close();kitchen.reset();bakeryUI.close();expansionUI.close();homestead.close();
    scene.restoreFarmStart();
@@ -690,6 +694,7 @@ function renderHUD(){
  return ops.withRoster(state,updateHUD);
 }
 function updateHUD(){
+ groceryUI.updateHUD();
  $("restaurantBtn").hidden=!state.restaurant.built;
  $("restaurantPlans").hidden=true; // Standalone restaurant plans temporarily retired.
  scene?.syncRestaurantGround();
@@ -2274,9 +2279,11 @@ class LittleFarm extends Phaser.Scene{
    if(this.marketElapsed>=250){
     const changes=marketRules.tick(state,this.marketElapsed,now,marketUI.atCounter());
     const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department(),kitchen.isManaging()||modalOpen()&&!kitchen.isOpen()&&!bakeryUI.isServing());
+    const groceryChanged=rules.grocery.tick(state,this.marketElapsed,groceryUI.isOpen());
     const juicy=rules.juicery.tick(state,this.marketElapsed,juiceryUI.holdsLine());
     this.marketElapsed=0;
     const transferred=rules.logistics.tick(state);
+    if(groceryChanged)groceryUI.render();
     if(juicy||transferred)juiceryUI.render();
     for(const event of changes.events){
      if(event.type==="expired"||event.type==="served"){
@@ -2304,7 +2311,7 @@ class LittleFarm extends Phaser.Scene{
      if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
      if(event.type==="livestock-ready"||event.type==="ingredient")this.buildingEffect(event.pen,"",event.pen==="dairy"?"milk":"eggs");
     }
-    if(juicy||transferred||changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
+    if(groceryChanged||juicy||transferred||changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
      save();this.marketSavedAt=state.market.clock;
     }
     if(changes.changed||baking.changed){

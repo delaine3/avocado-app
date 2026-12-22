@@ -66,3 +66,10 @@ const restored = rules.juicery.restore({tier:2,run:JSON.parse(JSON.stringify(sav
 assert.deepEqual(restored.run.tanks, saved.tanks);
 assert.deepEqual(restored.run.hidden, saved.hidden);
 console.log("Sunpatch tables, shuffled solutions and saved puzzle restore passed.");
+
+
+require("./test-sunpatch-team-training.cjs");
+
+require("./test-sunpatch-grocery.cjs");
+
+require("./test-sunpatch-confectionery-inventory.cjs");

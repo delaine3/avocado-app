@@ -133,6 +133,7 @@
  border-radius:12px;padding:3px 7px;background:#ffebc6;color:#563018;
 }
 
+.confection-receipts .confection-pantry {flex-basis:100%;font-variant-numeric:tabular-nums;}
 .confection-totals.confection-credit {animation:confection-credit .6s ease-out;}
 @keyframes confection-credit {22% {background:#ffe277;box-shadow:0 0 14px #ffe185;}}
 @media (prefers-reduced-motion:reduce) {.confection-totals.confection-credit {animation:none;}}
@@ -160,5 +161,3 @@
  padding:8px;border:2px solid #a86e3d;border-radius:12px;background:#fff1d3;
  box-shadow:0 5px 20px #62412a70;
 }
-
-.confection-receipts .confection-pantry {flex-basis:100%;font-variant-numeric:tabular-nums;}

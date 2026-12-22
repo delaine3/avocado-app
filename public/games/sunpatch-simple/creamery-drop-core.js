@@ -37,7 +37,7 @@ function step(s,seconds){
  while(remaining>1e-7&&s.status==="playing"){
   const dt=Math.min(DT,remaining);remaining-=dt;s.cooldown=Math.max(0,s.cooldown-dt);
   for(const b of s.bodies){
-   const r=R[b.tier];b.vy+=1120*dt;b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
+   const r=R[b.tier];b.vy+=1750*dt;b.vx*=Math.pow(.995,dt*120);b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=b.spin*dt;b.spin*=Math.pow(.99,dt*120);
    if(b.x<r||b.x>W-r){b.x=clamp(b.x,r,W-r);b.vx*=-cfg.bounce;b.spin=b.vy*.009;}
    if(b.y>H-r){b.y=H-r;b.vy=Math.abs(b.vy)<25?0:-Math.abs(b.vy)*cfg.bounce;b.vx*=cfg.friction;b.spin=b.vx/r;}
   }

@@ -103,8 +103,9 @@ function mountInventory(host,getFarm,onChange){
   const list=host.querySelector("dl");
   if(list.dataset.rows!==balances){list.dataset.rows=balances;list.innerHTML=balances;}
   const plan=production.distributionQuote(farm,id,forecast,job?.destination||"split",!job);
-  const left=forecast-plan.storage-plan.market;
-  text(host.querySelector("[data-routing]"),!pen&&left?"The batch waits until both destinations together can hold all "+forecast+" units.":forecast?`${job?.destination==="pantry"?"Pantry-first batch":"With current space"} · ${plan.storage} pantry · ${plan.market} market${left?" · "+left+" without space":""}`:"");
+  host.querySelector(".inventory-routing").hidden=production.isConfectionery(id);
+  const left=forecast-plan.storage-plan.market-(plan.reserve||0);
+  text(host.querySelector("[data-routing]"),!pen&&left?"The batch waits until both destinations together can hold all "+forecast+" units.":forecast?`${job?.destination==="pantry"?"Pantry-first batch":"With current space"} · ${plan.storage} pantry · ${plan.reserve||0} reserve · ${plan.market} market${left?" · "+left+" without space":""}`:"");
   update();
  };
 }
@@ -118,13 +119,12 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   <button type="button" data-production="work-view" aria-pressed="true">Work station</button>
   <button type="button" data-production="batch-view" aria-pressed="false" hidden>Batch production</button>
   <button type="button" data-production="stock-view" aria-pressed="false">Stock &amp; transfers</button>
-  <button type="button" data-production="team-training">Train factory team</button>
   <button type="button" data-production="staff">Staffing</button>
   <button type="button" data-production="service">Service</button>
   <button type="button" data-production="manage">Manage</button></nav></header>
   <div class="inventory-scroll">
   <button type="button" data-production="takeover">Take over</button>
-  <section class="confectionery-table" hidden></section><section class="sugarworks-table" hidden></section><section class="milk-market-summary" data-grain-queue hidden></section><section class="grain-diamond-table" hidden></section><section class="production-worktop"></section><label data-confection-routing hidden><input type="checkbox" data-split-output> Split output 50/50 between Bakery pantry and Market</label><div data-confection-stock hidden><label>Product <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
+  <section class="confectionery-table" hidden></section><section class="sugarworks-table" hidden></section><section class="milk-market-summary" data-grain-queue hidden></section><section class="grain-diamond-table" hidden></section><section class="production-worktop"></section><div data-confection-stock hidden><label>Product <select data-confection-product></select></label></div><section class="stock-inventory"></section><p aria-live="polite" class="bakery-notice"></p></div>`;
  const milkHost=document.createElement("section"),creameryHost=document.createElement("section");dialog.append(milkHost,creameryHost);document.body.append(dialog);
  const work=dialog.querySelector(".production-worktop"),notice=dialog.querySelector("[aria-live]");
  const inventory=mountInventory(dialog.querySelector(".stock-inventory"),getFarm,result=>{onChange(result);render();});
@@ -401,10 +401,6 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   if(mode==="mill"&&view==="batch")view="work";
   if(mode==="sugarworks"&&view!=="stock")view="work";
   const dairyWorkshop=mode==="creamery",confection=mode==="chocolateFactory",sweet=mode==="sugarworks",grain=mode==="mill",grainPlaying=grain&&view==="work",sugarPlaying=sweet&&view==="work",playing=confection&&view==="work";
-  dialog.querySelector("[data-production=team-training]").hidden=!bakery.FACILITIES[mode];
-  const routing=dialog.querySelector("[data-confection-routing]");
-  routing.hidden=!(confection&&view==="stock");
-  if(!routing.hidden)routing.firstElementChild.checked=rules.confectionery.state(farm).splitOutput===true;
   renderGrainQueue(farm,grain&&view==="stock");
   grainHost.hidden=!grainPlaying;dialog.classList.toggle("grain-active",grainPlaying&&Boolean(farm.bakery.grainPuzzle));if(grainPlaying)renderGrain(farm);else if(grainView)hideGrain();
   dialog.querySelector("[data-production=batch-view]").hidden=!confection;
@@ -452,11 +448,6 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
-  if(event.target.matches("[data-split-output]")&&mode==="chocolateFactory"&&view==="stock"){
-   rules.confectionery.state(getFarm()).splitOutput=event.target.checked;
-   onChange({ok:true,action:"confectionery-routing"});
-   return;
-  }
   if(event.target===stockChoice){product=stockChoice.value;render();return;}
   if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
@@ -464,19 +455,6 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   const button=event.target.closest("[data-production]");
   if(!button||button.disabled)return;
   const verb=button.dataset.production,farm=getFarm();
-  if(verb==="team-training"){
-   const plan=bakery.factoryTrainingQuote(farm,mode);
-   notice.replaceChildren();
-   if(!plan.workers.length){notice.textContent=plan.skipped?"Team training unavailable while employees have other commitments.":"No eligible product training remains.";return;}
-   notice.textContent=plan.workers.length+" workers · "+plan.workers.reduce((n,w)=>n+w.products.length,0)+" product qualifications · one level each. "+(plan.skipped?plan.skipped+" unavailable. ":"");
-   const enroll=document.createElement("button");enroll.type="button";enroll.dataset.production="enroll-team";
-   enroll.textContent="Enroll team · "+plan.price.toLocaleString()+" gold";enroll.dataset.price=plan.price;
-   notice.append(enroll);notice.scrollIntoView({block:"nearest"});return;
-  }
-  if(verb==="enroll-team"){
-   if(Number(button.dataset.price)!==bakery.factoryTrainingQuote(farm,mode).price){notice.textContent="Staff availability changed. Review team training again.";return;}
-   const result=bakery.trainFactoryTeam(farm,mode);notice.textContent=result.message;if(result.ok){onChange(result);render();}return;
-  }
   if(verb==="options"){
    options.setAttribute("aria-expanded",String(dialog.classList.toggle("confectionery-options-open")));return;
   }

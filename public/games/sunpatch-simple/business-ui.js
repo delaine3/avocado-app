@@ -39,33 +39,33 @@ function mount({getFarm,onChange,onOpen,resetInput}){
   if(item.asset){
    const direct=rules.affordability(farm,asset.service).ok;
    const deal=business.supplierQuote(farm,asset.service);
-   dialog.innerHTML=`<header class="business-header">${sprite(asset.id)}<div><h2 id="businessNotice" tabindex="-1">${asset.name}</h2>
+   window.SunpatchPolish.replaceDialogContent(dialog,`<header class="business-header">${sprite(asset.id)}<div><h2 id="businessNotice" tabindex="-1">${asset.name}</h2>
     <strong>${asset.stage===3?"Breakdown risk":asset.label} · ${asset.condition}%</strong></div></header>
     <p><strong>${asset.issue}</strong></p><p>${asset.consequence} ${asset.downtime}</p>
     <div class="operations-summary"><div>${asset.broken?"Repair now":"Preventive service"} ${coin(asset.service)}</div>
      ${asset.broken?"":`<div>After failure ${coin(asset.repair)}</div>`}</div>
     <div class="dialog-actions">${direct?button("service",asset.broken?"Authorize repair":"Service now"):window.SunpatchPolish.blockerContent(farm,asset.service).outerHTML}
     ${deal.eligible?button("terms","Negotiate"):!direct?button("finance","Funding options"):""}
-    ${button("inspect","Inspect equipment")}${button("remind","Remind me later")}${button("ignore","Ignore")}</div>`;
+    ${button("inspect","Inspect equipment")}${button("remind","Remind me later")}${button("ignore","Ignore")}</div>`);
   }else if(item.cert){
-   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${cert.name}</h2>
+   window.SunpatchPolish.replaceDialogContent(dialog,`<h2 id="businessNotice" tabindex="-1">${cert.name}</h2>
     <p>${cert.grace?"Renewal grace period":cert.active?"Renewal approaching":"Check compliance"} · Day ${cert.until}</p>
     <p>Inspection ${coin(cert.fee)} · +${Math.round((production.PREMIUM[cert.grade]-1)*100)}% · ${cert.buyer}</p>
     <ul class="business-checklist">${cert.checks.map(([label,met,progress])=>`<li>${met?"✓":"○"} ${label} · ${progress}</li>`).join("")}</ul>
-    <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`;
+    <div class="dialog-actions">${button("standards","Inspect & renew")}${button("ignore","Dismiss")}</div>`);
   }else if(item.urgent||item.daily){
    const issue=item.urgent,counts=[0,1].map(rank=>items.filter(entry=>entry.rank===rank).length);
-   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${issue?safe(issue.title):"Day "+day+" · Farm briefing"}</h2>
+   window.SunpatchPolish.replaceDialogContent(dialog,`<h2 id="businessNotice" tabindex="-1">${issue?safe(issue.title):"Day "+day+" · Farm briefing"}</h2>
     <p>${issue?safe(issue.detail):counts[0]+" urgent · "+counts[1]+" need action"}</p>
     ${issue&&Number.isFinite(issue.cost)?`<p>Next step ${coin(issue.cost)}</p>`:""}
     <div class="dialog-actions">${button("review",issue?safe(issue.action):"Open checklist")}
-     ${button("ignore","Later")}</div>`;
+     ${button("ignore","Later")}</div>`);
   }else{
-   dialog.innerHTML=`<h2 id="businessNotice" tabindex="-1">${report.serious||report.estate?"Major incident":"Incident report"}</h2>
+   window.SunpatchPolish.replaceDialogContent(dialog,`<h2 id="businessNotice" tabindex="-1">${report.serious||report.estate?"Major incident":"Incident report"}</h2>
     <p><strong>${report.department} · ${report.employee}</strong></p><p>${report.issue}</p>
     <p>Resolution cost ${coin(report.amount)}. No payment is due now. There is no forced collection. An open report reduces reputation by 4 starting Day ${report.reputationDay}.</p>
     <p>${report.directCover?`Deductible ${coin(report.deductible)} · Insurance ${coin(report.directCover)} · Your cost ${coin(report.net)}.`:report.covered?"Insurance applies subject to the deductible.":"No insurance applies."} ${report.offer?"Settlement available.":""}</p>
-    <div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Defer")}</div>`;
+    <div class="dialog-actions">${button("incident","Review incident")}${button("ignore","Defer")}</div>`);
   }
   resetInput();dialog.showModal();dialog.querySelector("#businessNotice").focus();
  }

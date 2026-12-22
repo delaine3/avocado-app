@@ -5,9 +5,19 @@ const path="/games/sunpatch-simple/sprites/bakery-approved/";
 const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
  cornCustard:"kiwi-cheesecake",pineappleTart:"brownies",
  greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
- mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread"};
-const spriteFallbacks={greekYoghurtCake:"shortcake",cheddarScones:"shortcake",
- mascarponeBerryTart:"pie",culturedButterShortbread:"shortcake"};
+ mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread",
+ strawberryJamSwirlBuns:"strawberry-jam-swirl-buns",blueberryJamThumbprints:"blueberry-jam-thumbprints",
+ jamLayerCake:"double-berry-jam-layer-cake",strawberryJamDoughnuts:"strawberry-jam-doughnuts",
+ blueberryJamDoughnuts:"blueberry-jam-doughnuts",strawberryVictoria:"strawberry-victoria-sponge",
+ blueberryVictoria:"blueberry-victoria-sponge",jamSwissRoll:"strawberry-jam-swiss-roll",
+ jamFilledShortbread:"jam-filled-shortbread",jamCreamScones:"jam-cream-scones",mixedBerryJamTart:"mixed-berry-jam-tart",
+ strawberryMascarponeCake:"strawberry-mascarpone-cake",blueberryCheesecake:"blueberry-cheesecake"};
+// Add approved finished-product files to pastryFiles as artwork becomes available.
+const pendingIds=new Set(["strawberryJamSwirlBuns","blueberryJamThumbprints","jamLayerCake",
+ "strawberryJamDoughnuts","blueberryJamDoughnuts","strawberryVictoria","blueberryVictoria",
+ "jamSwissRoll","jamFilledShortbread","jamCreamScones","mixedBerryJamTart","strawberryMascarponeCake","blueberryCheesecake"]);
+const needsArt=id=>pendingIds.has(id)&&!Object.hasOwn(pastryFiles,id);
+const spriteFallbacks={};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
  celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla",mascarponeBerryTart:"berry"};
@@ -34,7 +44,7 @@ function use(image,source,fallback){
  image.src=source;
  return image;
 }
-const api={path,pastry,fallback,bowl,frames,shade,customers,rack,preload,use};
+const api={path,pastry,needsArt,fallback,bowl,frames,shade,customers,rack,preload,use};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakeryArt=api;
 })(typeof window==="undefined"?globalThis:window);

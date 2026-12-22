@@ -1163,6 +1163,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     button("cover-dismiss",row.key+"|"+index,"Release booking · no refund"),"booking:"+row.key+":"+index))).join("");
 
   const heading=`<h3 data-workforce-clock>${clock.text} · ${clock.name} shift</h3>`;
+  const teamButton=local&&["bakery","dairy","coop","juicery","logistics","restaurant","grocery",...Object.keys(bakery.FACILITIES)].includes(local)?
+   `<button type="button" class="secondary" data-team-site="${safe(local)}">Train All Staff</button>`:"";
+
   if(view==="requests")return ((inbox+residentProjects(farm,false)+housingRequests(farm,true))||"<p>No actionable approvals.</p>")+lazyDetails("blocked-approvals","Waiting for prerequisites",()=>requestCards(true)+residentProjects(farm,false,true)+housingRequests(farm,false,true)||"<p>No blocked requests.</p>");
   if(view==="recruitment"&&target==="reserve")return choices.filter(row=>row.key.startsWith("reserve:"))
    .slice(0,1).map(row=>card("Permanent relief recruitment",`<small>Salaried standby between assignments. Train for additional roles and cover staff absences.</small>`+interview(farm,row,true))).join("")||
@@ -1170,10 +1173,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(view==="recruitment")return (targetedRecruitment?button("alert","recruitment","All vacancies"):"")+(vacancies||"<p>No open positions to recruit for.</p>");
   if(view==="shifts")return heading+hours+laterStaff+bookings;
   if(view==="field")return "<h3>Field staff</h3>"+(people+laterStaff||"<p>No employees hired.</p>")+vacancies;
-  if(view==="workforce")return heading+(!local&&workplaces.length>1?`<label class="people-workplace-filter">Workplace <select data-people-filter>
+  if(view==="workforce")return heading+teamButton+(!local&&workplaces.length>1?`<label class="people-workplace-filter">Workplace <select data-people-filter>
    <option value="">All workplaces</option>${workplaces.map(place=>`<option value="${safe(place)}" ${peopleFilter===place?"selected":""}>${safe(place)}</option>`).join("")}</select></label>`:"")+(local.startsWith("field:")?
    button("workplace","planter:"+local.split(":")[1],"Set planter crops"):"")+(people+laterStaff||"<p>No employees hired.</p>");
-  return heading+(inbox?"<h3>Approvals</h3>"+inbox:"")+
+  return heading+teamButton+(inbox?"<h3>Approvals</h3>"+inbox:"")+
    (hours?"<h3>Operating hours</h3>"+hours:"")+(bookings?"<h3>Temporary shift bookings</h3>"+bookings:"")+
    "<h3>Employees and coverage</h3>"+(people+laterStaff||"<p>No employees hired.</p>")+vacancies+
    (local.startsWith("field:")?button("workplace","planter:"+local.split(":")[1],"Set planter crops"):"");
@@ -1904,6 +1907,47 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   if(details.open&&details.querySelector("[data-local-workforce]"))renderLocal(true);
  },true);
+ const teamDialog=document.createElement("dialog");
+ teamDialog.className="farm-dialog operations-dialog";
+ teamDialog.setAttribute("aria-label","Facility staff training");
+ document.body.append(teamDialog);
+ let teamSite="",teamSignature="";
+ function showTeamPlan(message=""){
+  const farm=getFarm(),plan=ops.withRoster(farm,()=>ops.teamTrainingQuote(farm,teamSite));
+  teamSignature=ops.teamTrainingSignature(plan);
+  const name=ops.BUSINESS[teamSite]||(teamSite==="restaurant"?"Sunpatch Restaurant":teamSite);
+  const funds=rules.affordability(farm,plan.price);
+  window.SunpatchPolish.replaceDialogContent(teamDialog,`<header class="sunpatch-dialog-bar"><h2>Train All Staff · ${safe(name)}</h2>
+   <button type="button" data-team-close aria-label="Close training">×</button></header>
+   <div class="inventory-scroll">
+   <p role="status">${safe(message)}</p>
+   <p>${plan.workers.length} eligible employees · ${plan.courseCount} courses · ${coin(plan.price)} total</p>
+   <p>Each qualification advances one level. Study takes place outside assigned shifts. Prerequisites must be completed before dependent products can be included.</p>
+   ${plan.workers.length?`<details><summary>Included employees and courses</summary>${plan.workers.map(w=>
+    `<p><strong>${safe(w.name)}${w.shift===undefined?"":" · "+safe(ops.SHIFTS[w.shift].name)}</strong> · ${coin(w.price)}<br>
+     ${w.lessons.map(l=>safe(ops.SKILLS[l.id]||bakery.qualificationName(l.id))+" L"+l.level).join(" · ")}</p>`).join("")}</details>`:""}
+   ${plan.excluded.length?`<details><summary>Skipped or deferred (${plan.excluded.length})</summary>
+    ${plan.excluded.map(e=>`<p>${safe(e.name)} · ${safe(e.reason)}</p>`).join("")}</details>`:""}
+   ${!funds.ok?`<p>${safe(funds.shortfall+" gold short")}</p>`:""}
+   <button type="button" data-team-confirm ${!plan.workers.length||!funds.ok?"disabled":""}>Confirm training · ${coin(plan.price)}</button>
+   <button type="button" data-team-close>Cancel</button></div>`);
+ }
+ document.addEventListener("click",event=>{
+  const trigger=event.target.closest("[data-team-site]");
+  if(!trigger)return;
+  event.stopPropagation();
+  teamSite=trigger.dataset.teamSite;showTeamPlan();
+  if(!teamDialog.open)teamDialog.showModal();
+ });
+ teamDialog.addEventListener("click",event=>{
+  if(event.target.closest("[data-team-close]")){teamDialog.close();return;}
+  const confirm=event.target.closest("[data-team-confirm]");
+  if(!confirm||confirm.disabled)return;
+  confirm.disabled=true;
+  const result=ops.withRoster(getFarm(),()=>ops.trainFacilityTeam(getFarm(),teamSite,teamSignature));
+  if(result.ok){teamDialog.close();onChange(result);renderLocal(true);if(dialog.open)render(true);}
+  else showTeamPlan(result.message);
+ });
  document.addEventListener("click",event=>{
   const button=event.target.closest("[data-local-workforce] [data-op]");
   if(!button||button.disabled)return;
@@ -2132,3 +2176,4 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
 }
 window.SunpatchOperationsUI={mount,escape:safe};
 })();
+

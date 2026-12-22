@@ -1,7 +1,7 @@
 (function(root){
 "use strict";
 const spec=root.SunpatchConfectionery,rules=root.SunpatchSimple,game=rules.confectionery;
-const {W,H,LAUNCH,RADII,FAMILIES,IDS,COLLECTIONS}=spec;
+const {W,H,LAUNCH,RADII,FAMILIES,IDS,COLLECTIONS,BATCH_SIZE}=spec;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const art=root.SunpatchConfectioneryArt;
 const make=(tag,className="",text="")=>Object.assign(document.createElement(tag),{className,textContent:text});
@@ -9,9 +9,7 @@ function icon(assets,id,level=0){
  const el=make("img","confection-icon");
  const data=assets.sprites[id][level];
  art.request(data);
- el.alt="";el.draggable=false;
- el.addEventListener("error",()=>{el.hidden=true;},{once:true});
- el.src=art.path+data.file;
+ el.alt="";el.draggable=false;el.src=art.path+data.file;
  return el;
 }
 
@@ -23,16 +21,16 @@ function mount({host,getFarm,onChange}){
     <canvas aria-label="Sliding merge table. Tap to aim, or activate Pack and tap sweets to clear them. With a keyboard, use the arrow keys to move the launcher and Space to shoot." tabindex="0"></canvas>
     <button type="button" data-retry hidden>Retry artwork</button>
    </div></div>
-   <div class="confection-tray"><details class="confection-picker"><summary>Recipes</summary>
-    <div class="confection-picker-panel"><label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
-    <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small></div>
-   </details>
-    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
+   <div class="confection-tray">
+    <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
+    <div class="confection-recipes" role="group" aria-label="Recipes"></div><small data-progression style="display:block;font-size:.72rem"></small>
    </div>
    <div class="confection-launcher">
     <div class="confection-next" aria-live="polite"></div>
     <div class="confection-ingredients" aria-label="Batch ingredients"></div>
+    <button type="button" data-prepare hidden></button>
     <button type="button" data-slide hidden>Slide</button>
+    <button type="button" data-pack hidden aria-pressed="false" aria-label="Pack away sweets">Pack</button>
    </div>
    <div class="confection-receipts">
     <p class="confection-pantry" aria-label="Current Bakery pantry stock"></p>
@@ -42,26 +40,30 @@ function mount({host,getFarm,onChange}){
   </div>`;
  const find=selector=>host.querySelector(selector);
  const canvas=find("canvas"),ctx=canvas.getContext("2d"),notice=find("[role=status]"),collection=find("[data-collection]");
- const picker=find(".confection-picker"),recipeToggle=picker.querySelector("summary");
  const recipes=find(".confection-recipes"),ingredients=find(".confection-ingredients");
- const next=find(".confection-next"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
+ const next=find(".confection-next"),prepare=find("[data-prepare]"),slide=find("[data-slide]"),packButton=find("[data-pack]"),totals=find(".confection-totals"),retry=find("[data-retry]");
  for(const [index,c] of COLLECTIONS.entries())collection.append(new Option(c.name,index));
  let frame=0,last=0,acc=0,visible=false,aim=null,startX=W/2,pack=false,pointer=null,dragging=false;
- let drawnHits=[],launcherReady=false;
+ let drawnHits=[];
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
- let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,market:0},width=0,height=0;
- const pantry=find(".confection-pantry");
+ let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,reserve:0},width=0,height=0;
+ const pantryLine=find(".confection-pantry");
  let pantryReadAt=-Infinity;
- function refreshPantry(farm){
+ function refreshPantry(farm,now=performance.now()){
   const ids=COLLECTIONS[game.state(farm).selected].ids;
+  // Match Bakery Supplies: ordinary stock plus handcrafted pantry lots, never reserve or session output.
   const stock=rules.production.stockTotals(farm,"pantry");
-  const line="Bakery pantry · "+ids.map(id=>FAMILIES[id].name+" "+(stock[id]||0)).join(" · ");
-  if(pantry.textContent!==line)pantry.textContent=line;
+  const line="Bakery pantry · "+ids.map(id=>{
+   const total=stock[id]||0,handcrafted=total-(farm.bakery.pantry[id]||0);
+   return FAMILIES[id].name+" "+total+(handcrafted?" ("+handcrafted+" handcrafted)":"");
+  }).join(" · ");
+  if(pantryLine.textContent!==line)pantryLine.textContent=line;
+  pantryReadAt=now;
  }
  const save=()=>{dirty=false;onChange({ok:true,action:"confectionery"});};
  const say=text=>{if(notice.textContent!==text)notice.textContent=text;};
  function showTotals(){
-  totals.textContent=`Sent this session · ${session.pantry} to Pantry · ${session.market} to Market`;
+  totals.textContent=`Sent this session · ${session.pantry} to Pantry · ${session.reserve} to Reserve`;
   totals.classList.toggle("confection-credit",Boolean(session.count));
  }
  totals.addEventListener("animationend",()=>totals.classList.remove("confection-credit"));
@@ -123,7 +125,6 @@ function mount({host,getFarm,onChange}){
   const useHandcrafted=Boolean(!count&&ordinaryBlock&&!game.batchBlock(farm,id,true));
   const parts=Object.entries(FAMILIES[id].inputs).map(([key,n])=>[key,n,game.available(farm,key,useHandcrafted)]);
   const blocker=count?game.ready(farm,id):useHandcrafted?"":ordinaryBlock;
-  launcherReady=!blocker;
   const key=JSON.stringify([state.selected,b.next,ids.map(k=>game.remaining(farm,k)),parts,blocker,pack,useHandcrafted,progress.count,progress.merges]);
   if(key===lastUI)return;
   lastUI=key;redraw=true;
@@ -136,13 +137,11 @@ function mount({host,getFarm,onChange}){
    const locked=!game.unlocked(farm,k);btn.disabled=locked;btn.title=FAMILIES[k].name+(locked?" · Locked":"");
    btn.setAttribute("aria-label",btn.title);
    btn.setAttribute("aria-pressed",String(k===id));
-   const loaded=game.remaining(farm,k);
-   btn.append(icon(assets,k),make("span","",FAMILIES[k].name));
-   if(locked||loaded)btn.append(make("small","",locked?"Locked":loaded+" ready"));
+   btn.append(icon(assets,k),make("span","confection-count",locked?"🔒":String(game.remaining(farm,k))));
    return btn;
   }));
   if(focused)recipes.querySelector(`[data-recipe="${focused}"]`)?.focus({preventScroll:true});
-  next.replaceChildren(icon(assets,id),make("span","","Next"),make("strong","",assets.sprites[id][0].label));
+  next.replaceChildren(icon(assets,id),make("span","",count?`Next · ${count} ready`:"Next batch"),make("strong","",assets.sprites[id][0].label));
   ingredients.replaceChildren(...parts.map(([key,need,have])=>{
    const name=rules.production.product(key)?.name||key;
    const el=make("span","confection-ingredient");
@@ -154,7 +153,12 @@ function mount({host,getFarm,onChange}){
    return el;
   }));
   ingredients.hidden=!!count;
-  slide.hidden=false;
+  prepare.hidden=!!count;
+  prepare.dataset.handcrafted=String(useHandcrafted);
+  prepare.textContent="Prepare "+BATCH_SIZE+" pieces"+(useHandcrafted?" with handcrafted stock":"");
+  prepare.disabled=!count&&!!blocker;
+  prepare.title=blocker;
+  slide.hidden=!count;
   slide.disabled=!!blocker||pack;
   slide.title=blocker;
   packButton.hidden=false;
@@ -164,7 +168,7 @@ function mount({host,getFarm,onChange}){
   canvas.classList.toggle("confection-packing",pack);
   if(pack)say("Tap sweets to clear space. Merged goods are already stored.");
   else if(blocker)say(blocker);
-  else if(!sparks.length)say("Tap to aim · Start from the gold line to move the launcher.");
+  else if(!sparks.length)say(count?"Tap to aim · Start from the gold line to move the launcher.":"Prepare a tray to start.");
  }
  function draw(){
   if(!assets||!width||!height)return;
@@ -188,8 +192,8 @@ function mount({host,getFarm,onChange}){
   }
   ctx.setLineDash([7,5]);ctx.lineWidth=2;ctx.strokeStyle="#fff2ca";
   line([{x:RADII[0],y:LAUNCH},{x:W-RADII[0],y:LAUNCH}]);
-  if(!pack&&launcherReady){
-   const target=aim||{x:startX,y:30},hint=game.guide(farm,target.x,target.y,startX,true);
+  if(!pack&&game.remaining(farm,id)){
+   const target=aim||{x:startX,y:30},hint=game.guide(farm,target.x,target.y,startX);
    ctx.strokeStyle="#755134c7";ctx.lineWidth=2;ctx.setLineDash([3,6]);ctx.lineCap="round";
    line(hint.points);
    ctx.setLineDash([]);
@@ -210,7 +214,7 @@ function mount({host,getFarm,onChange}){
     ctx.fillStyle=shadow;ctx.beginPath();ctx.arc(0,0,Math.max(1,size),0,Math.PI*2);ctx.fill();ctx.restore();
    drawnHits.push({id:p.id,rect:sprite(p.family,p.level,p.x,p.y,r,pop)});
   }
-  if(!pack&&launcherReady)sprite(id,0,startX,LAUNCH,RADII[0]);
+  if(game.remaining(farm,id)&&!pack)sprite(id,0,startX,LAUNCH,RADII[0]);
   for(const s of sparks){
    const p=screen(s.x,s.y),age=1-s.life;
    ctx.save();ctx.globalAlpha=Math.min(1,s.life*2);
@@ -222,7 +226,7 @@ function mount({host,getFarm,onChange}){
      ctx.beginPath();ctx.arc(p.x+Math.cos(angle)*travel,p.y+Math.sin(angle)*travel,2+i%3,0,Math.PI*2);ctx.fill();
     }
    }
-   const location=s.deposit.pantry?"Pantry":"Market";
+   const location=s.deposit.pantry?"Pantry":"Reserve";
    const label=s.deposit.artisan?"+ "+s.deposit.artisan.count+" "+rules.artisan.DESIGNATIONS[s.deposit.artisan.designation].name:s.bonus?`+1 ${location} · +${s.bonus} gold`:s.chain>1?`Chain ×${s.chain} · +1 ${location}`:`+1 ${location}`;
    ctx.font="bold 16px system-ui";ctx.textAlign="center";
    const half=ctx.measureText(label).width/2+4,x=Math.min(width-half,Math.max(half,p.x));
@@ -237,32 +241,32 @@ function mount({host,getFarm,onChange}){
   if(document.hidden){
    cancelAnimationFrame(frame);frame=0;last=0;
    if(dirty)save();
-  }else if(!frame)frame=requestAnimationFrame(tick);
+  }else if(!frame){refreshPantry(getFarm());frame=requestAnimationFrame(tick);}
  });
  function tick(now){
   frame=0;if(!visible||document.hidden)return;
   const elapsed=last?Math.min(.08,(now-last)/1000):0;last=now;
-  if(now-pantryReadAt>=1000){refreshPantry(getFarm());pantryReadAt=now;}
-  if(!assets){frame=requestAnimationFrame(tick);return;}
+  if(!assets){if(now-pantryReadAt>=1000)refreshPantry(getFarm(),now);frame=requestAnimationFrame(tick);return;}
   if(artRevision!==art.revision()){artRevision=art.revision();syncArtwork();redraw=true;}
   acc+=elapsed;
   const farm=getFarm(),pieces=game.board(farm).pieces,moving=pieces.some(p=>p.vx||p.vy);
   const animated=sparks.length>0;
+  let deposited=false;
   while(acc>=1/60){
-   const events=game.step(farm,1/60);
-   if(events.length){refreshPantry(farm);pantryReadAt=now;}
-   for(const event of events){
+   for(const event of game.step(farm,1/60)){
     chain=now-latestMerge<700?chain+1:1;latestMerge=now;
     sparks.push({...event,chain,life:1});
-    const {pantry,market,grade}=event.deposit,where=pantry&&market?`Pantry ${pantry} · Market ${market}`:pantry?"Pantry":"Market";
-    session.count+=pantry+market;session.pantry+=pantry;session.market+=market;
+    const {pantry,reserve=0,grade}=event.deposit,where=pantry?"Pantry":"Reserve";
+    deposited=true;
+    session.count+=pantry+reserve;session.pantry+=pantry;session.reserve+=reserve;
     showTotals();
-    say(`+${pantry+market} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
+    say(`+${pantry+reserve} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
      (event.deposit.artisan?" · "+event.deposit.artisan.message:"")+(event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:"")+(event.discovered?" · UNLOCKED: "+FAMILIES[event.discovered].name+"!":""));
     dirty=true;
    }
    acc-=1/60;
   }
+  if(deposited||now-pantryReadAt>=1000)refreshPantry(farm,now);
   sparks=sparks.filter(s=>(s.life-=elapsed)>0);
   if(moving)dirty=true;
   if(dirty&&now-lastSave>=900){lastSave=now;save();}
@@ -277,22 +281,23 @@ function mount({host,getFarm,onChange}){
  function moveLauncher(x){startX=Math.max(RADII[0],Math.min(W-RADII[0],x));}
  function fire(target){
   if(!assets||pack)return;
-  const result=game.launch(getFarm(),target.x,target.y,startX,true);
+  const result=game.launch(getFarm(),target.x,target.y,startX);
   if(result.ok){chain=0;latestMerge=0;save();lastUI="";refresh();}
   else say(result.message);
   draw();
  }
- collection.addEventListener("change",()=>{game.choose(getFarm(),Number(collection.value));refreshPantry(getFarm());pack=false;startX=W/2;sparks=[];save();refresh();});
+ collection.addEventListener("change",()=>{const farm=getFarm();game.choose(farm,Number(collection.value));refreshPantry(farm);pack=false;startX=W/2;sparks=[];save();refresh();});
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;
-  if(recipe&&game.selectNext(getFarm(),recipe)){
-   picker.open=false;recipeToggle.focus({preventScroll:true});
-   save();refresh();
-  }
+  if(recipe&&game.selectNext(getFarm(),recipe)){save();refresh();}
+ });
+ prepare.addEventListener("click",()=>{
+  const result=game.prepare(getFarm(),undefined,prepare.dataset.handcrafted==="true");
+  if(result.ok){save();refresh();}
+  else say(result.message);
  });
  canvas.addEventListener("pointerdown",e=>{
   if(!visible||!assets||pointer!==null)return;
-  if(picker.open){picker.open=false;return;}
   if(pack){
    const rect=canvas.getBoundingClientRect();
    const id=art.pickSprite(drawnHits,(e.clientX-rect.left)*width/rect.width,(e.clientY-rect.top)*height/rect.height);
@@ -314,12 +319,7 @@ function mount({host,getFarm,onChange}){
  canvas.addEventListener("pointerup",e=>{if(pointer!==e.pointerId)return;const target=aim;pointer=null;aim=null;if(target)fire(target);});
  canvas.addEventListener("pointercancel",()=>{pointer=null;aim=null;redraw=true;});
  slide.addEventListener("click",()=>fire({x:startX,y:30}));
- packButton.addEventListener("click",()=>{picker.open=false;pack=!pack;pointer=null;aim=null;refresh();draw();});
- picker.addEventListener("keydown",e=>{
-  if(e.key==="Escape"&&picker.open){
-   e.preventDefault();e.stopPropagation();picker.open=false;recipeToggle.focus({preventScroll:true});
-  }
- });
+ packButton.addEventListener("click",()=>{pack=!pack;pointer=null;aim=null;refresh();draw();});
  canvas.addEventListener("keydown",e=>{
   if(e.key==="Escape"&&pack){e.preventDefault();e.stopPropagation();pack=false;refresh();draw();return;}
   if(pack||!["ArrowLeft","ArrowRight"," ","Enter"].includes(e.key))return;
@@ -333,13 +333,12 @@ function mount({host,getFarm,onChange}){
   show(){
    if(visible)return;
    visible=true;last=0;acc=0;lastUI="";redraw=true;sparks=[];
-   session={count:0,pantry:0,market:0};showTotals();refreshPantry(getFarm());pantryReadAt=performance.now();
+   session={count:0,pantry:0,reserve:0};showTotals();refreshPantry(getFarm());
    if(assets)refresh();else preload();
    frame=requestAnimationFrame(tick);
   },
   hide(){
    if(!visible)return;
-   picker.open=false;
    visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;drawnHits=[];
    if(dirty)save();
   }
