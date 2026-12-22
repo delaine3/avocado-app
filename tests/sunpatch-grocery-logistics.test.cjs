@@ -1,0 +1,67 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const rules=require("../public/games/sunpatch-simple/core");
+require("../public/games/sunpatch-simple/market-core");
+require("../public/games/sunpatch-simple/bakery-core");
+const G=rules.grocery,L=rules.logistics,P=rules.production,A=rules.artisan,O=rules.operations;
+const count=(f,id)=>["market","pantry","grocery-reserved","grocery-freight","grocery-transit","grocery-backroom","grocery"].reduce((n,loc)=>n+P.stockBalance(f,loc,id).total,0);
+function farm(){
+ const f=rules.initial();f.unlocked=48;f.coins=100000;assert.ok(G.buy(f).ok);
+ f.logistics.tier=1;assert.ok(O.hireDriver(f,"local",8).ok);return f;
+}
+function advance(f){
+ const d=f.operations.driver;if(d.phase)f.dayClock=Math.max(f.dayClock,d.arrival);
+ return O.tickDriver(f,()=>0);
+}
+function restore(f){return rules.normalize(JSON.parse(JSON.stringify(f)));}
+test("reserved goods travel on the existing tractor, survive every phase and cannot be allocated twice",()=>{
+ let f=farm(),id="strawberryJam";
+ f.bakery.pantry[id]=6;P.add(f,"pantry",id,{premium:4});
+ A.put(f,"pantry",id,"signature","certified",3,12);
+ assert.equal(count(f,id),9);
+ assert.ok(L.requestGrocery(f,id,"pantry",9,"Clerk Ada").ok);
+ assert.equal(P.stockBalance(f,"grocery-reserved",id).total,9);
+ assert.equal(L.requestGrocery(f,id,"pantry",1,"Another clerk").ok,false);
+ assert.equal(G.receive(f,id,1,"pantry").ok,false);
+ assert.equal(G.restock(f,0,"pantry").ok,false);
+ f=restore(f);assert.equal(f.logistics.groceryOrders[0].requester,"Clerk Ada");
+ assert.equal(count(f,id),9);assert.ok(advance(f));assert.equal(f.operations.driver.phase,"loading");
+ assert.ok(advance(f));assert.equal(f.operations.driver.phase,"hauling");
+ assert.equal(P.stockBalance(f,"grocery-freight",id).total,9);assert.equal(count(f,id),9);
+ f=restore(f);assert.equal(f.operations.driver.groceryRoute,true);assert.equal(count(f,id),9);
+ assert.ok(advance(f));assert.equal(f.logistics.groceryOrders[0].status,"delivered");
+ assert.equal(P.stockBalance(f,"grocery-transit",id).total,9);assert.equal(count(f,id),9);
+ assert.equal(L.deliverGrocery(f),0);assert.equal(L.loadGrocery(f,18),false);
+ while(f.grocery.box){
+  for(const action of ["unload","drop","pick"])assert.ok(G.handleBox(f,action).ok);
+  assert.ok(G.handleBox(f,"stock",0).ok);
+ }
+ assert.equal(count(f,id),9);
+ assert.equal(A.lots(f,"grocery",id)[0].bonus,12);
+ assert.equal(P.grades(f,"grocery",id).premium,4);
+ f=restore(f);assert.equal(count(f,id),9);assert.equal(A.total(f,"grocery",id),3);
+});
+test("offscreen staff request and move actual boxes only after tractor delivery",()=>{
+ const f=farm(),id="flour";assert.ok(G.build(f,"dry").ok);
+ assert.ok(G.assign(f,0,id).ok);f.market.stock[id]=12;
+ for(const worker of ["groceryClerk","groceryStocker"]){
+  f.bakery.staff[worker].hired=true;f.bakery.staff[worker].paidUntil=rules.WORKER_DAY_MS*3;
+ }
+ L.tick(f);assert.equal(f.logistics.groceryOrders[0]?.status,"reserved");
+ assert.notEqual(f.logistics.groceryOrders[0].requester,"");
+ G.tick(f,6000,false);assert.equal(f.grocery.shelves[0].qty,0);
+ assert.equal(P.stockBalance(f,"grocery-transit",id).total,0);
+ for(let i=0;i<4;i++)advance(f);
+ assert.equal(P.stockBalance(f,"grocery-transit",id).total,12);
+ for(let i=0;i<4;i++)G.tick(f,6000,false);
+ assert.equal(count(f,id),12);
+ assert.equal(f.grocery.shelves[0].qty,12);
+ assert.equal(P.stockBalance(f,"grocery-transit",id).total,0);
+});
+test("a missing dispatch office or unavailable stock never creates freight",()=>{
+ const f=rules.initial();f.unlocked=24;f.coins=50000;G.buy(f);f.market.stock.flour=5;
+ assert.equal(L.requestGrocery(f,"flour","market",5).ok,false);
+ f.logistics.tier=1;
+ assert.equal(L.requestGrocery(f,"butter","market",5).ok,false);
+ assert.equal(P.stockBalance(f,"market","flour").total,5);
+ assert.equal(Object.keys(f.logistics.groceryReserved).length,0);
+});

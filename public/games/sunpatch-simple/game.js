@@ -2499,7 +2499,7 @@ class LittleFarm extends Phaser.Scene{
   const bay=FIELD_TRANSIT[field].bay,gate=FIELD_TRANSIT[field].lane;
   const p=driver.unloading?1:Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
   const loading=driver.phase==="loading",returning=driver.phase==="returning";
-  const points=returning?[MARKET_VEHICLE_BAY,{x:MARKET_VEHICLE_BAY.x,y:gate.y},gate,bay]:
+  const points=driver.groceryRoute?(returning?[MARKET_VEHICLE_BAY,MARKET.approach]:[MARKET.approach,MARKET_VEHICLE_BAY]):returning?[MARKET_VEHICLE_BAY,{x:MARKET_VEHICLE_BAY.x,y:gate.y},gate,bay]:
    loading?[gate,bay]:[bay,gate,{x:MARKET_VEHICLE_BAY.x,y:gate.y},MARKET_VEHICLE_BAY];
   const fraction=loading?Math.min(1,p/.65):p;
   const distances=points.slice(1).map((point,i)=>Math.hypot(point.x-points[i].x,point.y-points[i].y));
@@ -2511,7 +2511,7 @@ class LittleFarm extends Phaser.Scene{
   const capacity=driver.loadCapacity||ops.driverCapacity(state,driver.tier);
   const cargo=Array.isArray(driver.loads)?ops.driverCargo(state):{};
   let quantity=Object.values(cargo).reduce((n,count)=>n+count,0);
-  if(!Array.isArray(driver.loads)&&!returning&&(!loading||stationary)){
+  if(!driver.groceryRoute&&!Array.isArray(driver.loads)&&!returning&&(!loading||stationary)){
    const allowance=loading?Math.floor(capacity*(p-.65)/.35):capacity;
    for(const [crop,n] of Object.entries(state.crates[field].cargo)){
     const take=Math.min(n,allowance-quantity);if(take>0){cargo[crop]=take;quantity+=take;}
@@ -2554,7 +2554,11 @@ class LittleFarm extends Phaser.Scene{
   }
   const dawn=rules.advanceDay(state,dt,focused);
   if(focused)restaurantUI.tick(dt);
-  if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){save();renderHUD();}
+  const groceryRoute=state.operations.driver.groceryRoute;
+  if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){
+   if(groceryRoute||state.operations.driver.groceryRoute)groceryUI.render();
+   save();renderHUD();
+  }
   this.drawContract();
   const crewActive=focused;
   renderStage="Run market, bakery and factories";

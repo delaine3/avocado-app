@@ -1490,7 +1490,7 @@ function create(rules){
    const phase=field<0?"":legacy?"loading":["loading","hauling","returning"].includes(driver.phase)?driver.phase:"";
    const arrival=phase?bound(driver.arrival,1e12):0;
    state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),cursor:bound(driver.cursor,rules.FIELDS.length-1),
-    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
+    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),...(driver.groceryRoute===true&&phase?{groceryRoute:true}:{}),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
   }
   if(state.driver.phase==="hauling"&&Array.isArray(driver?.loads)){
    let remaining=10000;
@@ -1855,6 +1855,22 @@ function create(rules){
   const leg=(phase,duration,start=now)=>{
    driver.phase=phase;driver.started=start;driver.arrival=start+duration;
   };
+  if(driver.groceryRoute&&driver.phase){
+   const arrived=driver.arrival;
+   driver.used=Math.min(driver.hours*gameHour,driver.used+Math.max(0,arrived-driver.started));
+   if(driver.phase==="loading"){
+    if(!rules.logistics.loadGrocery(farm,capacity)){leg("returning",tier.rest,arrived);return true;}
+    leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
+   }else if(driver.phase==="hauling"){
+    const amount=rules.logistics.deliverGrocery(farm);
+    if(!amount){driver.started=arrived;driver.arrival=now+1000;return false;}
+    driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});
+    leg("returning",tier.rest,arrived);
+   }else{
+    driver.phase="";driver.field=-1;driver.arrival=0;driver.started=0;delete driver.groceryRoute;
+   }
+   return true;
+  }
   if(driver.phase){
    const arrived=driver.arrival;
    driver.used=Math.min(driver.hours*gameHour,driver.used+Math.max(0,arrived-driver.started));
@@ -1907,6 +1923,9 @@ function create(rules){
    return true;
   }
   if(driverUsage(farm).needsExtension)return false;
+  if(rules.logistics.groceryPending(farm)){
+   driver.groceryRoute=true;driver.field=0;leg("loading",Math.ceil(tier.travel*.35));return true;
+  }
   const field=candidates()[0];
   if(field===undefined)return false;
   driver.field=field;driver.cursor=(field+1)%rules.FIELDS.length;leg("loading",Math.ceil(tier.travel*.35));

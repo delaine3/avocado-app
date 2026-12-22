@@ -31,7 +31,7 @@ const AUTO_TRACTOR_BODIES=[
  {name:"2,048-unit automatic tractor body",capacity:2048,price:320000,beds:48}
 ];
 const FRUIT_NAMES=["carrot","strawberry","blueberry","pineapple","watermelon","grape","kiwi","peach","cherry","apple","orange"];
-const initial=()=>({tier:0,autoTractor:0,autoTractorSpeed:0,collections:[],collectionDays:{},warehouse:{},reserves:true,reservePolicySet:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
+const initial=()=>({tier:0,autoTractor:0,autoTractorSpeed:0,collections:[],collectionDays:{},warehouse:{},groceryReserved:{},groceryFreight:{},groceryOrders:[],grocerySerial:1,reserves:true,reservePolicySet:true,rare:false,auto:true,history:[],next:0,freight:-1,blocker:null,delegation:{fertilizer:true,harvest:true,fields:0,spentFertilizer:0,spentFreight:0,delivered:0,issues:{}}});
 const total=stock=>Object.values(stock||{}).reduce((a,b)=>a+b,0);
 const valid=(n,size)=>Number.isSafeInteger(n)&&n>=0?n<=size?n:size:0;
 function create(rules){
@@ -53,6 +53,17 @@ function create(rules){
   }):[];
   for(const [day,fields] of Object.entries(raw.collectionDays||{}).filter(([day])=>/^\d+$/.test(day)).sort((a,b)=>Number(b[0])-Number(a[0])).slice(0,30)){
    state.collectionDays[day]=Object.fromEntries(Object.entries(fields||{}).filter(([field])=>rules.FIELDS[Number(field)]).map(([field,cargo])=>[field,cargoOf(cargo)]));
+  }
+  for(const key of ["groceryReserved","groceryFreight"])for(const [id,n] of Object.entries(raw[key]||{}))
+   if(rules.grocery?.processed(id)&&Number.isSafeInteger(n)&&n>0)state[key][id]=Math.min(n,1e9);
+  state.grocerySerial=Math.max(1,valid(raw.grocerySerial,Number.MAX_SAFE_INTEGER));
+  for(const row of (Array.isArray(raw.groceryOrders)?raw.groceryOrders:[]).slice(0,5000)){
+   if(!row||!Number.isSafeInteger(row.id)||row.id<1||!rules.grocery?.processed(row.product)||
+    !["market","pantry","baked","juice-finished","reserve","logistics-warehouse"].includes(row.source)||
+    !["reserved","in-transit","delivered"].includes(row.status)||!Number.isSafeInteger(row.qty)||row.qty<1||row.qty>360)continue;
+   state.groceryOrders.push({id:row.id,product:row.product,source:row.source,qty:row.qty,status:row.status,
+    requester:typeof row.requester==="string"?row.requester.slice(0,80):"Player",expires:valid(row.expires,1e12),boxSize:row.boxSize===12?12:6});
+   state.grocerySerial=Math.max(state.grocerySerial,row.id+1);
   }
   state.auto=raw.auto!==false;state.rare=raw.rare===true;state.reserves=raw.reservePolicySet===true?raw.reserves!==false:true;state.reservePolicySet=true;
   state.freight=Number.isInteger(raw.freight)&&rules.FIELDS[raw.freight]?raw.freight:-1;
@@ -156,6 +167,80 @@ function create(rules){
   const selected=claimPlan(farm,id,from,to,amount,kind,min,floor);
   if(!total(selected))return 0;
   return production.transferLots(farm,id,from,to,selected).count||0;
+ }
+ // Reservations and freight are real inventory locations shared with the driver.
+ function moveGroceryStock(f,id,from,to,qty){
+  const p=production,a=rules.artisan,source=p.stock(f,from),target=p.stock(f,to);
+  if(!source||!target||!Number.isSafeInteger(qty)||qty<=0)return 0;
+  const available=from==="market"?p.availableMarket(f,id):p.grades(f,from,id);
+  const plain=Math.min(qty,source[id]||0,p.sum(available)),lot=p.allocate(available,plain);
+  const count=p.sum(lot);
+  if(count){p.removeGrades(f,from,id,lot);source[id]-=count;if(!source[id])delete source[id];
+   p.add(f,to,id,lot);target[id]=(target[id]||0)+count;}
+  let moved=count;
+  for(const l of a.lots(f,from,id)){
+   const n=Math.min(qty-moved,l.count);if(!n)break;
+   if(a.take(f,from,l.code,n)){a.put(f,to,id,l.designation,l.grade,n,l.bonus);moved+=n;}
+  }
+  return moved;
+ }
+ function requestGrocery(f,id,source,qty,requester="Player",boxSize=6){
+  const l=f.logistics,g=f.grocery,G=rules.grocery;
+  if(!l.tier||!g.level)return {ok:false,message:"Build the Dispatch Office and Grocery Store first."};
+  if(!["market","pantry","baked","juice-finished","reserve","logistics-warehouse"].includes(source)||
+   !G.processed(id)||!Number.isSafeInteger(qty)||qty<1||qty>360)return {ok:false,message:"Choose a valid delivery."};
+  if(l.groceryOrders.some(o=>o.product===id&&o.status!=="delivered")||G.allBoxes(f).some(b=>b.id===id))
+   return {ok:false,message:"This product already has an outstanding delivery."};
+  const shelf=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&G.fits(s.type,id));
+  const room=Math.max(shelf?G.tier(f).capacity-shelf.qty:0,G.storageRoom(f,id));
+  const capacity=ops.driverCapacity(f,f.operations.driver.tier||"local")||18;
+  const committed=total(l.groceryReserved)+total(l.groceryFreight)+total(g.backroom)+total(g.transit)+rules.artisan.total(f,"grocery-backroom")+rules.artisan.total(f,"grocery-transit")+rules.artisan.total(f,"grocery-reserved")+rules.artisan.total(f,"grocery-freight");
+  const n=Math.min(qty,G.available(f,id,source),room,capacity,G.storageCapacity(f)-committed);
+  if(!n)return {ok:false,message:"No available stock or receiving space."};
+  let moved=0,expires=0;
+  if(source==="baked"){
+   const trade=root.SunpatchBakery.trade,picks=trade.pick(f,id,n,{fresh:true}),lot={};
+   for(const {lot:l,qty:k} of picks)lot[l.grade]=(lot[l.grade]||0)+k;
+   moved=trade.count(picks);if(moved){trade.remove(f,id,picks);production.add(f,"grocery-reserved",id,lot);
+    l.groceryReserved[id]=(l.groceryReserved[id]||0)+moved;expires=Math.floor(f.dayClock+rules.WORKER_DAY_MS*.85);}
+   for(const lot of rules.artisan.lots(f,"baked",id)){
+    const k=Math.min(n-moved,lot.count);if(!k)break;
+    if(rules.artisan.take(f,"baked",lot.code,k)){rules.artisan.put(f,"grocery-reserved",id,lot.designation,lot.grade,k,lot.bonus);moved+=k;}
+   }
+  }else moved=moveGroceryStock(f,id,source,"grocery-reserved",n);
+  if(!moved)return {ok:false,message:"Stock is no longer available."};
+  const order={id:l.grocerySerial++,product:id,source,qty:moved,requester:String(requester).slice(0,80),status:"reserved",expires,boxSize:boxSize===12?12:6};
+  l.groceryOrders.unshift(order);
+  // Keep pending orders and a bounded delivery history.
+  const done=l.groceryOrders.filter(o=>o.status==="delivered").slice(0,30);
+  l.groceryOrders=[...l.groceryOrders.filter(o=>o.status!=="delivered"),...done];
+  record(f,"Grocery request · "+order.requester+" · "+product(id)+" "+moved+" from "+source);
+  return {ok:true,message:"Delivery #"+order.id+" reserved at "+source+".",order};
+ }
+ function groceryPending(f){return f.logistics.groceryOrders?.find(o=>o.status==="reserved");}
+ function loadGrocery(f,capacity){
+  const o=groceryPending(f);if(!o||o.qty>capacity)return false;
+  const n=moveGroceryStock(f,o.product,"grocery-reserved","grocery-freight",o.qty);
+  if(n!==o.qty)return false;
+  o.status="in-transit";record(f,"Tractor loaded grocery delivery #"+o.id);return true;
+ }
+ function deliverGrocery(f){
+  const o=f.logistics.groceryOrders.find(o=>o.status==="in-transit");if(!o)return 0;
+  const n=moveGroceryStock(f,o.product,"grocery-freight","grocery-transit",o.qty);
+  if(!n)return 0;
+  const g=f.grocery;
+  const size=o.boxSize||6;
+  for(let left=n;left>0;left-=size){
+   const box={id:o.product,qty:Math.min(size,left),stage:"truck",expires:o.expires};
+   if(!g.box)g.box=box;else g.boxes.push(box);
+  }
+  o.qty=n;o.status="delivered";record(f,"Tractor delivered grocery #"+o.id+" · "+n);return n;
+ }
+ function requestGroceryStaff(f){
+  const G=rules.grocery,worker=["groceryClerk","groceryManager"].find(id=>G.staffCan(f,id,"unload"));
+  if(!worker)return false;
+  const row=G.deliveryChoices(f).find(row=>{const shelf=f.grocery.shelves.find(s=>s.id===row.id);return shelf&&shelf.qty<=f.grocery.threshold;});
+  return !!row&&requestGrocery(f,row.id,row.from,Math.min(12,row.count),ops.employeeName(f,"bakery:"+worker,root.SunpatchBakery.STAFF[worker].name,true)).ok;
  }
  function restockMarket(farm,limit=Infinity){
   const market=root.SunpatchMarket;
@@ -410,10 +495,11 @@ function create(rules){
  function tick(farm){
   const state=farm.logistics,installed=tier(farm);
   if(!installed||farm.business.suspended.logistics||state.next>farm.dayClock)return false;
+  const groceryRequested=state.auto&&requestGroceryStaff(farm);
   const working=onDuty(farm);
   state.next=Math.floor(farm.dayClock)+installed.interval;
   const delegated=oversee(farm),runner=duty(farm,"ingredientRunner"),keeper=duty(farm,"storageKeeper");
-  if(!state.auto||!working.length&&!runner&&!keeper)return delegated;
+  if(!state.auto||!working.length&&!runner&&!keeper)return delegated||groceryRequested;
   const training=working.reduce((sum,id)=>sum+ops.proficiency(farm,"bakery:"+id,"logistics"),0);
   const limit=Math.round(installed.work*working.length*(1+training*.08));
   const plan=frame(farm);
@@ -455,7 +541,7 @@ function create(rules){
    state.blocker=issue;changed=true;
    if(issue)record(farm,issue.message,true);
   }
-  return delegated||changed||cost>0;
+  return groceryRequested||delegated||changed||cost>0;
  }
  function canResolve(farm,site,finding,plan){
   if(!tier(farm)||!farm.logistics.auto||farm.business.suspended.logistics||farm.coins<1)return false;
@@ -507,7 +593,7 @@ function create(rules){
   }
   return entries;
  }
- return {tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,autoTractorSpeed,autoTractorSpeedQuote,upgradeAutoTractorSpeed,recordCollection,room,configure,claim,restockMarket,frame,tick,reports,canResolve,onDuty,fieldFeed,freightOption,oversee};
+ return {requestGrocery,groceryPending,loadGrocery,deliverGrocery,tier,restore,quote,upgrade,autoTractor,autoTractorQuote,upgradeAutoTractor,autoTractorSpeed,autoTractorSpeedQuote,upgradeAutoTractorSpeed,recordCollection,room,configure,claim,restockMarket,frame,tick,reports,canResolve,onDuty,fieldFeed,freightOption,oversee};
 }
 const api={STAFF,DELEGATES,KEY,TIERS,AUTO_TRACTOR_BODIES,AUTO_TRACTOR_SPEEDS,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;

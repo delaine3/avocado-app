@@ -40,6 +40,8 @@ function create(rules){
  }
  function stock(farm,location){
   if(location==="logistics-warehouse")return farm.logistics?.warehouse;
+  if(location==="grocery-reserved")return farm.logistics?.groceryReserved;
+  if(location==="grocery-freight")return farm.logistics?.groceryFreight;
   if(location==="juice-intake")return farm.juicery.intake;
   if(location==="juice-finished")return farm.juicery.finished;
   if(location==="grocery")return farm.grocery?.stock;
@@ -134,7 +136,7 @@ function create(rules){
   const debt=farm.business.loans.reduce((sum,loan)=>sum+loan.balance,0);
   const bills=farm.business.loans.filter(loan=>loan.due<=day(farm)+1).reduce((sum,loan)=>sum+Math.min(loan.balance,loan.payment),0)
    +Object.entries(farm.business.policies).filter(([,policy])=>policy.renew).reduce((sum,[id])=>sum+rules.business.POLICIES[id].premium,0);
-  const locations=["grocery","grocery-backroom","grocery-transit","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
    net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
@@ -628,7 +630,7 @@ function create(rules){
   for(const id of ["dairy","coop"]){
    if(GRADES.includes(raw.feed?.[id]))state.feed[id]=raw.feed[id];
   }
-  const locations=["grocery","grocery-backroom","grocery-transit","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
+  const locations=["grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   for(const location of locations)for(const [id,total] of Object.entries(stock(farm,location)||{})){
    const source=raw.lots?.[location]?.[id];
    if(!source)continue;
