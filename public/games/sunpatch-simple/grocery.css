@@ -194,3 +194,51 @@
 .g-staff-scan{position:absolute;left:8%;bottom:22%;width:30px;height:30px;pointer-events:none}
 .g-staff-scan .g-food{width:30px;height:30px;object-fit:contain}
 .g-staffer .g-avatar-cargo{z-index:1}
+
+/* Imported fixtures are anchored at their feet. Stock slots follow each illustrated shelf. */
+.grocery-scene .g-walk-world .g-world-shelf,
+.grocery-scene .g-walk-world .g-till{
+ transform:translate(-50%,-100%);
+ border:0!important;background:none!important;box-shadow:none!important;
+}
+.grocery-scene .g-world-shelf::before,.grocery-scene .g-world-shelf::after{content:none}
+.g-furniture-art{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.grocery-scene .g-world-shelf .g-shelf-stock{
+ display:block;inset:0;background:none;border:0;box-shadow:none;pointer-events:none;
+}
+.g-stock-slot{position:absolute;transform:translate(-50%,-100%);width:17%;height:19%;display:grid;place-items:end center}
+.grocery-scene .g-stock-slot .g-food{width:100%;height:100%;min-height:0;object-fit:contain;font-size:12px}
+.grocery-scene .cold .g-stock-slot{width:13%;opacity:.88}
+.grocery-scene .freezer .g-stock-slot,.grocery-scene .bakery .g-stock-slot{width:11%;opacity:.88}
+.grocery-scene .g-store-floor{background:#d7b389 url("./sprites/grocery/floor_wood_tile.webp") 0 0/320px auto}
+.grocery-scene .g-road{background:#bdb89d url("./sprites/grocery/floor_stone_paving.webp") 0 0/256px auto}
+.grocery-scene .g-store-wall .g-shop-sign{
+ width:128px;height:68px;padding:0;border:0;box-shadow:none;
+ background:transparent url("./sprites/grocery/sign_sunpatch_grocery.webp") center/contain no-repeat;
+}
+.grocery-scene .g-store-wall i{
+ border:0;border-radius:0;box-shadow:none;
+ background:transparent url("./sprites/grocery/env_window.webp") center/contain no-repeat;
+}
+.grocery-scene .g-loading-roof{
+ top:172px;left:34px;width:196px;height:133px;border:0;box-shadow:none;
+ background:transparent url("./sprites/grocery/env_loading_bay.webp") center/contain no-repeat;
+}
+.grocery-scene .g-loading-roof::before,.grocery-scene .g-loading-roof::after{content:none}
+.grocery-scene .g-loading-roof span{bottom:20px}
+.grocery-scene .g-pallets,.grocery-scene .g-planter{
+ border:0;box-shadow:none;transform:none;
+ background:transparent url("./sprites/grocery/prop_pallet_loaded.webp") center/contain no-repeat;
+}
+.grocery-scene .g-pallets{top:82px;height:84px}
+.grocery-scene .g-planter{right:15px;bottom:47px;height:53px;background-image:url("./sprites/grocery/env_planter_box.webp")}
+.grocery-scene .g-customer-door,.grocery-scene .g-storage.chill{
+ border:0!important;box-shadow:none!important;
+ background:transparent url("./sprites/grocery/env_door_shop.webp") center/contain no-repeat!important;
+}
+.grocery-scene .g-customer-door{width:42px;height:67px;font-size:0;top:auto!important;transform:translate(-50%,0)}
+.grocery-scene .g-storage.chill{background-image:url("./sprites/grocery/env_door_cooler.webp")!important}
+.grocery-scene .g-storage.chill::before{content:none}
+.grocery-scene .g-crate{
+ border:0;box-shadow:none;background:transparent url("./sprites/grocery/prop_box_closed.webp") center/contain no-repeat;
+}
