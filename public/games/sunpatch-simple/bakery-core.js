@@ -63,6 +63,14 @@ const PROCESSING={
  cornmeal:{facility:"mill",quantity:3,price:32,durationMs:15000,crops:{corn:3},ingredients:{}},
  cream:{facility:"creamery",quantity:2,price:36,durationMs:15500,crops:{},ingredients:{milk:4}}
 };
+// Progression is the position within each Creamery collection, not the product ID.
+function creameryAutomation(product){
+ const tile=dairyCatalog.tile(product),rank=tile?tile.index+1:0;
+ if(rank>=8)return {bonus:6,rate:.55};
+ if(rank>=6)return {bonus:4,rate:.70};
+ if(rank>=3)return {bonus:2,rate:.85};
+ return {bonus:0,rate:1};
+}
 const HAND_PROCESSING=["flour","sugar","butter"];
 const FACILITIES={
  chocolateFactory:{name:"Confectionery Works",icon:"🍬",products:["chocolate",...confectionery.IDS],tiers:[null,
@@ -402,7 +410,8 @@ function normalize(raw,groceryPurchased=false){
    const jobId=integer(job.id,1,limit-1,0),startedAt=integer(job.startedAt,0,limit-1,-1);
    const dueAt=integer(job.dueAt,startedAt+1,limit,0);
    const earnedBatches=id==="creamery"&&job.manual===true&&job.handcrafted===true?integer(job.creameryBatches,1,8,0):0;
-   const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1),0);
+   const automatedBonus=id==="creamery"&&job.manual!==true&&batchOperator(job.operator).operator?creameryAutomation(job.product).bonus:0;
+   const count=integer(job.count,1,(PROCESSING[job.product].quantity+spec.tiers[factory.tier].bonus)*(earnedBatches?2*earnedBatches:1)+automatedBonus,0);
    if(!jobId||!dueAt||startedAt<0||!count||processIds.has(jobId))continue;
    const restored={...batchOperator(job.operator),id:jobId,product:job.product,count,startedAt,dueAt,destination:["split","market"].includes(job.destination)?job.destination:"pantry"};
    if(production.GRADES.slice(1).includes(job.grade))restored.grade=job.grade;
@@ -777,7 +786,7 @@ function operatorWork(farm,id,activeDepartment){
   if(facility===activeDepartment)block={reason:"Player operating this line"};
   else if(!rules.operations.opening(farm,facility).open)block={reason:"Workshop closed · opens 09:00"};
   else if(operator(farm,facility,product,Boolean(delegated))!==id&&!STAFF[id].expansion)block={reason:"Dedicated operator covers this product"};
-  else block=processingBlock(farm,product,delegated?"pantry":"split",true);
+  else block=processingBlock(farm,product,delegated?"pantry":"split",true,false,false,quote);
   if(!block)return {...work,reason:"Ready to make "+INGREDIENTS[product].name,ready:true};
   if(!blocked||blocked.delegated&&!delegated)blocked={...work,...block};
   else if(id==="creamOperator"&&!delegated&&blocked.product!==product&&blocked.reason!==block.reason)
@@ -813,8 +822,10 @@ function factoryQuote(farm,product,worker,{tier:previewTier,pantryLevel=farm.bak
  if(!Object.hasOwn(PROCESSING,product))return null;
  const batches=PROCESSING[product].facility==="creamery"&&Number.isInteger(creameryBatches)&&creameryBatches>=1&&creameryBatches<=8?creameryBatches:0;
  const formula=processInputs(farm,product,batches||1),tier=previewTier??factoryInfo(farm,formula.facility).tier,staff=worker??operator(farm,formula.facility,product);
- return {...formula,count:(formula.quantity+(tier?.bonus||0))*(batches?2*batches:1),durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
-  (tier?.bonus===3&&!staff?1.2:1)*(staff?rules.operations.trainedRate(farm,"bakery:"+staff)*speedForSkill(farm,"bakery:"+staff,product):1))};
+ // Only explicit employee production gets the bonus. Manual previews and Drop claims stay unchanged.
+ const automation=worker&&formula.facility==="creamery"&&!batches?creameryAutomation(product):{bonus:0,rate:1};
+ return {...formula,count:(formula.quantity+(tier?.bonus||0))*(batches?2*batches:1)+automation.bonus,durationMs:Math.round(formula.durationMs*(tier?.rate||1)*(formula.facility==="creamery"?PANTRY_TIERS[pantryLevel].chilled:1)*rules.operations.efficiency(farm,formula.facility)*
+  (tier?.bonus===3&&!staff?1.2:1)*(staff?rules.operations.trainedRate(farm,"bakery:"+staff)*speedForSkill(farm,"bakery:"+staff,product):1)*automation.rate)};
 }
 function canStartProcess(farm,product,destination="split"){
  return Object.hasOwn(PROCESSING,product)&&!processingBlock(farm,product,destination);
