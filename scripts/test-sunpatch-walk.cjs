@@ -65,9 +65,9 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
  });
  try{
   await new Promise(resolve=>server.listen(0,"127.0.0.1",resolve));
-  const url="http://127.0.0.1:"+server.address().port+"/";
+  const url="http://127.0.0.1:"+server.address().port+"/?viewport="+viewport;
   const run=await new Promise((resolve,reject)=>{
-   const child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+path.join(dir,"profile"),"--window-size="+viewport,"--virtual-time-budget=42000","--dump-dom",url]);
+   const child=spawn(chrome,["--headless","--no-sandbox","--disable-gpu","--disable-dev-shm-usage","--user-data-dir="+path.join(dir,"profile"),"--window-size="+viewport.split(",").map((n,i)=>Number(n)+(i===1?143:0)).join(","),"--virtual-time-budget=42000","--dump-dom",url]);
    let out="",err="";
    child.stdout.on("data",chunk=>out+=chunk);child.stderr.on("data",chunk=>err+=chunk);
    const timeout=setTimeout(()=>{child.kill("SIGKILL");reject(Error("Browser timed out"));},50000);

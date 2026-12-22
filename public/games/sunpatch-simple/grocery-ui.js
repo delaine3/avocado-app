@@ -88,7 +88,7 @@ function mount({getFarm,onChange,onStaff}){
    storePoints(f).map(pt=>'<button class="g-storage '+pt.type+'" type="button" style="'+at(pt.x,pt.y)+'" data-g-action="walk-storage" data-value="'+pt.type+'"><span class="g-world-tag">'+(pt.type==="dry"?"Dry storage":"Cold storage")+'</span></button>').join("")+
    '<button type="button" class="g-build-site" style="'+at(buildPoint(f).x,buildPoint(f).y)+'" data-g-action="walk-build">+ Build</button>'+
    '<button type="button" class="g-desk" style="'+at(deskPoint(f).x,deskPoint(f).y)+'" data-g-action="walk-desk"><span class="g-world-tag">Staff desk</span></button>'+
-   '<div class="g-shoppers"></div><div class="g-avatar" aria-label="Your character"><span class="g-avatar-art"></span><span class="g-avatar-cargo"></span></div>';
+   '<div class="g-shoppers"></div><div class="g-avatar g-player" aria-label="Your character"><span class="g-avatar-art"></span><span class="g-avatar-cargo"></span></div>';
  }
  function blocked(f,x,y){
   const h=heightFor(f);
@@ -117,7 +117,7 @@ function mount({getFarm,onChange,onStaff}){
   art.style.backgroundPosition=(x*25)+"% "+(y*100)+"%";art.style.transform=flip&&dir==="side"?"scaleX(-1)":"";
  }
  function drawPlayer(walking=false){
-  const avatar=scene.querySelector(".g-avatar");if(!avatar)return;
+  const avatar=scene.querySelector(".g-player");if(!avatar)return;
   drawCharacter(avatar,position,facing,flipped,walking?Math.floor(stepTime/135)%2+1:0);
   const f=getFarm(),cargo=avatar.querySelector(".g-avatar-cargo"),box=carried(f),key=box?box.id+":"+G.boxCount(f,box):"";
   if(cargo.dataset.key!==key){cargo.dataset.key=key;cargo.innerHTML=box?boxArt(f,box):"";}
