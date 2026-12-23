@@ -22,7 +22,7 @@ function mount({getFarm,onChange,onStaff}){
  }
  function catalogue(f){
   return [...new Set([...Object.keys(f.market.stock),...Object.keys(f.bakery.pantry),...Object.keys(f.bakery.products),
-   ...Object.keys(f.juicery.finished),...Object.keys(f.grocery.backroom),...f.grocery.shelves.map(s=>s.id),
+   ...Object.keys(f.juicery.finished),...Object.keys(f.grocery.backroom),...f.grocery.shelves.flatMap((s,i)=>G.displaySlots(f,i).map(c=>c.id)),
    ...Object.keys(root.SunpatchConfectionery?.FAMILIES||{}).filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
    ...Object.keys(root.SunpatchBakery.RECIPES).filter(id=>f.bakery.licenses[id]),
    ...Object.keys(root.SunpatchBakery.PROCESSING).filter(id=>root.SunpatchBakery.FACILITIES[root.SunpatchBakery.PROCESSING[id].facility]&&f.bakery.factories[root.SunpatchBakery.PROCESSING[id].facility]?.tier),
@@ -43,7 +43,7 @@ function mount({getFarm,onChange,onStaff}){
  let lastStaffSync=-Infinity;
  let camX=null,camY=null,gesture=null,ignoreClick=false,noticeTimer=0;
  const view=scene.querySelector(".g-camera"),notice=scene.querySelector(".g-notice"),tools=scene.querySelector(".g-layout-tools");
- let edit=null;
+ let edit=null,managementMessage="";
  const employees=new Map(),actors=new Map(),truck={x:111,y:111},bay={x:243,y:157};
  let plan;
  const furniture={
@@ -58,16 +58,16 @@ function mount({getFarm,onChange,onStaff}){
  const footing=pt=>pt.y+34;
  const furnitureStyle=(pt,item)=>at(pt.x,footing(pt))+";width:"+item.width+"px;height:"+item.height+"px;z-index:"+(3+footing(pt));
  const furnitureArt=item=>'<img class="g-furniture-art" src="/games/sunpatch-simple/sprites/grocery/'+item.sprite+'.webp" alt="" draggable="false">';
- function shelfStock(s,qty){
-  const rows=furniture[s.type].rows;
-  let count=Math.min(12,qty);
-  return rows.slice().reverse().map(([x,y,spread,rise,slots])=>{
-   const fill=Array.from({length:Math.min(count,slots)},(_,i)=>{
-    const offset=i/(slots-1);
-    return '<span class="g-stock-slot" style="left:'+(x+spread*offset)+'%;top:'+(y-rise*offset)+'%">'+picture(s.id)+'</span>';
+ function shelfStock(f,index){
+  const s=f.grocery.shelves[index],rows=furniture[s.type].rows.slice().reverse(),slots=visibleSlots(f,index);
+  return rows.map(([x,y,spread,rise,places],compartment)=>{
+   const c=slots[compartment],count=Math.min(places,c.qty);
+   const fill=Array.from({length:count},(_,i)=>{
+    const offset=i/Math.max(1,places-1);
+    return '<span class="g-stock-slot" style="left:'+(x+spread*offset)+'%;top:'+(y-rise*offset)+'%">'+picture(c.id)+'</span>';
    }).join("");
-   count=Math.max(0,count-slots);
-   return fill;
+   const top=Math.min(y,y-rise)-12,height=Math.max(15,Math.abs(rise)+12);
+   return fill+'<span class="g-compartment-hit" data-compartment="'+compartment+'" title="'+esc((c.id&&c.qty?name(c.id):"Empty compartment")+" · "+c.qty+"/"+c.capacity)+'" style="left:'+Math.max(0,x-8)+'%;top:'+top+'%;width:'+Math.min(100-x+8,spread+17)+'%;height:'+height+'%"></span>';
   }).join("");
  }
  const shelfPoints=()=>plan.items.filter(item=>item.key.startsWith("shelf:"));
@@ -98,14 +98,18 @@ function mount({getFarm,onChange,onStaff}){
   set(".g-hud-time",rules.operations.clock?.(f)?.text||"");
   set(".g-hud-carry",box?name(box.id)+" × "+G.boxCount(f,box):"");
  }
- function visibleQty(f,s){
-  const picked=f.grocery.queue.reduce((n,q)=>n+(actors.get(q.id)?.collected.includes(s.id)?q.basket[s.id]||0:0),0);
-  return Math.max(0,s.qty-picked);
+ function visibleSlots(f,index){
+  const slots=G.displaySlots(f,index),picked={};
+  for(const q of f.grocery.queue)for(const id of actors.get(q.id)?.collected||[])picked[id]=(picked[id]||0)+(q.basket[id]||0);
+  for(let i=0;i<index;i++)for(const [id,qty] of Object.entries(G.productsOn(f,i)))picked[id]=Math.max(0,(picked[id]||0)-qty);
+  return slots.map(c=>{const n=Math.min(c.qty,picked[c.id]||0);picked[c.id]=(picked[c.id]||0)-n;return {...c,qty:c.qty-n};});
  }
+ function visibleQty(f,index){return visibleSlots(f,index).reduce((n,c)=>n+c.qty,0);}
+ function shelfKey(f,index){return JSON.stringify(visibleSlots(f,index).map(c=>[c.id,c.qty,c.capacity]));}
  function updateShelfDisplay(f,id,slot){
-  const index=slot??f.grocery.shelves.findIndex(s=>s.id===id);if(index<0)return;
-  const s=f.grocery.shelves[index],node=scene.querySelector('[data-g-action="walk-shelf"][data-value="'+index+'"]');if(!node)return;
-  const qty=visibleQty(f,s);node.dataset.stockKey=s.id+":"+qty;node.querySelector(".g-shelf-stock").innerHTML=shelfStock(s,qty);
+  const index=slot??f.grocery.shelves.findIndex((s,i)=>G.displayCount(f,id,i)>0);if(index<0)return;
+  const node=scene.querySelector('[data-g-action="walk-shelf"][data-value="'+index+'"]');if(!node)return;
+  const qty=visibleQty(f,index);node.dataset.stockKey=shelfKey(f,index);node.querySelector(".g-shelf-stock").innerHTML=shelfStock(f,index);
   node.querySelector(".g-shelf-foot").textContent=qty+"/"+G.tier(f).capacity;
  }
  function workingStaff(f){
@@ -124,9 +128,9 @@ function mount({getFarm,onChange,onStaff}){
  }
  function releaseJob(a){G.workerRelease(a.job?.box,a.id);a.job=null;a.route=[];a.wait=0;}
  function targetShelf(f,id){
-  const shelves=f.grocery.shelves,match=shelves.findIndex(s=>s.id===id);
-  const i=match>=0?match:shelves.findIndex(s=>!s.qty&&G.fits(s.type,id));
-  return i>=0&&shelves[i].qty<G.tier(f).capacity&&!([...employees.values()].some(a=>a.job?.duty==="stock"&&a.job.index===i))?i:-1;
+  const shelves=f.grocery.shelves,available=(s,i)=>G.displayRoom(f,id,i)>0&&![...employees.values()].some(a=>a.job?.duty==="stock"&&a.job.index===i);
+  const match=shelves.findIndex((s,i)=>G.displayCount(f,id,i)>0&&available(s,i));
+  return match>=0?match:shelves.findIndex(available);
  }
  function planEmployee(f,a){
   if(a.job||a.route.length||a.leaving)return false;
@@ -153,7 +157,7 @@ function mount({getFarm,onChange,onStaff}){
    if(box&&boxTask("stock",box,bayPoint,targetShelf(f,box.id)))return true;
    for(const [id,qty] of Object.entries(rules.production.stockTotals(f,"grocery-backroom"))){
     if(!qty||G.allBoxes(f).some(b=>b.id===id))continue;
-    const i=targetShelf(f,id);if(i<0||g.shelves[i].qty>g.threshold)continue;
+    const i=targetShelf(f,id);if(i<0||G.displayCount(f,id)>g.threshold)continue;
     const point=storagePoint(f,G.category(id)==="cold"?"chill":"dry")||bayPoint;
     if(go(f,a,point)){a.job={duty:"stock",index:i,id,phase:"pack"};return true;}
    }
@@ -240,8 +244,8 @@ function mount({getFarm,onChange,onStaff}){
   const g=f.grocery,t=G.tier(f);
   const shelves=shelfPoints(f).map((pt,i)=>{
    const s=g.shelves[i],label=s.type==="cold"?"Refrigerator":s.type==="freezer"?"Freezer":s.type==="bakery"?"Bakery display":"Shelf";
-   const qty=visibleQty(f,s),fill=shelfStock(s,qty);
-   return '<button type="button" class="g-world-shelf '+s.type+'" style="'+furnitureStyle(pt,furniture[s.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-shelf" data-value="'+i+'" aria-label="'+esc(label+" "+(i+1)+(s.id?" "+name(s.id):" empty"))+'">'+furnitureArt(furniture[s.type])+'<span class="g-shelf-stock">'+fill+'</span><span class="g-shelf-foot">'+qty+'/'+t.capacity+'</span></button>';
+   const qty=visibleQty(f,i),fill=shelfStock(f,i);
+   return '<button type="button" class="g-world-shelf '+s.type+'" style="'+furnitureStyle(pt,furniture[s.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-shelf" data-value="'+i+'" aria-label="'+esc(label+" "+(i+1)+(s.qty?" "+Object.keys(G.productsOn(f,i)).map(name).join(", "):" empty"))+'">'+furnitureArt(furniture[s.type])+'<span class="g-shelf-stock">'+fill+'</span><span class="g-shelf-foot">'+qty+'/'+t.capacity+'</span></button>';
   }).join("");
   const truckBoxes=boxesAt(f,"truck"),bayBoxes=boxesAt(f,"bay"),onTruck=!!truckBoxes.length||incoming(f),arriving=onTruck&&!lastTruck,leaving=!onTruck&&lastTruck;lastTruck=onTruck;
   return '<div class="g-store-floor" aria-hidden="true"></div><div class="g-road" aria-hidden="true"></div><div class="g-loading-roof" aria-hidden="true"><span>Goods receiving</span></div>'+
@@ -314,7 +318,7 @@ function mount({getFarm,onChange,onStaff}){
    if(!actor){
     const start=entrance(f),points=[];
     for(const id of Object.keys(q.basket)){
-     const pt=shelfPoints(f)[f.grocery.shelves.findIndex(s=>s.id===id)];if(pt)points.push({x:pt.x+((q.id%3)-1)*20,y:footing(pt)+22,collect:id});
+     const pt=shelfPoints(f)[f.grocery.shelves.findIndex((s,i)=>G.displayCount(f,id,i)>0)];if(pt)points.push({x:pt.x+((q.id%3)-1)*20,y:footing(pt)+22,collect:id});
     }
     points.push(target);
     let cursor=start,full=[];
@@ -389,8 +393,7 @@ function mount({getFarm,onChange,onStaff}){
   mark(".g-receiving",()=>box?.stage==="unloaded"||!box&&boxesAt(f,"bay").length>0);
   mark(".g-world-shelf",node=>{
    if(box?.stage!=="carried")return false;
-   const shelf=f.grocery.shelves[Number(node.dataset.value)];
-   return G.fits(shelf.type,box.id)&&(!shelf.id||shelf.id===box.id)&&shelf.qty<G.tier(f).capacity;
+   return G.displayRoom(f,box.id,Number(node.dataset.value))>0;
   });
   mark(".g-storage",node=>box?.stage==="carried"&&node.dataset.value.startsWith(G.category(box.id)==="cold"?"chill:":"dry:")&&G.storageRoom(f,box.id)>0);
  }
@@ -527,11 +530,11 @@ function mount({getFarm,onChange,onStaff}){
   if(!next){drawPlayer();showNotice("Choose a clear aisle.");return;}
   route=next;intent=task;wake();
  }
- function walkTarget(action,value){
+ function walkTarget(action,value,compartment){
   const f=getFarm(),index=Number(value);
   if(action==="walk-truck")return walkTo({x:truck.x+12,y:truck.y+65},{kind:"truck",index:Number.isInteger(index)?index:0});
   if(action==="walk-bay")return walkTo({x:bay.x,y:bay.y+55},{kind:"bay",index:Number.isInteger(index)?index:0});
-  if(action==="walk-shelf"){const pt=shelfPoints(f)[index];if(pt)return walkTo({x:pt.x,y:footing(pt)+22},{kind:"shelf",index});}
+  if(action==="walk-shelf"){const pt=shelfPoints(f)[index];if(pt)return walkTo({x:pt.x,y:footing(pt)+22},{kind:"shelf",index,compartment});}
   if(action==="walk-till"){const pt=tillPoints(f)[index];if(pt)return walkTo({x:pt.x,y:pt.y+50},{kind:"till",index});}
   if(action==="walk-storage"){const [type,index]=value.split(":");const pt=storagePoint(f,type,Number(index));if(pt)return walkTo(pt,{kind:"storage",type});}
   if(action==="walk-build"){const pt=buildPoint(f);return walkTo({x:pt.x,y:pt.y-24},{kind:"build"});}
@@ -544,7 +547,7 @@ function mount({getFarm,onChange,onStaff}){
    if(box)r=G.handleBox(f,"drop");
    else if(boxesAt(f,"bay").length)r=G.handleBox(f,"pick",task.index);
   }
-  if(task.kind==="shelf"&&box?.stage==="carried")r=G.handleBox(f,"stock",task.index);
+  if(task.kind==="shelf"&&box?.stage==="carried")r=G.handleBox(f,"stock",{index:task.index,compartment:task.compartment});
   if(task.kind==="storage"&&box?.stage==="carried")r=G.handleBox(f,"store",task.type);
   if(r){changed(r);if(r.ok)return;showNotice(r.message);}
   context=task;showContext();updateInteraction();
@@ -559,18 +562,20 @@ function mount({getFarm,onChange,onStaff}){
   const f=getFarm(),g=f.grocery,panel=scene.querySelector(".g-context");let html="",title="";
   if(context.kind==="till"){const q=tillCustomer(f,context.index);panel.dataset.checkoutKey=q?q.id+":"+q.scanned:"none";title="Checkout";html=checkout(f,q);}
   if(context.kind==="shelf"){
-   const s=g.shelves[context.index];title=s.id?name(s.id):"Empty shelf";
-   const options=catalogue(f).filter(id=>G.fits(s.type,id)&&id!==s.id&&!g.shelves.some(other=>other.id===id));
-   const assignment=!s.qty&&options.length?`<form data-g-form="assignment" data-index="${context.index}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign shelf</button></form>`:"";
-   html=s.id?'<p>'+s.qty+' units · '+G.price(f,s.id)+' gold</p><form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(s.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[s.id]||unit(s.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[s.id]||0)+'"></label><button>Save price</button></form>' :'';
-   html+=assignment;
+   const index=context.index,s=g.shelves[index],slots=G.displaySlots(f,index),selected=context.compartment===undefined?null:slots[context.compartment];
+   title=selected?(selected.qty?name(selected.id):"Empty compartment"):s.qty?"Display compartments":"Empty display";
+   const options=catalogue(f).filter(id=>G.fits(s.type,id));
+   html='<div class="g-compartment-list">'+slots.map((c,i)=>'<div><strong>Compartment '+(i+1)+'</strong><span>'+esc(c.qty?name(c.id):"Empty")+' · '+c.qty+'/'+c.capacity+'</span></div>').join("")+'</div>';
+   const active=selected||(!s.compartments&&s.id?{id:s.id,qty:s.qty}:null);
+   if(active?.id&&active.qty)html+='<form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(active.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[active.id]||unit(active.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[active.id]||0)+'"></label><button>Save price</button></form>';
+   if((selected?!selected.qty:!s.qty)&&options.length)html+=`<form data-g-form="assignment" data-index="${index}" data-compartment="${context.compartment??""}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign ${selected?"compartment":"display"}</button></form>`;
   }
   if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
    title=context.kind==="storage"?"Storage":"Receiving";
    const choices=G.deliveryChoices(f);
-   const deliveries=(f.logistics.groceryOrders||[]).slice(0,8).map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
+   const deliveries=(f.logistics.groceryOrders||[]) .map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
    const stored=context.kind==="storage"?Object.entries(rules.production.stockTotals(f,"grocery-backroom")).map(([id,n])=>'<div class="g-row">'+picture(id)+'<span>'+esc(name(id))+' × '+n+'</span></div>').join("")||"<p>Storage is empty.</p>":"";
-   html=stored+(g.box?'<p>Finish the current boxes first.</p>':choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":row.from==="baked"?"bakery":row.from==="juice-finished"?"juicery":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No compatible stock available. Build another shelf or produce goods.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
+   html=stored+(choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":row.from==="baked"?"bakery":row.from==="juice-finished"?"juicery":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
   }
   if(context.kind==="build"){
    title="Build equipment";html=Object.entries(G.BUILDS).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
@@ -591,13 +596,20 @@ function mount({getFarm,onChange,onStaff}){
   ${btn("pay","Accept payment",q.id,q.scanned<rows.length)}</section>`;
  }
  function dashboard(f){
-  const g=f.grocery,s=g.stats,t=G.tier(f),sum=g.shelves.reduce((n,x)=>n+x.qty,0);
-  const table=(values)=>Object.entries(values).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([id,n])=>`<p>${esc(name(id))} · ${n}</p>`).join("")||"<p>None yet.</p>";
+  const g=f.grocery,s=g.stats,t=G.tier(f),sum=g.shelves.reduce((n,x)=>n+x.qty,0),choices=G.deliveryChoices(f);
+  const ids=[...new Set([...catalogue(f),...Object.keys(s.demand),...Object.keys(s.sold),...f.logistics.groceryOrders.filter(o=>o.status!=="delivered").map(o=>o.product)])];
+  const rows=ids.map(id=>{
+   const displayed=G.displayCount(f,id),stored=rules.production.stockBalance(f,"grocery-backroom",id).total;
+   const incoming=G.allBoxes(f).filter(b=>b.id===id).reduce((n,b)=>n+G.boxCount(f,b),0)+f.logistics.groceryOrders.filter(o=>o.product===id&&o.status!=="delivered").reduce((n,o)=>n+o.qty,0);
+   const sold=s.sold[id]||0,lost=s.demand[id]||0,offered=s.offered?.[id]||0,compatible=G.displayRoom(f,id)>0;
+   const status=[lost?"Unmet demand":"",!displayed?"Out of stock":"",incoming?"Awaiting delivery":"",stored&&!displayed?"In storage, not displayed":"",!compatible&&!displayed?"No compatible display space":"",displayed&&offered>=5&&!lost&&sold/offered<.2?"Slow seller":""].filter(Boolean).join(" · ")||"Available / gathering sales history";
+   const source=choices.find(row=>row.id===id);
+   return {id,displayed,stored,incoming,sold,lost,offered,status,source};
+  }).sort((a,b)=>b.lost-a.lost||b.sold-a.sold||name(a.id).localeCompare(name(b.id)));
   return `<div class="g-metrics">${[["Revenue",s.revenue],["Units sold",s.units],["Customers",s.customers],["Lost units",s.lost],["Shelf utilisation",Math.round(sum/(Math.max(1,g.shelves.length)*t.capacity)*100)+"%"],["Operating expenses",s.expenses],["Net operating profit",s.revenue-s.expenses]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
-  <h3>Best sellers today</h3>${table(s.sold)}
-  <h3>Slow sellers</h3>${g.shelves.filter(x=>x.id).sort((a,b)=>(s.sold[a.id]||0)-(s.sold[b.id]||0)).slice(0,5).map(x=>`<p>${esc(name(x.id))} · ${s.sold[x.id]||0} sold</p>`).join("")||"<p>None yet.</p>"}<h3>Unmet demand today</h3>${table(s.demand)}
-  <h3>Low shelves</h3>${g.shelves.filter(s=>s.id&&s.qty<=g.threshold).map(s=>`<p>${esc(name(s.id))} · ${s.qty}</p>`).join("")||"<p>None.</p>"}
-  <p>Staff coverage · ${["groceryCashier","groceryStocker","groceryClerk","groceryManager"].map(id=>esc(root.SunpatchBakery.STAFF[id].role)+": "+esc(root.SunpatchBakery.staffStatus(f,id))).join(" · ")}</p>`;
+  <h3>Unmet demand &amp; product performance</h3><p>Products with unavailable stock are not classified as slow sellers. Sales per availability opportunity uses today's customer visits when stock was offered.</p>
+  <div class="g-performance">${rows.map(r=>`<article><strong>${esc(name(r.id))}</strong><p>${esc(r.status)}</p><dl><div><dt>Sold</dt><dd>${r.sold}</dd></div><div><dt>Unmet</dt><dd>${r.lost}</dd></div><div><dt>Displayed</dt><dd>${r.displayed}</dd></div><div><dt>Stored</dt><dd>${r.stored}</dd></div><div><dt>Incoming</dt><dd>${r.incoming}</dd></div><div><dt>Sold / visit</dt><dd>${r.offered?(r.sold/r.offered).toFixed(2):"—"}</dd></div></dl>${r.source?btn("replenish","Request stock",r.source.from+"|"+r.id):"<small>No unreserved source stock. Check production or incoming deliveries.</small>"}</article>`).join("")||"<p>None yet.</p>"}</div>
+  <h3>Delivery queue</h3><div class="g-performance">${f.logistics.groceryOrders.map(o=>`<article><strong>#${o.id} · ${esc(name(o.product))}</strong><p>${o.qty} units · ${esc(o.status)} · ${esc(o.requester)}</p></article>`).join("")||"<p>No requests yet.</p>"}</div>`;
  }
  function settings(f,mode){
   const g=f.grocery,ids=catalogue(f);
@@ -616,7 +628,7 @@ function mount({getFarm,onChange,onStaff}){
    <label>Price <input name="price" type="number" min="1" max="1000000" required placeholder="Gold"></label>
    <label>Discount % <input name="discount" type="number" min="0" max="80" value="0" required></label><button>Save price</button></form>
    <form data-g-form="bulk"><label>All assigned shelves · percent of recommended price <input name="percent" type="number" min="20" max="300" value="100" required></label><button>Apply bulk prices</button></form>
-   ${g.shelves.filter(s=>s.id).map(s=>`<p>${esc(name(s.id))} · ${G.price(f,s.id)} gold</p>`).join("")}`;
+   ${[...new Set(g.shelves.flatMap((s,i)=>Object.keys(G.productsOn(f,i))))].map(id=>`<p>${esc(name(id))} · ${G.price(f,id)} gold</p>`).join("")}`;
   return `<p>Protect pantry ingredients before routing factory output to the delivery bay.</p>
    <form data-g-form="routing"><label>Product <select name="id">${ids.filter(id=>!rules.production.isConfectionery(id)).map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label>
    <label>Grocery share of split output % <input name="share" type="number" min="0" max="100" value="50" required></label>
@@ -642,8 +654,8 @@ function mount({getFarm,onChange,onStaff}){
     actors.clear();drawPlayer(route.length>0);renderEditor();
    }
    for(const [i,s] of g.shelves.entries()){
-    const node=scene.querySelector('[data-g-action="walk-shelf"][data-value="'+i+'"]'),key=s.id+":"+visibleQty(f,s);
-    if(node&&node.dataset.stockKey!==key){node.dataset.stockKey=key;updateShelfDisplay(f,s.id,i);node.setAttribute("aria-label",(s.id?name(s.id):"Empty shelf")+" "+(i+1));}
+    const node=scene.querySelector('[data-g-action="walk-shelf"][data-value="'+i+'"]'),key=shelfKey(f,i);
+    if(node&&node.dataset.stockKey!==key){node.dataset.stockKey=key;updateShelfDisplay(f,s.id,i);node.setAttribute("aria-label",(s.qty?Object.keys(G.productsOn(f,i)).map(name).join(", "):"Empty shelf")+" "+(i+1));}
    }
    for(const [stage,action,selector] of [["truck","walk-truck",".g-truck-boxes"],["bay","walk-bay",".g-bay-boxes"]]){
     const boxes=boxesAt(f,stage),node=scene.querySelector('button[data-g-action="'+action+'"]'),key=JSON.stringify([boxes.map(b=>[b.id,G.boxCount(f,b)]),stage==="truck"?inbound(f)?.id:0]);
@@ -664,13 +676,15 @@ function mount({getFarm,onChange,onStaff}){
   if(!dialog.open)return;
   if(dialog.contains(document.activeElement)&&document.activeElement.matches("input,select"))return;
   const tabs=["dashboard","pricing","routing","upgrades"];
+  const previousScroll=dialog.querySelector(".g-body")?.scrollTop||0;
   root.SunpatchPolish.replaceDialogContent(dialog,`<header class="sunpatch-dialog-bar"><h2>${g.level?"Store management":"Grocery Store"}</h2>${btn("close","Close")}</header>
-   <div class="g-body">${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
+   <div class="g-body">${managementMessage?`<p class="g-management-message" role="status">${esc(managementMessage)}</p>`:""}${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
     ${btn("buy","Purchase Grocery Store","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}
     ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}
     ${[...new Set([...Object.keys(f.bakery.pantry),...rules.artisan.lots(f,"pantry").map(l=>l.id)])].filter(id=>rules.production.isConfectionery(id)).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · Pantry</span>${btn("legacy-pantry","Wholesale 12",id)}</div>`).join("")}`:
     `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}${btn("layout","Edit layout")}${btn("help","Help")}</nav>
     ${tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`);
+  const body=dialog.querySelector(".g-body");if(body)body.scrollTop=previousScroll;
  }
  function changed(result){if(result?.ok!==false)onChange({});render();if(context)showContext();}
  function enter(){
@@ -711,11 +725,12 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="manage"){stopWalk();closeContext();tab="dashboard";if(!dialog.open)dialog.showModal();render();return;}
   if(action==="close"){dialog.close();return;}
   if(action==="staff"){exit();onStaff();return;}
-  if(action==="tab"){tab=v;render();return;}
-  if(action.startsWith("walk-")){walkTarget(action,v);return;}
+  if(action==="tab"){tab=v;managementMessage="";const body=dialog.querySelector(".g-body");if(body)body.scrollTop=0;render();return;}
+  if(action.startsWith("walk-")){const hit=e.target.closest("[data-compartment]");walkTarget(action,v,hit?Number(hit.dataset.compartment):undefined);return;}
   let r;
   if(action==="buy"){r=G.buy(f);if(r.ok){enter();onChange({});return;}}
   if(action==="dispatch"){const [from,id]=(scene.querySelector("#g-delivery")?.value||"").split("|");r=G.dispatch(f,id,from,true);if(r.ok)closeContext();}
+  if(action==="replenish"){const [from,id]=v.split("|");r=G.dispatch(f,id,from,true);managementMessage=r.message;}
   if(action==="build")r=G.build(f,v);
   if(action==="upgrade")r=G.buy(f,true);
   if(action==="receive"){r=G.dispatch(f,v,"market",true);if(r.ok)dialog.close();}
@@ -726,17 +741,17 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="pay"&&context?.kind==="till"&&tillCustomer(f,context.index)?.id===Number(v))r=G.pay(f,Number(v));
   if(action==="automation")r=G.upgradeAutomation(f);
   if(action==="hours")r=rules.operations.upgradeHours(f,"grocery");
-  if(r){changed(r);if(r.ok===false)showNotice(r.message);}
+  if(r){if(dialog.open)managementMessage=r.message||"";changed(r);if(r.ok===false&&!dialog.open)showNotice(r.message);}
  }
  scene.addEventListener("click",click);dialog.addEventListener("click",click);
  function submit(e){
   const form=e.target;if(!form.dataset.gForm)return;e.preventDefault();
   const f=getFarm(),d=new FormData(form),mode=form.dataset.gForm;let r;
-  if(mode==="assignment")r=G.assign(f,Number(form.dataset.index),d.get("id"));
+  if(mode==="assignment")r=G.assign(f,Number(form.dataset.index),d.get("id"),form.dataset.compartment?Number(form.dataset.compartment):undefined);
   if(mode==="auto"){f.grocery.threshold=Number(d.get("threshold"));f.grocery.auto=d.has("enabled");r={message:"Replenishment settings saved."};}
   if(mode==="pricing"){const id=d.get("id");r=G.configure(f,id,"prices",Number(d.get("price")));if(r.ok)r=G.configure(f,id,"discounts",Number(d.get("discount")));}
   if(mode==="routing"){const id=d.get("id");r=G.configure(f,id,"routing",Number(d.get("share")));if(r.ok)r=G.configure(f,id,"reserves",Number(d.get("reserve")));}
-  if(mode==="bulk"){for(const s of f.grocery.shelves)if(s.id)G.configure(f,s.id,"prices",Math.max(1,Math.round(unit(s.id)*Number(d.get("percent"))/100)));r={message:"Shelf prices updated."};}
+  if(mode==="bulk"){for(const id of new Set(f.grocery.shelves.flatMap((s,i)=>G.displaySlots(f,i).map(c=>c.id)).filter(Boolean)))G.configure(f,id,"prices",Math.max(1,Math.round(unit(id)*Number(d.get("percent"))/100)));r={message:"Shelf prices updated."};}
   if(r){document.activeElement?.blur();changed(r);if(r.ok===false)showNotice(r.message);}
  }
  scene.addEventListener("submit",submit);dialog.addEventListener("submit",submit);

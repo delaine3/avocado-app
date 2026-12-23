@@ -28,8 +28,16 @@ function bakeWith(designation){
  assert.equal(result.artisan.ingredientBonus||0,preview.bonus);
  f=rules.normalize(JSON.parse(JSON.stringify(f)));
  const lot=rules.artisan.lots(f,"baked",recipe)[0];assert.equal(rules.artisan.price(lot),preview.sale);
- assert.ok(rules.artisan.transfer(f,"baked",lot.code,"market").ok);
- assert.equal(rules.artisan.price(rules.artisan.lots(f,"market",recipe)[0]),preview.sale);
+ assert.equal(rules.artisan.transfer(f,"baked",lot.code,"market").ok,false);
+ assert.equal(rules.artisan.total(f,"market",recipe),0);
+ assert.ok(rules.grocery.buy(f).ok);
+ assert.ok(rules.grocery.build(f,"bakery").ok);
+ f.logistics.tier=1;
+ assert.ok(rules.logistics.requestGrocery(f,recipe,"baked",lot.count,"Player").ok);
+ const reserved=rules.artisan.lots(f,"grocery-reserved",recipe)[0];
+ assert.equal(rules.artisan.price(reserved),preview.sale);
+ f=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(rules.artisan.price(rules.artisan.lots(f,"grocery-reserved",recipe)[0]),preview.sale);
  return preview;
 }
 test("actual consumed ingredients increase sale value and the uplift survives prep, baking, reload and transfer",()=>{

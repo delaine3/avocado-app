@@ -609,6 +609,7 @@ function normalize(raw,now=Date.now(),onStage){
    .filter(date=>date<currentDay).sort((a,b)=>a-b).slice(-3);
   for(const date of dates)production.sample(s,date);
  }
+ groceryModule.create(api).reconcileDisplays(s);
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i],saved=raw.plots?.[i];
   if(p.phase==="planted"){

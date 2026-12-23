@@ -39,7 +39,11 @@ function create(rules){
   }
   for(const location of Object.keys(LOCATIONS))for(const [code,count] of Object.entries(raw?.lots?.[location]||{})){
    const parts=code.split(":");
-   if((parts.length===3||parts.length===4&&/^\d+$/.test(parts[3])&&Number(parts[3])>0&&Number(parts[3])<=1e7)&&valid(...parts.slice(0,3))&&amount(count))(state.lots[location]??={})[code]=count;
+   if((parts.length===3||parts.length===4&&/^\d+$/.test(parts[3])&&Number(parts[3])>0&&Number(parts[3])<=1e7)&&valid(...parts.slice(0,3))&&amount(count)){
+    const bakeryProduct=Object.hasOwn(root.SunpatchBakery?.RECIPES||{},parts[0]);
+    const destination=bakeryProduct&&!["baked","grocery","grocery-backroom","grocery-reserved","grocery-freight","grocery-transit"].includes(location)?"baked":location;
+    const target=state.lots[destination]??={};target[code]=(target[code]||0)+count;
+   }
   }
   for(const id of ["dairy","coop"]){if(raw?.animal?.[id]===true)state.animal[id]=true;}
   const legacy=raw?.professions?.gristmill;
@@ -86,6 +90,7 @@ function create(rules){
   let count=0;
   const cargo={};
   for(const lot of lots(farm,from)){
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id)&&!["baked","grocery","grocery-backroom","grocery-reserved","grocery-freight","grocery-transit"].includes(to))continue;
    const n=Math.min(limit-count,lot.count);
    if(n<=0)break;
    if(take(farm,from,lot.code,n)){
@@ -99,6 +104,7 @@ function create(rules){
   const cargo={};
   let count=0;
   for(const lot of lots(farm,origin)){
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))continue;
    const destination=closed?"holding":"market";
    const rooms=production.outputRooms(farm,lot.id,"reserve",false);
    const capacity=closed?Math.max(0,(root.SunpatchMarket?.stockCapacity(farm)||0)-(farm.production.holding[lot.id]||0)-total(farm,"holding",lot.id)):rooms.market;
@@ -198,8 +204,9 @@ function create(rules){
    message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(bonus?" · +"+bonus*count+" gold ingredient value":"")+(award?" · "+award.message:"")};
  }
  function destinations(lot){
-  if(["carried","loaded","holding","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
-  const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
+  if(["carried","loaded","holding","grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
+  if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))return [];
+   const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
   return ["market","reserve",...(pantry?["pantry"]:[])].filter(to=>to!==lot.location);
  }
  function transfer(farm,from,code,to,count=Infinity){
@@ -220,6 +227,7 @@ function create(rules){
   return production.proceeds(lot.id,{[lot.grade]:count})*DESIGNATIONS[lot.designation].multiplier+(lot.bonus||0)*count;
  }
  function orderStock(farm,id,count,minimum,location="market"){
+  if(location==="market"&&Object.hasOwn(root.SunpatchBakery?.RECIPES||{},id))return [];
   const picks=[];
   const grades=production.GRADES;
   const threshold=Math.max(0,grades.indexOf(minimum));
@@ -234,8 +242,10 @@ function create(rules){
  function orderRevenue(farm,picks,credited){
   let revenue=0;
   for(const lot of picks){
-   take(farm,lot.location,lot.code,lot.count);
-   revenue+=lot.earned;
+   if(take(farm,lot.location,lot.code,lot.count)){
+    if(lot.location==="baked")root.SunpatchBakery?.trade.movement(farm,lot.id,lot.count,"baked","bakery-retail","handcrafted sale");
+    revenue+=lot.earned;
+   }
   }
   farm.artisan.revenue+=credited??revenue;
   return revenue;
@@ -243,6 +253,7 @@ function create(rules){
  function sale(farm,code,count){
   const lot=lots(farm,"market").find(row=>row.code===code);
   if(!lot)return fail("Move this stock to Market first.");
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))return fail("Bakery goods cannot be sold at Market.");
   if(!root.SunpatchMarket?.openForTrade(farm))return fail("Market is closed. The handcrafted stock stays on the shelf.");
   count=Math.min(lot.count,count??lot.count);
   if(!take(farm,"market",code,count))return fail("No handcrafted stock selected.");

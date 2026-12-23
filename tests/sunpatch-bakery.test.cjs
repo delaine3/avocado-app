@@ -27,7 +27,7 @@ test("bakery builds and expands only after progression and protects seed money",
  assert.equal(bakery.upgradeBakery(state).spent,3800);
  assert.equal(bakery.upgradeBakery(state).spent,7600);
  assert.equal(bakery.upgradeBakery(state).ok,false);
- assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3,4,6,8,10,12,14]);
+ assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3,4,6,8,10,12,14,16,18,20,22,24,26,28]);
  assert.equal(state.coins,8600);
 });
 
@@ -347,28 +347,33 @@ test("cross-trained workshop floater ignores bakery recipes and still produces v
  assert.equal(bakery.processingBlock(state,"celebrationCake").reason,"Not a factory product");
 });
 
-test("late bakery expansions reach fourteen independent ovens and preserve saved jobs",()=>{
- let state=open(farm({coins:1000000,unlocked:48,harvests:750}));
+test("late bakery expansions reach twenty-eight independent ovens and preserve saved jobs",()=>{
+ let state=open(farm({coins:3000000,unlocked:48,harvests:750}));
  const id="carrotCake";
  assert.ok(bakery.unlockRecipe(state,id).ok);
- for(const capacity of [2,3,4,6,8,10,12,14]){
+ for(const capacity of [2,3,4,6,8,10,12,14,16,18,20,22,24,26,28]){
   assert.ok(bakery.upgradeBakery(state).ok);
   assert.equal(bakery.freeOvens(state).length,capacity);
  }
  assert.equal(bakery.nextBakeryUpgrade(state),null);
  assert.equal(bakery.upgradeBakery(state).ok,false);
- state.market.stock={carrot:100};
- state.bakery.pantry={flour:100,sugar:100,milk:100,eggs:100};
- for(let slot=0;slot<14;slot++){
+ state.market.stock={carrot:300};
+ state.bakery.pantryLevel=2;
+ state.bakery.pantry={flour:300,sugar:300,milk:300,eggs:300};
+ for(let slot=0;slot<28;slot++){
   const result=bakery.placeBake(state,id,slot);
   assert.ok(result.ok,result.message);
   assert.equal(result.job.slot,slot);
   assert.equal(bakery.ovenWindow(state.bakery,result.job).shutoff,true);
  }
- assert.equal(bakery.placeBake(state,id,14).ok,false);
+ assert.equal(bakery.placeBake(state,id,28).ok,false);
  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
- assert.equal(state.bakery.level,9);
- assert.deepEqual(state.bakery.jobs.map(job=>job.slot),Array.from({length:14},(_,i)=>i));
+ assert.equal(state.bakery.level,bakery.BAKERY_TIERS.length-1);
+ assert.deepEqual(state.bakery.jobs.map(job=>job.slot),Array.from({length:28},(_,i)=>i));
  assert.equal(bakery.freeOvens(state).length,0);
- assert.equal(bakery.ovenWindow(state.bakery,state.bakery.jobs[13]).shutoff,true);
+ assert.equal(bakery.ovenWindow(state.bakery,state.bakery.jobs[27]).shutoff,true);
+ state.bakery.clock=Math.max(...state.bakery.jobs.map(job=>job.dueAt));
+ for(const job of [...state.bakery.jobs])assert.ok(bakery.unloadBake(state,job.id).ok);
+ assert.equal(state.bakery.products[id],28*bakery.RECIPES[id].yield);
+ assert.equal(bakery.freeOvens(state).length,28);
 });

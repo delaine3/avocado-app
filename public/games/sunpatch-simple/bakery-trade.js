@@ -3,14 +3,15 @@
 "use strict";
 function create(rules,api){
  const production=rules.production,day=rules.WORKER_DAY_MS,hour=day/24;
- const define=()=>({clock:0,shelf:{},reputation:60,history:[],repeat:{},lastOrdersDay:0,pausedDay:0,advance:null,refundDue:0,completed:0});
+ const define=()=>({clock:0,shelf:{},reputation:60,history:[],movements:[],movementTotals:{},repeat:{},lastOrdersDay:0,pausedDay:0,advance:null,refundDue:0,completed:0});
  const state=farm=>farm.bakery.trade??=define();
  const bound=(n,min,max,fallback)=>Number.isSafeInteger(n)&&n>=min&&n<=max?n:fallback;
  const dayOf=farm=>rules.dayNumber(farm.dayClock);
  const life=(level,recipe)=>Math.round(day*([.85,1.25,1.85][Math.min(level,2)]||.85)*(api().RECIPES[recipe]?.ingredients.cream ? .82 : 1));
  function shelfStage(farm,id,lot){
   const age=state(farm).clock-lot.at,duration=life(farm.bakery.pantryLevel,id);
-  return age<duration?"fresh":age<duration*1.7?"day-old":age<duration*2.5?"last chance":"expired";
+  // Finished stock remains saleable at a markdown rather than silently expiring.
+   return age<duration?"fresh":age<duration*1.7?"day-old":"last chance";
  }
  const factors={fresh:1,"day-old":.75,"last chance":.5,expired:0};
  function shelf(farm,id){
@@ -23,9 +24,19 @@ function create(rules,api){
    onHand[lot.grade]-=count;
   }
   for(const [grade,count] of Object.entries(onHand))if(count)lots.push({grade,count,at:state(farm).clock});
-  if(lots.length)book[id]=lots;
+  // Old batches never expire, but their identical grade/age category can be compacted.
+  // Use the longest supported shelf life so a later pantry upgrade cannot revive a merged cohort.
+  const cutoff=state(farm).clock-Math.ceil(life(2,id)*1.7),aged=new Map(),recent=[];
+  for(const lot of lots){
+   if(lot.at>cutoff){recent.push(lot);continue;}
+   const old=aged.get(lot.grade);
+   if(old){old.count+=lot.count;old.at=Math.min(old.at,lot.at);}
+   else aged.set(lot.grade,{...lot});
+  }
+  const compacted=[...aged.values()].sort((a,b)=>a.at-b.at).concat(recent);
+  if(compacted.length)book[id]=compacted;
   else delete book[id];
-  return lots;
+  return compacted;
  }
  function register(farm,id,count,grade){
   const book=state(farm).shelf,lots=book[id]??=[],last=lots.at(-1),at=state(farm).clock;
@@ -33,7 +44,17 @@ function create(rules,api){
   if(last?.grade===grade&&at-last.at<5000)last.count+=count;
   else lots.push({count,grade,at});
  }
- function remove(farm,id,picks){
+ function movement(farm,id,qty,from,to,reason){
+  if(!Object.hasOwn(api().RECIPES,id)||!Number.isSafeInteger(qty)||qty<=0)return;
+  const book=state(farm),rows=book.movements??=[],totals=book.movementTotals??={};
+  const key=[id,from,to,reason].join("|");
+  totals[key]=(totals[key]||0)+qty;
+  const at=Math.floor(farm.dayClock||0),last=rows.at(-1);
+  if(last&&last.id===id&&last.from===from&&last.to===to&&last.reason===reason&&last.at===at)last.qty+=qty;
+  else rows.push({id,qty,from,to,reason,at});
+  if(rows.length>200)rows.splice(0,rows.length-200);
+ }
+ function remove(farm,id,picks,to="bakery-retail",reason="customer order"){
   const grades={},lots=state(farm).shelf[id];
   let count=0;
   for(const {lot,qty} of picks){
@@ -44,6 +65,7 @@ function create(rules,api){
   production.removeGrades(farm,"baked",id,grades);
   if(!(farm.bakery.products[id]-=count))delete farm.bakery.products[id];
   state(farm).shelf[id]=lots.filter(lot=>lot.count>0);
+  movement(farm,id,count,"baked",to,reason);
  }
  function protectedLots(farm,id,lots){
   const order=state(farm).advance,holds=new Map();
@@ -275,7 +297,7 @@ function create(rules,api){
   if(action==="cancel"){closeOrder(farm,order,"cancelled advance");return {ok:true,message:"Order cancelled. Reserved stock released and the deposit refunded or payable as cash becomes available."};}
   const blocker=pickupBlock(farm,order);
   if(blocker)return fail(blocker);
-  for(const [id,qty] of Object.entries(order.items))remove(farm,id,pick(farm,id,qty,{minimum:order.minimum,purpose:"advance",fresh:true}));
+  for(const [id,qty] of Object.entries(order.items))remove(farm,id,pick(farm,id,qty,{minimum:order.minimum,purpose:"advance",fresh:true}),"bakery-retail","advance order");
   const late=(order.lateTime||0)>hour/4,earned=Math.max(0,Math.round(order.reward*(late ? .8 : 1))-order.deposit);
   rules.recordCoins(farm,earned,"revenue",{category:"bakery",label:"Bakery advance collection · "+order.name});
   record(farm,"advance delivered",{gold:earned+order.deposit,units:production.sum(order.items),score:late?1:3});
@@ -295,11 +317,7 @@ function create(rules,api){
   if(book.advance&&(book.advance.lateTime||0)>=hour*2){
    closeOrder(farm,book.advance,"missed advance");changed=true;
   }
-  for(const id of Object.keys(farm.bakery.products)){
-   const expired=shelf(farm,id).filter(lot=>shelfStage(farm,id,lot)==="expired").map(lot=>({lot,qty:lot.count}));
-   if(!expired.length)continue;
-   remove(farm,id,expired);record(farm,"waste",{units:count(expired)});changed=true;
-  }
+  // Finished bakery goods remain in stock until an explicit sale or transfer.
   return changed;
  }
  function restore(raw,bakery){
@@ -308,6 +326,16 @@ function create(rules,api){
   book.reputation=Number.isFinite(raw.reputation)?Math.max(15,Math.min(95,Math.round(raw.reputation*4)/4)):60;
   book.clock=bound(raw.clock,0,bakery.clock,bakery.clock);
   book.completed=bound(raw.completed,0,100000,0);
+  const routeName=v=>typeof v==="string"&&v.length<=60&&/^[a-z0-9 -]+$/.test(v);
+  const routes=["oven","baked","bakery-retail","grocery-reserved","grocery-freight","grocery-transit","grocery-backroom","grocery","grocery-retail","market","reserve","pantry","holding","carried","loaded","waste"];
+  for(const row of (Array.isArray(raw.movements)?raw.movements:[]).slice(-200)){
+   if(!row||!Object.hasOwn(api().RECIPES,row.id)||!bound(row.qty,1,1e9,0)||!routes.includes(row.from)||!routes.includes(row.to)||!routeName(row.reason)||!Number.isSafeInteger(row.at)||row.at<0)continue;
+   book.movements.push({id:row.id,qty:row.qty,from:row.from,to:row.to,reason:row.reason,at:row.at});
+  }
+  for(const [key,qty] of Object.entries(raw.movementTotals||{})){
+   const [id,from,to,reason,...extra]=key.split("|");
+   if(!extra.length&&Object.hasOwn(api().RECIPES,id)&&routes.includes(from)&&routes.includes(to)&&routeName(reason)&&bound(qty,1,Number.MAX_SAFE_INTEGER,0))book.movementTotals[key]=qty;
+  }
   book.refundDue=bound(raw.refundDue,0,100000,0);
   book.lastOrdersDay=bound(raw.lastOrdersDay,0,1e8,0);
   book.pausedDay=bound(raw.pausedDay,0,1e8,0);
@@ -335,7 +363,7 @@ function create(rules,api){
   }
   return book;
  }
- return {define,restore,life,shelf,register,stockInfo,pick,count,value,remove,record,forecast,accepting,toggle,quoteOrder,surplus,
+ return {define,restore,life,shelf,register,movement,stockInfo,pick,count,value,remove,record,forecast,accepting,toggle,quoteOrder,surplus,
   offer,advance,line,pickupBlock,ingredientAvailable,takeIngredient,heldSpace,useHeld,restoreHold,ingredientHold,advanceTime,tick};
 }
 if(typeof module==="object"&&module.exports)module.exports={create};
