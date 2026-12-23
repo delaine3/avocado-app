@@ -182,6 +182,7 @@ function create(rules){
    const n=Math.min(qty-moved,l.count);if(!n)break;
    if(a.take(f,from,l.code,n)){a.put(f,to,id,l.designation,l.grade,n,l.bonus);moved+=n;}
   }
+  root.SunpatchBakery?.trade.movement(f,id,moved,from,to,"grocery delivery");
   return moved;
  }
  function requestGrocery(f,id,source,qty,requester="Player",boxSize=6){
@@ -201,11 +202,11 @@ function create(rules){
   if(source==="baked"){
    const trade=root.SunpatchBakery.trade,picks=trade.pick(f,id,n),lot={};
    for(const {lot:l,qty:k} of picks)lot[l.grade]=(lot[l.grade]||0)+k;
-   moved=trade.count(picks);if(moved){trade.remove(f,id,picks);production.add(f,"grocery-reserved",id,lot);
+   moved=trade.count(picks);if(moved){trade.remove(f,id,picks,"grocery-reserved","delivery requested");production.add(f,"grocery-reserved",id,lot);
     l.groceryReserved[id]=(l.groceryReserved[id]||0)+moved;expires=0;}
    for(const lot of rules.artisan.lots(f,"baked",id)){
     const k=Math.min(n-moved,lot.count);if(!k)break;
-    if(rules.artisan.take(f,"baked",lot.code,k)){rules.artisan.put(f,"grocery-reserved",id,lot.designation,lot.grade,k,lot.bonus);moved+=k;}
+    if(rules.artisan.take(f,"baked",lot.code,k)){rules.artisan.put(f,"grocery-reserved",id,lot.designation,lot.grade,k,lot.bonus);root.SunpatchBakery.trade.movement(f,id,k,"baked","grocery-reserved","delivery requested");moved+=k;}
    }
   }else moved=moveGroceryStock(f,id,source,"grocery-reserved",n);
   if(!moved)return {ok:false,message:"Stock is no longer available."};

@@ -1745,14 +1745,16 @@ function finishBake(farm,job){
  if(job.handcrafted){
   const artisan=rules.artisan.finish(farm,"bakery",job.recipe,count,grade,"baked",
    {ingredientBonus:job.ingredientBonus||0,advanced:stage.label!=="Overbaked",bonusRoom:finishedCapacity(farm,job.recipe)-(state.products[job.recipe]||0)-rules.artisan.total(farm,"baked",job.recipe)-count});
-  if(count<recipe.yield)trade.record(farm,"waste",{units:recipe.yield-count});
+  if(count<recipe.yield){trade.record(farm,"waste",{units:recipe.yield-count});trade.movement(farm,job.recipe,recipe.yield-count,"oven","waste","overbaked before collection");}
+  trade.movement(farm,job.recipe,artisan.count,"oven","baked","handcrafted production");
   return {ok:true,action:"unloadBake",recipe:job.recipe,count:artisan.count,slot:job.slot,artisan,message:recipe.name+" · "+artisan.message};
  }
  trade.shelf(farm,job.recipe);
  production.add(farm,"baked",job.recipe,{[grade]:count});
  state.products[job.recipe]=(state.products[job.recipe]||0)+count;
  trade.register(farm,job.recipe,count,grade);
- if(count<recipe.yield)trade.record(farm,"waste",{units:recipe.yield-count});
+ trade.movement(farm,job.recipe,count,"oven","baked",job.operator?"employee production":"manual production");
+ if(count<recipe.yield){trade.record(farm,"waste",{units:recipe.yield-count});trade.movement(farm,job.recipe,recipe.yield-count,"oven","waste","overbaked before collection");}
  return {ok:true,action:"unloadBake",recipe:job.recipe,count,slot:job.slot,message:stage.label==="Overbaked"?
   count+" saved · Standard grade after overbaking.":recipe.name+" on the shelf."};
 }
@@ -1883,7 +1885,7 @@ function wholesaleDetails(farm,aged=false){
 function wholesale(farm,aged=false){
  const {items,count,earned,picks}=trade.surplus(farm,aged);
  if(!count)return fail(aged?"No older surplus is available.":"All baked goods are reserved for orders.");
- for(const [id,lots] of Object.entries(picks))trade.remove(farm,id,lots);
+ for(const [id,lots] of Object.entries(picks))trade.remove(farm,id,lots,"bakery-retail","surplus sale");
  rules.recordCoins(farm,earned,"revenue",{category:"wholesale",label:"Bakery surplus · "+count+" items"});
  trade.record(farm,"clearance",{gold:earned,units:count});
  return {ok:true,action:"wholesaleBakery",items,count,earned,
@@ -2294,7 +2296,7 @@ function bakeryWalkIn(farm,staff){
  const ordinary=trade.pick(farm,row.id,qty-crafted),count=crafted+trade.count(ordinary);
  if(!count)return null;
  const earned=trade.value(row.id,ordinary,1)+picks.reduce((n,p)=>n+p.earned,0);
- if(ordinary.length)trade.remove(farm,row.id,ordinary);
+ if(ordinary.length)trade.remove(farm,row.id,ordinary,"bakery-retail","walk-in sale");
  if(picks.length)rules.artisan.orderRevenue(farm,picks);
  rules.recordCoins(farm,earned,"revenue",{category:"bakery",label:staff+" · Walk-in sale · "+count+" "+RECIPES[row.id].name,product:row.id});
  trade.record(farm,"served",{gold:earned,units:count});
@@ -2431,6 +2433,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
    if(before<heat.collect&&job.hot>=heat.collect)handedOver=true;
    if(job.hot>=heat.collect+heat.burn&&!heat.shutoff){
     trade.record(farm,"waste",{units:RECIPES[job.recipe].yield});
+    trade.movement(farm,job.recipe,RECIPES[job.recipe].yield,"oven","waste","oven burnt before collection");
     events.push({type:"oven-burnt",recipe:job.recipe,slot:job.slot});
     return false;
    }

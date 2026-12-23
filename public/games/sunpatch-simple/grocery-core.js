@@ -210,11 +210,12 @@ function create(rules){
   const g=f.grocery;if(!g.level)return;
   const prod=p();
   for(const [id,qty] of Object.entries(prod.stockTotals(f,"grocery"))){
-   let excess=qty-g.shelves.filter(s=>s.id===id).reduce((sum,s)=>sum+s.qty,0);
+   let excess=qty-g.shelves.filter(s=>s.id===id).reduce((sum,s)=>sum+s.qty,0);const original=excess;
    if(excess<=0)continue;
    const plain=Math.min(excess,g.stock[id]||0),lot=prod.allocate(prod.grades(f,"grocery",id),plain);
    if(plain){prod.removeGrades(f,"grocery",id,lot);g.stock[id]-=plain;if(!g.stock[id])delete g.stock[id];prod.add(f,"grocery-backroom",id,lot);g.backroom[id]=(g.backroom[id]||0)+plain;excess-=plain;}
    for(const l of a().lots(f,"grocery",id)){const n=Math.min(excess,l.count);if(!n)break;if(a().take(f,"grocery",l.code,n)){a().put(f,"grocery-backroom",id,l.designation,l.grade,n,l.bonus);excess-=n;}}
+   b()?.trade.movement(f,id,original-excess,"grocery","grocery-backroom","save reconciliation");
   }
  }
  function buy(f,upgrade=false){
@@ -259,6 +260,7 @@ function create(rules){
    const k=Math.min(n-moved,l.count);if(!k)break;
    if(a().take(f,from,l.code,k)){a().put(f,destination,id,l.designation,l.grade,k,l.bonus);moved+=k;}
   }
+  b()?.trade.movement(f,id,moved,from,destination,"grocery storage transfer");
   return moved?{...ok("Received "+moved+" units."),count:moved,expires:from==="baked"?expires||f.dayClock+Math.round(rules.WORKER_DAY_MS*.85):expires}:fail("No stock moved.");
  }
  function assign(f,index,id){
@@ -313,7 +315,7 @@ function create(rules){
    }
   }
   if(!n)return fail("No stock moved.");
-  s.qty+=n;return {...ok("Restocked "+n+" units."),count:n};
+  s.qty+=n;b()?.trade.movement(f,id,n,from,"grocery","display restocked");return {...ok("Restocked "+n+" units."),count:n};
  }
  // Box metadata partitions real transit inventory; the ledger retains grades.
  function allBoxes(f){return [f.grocery.box,...f.grocery.boxes].filter(Boolean);}
@@ -446,7 +448,7 @@ function create(rules){
   if(plain){g.backroom[id]=(g.backroom[id]||0)+plain;g.stock[id]-=plain;if(!g.stock[id])delete g.stock[id];}
   let left=n-plain;for(const l of a().lots(f,"grocery",id)){const k=Math.min(left,l.count);if(!k)break;if(a().take(f,"grocery",l.code,k)){a().put(f,"grocery-backroom",id,l.designation,l.grade,k,l.bonus);left-=k;}}
   if(s.expires)g.backroomExpiry[id]=Math.min(s.expires,g.backroomExpiry[id]||Infinity);
-  s.qty=0;s.expires=0;return ok("Returned shelf stock to the backroom.");
+  s.qty=0;s.expires=0;b()?.trade.movement(f,id,n,"grocery","grocery-backroom","display stock returned");return ok("Returned shelf stock to the backroom.");
  }
  function arrive(f){
   const g=f.grocery,t=tier(f);if(!t||g.queue.length>=t.customers)return false;
@@ -481,6 +483,7 @@ function create(rules){
    let left=n,base=0;for(const s of shelves){const k=Math.min(left,s.qty);if(!k)break;base+=remove(f,s,k);left-=k;}
    total+=Math.round(q.quote[id]*n*(base/(p().unit(id)*n)));units+=n;
    g.stats.sold[id]=(g.stats.sold[id]||0)+n;
+   b()?.trade.movement(f,id,n,"grocery","grocery-retail","checkout sale");
   }
   g.queue=g.queue.filter(x=>x!==q);
   rules.recordCoins(f,total,"revenue",{category:"grocery",label:"Grocery checkout"});

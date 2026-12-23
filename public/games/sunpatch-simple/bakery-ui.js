@@ -305,6 +305,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  const bookings=card("Advance orders");
  const history=make("details","bakery-history");
  history.append(make("summary","","Sales and service history"),make("ul",""));
+ const movementHistory=make("details","bakery-history");movementHistory.append(make("summary","","Finished-goods movement history"),make("ul",""));
  const discount=actionButton("sell-aged");
  const orderList=make("div","bakery-cards");
  const emptyOrders=make("p","bakery-detail");
@@ -312,7 +313,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  const surplusButton=actionButton("wholesale");
  setText(surplus.details,"Older goods sell at a markdown. Stock held for customers and advance orders stays on the rack.");
  surplus.row.append(discount,surplusButton);
- panels.orders.append(orderSummary,accepting,forecast,emptyOrders,orderList,bookings.element,surplus.element,history);
+ panels.orders.append(orderSummary,accepting,forecast,emptyOrders,orderList,bookings.element,surplus.element,history,movementHistory);
  const orderCards=new Map();
 
  const upgradeGrid=make("div","bakery-cards");
@@ -674,6 +675,8 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    bookings.row.replaceChildren(...controls);
    if(focus)controls.find(el=>el.dataset.bakeryAction===focus&&!el.disabled)?.focus({preventScroll:true});
   }
+  const moves=(state.trade.movements||[]).slice(-50).reverse(),moveList=movementHistory.lastElementChild,moveKey=JSON.stringify(moves);
+  if(moveList.dataset.history!==moveKey){moveList.dataset.history=moveKey;moveList.replaceChildren(...moves.map(m=>make("li","",`${bakery.RECIPES[m.id]?.name||m.id} × ${m.qty} · ${m.from} → ${m.to} · ${m.reason}`)));}
   const rows=state.trade.history.slice(-10).reverse(),list=history.lastElementChild;
   const historyKey=JSON.stringify(rows);
   if(list.dataset.history!==historyKey){

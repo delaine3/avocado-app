@@ -39,7 +39,11 @@ function create(rules){
   }
   for(const location of Object.keys(LOCATIONS))for(const [code,count] of Object.entries(raw?.lots?.[location]||{})){
    const parts=code.split(":");
-   if((parts.length===3||parts.length===4&&/^\d+$/.test(parts[3])&&Number(parts[3])>0&&Number(parts[3])<=1e7)&&valid(...parts.slice(0,3))&&amount(count))(state.lots[location]??={})[code]=count;
+   if((parts.length===3||parts.length===4&&/^\d+$/.test(parts[3])&&Number(parts[3])>0&&Number(parts[3])<=1e7)&&valid(...parts.slice(0,3))&&amount(count)){
+    const bakeryProduct=Object.hasOwn(root.SunpatchBakery?.RECIPES||{},parts[0]);
+    const destination=bakeryProduct&&!["baked","grocery","grocery-backroom","grocery-reserved","grocery-freight","grocery-transit"].includes(location)?"baked":location;
+    const target=state.lots[destination]??={};target[code]=(target[code]||0)+count;
+   }
   }
   for(const id of ["dairy","coop"]){if(raw?.animal?.[id]===true)state.animal[id]=true;}
   const legacy=raw?.professions?.gristmill;
@@ -86,6 +90,7 @@ function create(rules){
   let count=0;
   const cargo={};
   for(const lot of lots(farm,from)){
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id)&&!["baked","grocery","grocery-backroom","grocery-reserved","grocery-freight","grocery-transit"].includes(to))continue;
    const n=Math.min(limit-count,lot.count);
    if(n<=0)break;
    if(take(farm,from,lot.code,n)){
@@ -99,6 +104,7 @@ function create(rules){
   const cargo={};
   let count=0;
   for(const lot of lots(farm,origin)){
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))continue;
    const destination=closed?"holding":"market";
    const rooms=production.outputRooms(farm,lot.id,"reserve",false);
    const capacity=closed?Math.max(0,(root.SunpatchMarket?.stockCapacity(farm)||0)-(farm.production.holding[lot.id]||0)-total(farm,"holding",lot.id)):rooms.market;
@@ -235,8 +241,10 @@ function create(rules){
  function orderRevenue(farm,picks,credited){
   let revenue=0;
   for(const lot of picks){
-   take(farm,lot.location,lot.code,lot.count);
-   revenue+=lot.earned;
+   if(take(farm,lot.location,lot.code,lot.count)){
+    if(lot.location==="baked")root.SunpatchBakery?.trade.movement(farm,lot.id,lot.count,"baked","bakery-retail","handcrafted sale");
+    revenue+=lot.earned;
+   }
   }
   farm.artisan.revenue+=credited??revenue;
   return revenue;

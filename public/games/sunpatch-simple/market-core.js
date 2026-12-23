@@ -131,6 +131,7 @@ function orderById(farm,orderId){
  return farm.market.orders.find(order=>order.id===id);
 }
 function saleableArtisan(farm,id,count,minimum="standard"){
+ if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},id))return [];
  const contract=farm.production.commercial.order;
  const threshold=Math.max(0,production.GRADES.indexOf(minimum));
  let protectedCount=0,protectedGrade=0;
