@@ -2596,7 +2596,7 @@ class LittleFarm extends Phaser.Scene{
    notifyCollectionContract();
    notices.tick(state,!modalOpen()&&!this.destination&&!this.pointerDrag&&!this.vehicleActive&&!this.isWalking,this.briefingItems||[]);
   }
-  const dawn=rules.advanceDay(state,dt,focused);
+  const dawn=rules.advanceDay(state,dt*(25/12),focused);
   if(focused)restaurantUI.tick(dt);
   const groceryRoute=state.operations.driver.groceryRoute;
   if(focused&&ops.tickDriver(state,marketRules.deliverCrate)){
