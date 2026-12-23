@@ -190,6 +190,7 @@ function create(rules){
   if(!l.tier||!g.level)return {ok:false,message:"Build the Dispatch Office and Grocery Store first."};
   if(!["market","pantry","baked","juice-finished","reserve","logistics-warehouse"].includes(source)||
    !G.processed(id)||!Number.isSafeInteger(qty)||qty<1||qty>360)return {ok:false,message:"Choose a valid delivery."};
+  if(requester==="Player"){const existing=l.groceryOrders.find(o=>o.product===id&&o.source===source&&o.status==="reserved"&&o.requester!=="Player");if(existing){existing.requester="Player";record(f,"Player prioritised grocery delivery #"+existing.id);return {ok:true,order:existing,message:"Existing staff delivery #"+existing.id+" prioritised for you."};}}
   if(requester!=="Player"&&(l.groceryOrders.some(o=>o.status!=="delivered"&&o.requester!=="Player")||l.groceryOrders.some(o=>o.product===id&&o.status!=="delivered")||G.allBoxes(f).some(b=>b.id===id)))
    return {ok:false,message:"This product already has an outstanding delivery."};
   const room=g.shelves.filter(s=>G.fits(s.type,id)&&(!s.qty||s.id===id)).reduce((n,s)=>n+G.tier(f).capacity-s.qty,0)+G.storageRoom(f,id);

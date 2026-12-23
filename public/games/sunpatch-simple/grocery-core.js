@@ -277,7 +277,7 @@ function create(rules){
   const protectedStock=Math.max(bakeryFloor,pantryUse);
   const held=from==="pantry"?Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(p().reusable(id)&&!p().isConfectionery(id)?12:0)):
    from==="reserve"&&bakeryFloor?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0;
-  if(from==="baked")return b().trade.count(b().trade.pick(f,id,total))+a().total(f,"baked",id);
+  if(from==="baked"){const waiting=f.bakery.orders.reduce((sum,o)=>sum+(o.dueAt>f.bakery.clock?(o.items[id]||0):0),0);return Math.max(0,b().trade.count(b().trade.pick(f,id,total))+a().total(f,"baked",id)-waiting);}
   if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){
    const orders=f.market.orders.reduce((n,o)=>n+(o.dueAt>f.market.clock?(o.items[id]||0):0),0);
@@ -441,7 +441,7 @@ function create(rules){
  }
  function returnShelf(f,index){
   const g=f.grocery,s=g.shelves[index];if(!s?.id||!s.qty||reserved(f,s.id))return fail("Shelf is empty or reserved by a shopper.");
-  const capacity=storageCapacity(f),used=Object.values(g.backroom).reduce((n,x)=>n+x,0)+a().total(f,"grocery-backroom");
+  const capacity=storageCapacity(f);
   if(s.qty>Math.min(storageRoom(f,s.id),capacity-committedStorage(f)))return fail("Backroom has insufficient space.");
   const id=s.id,n=s.qty,prod=p(),plain=Math.min(n,g.stock[id]||0),lot=prod.allocate(prod.grades(f,"grocery",id),plain);
   prod.removeGrades(f,"grocery",id,lot);prod.add(f,"grocery-backroom",id,lot);

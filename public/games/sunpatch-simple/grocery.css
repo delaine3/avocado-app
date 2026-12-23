@@ -274,3 +274,5 @@ dialog.grocery-dialog .g-row>*,dialog.grocery-dialog select{min-width:0;max-widt
 .g-performance dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0;}
 .g-performance dt{font-size:12px;}.g-performance dd{margin:0;font-weight:700;}
 .g-context{box-sizing:border-box;overflow-wrap:anywhere;}.g-context .g-row{flex-wrap:wrap;}
+
+.g-management-message{padding:10px;background:#e7efdb;border:1px solid #8a9e6e;border-radius:8px;}

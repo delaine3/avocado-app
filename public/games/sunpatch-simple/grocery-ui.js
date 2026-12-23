@@ -43,7 +43,7 @@ function mount({getFarm,onChange,onStaff}){
  let lastStaffSync=-Infinity;
  let camX=null,camY=null,gesture=null,ignoreClick=false,noticeTimer=0;
  const view=scene.querySelector(".g-camera"),notice=scene.querySelector(".g-notice"),tools=scene.querySelector(".g-layout-tools");
- let edit=null;
+ let edit=null,managementMessage="";
  const employees=new Map(),actors=new Map(),truck={x:111,y:111},bay={x:243,y:157};
  let plan;
  const furniture={
@@ -671,13 +671,15 @@ function mount({getFarm,onChange,onStaff}){
   if(!dialog.open)return;
   if(dialog.contains(document.activeElement)&&document.activeElement.matches("input,select"))return;
   const tabs=["dashboard","pricing","routing","upgrades"];
+  const previousScroll=dialog.querySelector(".g-body")?.scrollTop||0;
   root.SunpatchPolish.replaceDialogContent(dialog,`<header class="sunpatch-dialog-bar"><h2>${g.level?"Store management":"Grocery Store"}</h2>${btn("close","Close")}</header>
-   <div class="g-body">${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
+   <div class="g-body">${managementMessage?`<p class="g-management-message" role="status">${esc(managementMessage)}</p>`:""}${!g.level?`<h3>Build the village grocery</h3><p>${next.price} gold · ${next.beds} beds required. Processed goods can still be sold wholesale below.</p>
     ${btn("buy","Purchase Grocery Store","",f.unlocked<next.beds||!rules.affordability(f,next.price).ok)}
     ${Object.keys(f.market.stock).filter(G.processed).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))}</span>${btn("legacy","Wholesale 12",id)}</div>`).join("")}
     ${[...new Set([...Object.keys(f.bakery.pantry),...rules.artisan.lots(f,"pantry").map(l=>l.id)])].filter(id=>rules.production.isConfectionery(id)).map(id=>`<div class="g-row">${picture(id)}<span>${esc(name(id))} · Pantry</span>${btn("legacy-pantry","Wholesale 12",id)}</div>`).join("")}`:
     `<nav class="g-tabs">${tabs.map(x=>btn("tab",x[0].toUpperCase()+x.slice(1),x,tab===x)).join("")}${btn("staff","Staff & training")}${btn("layout","Edit layout")}${btn("help","Help")}</nav>
     ${tab==="dashboard"?dashboard(f):settings(f,tab)}`}</div>`);
+  const body=dialog.querySelector(".g-body");if(body)body.scrollTop=previousScroll;
  }
  function changed(result){if(result?.ok!==false)onChange({});render();if(context)showContext();}
  function enter(){
@@ -718,12 +720,12 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="manage"){stopWalk();closeContext();tab="dashboard";if(!dialog.open)dialog.showModal();render();return;}
   if(action==="close"){dialog.close();return;}
   if(action==="staff"){exit();onStaff();return;}
-  if(action==="tab"){tab=v;render();return;}
+  if(action==="tab"){tab=v;managementMessage="";const body=dialog.querySelector(".g-body");if(body)body.scrollTop=0;render();return;}
   if(action.startsWith("walk-")){walkTarget(action,v);return;}
   let r;
   if(action==="buy"){r=G.buy(f);if(r.ok){enter();onChange({});return;}}
   if(action==="dispatch"){const [from,id]=(scene.querySelector("#g-delivery")?.value||"").split("|");r=G.dispatch(f,id,from,true);if(r.ok)closeContext();}
-  if(action==="replenish"){const [from,id]=v.split("|");r=G.dispatch(f,id,from,true);}
+  if(action==="replenish"){const [from,id]=v.split("|");r=G.dispatch(f,id,from,true);managementMessage=r.message;}
   if(action==="build")r=G.build(f,v);
   if(action==="upgrade")r=G.buy(f,true);
   if(action==="receive"){r=G.dispatch(f,v,"market",true);if(r.ok)dialog.close();}
@@ -734,7 +736,7 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="pay"&&context?.kind==="till"&&tillCustomer(f,context.index)?.id===Number(v))r=G.pay(f,Number(v));
   if(action==="automation")r=G.upgradeAutomation(f);
   if(action==="hours")r=rules.operations.upgradeHours(f,"grocery");
-  if(r){changed(r);if(r.ok===false)showNotice(r.message);}
+  if(r){if(dialog.open)managementMessage=r.message||"";changed(r);if(r.ok===false&&!dialog.open)showNotice(r.message);}
  }
  scene.addEventListener("click",click);dialog.addEventListener("click",click);
  function submit(e){
