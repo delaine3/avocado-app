@@ -189,20 +189,20 @@ function create(rules){
   if(!l.tier||!g.level)return {ok:false,message:"Build the Dispatch Office and Grocery Store first."};
   if(!["market","pantry","baked","juice-finished","reserve","logistics-warehouse"].includes(source)||
    !G.processed(id)||!Number.isSafeInteger(qty)||qty<1||qty>360)return {ok:false,message:"Choose a valid delivery."};
-  if(l.groceryOrders.some(o=>o.product===id&&o.status!=="delivered")||G.allBoxes(f).some(b=>b.id===id))
+  if(requester!=="Player"&&(l.groceryOrders.some(o=>o.status!=="delivered"&&o.requester!=="Player")||l.groceryOrders.some(o=>o.product===id&&o.status!=="delivered")||G.allBoxes(f).some(b=>b.id===id)))
    return {ok:false,message:"This product already has an outstanding delivery."};
-  const shelf=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&G.fits(s.type,id));
-  const room=Math.max(shelf?G.tier(f).capacity-shelf.qty:0,G.storageRoom(f,id));
+  const room=g.shelves.filter(s=>G.fits(s.type,id)&&(!s.qty||s.id===id)).reduce((n,s)=>n+G.tier(f).capacity-s.qty,0)+G.storageRoom(f,id);
   const capacity=ops.driverCapacity(f,f.operations.driver.tier||"local")||18;
   const committed=total(l.groceryReserved)+total(l.groceryFreight)+total(g.backroom)+total(g.transit)+rules.artisan.total(f,"grocery-backroom")+rules.artisan.total(f,"grocery-transit")+rules.artisan.total(f,"grocery-reserved")+rules.artisan.total(f,"grocery-freight");
-  const n=Math.min(qty,G.available(f,id,source),room,capacity,G.storageCapacity(f)-committed);
+  const incoming=G.allBoxes(f).filter(b=>b.id===id).reduce((n,b)=>n+G.boxCount(f,b),0)+l.groceryOrders.filter(o=>o.product===id&&o.status!=="delivered").reduce((n,o)=>n+o.qty,0);
+  const n=Math.max(0,Math.min(qty,G.available(f,id,source),Math.max(0,room-incoming),capacity,G.storageCapacity(f)-committed-(requester==="Player"?0:Math.min(24,capacity))));
   if(!n)return {ok:false,message:"No available stock or receiving space."};
   let moved=0,expires=0;
   if(source==="baked"){
-   const trade=root.SunpatchBakery.trade,picks=trade.pick(f,id,n,{fresh:true}),lot={};
+   const trade=root.SunpatchBakery.trade,picks=trade.pick(f,id,n),lot={};
    for(const {lot:l,qty:k} of picks)lot[l.grade]=(lot[l.grade]||0)+k;
    moved=trade.count(picks);if(moved){trade.remove(f,id,picks);production.add(f,"grocery-reserved",id,lot);
-    l.groceryReserved[id]=(l.groceryReserved[id]||0)+moved;expires=Math.floor(f.dayClock+rules.WORKER_DAY_MS*.85);}
+    l.groceryReserved[id]=(l.groceryReserved[id]||0)+moved;expires=0;}
    for(const lot of rules.artisan.lots(f,"baked",id)){
     const k=Math.min(n-moved,lot.count);if(!k)break;
     if(rules.artisan.take(f,"baked",lot.code,k)){rules.artisan.put(f,"grocery-reserved",id,lot.designation,lot.grade,k,lot.bonus);moved+=k;}
@@ -217,7 +217,7 @@ function create(rules){
   record(f,"Grocery request · "+order.requester+" · "+product(id)+" "+moved+" from "+source);
   return {ok:true,message:"Delivery #"+order.id+" reserved at "+source+".",order};
  }
- function groceryPending(f){return f.logistics.groceryOrders?.find(o=>o.status==="reserved");}
+ function groceryPending(f){const orders=f.logistics.groceryOrders||[];return orders.filter(o=>o.status==="reserved").sort((a,b)=>Number(b.requester==="Player")-Number(a.requester==="Player")||a.id-b.id)[0];}
  function loadGrocery(f,capacity){
   const o=groceryPending(f);if(!o||o.qty>capacity)return false;
   const n=moveGroceryStock(f,o.product,"grocery-reserved","grocery-freight",o.qty);
@@ -239,7 +239,8 @@ function create(rules){
  function requestGroceryStaff(f){
   const G=rules.grocery,worker=["groceryClerk","groceryManager"].find(id=>G.staffCan(f,id,"unload"));
   if(!worker)return false;
-  const row=G.deliveryChoices(f).find(row=>{const shelf=f.grocery.shelves.find(s=>s.id===row.id);return shelf&&shelf.qty<=f.grocery.threshold;});
+  const g=f.grocery;
+  const row=G.deliveryChoices(f,true).filter(row=>{const shelves=g.shelves.filter(s=>G.fits(s.type,row.id)&&(!s.qty||s.id===row.id));return shelves.some(s=>s.qty<=g.threshold)||G.storageRoom(f,row.id)>0&&(g.stats.demand[row.id]||0)>0;}).map(row=>({...row,stock:G.available(f,row.id,"grocery")+G.available(f,row.id,"grocery-backroom")})).filter(row=>row.stock<=g.threshold).sort((a,b)=>(g.stats.demand[b.id]||0)-(g.stats.demand[a.id]||0)||a.stock-b.stock||(g.stats.sold[b.id]||0)-(g.stats.sold[a.id]||0)||a.id.localeCompare(b.id))[0];
   return !!row&&requestGrocery(f,row.id,row.from,Math.min(12,row.count),ops.employeeName(f,"bakery:"+worker,root.SunpatchBakery.STAFF[worker].name,true)).ok;
  }
  function restockMarket(farm,limit=Infinity){
