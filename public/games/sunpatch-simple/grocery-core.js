@@ -27,7 +27,7 @@ function create(rules){
   return "";
  }
  const processed=id=>["bakery","cold","ambient"].includes(category(id));
- const fits=(type,id)=>category(id)==="cold"?type==="cold"||(type==="freezer"&&root.SunpatchCreameryCatalog?.tile(id)?.collection==="frozen"):category(id)==="bakery"?type==="bakery":category(id)==="ambient"&&type==="ambient";
+ const fits=(type,id)=>category(id)==="cold"?(root.SunpatchCreameryCatalog?.tile(id)?.collection==="frozen"?type==="freezer":type==="cold"):category(id)==="bakery"?type==="bakery":category(id)==="ambient"&&type==="ambient";
  const tier=f=>{
   const g=f.grocery,t=UPGRADES[g.level-1];if(!t)return null;
   return {...t,shelves:Math.max(t.shelves,g.shelves.length),counters:g.equipment?.counters||t.counters,
@@ -166,7 +166,6 @@ function create(rules){
   }
   for(const [id,qty] of Object.entries(remaining))if(processed(id)&&qty)boxes.push({id,qty,stage:"bay",expires:0});
   g.box=boxes.shift()||null;g.boxes=boxes;
-  const used={};
   for(const s of (Array.isArray(raw.shelves)?raw.shelves:[])){
    if(!s||!["ambient","cold","bakery","freezer"].includes(s.type))continue;
    const id=processed(s.id)&&fits(s.type,s.id)?s.id:"";
@@ -329,7 +328,6 @@ function create(rules){
   for(const from of ["market","pantry","baked","juice-finished","reserve","logistics-warehouse"]){
    const stock=p().stockTotals(f,from);
    for(const id of Object.keys(stock)){
-    const target=g.shelves.find(s=>s.id===id)||g.shelves.find(s=>!s.qty&&fits(s.type,id));
     if(!processed(id))continue;
     const n=available(f,id,from);if(n>0&&(!automatic||!f.logistics.groceryOrders?.some(o=>o.product===id&&o.status!=="delivered")&&!allBoxes(f).some(b=>b.id===id)))rows.push({id,from,count:n});
    }

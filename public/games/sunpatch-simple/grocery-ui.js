@@ -124,9 +124,9 @@ function mount({getFarm,onChange,onStaff}){
  }
  function releaseJob(a){G.workerRelease(a.job?.box,a.id);a.job=null;a.route=[];a.wait=0;}
  function targetShelf(f,id){
-  const shelves=f.grocery.shelves,match=shelves.findIndex(s=>s.id===id);
-  const i=match>=0?match:shelves.findIndex(s=>!s.qty&&G.fits(s.type,id));
-  return i>=0&&shelves[i].qty<G.tier(f).capacity&&!([...employees.values()].some(a=>a.job?.duty==="stock"&&a.job.index===i))?i:-1;
+  const shelves=f.grocery.shelves,available=(s,i)=>G.fits(s.type,id)&&s.qty<G.tier(f).capacity&&(!s.qty||s.id===id)&&![...employees.values()].some(a=>a.job?.duty==="stock"&&a.job.index===i);
+  const match=shelves.findIndex((s,i)=>s.id===id&&available(s,i));
+  return match>=0?match:shelves.findIndex(available);
  }
  function planEmployee(f,a){
   if(a.job||a.route.length||a.leaving)return false;
@@ -390,7 +390,7 @@ function mount({getFarm,onChange,onStaff}){
   mark(".g-world-shelf",node=>{
    if(box?.stage!=="carried")return false;
    const shelf=f.grocery.shelves[Number(node.dataset.value)];
-   return G.fits(shelf.type,box.id)&&(!shelf.id||shelf.id===box.id)&&shelf.qty<G.tier(f).capacity;
+   return G.fits(shelf.type,box.id)&&(!shelf.qty||shelf.id===box.id)&&shelf.qty<G.tier(f).capacity;
   });
   mark(".g-storage",node=>box?.stage==="carried"&&node.dataset.value.startsWith(G.category(box.id)==="cold"?"chill:":"dry:")&&G.storageRoom(f,box.id)>0);
  }
@@ -560,7 +560,7 @@ function mount({getFarm,onChange,onStaff}){
   if(context.kind==="till"){const q=tillCustomer(f,context.index);panel.dataset.checkoutKey=q?q.id+":"+q.scanned:"none";title="Checkout";html=checkout(f,q);}
   if(context.kind==="shelf"){
    const s=g.shelves[context.index];title=s.id?name(s.id):"Empty shelf";
-   const options=catalogue(f).filter(id=>G.fits(s.type,id)&&id!==s.id&&!g.shelves.some(other=>other.id===id));
+   const options=catalogue(f).filter(id=>G.fits(s.type,id)&&id!==s.id);
    const assignment=!s.qty&&options.length?`<form data-g-form="assignment" data-index="${context.index}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign shelf</button></form>`:"";
    html=s.id?'<p>'+s.qty+' units · '+G.price(f,s.id)+' gold</p><form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(s.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[s.id]||unit(s.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[s.id]||0)+'"></label><button>Save price</button></form>' :'';
    html+=assignment;
@@ -568,9 +568,9 @@ function mount({getFarm,onChange,onStaff}){
   if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
    title=context.kind==="storage"?"Storage":"Receiving";
    const choices=G.deliveryChoices(f);
-   const deliveries=(f.logistics.groceryOrders||[]).slice(0,8).map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
+   const deliveries=(f.logistics.groceryOrders||[]) .map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
    const stored=context.kind==="storage"?Object.entries(rules.production.stockTotals(f,"grocery-backroom")).map(([id,n])=>'<div class="g-row">'+picture(id)+'<span>'+esc(name(id))+' × '+n+'</span></div>').join("")||"<p>Storage is empty.</p>":"";
-   html=stored+(g.box?'<p>Finish the current boxes first.</p>':choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":row.from==="baked"?"bakery":row.from==="juice-finished"?"juicery":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No compatible stock available. Build another shelf or produce goods.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
+   html=stored+(choices.length?'<label>Product <select id="g-delivery">'+choices.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count+" ("+(row.from==="pantry"?"pantry":row.from==="grocery-backroom"?"storage":row.from==="baked"?"bakery":row.from==="juice-finished"?"juicery":"farm")+")")+'</option>').join("")+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
   }
   if(context.kind==="build"){
    title="Build equipment";html=Object.entries(G.BUILDS).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
@@ -591,13 +591,20 @@ function mount({getFarm,onChange,onStaff}){
   ${btn("pay","Accept payment",q.id,q.scanned<rows.length)}</section>`;
  }
  function dashboard(f){
-  const g=f.grocery,s=g.stats,t=G.tier(f),sum=g.shelves.reduce((n,x)=>n+x.qty,0);
-  const table=(values)=>Object.entries(values).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([id,n])=>`<p>${esc(name(id))} · ${n}</p>`).join("")||"<p>None yet.</p>";
+  const g=f.grocery,s=g.stats,t=G.tier(f),sum=g.shelves.reduce((n,x)=>n+x.qty,0),choices=G.deliveryChoices(f);
+  const ids=[...new Set([...catalogue(f),...Object.keys(s.demand),...Object.keys(s.sold),...f.logistics.groceryOrders.filter(o=>o.status!=="delivered").map(o=>o.product)])];
+  const rows=ids.map(id=>{
+   const displayed=g.shelves.filter(x=>x.id===id).reduce((n,x)=>n+x.qty,0),stored=rules.production.stockBalance(f,"grocery-backroom",id).total;
+   const incoming=G.allBoxes(f).filter(b=>b.id===id).reduce((n,b)=>n+G.boxCount(f,b),0)+f.logistics.groceryOrders.filter(o=>o.product===id&&o.status!=="delivered").reduce((n,o)=>n+o.qty,0);
+   const sold=s.sold[id]||0,lost=s.demand[id]||0,offered=s.offered?.[id]||0,compatible=g.shelves.some(x=>G.fits(x.type,id)&&(!x.qty||x.id===id)&&x.qty<t.capacity);
+   const status=[lost?"Unmet demand":"",!displayed?"Out of stock":"",incoming?"Awaiting delivery":"",stored&&!displayed?"In storage, not displayed":"",!compatible&&!displayed?"No compatible display space":"",displayed&&offered>=5&&!lost&&sold/offered<.2?"Slow seller":""].filter(Boolean).join(" · ")||"Available / gathering sales history";
+   const source=choices.find(row=>row.id===id);
+   return {id,displayed,stored,incoming,sold,lost,offered,status,source};
+  }).sort((a,b)=>b.lost-a.lost||b.sold-a.sold||name(a.id).localeCompare(name(b.id)));
   return `<div class="g-metrics">${[["Revenue",s.revenue],["Units sold",s.units],["Customers",s.customers],["Lost units",s.lost],["Shelf utilisation",Math.round(sum/(Math.max(1,g.shelves.length)*t.capacity)*100)+"%"],["Operating expenses",s.expenses],["Net operating profit",s.revenue-s.expenses]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
-  <h3>Best sellers today</h3>${table(s.sold)}
-  <h3>Slow sellers</h3>${g.shelves.filter(x=>x.id).sort((a,b)=>(s.sold[a.id]||0)-(s.sold[b.id]||0)).slice(0,5).map(x=>`<p>${esc(name(x.id))} · ${s.sold[x.id]||0} sold</p>`).join("")||"<p>None yet.</p>"}<h3>Unmet demand today</h3>${table(s.demand)}
-  <h3>Low shelves</h3>${g.shelves.filter(s=>s.id&&s.qty<=g.threshold).map(s=>`<p>${esc(name(s.id))} · ${s.qty}</p>`).join("")||"<p>None.</p>"}
-  <p>Staff coverage · ${["groceryCashier","groceryStocker","groceryClerk","groceryManager"].map(id=>esc(root.SunpatchBakery.STAFF[id].role)+": "+esc(root.SunpatchBakery.staffStatus(f,id))).join(" · ")}</p>`;
+  <h3>Unmet demand &amp; product performance</h3><p>Products with unavailable stock are not classified as slow sellers. Sales per availability opportunity uses today's customer visits when stock was offered.</p>
+  <div class="g-performance">${rows.map(r=>`<article><strong>${esc(name(r.id))}</strong><p>${esc(r.status)}</p><dl><div><dt>Sold</dt><dd>${r.sold}</dd></div><div><dt>Unmet</dt><dd>${r.lost}</dd></div><div><dt>Displayed</dt><dd>${r.displayed}</dd></div><div><dt>Stored</dt><dd>${r.stored}</dd></div><div><dt>Incoming</dt><dd>${r.incoming}</dd></div><div><dt>Sold / visit</dt><dd>${r.offered?(r.sold/r.offered).toFixed(2):"—"}</dd></div></dl>${r.source?btn("replenish","Request stock",r.source.from+"|"+r.id):"<small>No unreserved source stock. Check production or incoming deliveries.</small>"}</article>`).join("")||"<p>None yet.</p>"}</div>
+  <h3>Delivery queue</h3><div class="g-performance">${f.logistics.groceryOrders.map(o=>`<article><strong>#${o.id} · ${esc(name(o.product))}</strong><p>${o.qty} units · ${esc(o.status)} · ${esc(o.requester)}</p></article>`).join("")||"<p>No requests yet.</p>"}</div>`;
  }
  function settings(f,mode){
   const g=f.grocery,ids=catalogue(f);
@@ -716,6 +723,7 @@ function mount({getFarm,onChange,onStaff}){
   let r;
   if(action==="buy"){r=G.buy(f);if(r.ok){enter();onChange({});return;}}
   if(action==="dispatch"){const [from,id]=(scene.querySelector("#g-delivery")?.value||"").split("|");r=G.dispatch(f,id,from,true);if(r.ok)closeContext();}
+  if(action==="replenish"){const [from,id]=v.split("|");r=G.dispatch(f,id,from,true);}
   if(action==="build")r=G.build(f,v);
   if(action==="upgrade")r=G.buy(f,true);
   if(action==="receive"){r=G.dispatch(f,v,"market",true);if(r.ok)dialog.close();}

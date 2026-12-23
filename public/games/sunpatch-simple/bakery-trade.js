@@ -296,11 +296,7 @@ function create(rules,api){
   if(book.advance&&(book.advance.lateTime||0)>=hour*2){
    closeOrder(farm,book.advance,"missed advance");changed=true;
   }
-  for(const id of Object.keys(farm.bakery.products)){
-   const expired=shelf(farm,id).filter(lot=>shelfStage(farm,id,lot)==="expired").map(lot=>({lot,qty:lot.count}));
-   if(!expired.length)continue;
-   remove(farm,id,expired);record(farm,"waste",{units:count(expired)});changed=true;
-  }
+  // Finished bakery goods remain in stock until an explicit sale or transfer.
   return changed;
  }
  function restore(raw,bakery){

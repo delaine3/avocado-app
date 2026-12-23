@@ -260,3 +260,17 @@
  z-index:1950!important;outline:2px solid #ac523a;outline-offset:3px;border-radius:5px;opacity:.9;
 }
 .g-placement-ghost.g-placement-valid{outline-color:#4f8d46}
+
+/* Keep management scrolling separate from the walkable world and permit wrapping. */
+dialog.grocery-dialog.farm-dialog[open]{display:flex;flex-direction:column;box-sizing:border-box;width:min(1180px,96vw);max-width:96vw;max-height:90vh;max-height:90dvh;overflow:hidden;padding:0;}
+dialog.grocery-dialog .sunpatch-dialog-bar{flex:0 0 auto;min-width:0;flex-wrap:wrap;padding:12px 16px;}
+dialog.grocery-dialog .g-body{flex:1 1 auto;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px 28px;}
+dialog.grocery-dialog .g-tabs{display:flex;flex-wrap:wrap;gap:8px;position:static;}
+dialog.grocery-dialog .g-tabs button{flex:0 1 auto;width:auto;min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25;padding:9px 12px;height:auto;min-height:44px;}
+dialog.grocery-dialog .g-row>*,dialog.grocery-dialog select{min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.g-performance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:10px;}
+.g-performance article{min-width:0;padding:12px;background:#fff8e9;border:1px solid #c7aa7f;border-radius:10px;overflow-wrap:anywhere;}
+.g-performance article p{margin:6px 0;font-size:14px;}
+.g-performance dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0;}
+.g-performance dt{font-size:12px;}.g-performance dd{margin:0;font-weight:700;}
+.g-context{box-sizing:border-box;overflow-wrap:anywhere;}.g-context .g-row{flex-wrap:wrap;}
