@@ -487,6 +487,7 @@ function create(rules){
   if(!s?.qty||Object.keys(contents).some(id=>reserved(f,id)))return fail("Shelf is empty or reserved by a shopper.");
   const capacity=storageCapacity(f),id=Object.keys(contents)[0];
   if(!id||s.qty>Math.min(storageRoom(f,id),capacity-committedStorage(f)))return fail("Backroom has insufficient space.");
+  if(Object.entries(contents).some(([product,n])=>p().stockBalance(f,"grocery",product).total<n))return fail("Display stock needs reconciliation before removal.");
   const prod=p(),slots=displaySlots(f,index);
   for(const [id,n] of Object.entries(contents)){
    const plain=Math.min(n,g.stock[id]||0),lot=prod.allocate(prod.grades(f,"grocery",id),plain);
@@ -615,6 +616,7 @@ function create(rules){
   f.grocery[field][id]=value;return ok("Setting saved.");
  }
  function legacySell(f,id,n,from="market"){
+  if(Object.hasOwn(b()?.RECIPES||{},id))return fail("Sell Bakery goods at the Bakery or Grocery Store.");
   if(!processed(id)||!Number.isSafeInteger(n)||n<1||!["market","pantry"].includes(from))return fail("Choose processed stock.");
   const prod=p();
   n=Math.min(n,available(f,id,from));

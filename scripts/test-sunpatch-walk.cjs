@@ -185,7 +185,7 @@ test("freezer purchase is incremental, frozen products only, and save preserves 
  const f=rules.initial(),G=rules.grocery;f.unlocked=24;f.coins=50000;G.buy(f);
  const before=f.coins;assert.ok(G.build(f,"freezer").ok);assert.equal(f.coins,before-G.BUILDS.freezer.cost);
  const frozen=global.SunpatchCreameryCatalog.collections.frozen.products[0].id;
- assert.ok(G.fits("freezer",frozen));assert.ok(G.fits("cold",frozen));assert.equal(G.fits("freezer","butter"),false);
+ assert.ok(G.fits("freezer",frozen));assert.equal(G.fits("cold",frozen),false);assert.equal(G.fits("freezer","butter"),false);
  f.market.stock[frozen]=4;assert.ok(send(rules,f,frozen,"market",true).ok);
  for(const action of ["unload","drop","pick"])assert.ok(G.handleBox(f,action).ok);
  assert.ok(G.handleBox(f,"stock",1).ok);

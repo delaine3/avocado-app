@@ -306,6 +306,7 @@ function create(rules){
   return moved;
  }
  function retailRoute(id,destination="split"){
+  if(Object.hasOwn(specs()?.RECIPES||{},id))return "baked";
   if(isConfectionery(id))return "pantry";
   return destination==="split"&&Object.hasOwn(MARKET_INGREDIENTS,id)&&!reusable(id)?"market":destination;
  }
@@ -333,6 +334,7 @@ function create(rules){
   return {storage:stored,market,next};
  }
  function outputRooms(farm,id,storage="pantry",reserveJobs=true){
+  if(Object.hasOwn(specs()?.RECIPES||{},id))return {storage:0,market:0,next:false,queuedStorage:0};
   let stored=storage==="juice-finished"?rules.juicery.room(farm,storage):Math.max(0,(storage==="reserve"?reserveCapacity(farm):(specs()?.pantryCapacity(farm)||0))-
    stockBalance(farm,storage,id).total-(specs()?.heldIngredient(farm,storage,id)||0));
   let market=Math.max(0,(root.SunpatchMarket?.stockCapacity(farm,id)||0)-stockBalance(farm,"market",id).total-
@@ -349,6 +351,7 @@ function create(rules){
   return {storage:stored,market,next,queuedStorage};
  }
  function distribute(farm,id,count,lotFor,storage="pantry",destination="split",reserveJobs=true,storageHold=0){
+  if(Object.hasOwn(specs()?.RECIPES||{},id))return {storage:0,market:0,count:0,next:false};
   if(storage==="pantry"&&isConfectionery(id))return depositConfectionery(farm,id,count,lotFor,reserveJobs);
   const room=outputRooms(farm,id,storage,reserveJobs);
   const plan=routePlan(farm,id,count,Math.max(0,room.storage-storageHold),room.market,room.next,destination,storage,room.queuedStorage);
@@ -538,6 +541,7 @@ function create(rules){
  function contractOffer(farm){return contractOffers(farm)[0]||null;}
  function contractGrades(order,id){return order.grades?.[id]||order.grade;}
  function availableMarket(farm,id){
+  if(Object.hasOwn(specs()?.RECIPES||{},id))return {};
   const available=grades(farm,"market",id),order=farm.production.commercial.order;
   if(order?.accepted&&order.due>day(farm)&&order.items[id])for(const [grade,count] of Object.entries(allocate(available,order.items[id],contractGrades(order,id)))){
    available[grade]-=count;

@@ -204,7 +204,7 @@ function create(rules){
    message:count+" "+DESIGNATIONS[designation].name+" · "+grade+(bonus?" · +"+bonus*count+" gold ingredient value":"")+(award?" · "+award.message:"")};
  }
  function destinations(lot){
-  if(["carried","loaded","holding","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
+  if(["carried","loaded","holding","grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))return [];
    const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
   return ["market","reserve",...(pantry?["pantry"]:[])].filter(to=>to!==lot.location);
@@ -227,6 +227,7 @@ function create(rules){
   return production.proceeds(lot.id,{[lot.grade]:count})*DESIGNATIONS[lot.designation].multiplier+(lot.bonus||0)*count;
  }
  function orderStock(farm,id,count,minimum,location="market"){
+  if(location==="market"&&Object.hasOwn(root.SunpatchBakery?.RECIPES||{},id))return [];
   const picks=[];
   const grades=production.GRADES;
   const threshold=Math.max(0,grades.indexOf(minimum));

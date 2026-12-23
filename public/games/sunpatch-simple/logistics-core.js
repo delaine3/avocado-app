@@ -242,8 +242,10 @@ function create(rules){
   const G=rules.grocery,worker=["groceryClerk","groceryManager"].find(id=>G.staffCan(f,id,"unload"));
   if(!worker)return false;
   const g=f.grocery;
-  const row=G.deliveryChoices(f,true).filter(row=>{return G.displayRoom(f,row.id)>0||G.storageRoom(f,row.id)>0&&(g.stats.demand[row.id]||0)>0;}).map(row=>({...row,stock:G.available(f,row.id,"grocery")+G.available(f,row.id,"grocery-backroom")})).filter(row=>row.stock<=g.threshold).sort((a,b)=>(g.stats.demand[b.id]||0)-(g.stats.demand[a.id]||0)||a.stock-b.stock||(g.stats.sold[b.id]||0)-(g.stats.sold[a.id]||0)||a.id.localeCompare(b.id))[0];
-  return !!row&&requestGrocery(f,row.id,row.from,Math.min(12,row.count),ops.employeeName(f,"bakery:"+worker,root.SunpatchBakery.STAFF[worker].name,true)).ok;
+  const rows=G.deliveryChoices(f,true).filter(row=>G.displayRoom(f,row.id)>0||G.storageRoom(f,row.id)>0&&(g.stats.demand[row.id]||0)>0).map(row=>({...row,displayed:G.displayCount(f,row.id),stock:G.displayCount(f,row.id)+G.available(f,row.id,"grocery-backroom")})).filter(row=>row.stock<=g.threshold).sort((a,b)=>Math.max(0,(g.stats.demand[b.id]||0)-b.stock)-Math.max(0,(g.stats.demand[a.id]||0)-a.stock)||Number(a.displayed>0)-Number(b.displayed>0)||a.stock-b.stock||(g.stats.sold[b.id]||0)-(g.stats.sold[a.id]||0)||a.id.localeCompare(b.id));
+  const requester=ops.employeeName(f,"bakery:"+worker,root.SunpatchBakery.STAFF[worker].name,true);
+  for(const row of rows)if(requestGrocery(f,row.id,row.from,Math.min(12,row.count),requester).ok)return true;
+  return false;
  }
  function restockMarket(farm,limit=Infinity){
   const market=root.SunpatchMarket;

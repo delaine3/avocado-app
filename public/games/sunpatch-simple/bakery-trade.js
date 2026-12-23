@@ -24,9 +24,19 @@ function create(rules,api){
    onHand[lot.grade]-=count;
   }
   for(const [grade,count] of Object.entries(onHand))if(count)lots.push({grade,count,at:state(farm).clock});
-  if(lots.length)book[id]=lots;
+  // Old batches never expire, but their identical grade/age category can be compacted.
+  // Use the longest supported shelf life so a later pantry upgrade cannot revive a merged cohort.
+  const cutoff=state(farm).clock-Math.ceil(life(2,id)*1.7),aged=new Map(),recent=[];
+  for(const lot of lots){
+   if(lot.at>cutoff){recent.push(lot);continue;}
+   const old=aged.get(lot.grade);
+   if(old){old.count+=lot.count;old.at=Math.min(old.at,lot.at);}
+   else aged.set(lot.grade,{...lot});
+  }
+  const compacted=[...aged.values()].sort((a,b)=>a.at-b.at).concat(recent);
+  if(compacted.length)book[id]=compacted;
   else delete book[id];
-  return lots;
+  return compacted;
  }
  function register(farm,id,count,grade){
   const book=state(farm).shelf,lots=book[id]??=[],last=lots.at(-1),at=state(farm).clock;
