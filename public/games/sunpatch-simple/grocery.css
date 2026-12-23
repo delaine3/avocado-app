@@ -276,3 +276,9 @@ dialog.grocery-dialog .g-row>*,dialog.grocery-dialog select{min-width:0;max-widt
 .g-context{box-sizing:border-box;overflow-wrap:anywhere;}.g-context .g-row{flex-wrap:wrap;}
 
 .g-management-message{padding:10px;background:#e7efdb;border:1px solid #8a9e6e;border-radius:8px;}
+
+/* A row can accept compatible goods independently of the rest of the furniture. */
+.grocery-scene .g-compartment-hit{position:absolute;display:block;pointer-events:auto;z-index:1;border-radius:4px;}
+.grocery-scene .g-task-target .g-compartment-hit:hover{outline:2px dashed #e9f6b1;outline-offset:1px;}
+.grocery-scene.g-editing .g-compartment-hit{pointer-events:none;}
+.g-compartment-list{display:grid;gap:6px;margin:8px 0;}.g-compartment-list>div{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between;padding:7px;background:#f6e7cb;border-radius:6px;}
