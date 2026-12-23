@@ -27,7 +27,7 @@ test("bakery builds and expands only after progression and protects seed money",
  assert.equal(bakery.upgradeBakery(state).spent,3800);
  assert.equal(bakery.upgradeBakery(state).spent,7600);
  assert.equal(bakery.upgradeBakery(state).ok,false);
- assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3,4,6,8,10,12,14]);
+ assert.deepEqual(bakery.BAKERY_TIERS.slice(1).map(tier=>tier.slots),[1,2,3,4,6,8,10,12,14,16,18,20,22,24,26,28]);
  assert.equal(state.coins,8600);
 });
 

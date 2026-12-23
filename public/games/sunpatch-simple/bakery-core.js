@@ -19,7 +19,8 @@ const BAKERY_TIERS=[null,
  {name:"Sunpatch Confectionery · 8 ovens",price:36000,beds:40,harvests:130,slots:8,bakeMultiplier:.42,orderLimit:6},
  {name:"Sunpatch Confectionery · 10 ovens",price:45000,beds:40,harvests:130,slots:10,bakeMultiplier:.42,orderLimit:6},
  {name:"Sunpatch Confectionery · 12 ovens",price:55000,beds:40,harvests:130,slots:12,bakeMultiplier:.42,orderLimit:6},
- {name:"Sunpatch Confectionery · 14 ovens",price:65000,beds:40,harvests:130,slots:14,bakeMultiplier:.42,orderLimit:6}
+ {name:"Sunpatch Confectionery · 14 ovens",price:65000,beds:40,harvests:130,slots:14,bakeMultiplier:.42,orderLimit:6},
+ ...Array.from({length:7},(_,i)=>({name:"Sunpatch Confectionery · "+(16+i*2)+" ovens",price:75000+i*10000,beds:40,harvests:130,slots:16+i*2,bakeMultiplier:.42,orderLimit:6}))
 ];
 const DAIRY_TIERS=[null,
  {name:"Dairy paddock",price:1350,quantity:2,intervalMs:26000,capacity:12},

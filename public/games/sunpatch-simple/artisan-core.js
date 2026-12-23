@@ -199,7 +199,8 @@ function create(rules){
  }
  function destinations(lot){
   if(["carried","loaded","holding","grocery-transit","grocery-reserved","grocery-freight"].includes(lot.location))return [];
-  const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
+  if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))return [];
+   const pantry=Object.hasOwn(rules.CROPS,lot.id)||Object.hasOwn(root.SunpatchBakery?.INGREDIENTS||{},lot.id);
   return ["market","reserve",...(pantry?["pantry"]:[])].filter(to=>to!==lot.location);
  }
  function transfer(farm,from,code,to,count=Infinity){
@@ -243,6 +244,7 @@ function create(rules){
  function sale(farm,code,count){
   const lot=lots(farm,"market").find(row=>row.code===code);
   if(!lot)return fail("Move this stock to Market first.");
+   if(Object.hasOwn(root.SunpatchBakery?.RECIPES||{},lot.id))return fail("Bakery goods cannot be sold at Market.");
   if(!root.SunpatchMarket?.openForTrade(farm))return fail("Market is closed. The handcrafted stock stays on the shelf.");
   count=Math.min(lot.count,count??lot.count);
   if(!take(farm,"market",code,count))return fail("No handcrafted stock selected.");

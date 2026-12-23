@@ -10,7 +10,8 @@ function create(rules,api){
  const life=(level,recipe)=>Math.round(day*([.85,1.25,1.85][Math.min(level,2)]||.85)*(api().RECIPES[recipe]?.ingredients.cream ? .82 : 1));
  function shelfStage(farm,id,lot){
   const age=state(farm).clock-lot.at,duration=life(farm.bakery.pantryLevel,id);
-  return age<duration?"fresh":age<duration*1.7?"day-old":age<duration*2.5?"last chance":"expired";
+  // Finished stock remains saleable at a markdown rather than silently expiring.
+   return age<duration?"fresh":age<duration*1.7?"day-old":"last chance";
  }
  const factors={fresh:1,"day-old":.75,"last chance":.5,expired:0};
  function shelf(farm,id){

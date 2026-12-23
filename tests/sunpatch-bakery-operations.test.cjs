@@ -64,7 +64,7 @@ test("mature ovens shut off, keep full yield and never retime existing jobs afte
  assert.equal(bakery.unloadBake(farm,newer.id).count,2);
 });
 
-test("refrigeration extends freshness, markdown uses actual grade, and only expired goods leave stock",()=>{
+test("refrigeration extends freshness, markdown uses actual grade, and older goods remain in stock",()=>{
  let unchilled=shop(2),chilled=shop(4,2);
  for(const farm of [unchilled,chilled])add(farm,bakeId,"premium",5);
  const old=trade.life(0,bakeId);
@@ -80,8 +80,11 @@ test("refrigeration extends freshness, markdown uses actual grade, and only expi
  assert.equal(bakery.wholesale(unchilled,true).earned,quote.earned);
  assert.deepEqual(production.grades(unchilled,"baked",bakeId),{});
  tick(chilled,Math.round(trade.life(2,bakeId)*2.5));
- assert.equal(chilled.bakery.products[bakeId],undefined);
- assert.equal(chilled.bakery.trade.history.find(event=>event.type==="waste").units,5);
+ assert.equal(chilled.bakery.products[bakeId],5);
+ assert.equal(trade.stockInfo(chilled,bakeId)["last chance"],5);
+ assert.equal(chilled.bakery.trade.history.some(event=>event.type==="waste"),false);
+ chilled=reload(chilled);
+ assert.equal(chilled.bakery.products[bakeId],5);
 });
 
 test("willing customers accept half or more, premium shoppers need fresh stock, and service recovers gradually",()=>{
@@ -251,3 +254,17 @@ test("an active player can prepare, sell and recover two overlapping batches at 
   assert.equal(farm.coins-coins,quote.earned);
  }
 });
+
+ test("28 oven slots are available and persisted; artisan bakery goods cannot be routed to Market",()=>{
+ const f=shop(bakery.BAKERY_TIERS.length-1);
+ assert.equal(bakery.BAKERY_TIERS[f.bakery.level].slots,28);
+ f.bakery.pantry={flour:300,sugar:300,milk:300,eggs:300};
+ f.market.stock.carrot=300;f.bakery.pantryLevel=2;
+ for(let i=0;i<28;i++)assert.ok(bakery.placeBake(f,bakeId,i).ok,"oven "+i);
+ const restored=reload(f);
+ assert.equal(restored.bakery.jobs.length,28);
+ rules.artisan.put(restored,"baked",bakeId,"signature","standard",2);
+ const lot=rules.artisan.lots(restored,"baked",bakeId)[0];
+ assert.equal(rules.artisan.transfer(restored,"baked",lot.code,"market",2).ok,false);
+ assert.equal(rules.artisan.total(restored,"baked",bakeId),2);
+ });

@@ -975,7 +975,7 @@ function create(rules){
      const req=entry.requirement;
      const requirement=req?.type==="qualification"&&typeof req.id==="string"&&Object.hasOwn(bakery?.STAFF||{},req.id?.slice(7))&&req.id?.startsWith("bakery:")?
       {type:"qualification",id:req.id,amount:1,...(known(req.product)?{product:req.product}:{})}:
-      req?.type==="condition"&&(req.id===id||id==="bakery"&&/^oven:(?:[0-9]|1[0-3])$/.test(req.id)&&Number(req.id.slice(5))<(bakery?.BAKERY_TIERS[farm.bakery.level]?.slots||0))?{type:"condition",id:req.id,amount:1}:
+      req?.type==="condition"&&(req.id===id||id==="bakery"&&/^oven:(?:[0-9]|1[0-9]|2[0-7])$/.test(req.id)&&Number(req.id.slice(5))<(bakery?.BAKERY_TIERS[farm.bakery.level]?.slots||0))?{type:"condition",id:req.id,amount:1}:
       req?.type==="resource"&&["market","pantry","reserve","juice-intake"].includes(req.from)&&rules.production.product(req.id)?
       {type:"resource",id:req.id,from:req.from,amount:bound(req.amount,100000),...(rules.production.GRADES.includes(req.grade)?{grade:req.grade}:{})}:undefined;
      state.workforce.observations[key]={kind:entry.kind,key:entry.key.slice(0,80),message:entry.message.slice(0,240),
