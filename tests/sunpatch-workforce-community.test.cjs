@@ -469,3 +469,55 @@ test("premium recipe workforce requirements count distinct permanently employed 
   else spec.progression=original;
  }
 });
+
+
+test("premium recipe infrastructure requirements use installed levels and capacity",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ try{
+  spec.progression={
+   services:[{id:"park",level:3,capacity:72}]
+  };
+
+  const requirement=id=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id===id);
+
+  const level=()=>requirement("serviceLevel:park");
+  const capacity=()=>requirement("serviceCapacity:park");
+
+  assert.equal(level().current,0);
+  assert.equal(capacity().current,0);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.services.park=2;
+  assert.equal(level().current,2);
+  assert.equal(capacity().current,36);
+  assert.equal(level().met,false);
+
+  farm.neighborhood.services.park=3;
+  assert.equal(level().met,true);
+  assert.equal(capacity().current,54);
+  assert.equal(capacity().met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.expansions.park=1;
+  assert.equal(capacity().current,72);
+  assert.equal(capacity().met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  farm.neighborhood.expansions.park=0;
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.expansions.park=1;
+  farm.dayClock=DAY/2;
+
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+
+  farm.neighborhood.services.park=0;
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

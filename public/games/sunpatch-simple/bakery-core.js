@@ -1554,6 +1554,18 @@ function premiumRecipeRequirements(farm,spec){
   mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
    artisan.entry(farm,id).xp,target);
  }
+ for(const requirement of progression.services||[]){
+  const {id,level,capacity}=requirement;
+  const service=rules.neighborhood.serviceInfo(farm,id);
+  if(level!==undefined){
+   minimum("serviceLevel:"+id,service.name+" level",
+    service.tier,level);
+  }
+  if(capacity!==undefined){
+   minimum("serviceCapacity:"+id,service.name+" installed capacity",
+    service.capacity,capacity);
+  }
+ }
  for(const requirement of progression.workforce||[]){
   const {facility,topic,level,count}=requirement;
   const ops=rules.operations;
