@@ -1554,6 +1554,24 @@ function premiumRecipeRequirements(farm,spec){
   mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
    artisan.entry(farm,id).xp,target);
  }
+ for(const requirement of progression.discoveries||[]){
+  const {facility,product}=requirement;
+  const creamery=facility==="creamery";
+  const confection=facility==="chocolateFactory";
+  const valid=creamery?Object.hasOwn(dairyCatalog.products,product):
+   confection&&confectionery.UNLOCK_ORDER.includes(product);
+  const name=INGREDIENTS[product]?.name||product;
+  const destination=creamery?"Creamery Drop":
+   confection?"Confectionery merge table":facility;
+  requirements.push({
+   id:"discovery:"+facility+":"+product,
+   label:"Discover "+name,
+   met:Boolean(valid&&(creamery?dairyCatalog.unlocked(farm,product):
+    confectionery.unlocked(farm,product))),
+   message:valid?`Discover ${name} in ${destination} first.`:
+    `Invalid discovery requirement: ${facility}/${product}.`
+  });
+ }
  for(const requirement of progression.services||[]){
   const {id,level,capacity}=requirement;
   const service=rules.neighborhood.serviceInfo(farm,id);

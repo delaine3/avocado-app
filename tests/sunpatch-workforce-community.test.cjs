@@ -521,3 +521,69 @@ test("premium recipe infrastructure requirements use installed levels and capaci
   else spec.progression=original;
  }
 });
+
+
+test("premium recipe discoveries require valid unlocked products across facilities",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ const confectionery=require("../public/games/sunpatch-simple/confectionery-core");
+ try{
+  spec.progression={
+   discoveries:[
+    {facility:"creamery",product:"mascarpone"},
+    {facility:"chocolateFactory",product:"truffles"}
+   ]
+  };
+
+  const discovery=(facility,product)=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="discovery:"+facility+":"+product);
+
+  farm.bakery.creameryDiscoveries=[];
+  farm.confectionery=confectionery.initial();
+
+  assert.equal(discovery("creamery","mascarpone").met,false);
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.bakery.pantry.mascarpone=100;
+  farm.bakery.pantry.truffles=100;
+
+  assert.equal(discovery("creamery","mascarpone").met,false);
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+
+  farm.bakery.creameryDiscoveries.push("mascarpone");
+
+  assert.equal(discovery("creamery","mascarpone").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  const index=confectionery.UNLOCK_ORDER.indexOf("truffles");
+  assert.ok(index>=0);
+
+  farm.confectionery.unlockedCount=index;
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+
+  farm.confectionery.unlockedCount=index+1;
+  assert.equal(discovery("chocolateFactory","truffles").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  for(const invalid of [
+   {facility:"creamery",product:"unknownIngredient"},
+   {facility:"chocolateFactory",product:"unknownIngredient"},
+   {facility:"unknownFacility",product:"mascarpone"}
+  ]){
+   spec.progression.discoveries.push(invalid);
+   assert.equal(discovery(invalid.facility,invalid.product).met,false);
+   assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+   spec.progression.discoveries.pop();
+  }
+
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+
+  farm.bakery.creameryDiscoveries=[];
+  farm.confectionery.unlockedCount=1;
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
