@@ -350,3 +350,53 @@ test("Academy explains service pathways and prerequisites before enrollment",()=
  assert.deepEqual(roles("course",""),[]);
  assert.deepEqual(roles("practice",""),[]);
 });
+
+
+test("premium bakery licences count residents and remain unlocked after population declines",()=>{
+ let farm=estate();
+ const recipe="carrotCake",spec=bakery.RECIPES[recipe];
+ const original=spec.progression;
+ try{
+  spec.progression={population:2};
+
+  assert.ok(bakery.hireStaff(farm,"dairy").ok);
+  assert.ok(bakery.hireStaff(farm,"coop").ok);
+
+  for(const home of ["cottage","cottage:2"]){
+   assert.ok(lane.buildHome(farm,home).ok);
+  }
+
+  const a=solo(farm,"bakery:dairy","commute");
+  const b=solo(farm,"bakery:coop","commute");
+  const population=()=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="population");
+
+  assert.equal(population().current,0);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(lane.move(farm,a,"cottage").ok);
+  assert.equal(population().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(lane.move(farm,b,"cottage:2").ok);
+  assert.equal(population().current,2);
+  assert.equal(population().met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  const coins=farm.coins;
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  assert.equal(farm.coins,coins-spec.licensePrice);
+
+  assert.ok(lane.move(farm,b,"commute").ok);
+  assert.equal(population().current,1);
+  assert.equal(population().met,false);
+  assert.equal(farm.bakery.licenses[recipe],true);
+
+  farm=reload(farm);
+  assert.equal(population().current,1);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

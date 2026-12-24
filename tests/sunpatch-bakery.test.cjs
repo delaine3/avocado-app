@@ -468,3 +468,62 @@ test("unknown recipes cannot be purchased through the requirements evaluator",()
  assert.equal(bakery.unlockRecipe(state,id).ok,false);
  assert.equal(JSON.stringify(state),before);
 });
+
+
+test("premium recipe licences enforce population, mastery and competency requirements",()=>{
+ const state=open(farm()),id="carrotCake",spec=bakery.RECIPES[id];
+ const original=spec.progression;
+ try{
+  spec.progression={
+   population:225,
+   artisanRank:8,
+   professionRanks:{bakery:7,creamery:5},
+   competencies:{bakery:3,creamery:2}
+  };
+  const requirement=key=>bakery.recipeRequirements(state,id).find(item=>item.id===key);
+
+  assert.equal(requirement("population").current,0);
+  assert.equal(requirement("population").met,false);
+  assert.equal(requirement("artisanRank").current,1);
+  assert.equal(requirement("professionRank:bakery").current,1);
+  assert.equal(requirement("competency:bakery").current,0);
+
+  state.artisan.xp=12000;
+  state.artisan.professions.bakery={xp:8000,level:3};
+  state.artisan.professions.creamery={xp:3000,level:2};
+
+  for(const key of ["artisanRank","professionRank:bakery","professionRank:creamery","competency:bakery","competency:creamery"]){
+   assert.equal(requirement(key).met,true,key);
+  }
+
+  const before=JSON.stringify(state);
+  assert.equal(bakery.canUnlockRecipe(state,id),false);
+  assert.equal(bakery.unlockRecipe(state,id).ok,false);
+  assert.equal(JSON.stringify(state),before);
+
+  delete spec.progression.population;
+
+  for(const [record,key,field] of [
+   [state.artisan,"artisanRank","xp"],
+   [state.artisan.professions.bakery,"professionRank:bakery","xp"],
+   [state.artisan.professions.creamery,"professionRank:creamery","xp"],
+   [state.artisan.professions.bakery,"competency:bakery","level"],
+   [state.artisan.professions.creamery,"competency:creamery","level"]
+  ]){
+   record[field]--;
+   assert.equal(requirement(key).met,false,key);
+   assert.equal(bakery.canUnlockRecipe(state,id),false,key);
+   record[field]++;
+   assert.equal(requirement(key).met,true,key);
+  }
+
+  assert.equal(bakery.canUnlockRecipe(state,id),true);
+  const coins=state.coins;
+  assert.equal(bakery.unlockRecipe(state,id).ok,true);
+  assert.equal(state.coins,coins-spec.licensePrice);
+  assert.equal(state.bakery.licenses[id],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

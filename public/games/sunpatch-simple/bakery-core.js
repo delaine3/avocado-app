@@ -1507,7 +1507,41 @@ function tickFactories(farm,events,elapsed,activeDepartment){
 }
 
 function premiumRecipeRequirements(farm,spec){
- return [];
+ const progression=spec.progression;
+ if(!progression)return [];
+ const requirements=[],artisan=rules.artisan;
+ const minimum=(id,label,current,target)=>{
+  requirements.push({
+   id,label,current,target,met:current>=target,
+   message:`${label}: ${current} / ${target} required.`
+  });
+ };
+ const mastery=(id,label,xp,target)=>{
+  const current=artisan.rank(xp);
+  requirements.push({
+   id,label,current,target,met:current>=target,
+   currentLabel:artisan.RANKS[current-1],
+   targetLabel:artisan.RANKS[target-1],
+   message:`Reach ${artisan.RANKS[target-1]} in ${label}.`
+  });
+ };
+ if(progression.population){
+  minimum("population","Estate residents",
+   rules.neighborhood.demand(farm).people,progression.population);
+ }
+ if(progression.artisanRank){
+  mastery("artisanRank","Overall Artisan Mastery",
+   farm.artisan.xp,progression.artisanRank);
+ }
+ for(const [id,target] of Object.entries(progression.professionRanks||{})){
+  mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
+   artisan.entry(farm,id).xp,target);
+ }
+ for(const [id,target] of Object.entries(progression.competencies||{})){
+  minimum("competency:"+id,artisan.PROFESSIONS[id].name+" competency",
+   artisan.entry(farm,id).level,target);
+ }
+ return requirements;
 }
 function recipeRequirements(farm,id){
  if(!Object.hasOwn(RECIPES,id))return [];
