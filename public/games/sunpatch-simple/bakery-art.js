@@ -2,7 +2,7 @@
 (function(root){
 "use strict";
 const path="/games/sunpatch-simple/sprites/bakery-approved/";
-const pastryFiles={applePie:"apple-pie",cherryLatticePie:"cherry-lattice-pie",appleRoseTart:"apple-rose-tart",
+const pastryFiles={applePie:"apple-pie",cherryLatticePie:"cherry-lattice-pie",appleRoseTart:"apple-rose-tart",blueberryCrumbleMuffin:"blueberry-crumble-muffin",mixedBerryMuffin:"mixed-berry-muffin",caramelDoughnut:"caramel-doughnut",caramelCupcake:"caramel-cupcake",chocolateChipMuffin:"chocolate-chip-muffin",chocolateCupcake:"chocolate-cupcake",caramelAppleCupcake:"caramel-apple-cupcake",chocolateGanacheTart:"chocolate-ganache-tart",
  carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
  cornCustard:"kiwi-cheesecake",pineappleTart:"brownies",
  greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
@@ -20,7 +20,7 @@ const pendingIds=new Set(["strawberryJamSwirlBuns","blueberryJamThumbprints","ja
 const needsArt=id=>pendingIds.has(id)&&!Object.hasOwn(pastryFiles,id);
 const spriteFallbacks={};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
-const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
+const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",blueberryCrumbleMuffin:"berry",mixedBerryMuffin:"berry",caramelDoughnut:"caramel",caramelCupcake:"caramel",chocolateChipMuffin:"chocolate-chip",chocolateCupcake:"chocolate",caramelAppleCupcake:"caramel",chocolateGanacheTart:"chocolate",cornCustard:"kiwi",
  celebrationCake:"berry",cornbread:"golden",pineappleTart:"chocolate",pineappleCreamCake:"golden",mascarponeBerryTart:"berry",
  applePie:"apple",appleRoseTart:"apple",cherryLatticePie:"cherry",
  culturedButterShortbread:"butter",cheddarScones:"butter",

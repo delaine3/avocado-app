@@ -527,3 +527,49 @@ test("premium recipe licences enforce population, mastery and competency require
   else spec.progression=original;
  }
 });
+
+
+test("all eight premium pastries have valid progression and saved production",()=>{
+ const ids=[
+  "blueberryCrumbleMuffin","mixedBerryMuffin","caramelDoughnut",
+  "caramelCupcake","chocolateChipMuffin","chocolateCupcake",
+  "caramelAppleCupcake","chocolateGanacheTart"
+ ];
+ const prices=[250000,350000,450000,550000,650000,800000,1100000,1500000];
+ assert.equal(Object.keys(bakery.RECIPES).length,36);
+ for(const [index,id] of ids.entries()){
+  let state=open(farm({coins:10000000,unlocked:48,harvests:150}));
+  state.bakery.level=5;
+  const spec=bakery.RECIPES[id];
+  assert.equal(spec.licensePrice,prices[index],id);
+  assert.equal(spec.progression.population,100+index*25,id);
+  const requirements=bakery.recipeRequirements(state,id);
+  assert.ok(requirements.length>=6,id);
+  assert.ok(requirements.every(item=>!item.message?.startsWith("Invalid")),id);
+  assert.equal(bakery.canUnlockRecipe(state,id),false,id);
+  const before=state.coins;
+  assert.equal(bakery.unlockRecipe(state,id).ok,false,id);
+  assert.equal(state.coins,before,id);
+  assert.equal(bakery.bake(state,id).ok,false,id);
+
+  // Isolate production from licence eligibility.
+  state.bakery.licenses[id]=true;
+  state.market.stock={...spec.crops};
+  state.bakery.pantry={...spec.ingredients};
+  assert.equal(bakery.canBake(state,id),true,id);
+  const result=bakery.bake(state,id);
+  assert.equal(result.ok,true,id);
+  assert.equal(result.spent,spec.bakeFee,id);
+  assert.equal(state.coins,before-spec.bakeFee,id);
+  assert.deepEqual(state.market.stock,{},id);
+  assert.deepEqual(state.bakery.pantry,{},id);
+
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.licenses[id],true,id);
+  assert.equal(state.bakery.jobs[0].recipe,id);
+  const remaining=state.bakery.jobs[0].dueAt-state.bakery.clock;
+  assert.ok(remaining>0,id);
+  const event=bakery.tick(state,remaining).events.find(event=>event.type==="baked");
+  assert.equal(event?.count,spec.yield,id);
+ }
+});

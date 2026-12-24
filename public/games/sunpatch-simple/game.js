@@ -449,6 +449,8 @@ const guided=window.SunpatchGuidance.mount({
   if(step.view==="juicery-stock"){navigateWorkplace("juicery","stock");return;}
   if(step.view==="juicery"){juiceryUI.open("press",step.id);return;}
   if(step.view==="house"){homestead.open("house");return;}
+  if(step.view==="workforce"){navigateWorkplace(step.id,"staffing");return;}
+  if(step.view==="artisan"){artisanUI.open(step.id||"");return;}
   if(step.view==="office"){operationsUI.open(step.tab,step.id);return;}
   if(step.view==="supplies"){navigateWorkplace("bakery","stock");return;}
   if(step.view==="irrigation"){expansionUI.openUpgrades(step.field);return;}

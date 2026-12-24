@@ -237,3 +237,59 @@
  .bakery-job-sprite { width:32px; height:32px; }
  .bakery-job-sprite img { width:32px; height:32px; }
 }
+
+
+/* Premium recipe licence requirements */
+.bakery-progression {
+  min-width: 0;
+  margin-block: 4px;
+  border-top: 1px solid var(--bakery-stroke);
+}
+.bakery-progression[hidden] {
+  display: none;
+}
+.bakery-progression > summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  color: #704a30;
+  font-size: 13px;
+  font-weight: 800;
+  box-sizing: border-box;
+}
+.bakery-progression-list {
+  display: grid;
+  gap: 5px;
+  padding-bottom: 6px;
+}
+.bakery-progression-row {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--bakery-stroke);
+  border-radius: 8px;
+  background: #f9eed6;
+  color: #59351f;
+  overflow-wrap: anywhere;
+}
+.bakery-progression-row[data-met="true"] {
+  background: #e5edcf;
+  color: #3a572e;
+  border-color: #bdcda6;
+}
+.bakery-progression-label {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.bakery-progression-value {
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.bakery-progression-row button {
+  min-height: 44px;
+  width: 100%;
+  white-space: normal;
+  font-size: 12px;
+}
