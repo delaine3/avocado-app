@@ -190,7 +190,13 @@ const RECIPES={
  culturedButterShortbread:{name:"Cultured butter shortbread",icon:"🍪",level:2,licensePrice:4200,crops:{},requiresDairy:"culturedButter",ingredients:{flour:3,sugar:2,culturedButter:2},bakeFee:110,bakeMs:24000,yield:3,unitValue:420},
  mascarponeBerryTart:{name:"Mascarpone berry tart",icon:"🥧",level:4,licensePrice:9800,crops:{strawberry:6,blueberry:4},requiresDairy:"mascarpone",ingredients:{flour:3,sugar:2,mascarpone:3,eggs:2},bakeFee:240,bakeMs:36000,yield:3,unitValue:790},
  greekYoghurtCake:{name:"Greek yoghurt cake",icon:"🍰",level:3,licensePrice:6200,crops:{},requiresDairy:"greekYoghurt",ingredients:{flour:4,sugar:3,greekYoghurt:3,eggs:3},bakeFee:170,bakeMs:32000,yield:3,unitValue:620},
- cheddarScones:{name:"Mature cheddar scones",icon:"🥐",level:4,licensePrice:8900,crops:{},requiresDairy:"cheddar",ingredients:{flour:4,butter:2,cheddar:3,eggs:2},bakeFee:200,bakeMs:29000,yield:4,unitValue:610}
+ cheddarScones:{name:"Mature cheddar scones",icon:"🥐",level:4,licensePrice:8900,crops:{},requiresDairy:"cheddar",ingredients:{flour:4,butter:2,cheddar:3,eggs:2},bakeFee:200,bakeMs:29000,yield:4,unitValue:610},
+ applePie:{name:"Apple pie",icon:"🥧",level:4,licensePrice:2200,crops:{apple:6},
+  ingredients:{flour:3,sugar:2,butter:1},bakeFee:78,bakeMs:23000,yield:2,unitValue:480},
+ cherryLatticePie:{name:"Cherry lattice pie",icon:"🥧",level:4,licensePrice:3600,crops:{cherry:6},
+  ingredients:{flour:3,sugar:2,butter:2},bakeFee:110,bakeMs:26000,yield:3,unitValue:360},
+ appleRoseTart:{name:"Apple rose tart",icon:"🥧",level:4,licensePrice:9800,crops:{apple:8},
+  ingredients:{flour:4,sugar:3,butter:2,cream:2,eggs:2},bakeFee:235,bakeMs:36000,yield:3,unitValue:790}
 };
 const CUSTOMERS=[
  {name:"Eli",kind:"household",patience:112000,avatar:1},

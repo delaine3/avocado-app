@@ -377,3 +377,45 @@ test("late bakery expansions reach twenty-eight independent ovens and preserve s
  assert.equal(state.bakery.products[id],28*bakery.RECIPES[id].yield);
  assert.equal(bakery.freeOvens(state).length,28);
 });
+
+
+for(const [id,level,license,fee,crops,ingredients,yieldCount] of [
+ ["applePie",4,2200,78,{apple:6},{flour:3,sugar:2,butter:1},2],
+ ["cherryLatticePie",4,3600,110,{cherry:6},{flour:3,sugar:2,butter:2},3],
+ ["appleRoseTart",4,9800,235,{apple:8},{flour:4,sugar:3,butter:2,cream:2,eggs:2},3]
+]){
+ test(id+" consumes exact ingredients and preserves finished goods through saves",()=>{
+  let state=open(farm({coins:100000,unlocked:40,harvests:150}));
+  for(let tier=1;tier<level;tier++){
+   assert.equal(bakery.unlockRecipe(state,id).ok,false);
+   assert.equal(bakery.upgradeBakery(state).ok,true);
+  }
+  const starting=state.coins;
+  assert.equal(bakery.bake(state,id).ok,false);
+  assert.equal(bakery.unlockRecipe(state,id).spent,license);
+  assert.equal(bakery.unlockRecipe(state,id).ok,false);
+  assert.equal(bakery.bake(state,id).ok,false);
+  state.market.stock={...crops,carrot:11};
+  state.bakery.pantry={...ingredients};
+  assert.equal(bakery.canBake(state,id),true);
+  const result=bakery.bake(state,id);
+  assert.equal(result.ok,true);
+  assert.equal(result.spent,fee);
+  assert.equal(state.coins,starting-license-fee);
+  assert.deepEqual(state.market.stock,{carrot:11});
+  assert.deepEqual(state.bakery.pantry,{});
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.jobs.length,1);
+  assert.equal(state.bakery.jobs[0].recipe,id);
+  const remaining=state.bakery.jobs[0].dueAt-state.bakery.clock;
+  assert.ok(remaining>0);
+  assert.equal(bakery.tick(state,remaining-1).events.some(event=>event.type==="baked"),false);
+  assert.equal(bakery.tick(state,1).events.find(event=>event.type==="baked").count,yieldCount);
+  assert.equal(state.bakery.products[id],yieldCount);
+  assert.equal(state.market.stock[id]||0,0);
+  assert.deepEqual(state.bakery.jobs,[]);
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.products[id],yieldCount);
+  assert.equal(state.market.stock[id]||0,0);
+ });
+}

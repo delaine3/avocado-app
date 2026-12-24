@@ -7,7 +7,7 @@ const dir=path.join(__dirname,"../public",art.path);
 const manifest=require(path.join(dir,"manifest.json"));
 const webp=file=>art.path+file.replace(/\.png$/,".webp");
 
-test("all 53 approved bakery sprites are referenced by the live artwork catalog",async()=>{
+test("all 56 approved bakery sprites are referenced by the live artwork catalog",async()=>{
  await install();
  const approved=[...Object.values(manifest.bowls),...Object.values(manifest.mixing).flat(),
   ...Object.values(manifest.pastries),...manifest.customers,manifest.coolingRack].map(webp)
@@ -15,8 +15,8 @@ test("all 53 approved bakery sprites are referenced by the live artwork catalog"
   .concat(["strawberry-jam-swirl-buns","blueberry-jam-thumbprints","double-berry-jam-layer-cake",
    "strawberry-jam-doughnuts","blueberry-jam-doughnuts","strawberry-victoria-sponge","blueberry-victoria-sponge",
    "strawberry-jam-swiss-roll","jam-filled-shortbread","jam-cream-scones","mixed-berry-jam-tart",
-   "strawberry-mascarpone-cake","blueberry-cheesecake"].map(name=>art.path+"pastries/"+name+".webp"));
- assert.equal(new Set(approved).size,53);
+   "strawberry-mascarpone-cake","blueberry-cheesecake","apple-pie","cherry-lattice-pie","apple-rose-tart"].map(name=>art.path+"pastries/"+name+".webp"));
+ assert.equal(new Set(approved).size,56);
  const colors=new Set(Object.keys(RECIPES).map(art.shade));
  const live=[art.bowl("empty"),...[...colors].flatMap(color=>[art.bowl(color),...art.frames(color)]),
   ...Object.keys(RECIPES).map(art.pastry).filter(Boolean),...art.customers,art.rack];
@@ -29,7 +29,7 @@ test("all 53 approved bakery sprites are referenced by the live artwork catalog"
  }
  assert.equal(art.shade("cornCustard"),"kiwi");
  assert.equal(art.shade("pineappleTart"),"chocolate");
- for(const [id,name] of Object.entries({greekYoghurtCake:"greek-yoghurt-cake",
+ for(const [id,name] of Object.entries({applePie:"apple-pie",cherryLatticePie:"cherry-lattice-pie",appleRoseTart:"apple-rose-tart",greekYoghurtCake:"greek-yoghurt-cake",
   cheddarScones:"mature-cheddar-scones",mascarponeBerryTart:"mascarpone-berry-tart",
   culturedButterShortbread:"cultured-butter-shortbread"})){
   assert.equal(art.pastry(id),art.path+"pastries/"+name+".webp");

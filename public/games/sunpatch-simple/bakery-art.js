@@ -2,7 +2,8 @@
 (function(root){
 "use strict";
 const path="/games/sunpatch-simple/sprites/bakery-approved/";
-const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
+const pastryFiles={applePie:"apple-pie",cherryLatticePie:"cherry-lattice-pie",appleRoseTart:"apple-rose-tart",
+ carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
  cornCustard:"kiwi-cheesecake",pineappleTart:"brownies",
  greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
  mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread",
