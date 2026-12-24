@@ -248,8 +248,6 @@
  grid-area:ovens;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
  gap:clamp(1px,.45cqh,5px);padding:clamp(3px,1.4cqw,14px);
 }
-.kitchen-ovens {display:grid;min-height:0;grid-auto-rows:minmax(44px,1fr);gap:clamp(2px,.5cqh,6px);}
-.kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:repeat(2,minmax(0,1fr));}
 .kitchen-oven {
  position:relative;display:block;min-width:0;min-height:44px;border:0;padding:0;
  color:#512e1a;background:none;container-type:size;
@@ -325,10 +323,6 @@
  .kitchen-recipe-choice {height:44px;width:44px;}
  .kitchen-recipe-choice span {display:none;}
  .kitchen-oven-bank {padding:2px;}
- .kitchen-ovens {grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;}
- .kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:repeat(3,minmax(0,1fr));}
- .kitchen-ovens[data-count="1"] {grid-template-columns:minmax(0,1fr);}
- .kitchen-ovens[data-count="2"] {grid-template-columns:repeat(2,minmax(0,1fr));}
 }
 @container bakery (max-width:525px) {
  #kitchenRoom .sunpatch-dialog-bar {grid-template-columns:auto minmax(0,1fr) auto auto auto;}
@@ -341,9 +335,6 @@
  .kitchen-oven-label {inset-inline:10%;}
  .kitchen-shelf {margin-inline-start:0;}
  .kitchen-cooling {background-image:linear-gradient(#ffe8b5 65%,#e4a457 66%,#f8cd81 81%,#a76133 94%,#c9884e);background-position:center;background-size:100% 100%;}
-}
-@container bakery (max-width:525px) and (min-height:626px) {
- .kitchen-ovens:is([data-count="4"],[data-count="6"]) {grid-template-columns:minmax(0,1fr);}
 }
 
 /* A counter lip stays in front of the people, with the patience bars above it. */
@@ -366,45 +357,12 @@
 #kitchenRoom .kitchen-customer .kitchen-person { position:absolute; inset:32% 0 auto; margin-inline:auto; display:block; width:100%; max-width:130px; height:49%; max-height:49%; object-fit:contain; object-position:center bottom; }
 #kitchenRoom .kitchen-customer .kitchen-patience { position:absolute; top:82%; bottom:auto; left:50%; transform:translateX(-50%); margin:0; height:clamp(6px,1.3cqh,12px); width:87%; }
 #kitchenRoom .kitchen-customer-area::after { height:10%; z-index:1; }
-#kitchenRoom .kitchen-ovens { align-content:start; grid-auto-rows:minmax(0,1fr); grid-template-rows:repeat(var(--oven-rows,3),minmax(0,1fr)); gap:4px; }
-#kitchenRoom .kitchen-ovens[data-count="1"] { --oven-rows:1; }
-#kitchenRoom .kitchen-ovens[data-count="2"] { --oven-rows:2; }
-#kitchenRoom .kitchen-ovens[data-count="4"] { --oven-rows:2; }
-#kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:3; }
-#kitchenRoom .kitchen-oven { aspect-ratio:auto; min-height:0; height:100%; max-height:none; }
 #kitchenRoom .kitchen-oven-face { width:min(100cqw,178cqh);height:min(100cqh,56.18cqw); }
 #kitchenRoom .kitchen-oven-label { font-size:clamp(.55rem,8cqh,.95rem); bottom:5%; line-height:1.1; }
 #kitchenRoom .kitchen-oven-progress { bottom:29%; height:clamp(4px,5cqh,8px); }
 #kitchenRoom .kitchen-oven-window { bottom:35%; }
 #kitchenRoom .kitchen-recipe-choice { grid-template-rows:minmax(0,1fr); }
 #kitchenRoom .kitchen-recipe-choice span { display:none; }
-@container bakery (min-height:626px) {
- #kitchenRoom .kitchen-ovens[data-count="4"] { grid-template-columns:minmax(0,1fr); --oven-rows:4; }
-}
-@container bakery (max-width:525px) and (min-height:626px) {
- #kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:6; }
-}
-@container bakery (max-height:400px) {
- #kitchenRoom .kitchen-ovens[data-count="2"], #kitchenRoom .kitchen-ovens[data-count="3"] { --oven-rows:1; }
- #kitchenRoom .kitchen-ovens[data-count="4"], #kitchenRoom .kitchen-ovens[data-count="6"] { --oven-rows:2; }
-}
-
-/* Expanded oven banks keep every slot usable, including on small touch screens. */
-#kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
- grid-template-columns:repeat(3,minmax(0,1fr));
- grid-template-rows:none;grid-auto-rows:minmax(62px,1fr);
- overflow-y:auto;overscroll-behavior:contain;align-content:start;
-}
-@container bakery (min-width:700px) {
- #kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
-  grid-template-columns:repeat(4,minmax(0,1fr));
- }
-}
-@container bakery (max-width:400px) {
- #kitchenRoom .kitchen-ovens:is([data-count="8"],[data-count="10"],[data-count="12"],[data-count="14"]) {
-  grid-template-columns:repeat(2,minmax(0,1fr));
- }
-}
 
 .kitchen-value-preview{position:relative;font-size:clamp(.65rem,1.1cqw,.85rem);font-weight:700;min-width:0}.kitchen-value-preview summary{cursor:pointer;color:#416339;white-space:normal}.kitchen-value-preview[open] p{position:absolute;top:100%;left:0;z-index:6;width:min(260px,45vw);margin:3px 0;padding:10px;background:#fff7df;border:1px solid #b79d76;border-radius:8px;color:#433b2f;font-weight:500;line-height:1.4;box-shadow:0 3px 9px #553a2640}.kitchen-fallback-icon{font-size:1.4rem}
 
@@ -412,3 +370,29 @@
 #kitchenRoom .kitchen-customer[data-ready="true"][data-partial="false"] .kitchen-order {background-image:linear-gradient(#d8f4cbdf,#d8f4cbdf),url("sprites/bakery/bubble.webp");background-size:100% 100%;border-radius:12px;outline:2px solid #69a44e;outline-offset:-2px;color:#244d2a;}
 #kitchenRoom .kitchen-customer[data-partial="true"] .kitchen-order {background-image:linear-gradient(#ffefb8dd,#ffefb8dd),url("sprites/bakery/bubble.webp");border-radius:12px;outline:2px solid #c5a34b;outline-offset:-2px;}
 #kitchenRoom .kitchen-order [data-missing="true"] b {color:#a54b30;}
+
+
+/* Responsive oven bank, independent of purchased capacity. */
+#kitchenRoom .kitchen-ovens {
+ display:grid;
+ min-width:0;
+ min-height:0;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr));
+ grid-template-rows:none;
+ grid-auto-rows:minmax(90px,auto);
+ align-content:start;
+ gap:6px;
+ overflow-y:auto;
+ overflow-x:hidden;
+ overscroll-behavior:contain;
+ scrollbar-width:thin;
+ touch-action:pan-y;
+}
+#kitchenRoom .kitchen-oven {
+ min-width:0;
+ min-height:90px;
+ width:100%;
+ height:auto;
+ aspect-ratio:1.78;
+ max-height:none;
+}
