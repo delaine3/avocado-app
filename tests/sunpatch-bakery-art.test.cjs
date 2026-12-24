@@ -20,7 +20,12 @@ test("all 56 approved bakery sprites are referenced by the live artwork catalog"
  const colors=new Set(Object.keys(RECIPES).map(art.shade));
  const live=[art.bowl("empty"),...[...colors].flatMap(color=>[art.bowl(color),...art.frames(color)]),
   ...Object.keys(RECIPES).map(art.pastry).filter(Boolean),...art.customers,art.rack];
- assert.deepEqual(live.sort(),approved.sort());
+ assert.deepEqual([...new Set(live)].sort(),approved.sort());
+ for(const color of colors){
+  assert.equal(art.frames(color).length,4);
+  assert.equal(new Set(art.frames(color)).size,4);
+  assert.equal(art.frames(color)[3],art.bowl(color));
+ }
  for(const file of live){
   const bytes=fs.readFileSync(path.join(__dirname,"../public",file));
   assert.equal(bytes.toString("ascii",8,12),"WEBP");

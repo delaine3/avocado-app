@@ -4,7 +4,7 @@
 const bakery=window.SunpatchBakery,rules=window.SunpatchSimple,art=window.SunpatchEstateArt,polish=window.SunpatchPolish;
 const bakeryArt=window.SunpatchBakeryArt;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const MIX_FRAME_MS=160;
+const MIX_FRAME_MS=120;
 const sheetIngredients=new Set(["blueberry","flour","butter","sugar"]);
 const sheet="/games/sunpatch-simple/sprites/bakery/";
 const make=(tag,name="",text="")=>Object.assign(document.createElement(tag),{className:name,textContent:text});
@@ -122,7 +122,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  function animateMix(sequence){
   mixTimer=setTimeout(()=>{
    if(mixing!==sequence||!dialog.open||getFarm().bakery.prep!==sequence.batch){finishMix();return;}
-   if(++sequence.frame<sequence.frames.length*2){
+   if(++sequence.frame<sequence.frames.length){
     render();animateMix(sequence);return;
    }
    finishMix();note("Batter ready · tap an empty oven.");render();
@@ -261,7 +261,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    bowl.dataset.recipe=selected;
    [bakeryArt.bowl(shade),...(!motion.matches?frames:[])].forEach(bakeryArt.preload);
   }
-  const rest=bakeryArt.bowl(filled?shade:"empty");
+  const rest=!filled?bakeryArt.bowl("empty"):phase==="ingredients"&&!motion.matches?frames[(added.length+frames.length-2)%frames.length]:bakeryArt.bowl(shade);
   const frame=mixing?.frames[mixing.frame%frames.length],frameImage=frame&&bakeryArt.preload(frame);
   const visibleFrame=frameImage?.naturalWidth?frame:rest;
   if(bowl.dataset.source!==visibleFrame){

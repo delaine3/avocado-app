@@ -27,7 +27,7 @@ const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","youn
 const rack=path+"equipment/cooling-rack.webp";
 const pastry=id=>Object.hasOwn(pastryFiles,id)?path+"pastries/"+pastryFiles[id]+".webp":"";
 const bowl=shade=>path+"bowls/"+shade+".webp";
-const frames=shade=>["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp");
+const frames=shade=>[...["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp"),bowl(shade)];
 const shade=id=>shades[id]||"vanilla";
 const images=new Map();
 function preload(source){
