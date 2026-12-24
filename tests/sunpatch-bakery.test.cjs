@@ -419,3 +419,52 @@ for(const [id,level,license,fee,crops,ingredients,yieldCount] of [
   assert.equal(state.market.stock[id]||0,0);
  });
 }
+
+
+test("recipe requirements agree with licence eligibility and protect seed reserves",()=>{
+ const state=farm(),id="carrotCake",spec=bakery.RECIPES[id];
+ const requirement=key=>bakery.recipeRequirements(state,id).find(item=>item.id===key);
+ const agrees=()=>assert.equal(
+  bakery.canUnlockRecipe(state,id),
+  bakery.recipeRequirements(state,id).every(item=>item.met)
+ );
+
+ assert.equal(requirement("bakeryLevel").met,false);
+ assert.equal(requirement("bakeryLevel").target,spec.level);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ agrees();
+
+ open(state);
+ const reserve=farmRules.seedReserve(state);
+ state.coins=spec.licensePrice+reserve-1;
+
+ assert.equal(requirement("gold").met,false);
+ assert.equal(requirement("gold").current,state.coins);
+ assert.equal(requirement("gold").target,spec.licensePrice+reserve);
+ const before=JSON.stringify(state);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(JSON.stringify(state),before);
+ agrees();
+
+ state.coins++;
+ const ready=JSON.stringify(state);
+ assert.equal(bakery.canUnlockRecipe(state,id),true);
+ agrees();
+ assert.equal(JSON.stringify(state),ready);
+
+ assert.equal(bakery.unlockRecipe(state,id).spent,spec.licensePrice);
+ assert.equal(state.coins,reserve);
+ assert.equal(requirement("licence").met,false);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(state.coins,reserve);
+ agrees();
+});
+
+test("unknown recipes cannot be purchased through the requirements evaluator",()=>{
+ const state=open(farm()),id="nonexistentRecipe";
+ const before=JSON.stringify(state);
+ assert.deepEqual(bakery.recipeRequirements(state,id),[]);
+ assert.equal(bakery.canUnlockRecipe(state,id),false);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(JSON.stringify(state),before);
+});

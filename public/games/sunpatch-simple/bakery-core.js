@@ -1506,18 +1506,44 @@ function tickFactories(farm,events,elapsed,activeDepartment){
  }
 }
 
-function canUnlockRecipe(farm,id){
- if(!Object.hasOwn(RECIPES,id))return false;
+function premiumRecipeRequirements(farm,spec){
+ return [];
+}
+function recipeRequirements(farm,id){
+ if(!Object.hasOwn(RECIPES,id))return [];
  const spec=RECIPES[id];
- return farm.bakery.level>=spec.level&&!farm.bakery.licenses[id]&&(!spec.requiresDairy||dairyCatalog.unlocked(farm,spec.requiresDairy))&&enoughCoins(farm,spec.licensePrice);
+ const requirements=[
+  {id:"bakeryLevel",label:"Bakery level",current:farm.bakery.level,
+   target:spec.level,met:farm.bakery.level>=spec.level,
+   message:`Build ${BAKERY_TIERS[spec.level].name} first.`},
+  {id:"licence",label:"Recipe not already unlocked",
+   met:!farm.bakery.licenses[id],
+   message:"This recipe is already unlocked."}
+ ];
+ if(spec.requiresDairy){
+  requirements.push({
+   id:"dairyDiscovery",label:"Discover "+INGREDIENTS[spec.requiresDairy].name,
+   met:dairyCatalog.unlocked(farm,spec.requiresDairy),
+   message:"Discover "+INGREDIENTS[spec.requiresDairy].name+" in Creamery Drop first."
+  });
+ }
+ requirements.push(...premiumRecipeRequirements(farm,spec));
+ requirements.push({
+  id:"gold",label:"Licence funds",current:farm.coins,
+  target:spec.licensePrice+rules.seedReserve(farm),
+  met:enoughCoins(farm,spec.licensePrice),
+  message:`Save ${spec.licensePrice+rules.seedReserve(farm)} gold for the recipe.`
+ });
+ return requirements;
+}
+function canUnlockRecipe(farm,id){
+ return Object.hasOwn(RECIPES,id)&&recipeRequirements(farm,id).every(requirement=>requirement.met);
 }
 function unlockRecipe(farm,id){
  if(!Object.hasOwn(RECIPES,id))return fail("Choose a recipe to unlock.");
  const spec=RECIPES[id];
- if(farm.bakery.level<spec.level)return fail(`Build ${BAKERY_TIERS[spec.level].name} first.`);
- if(farm.bakery.licenses[id])return fail("This recipe is already unlocked.");
- if(spec.requiresDairy&&!dairyCatalog.unlocked(farm,spec.requiresDairy))return fail("Discover "+INGREDIENTS[spec.requiresDairy].name+" in Creamery Drop first.");
- if(!enoughCoins(farm,spec.licensePrice))return fail(`Save ${spec.licensePrice+rules.seedReserve(farm)} gold for the recipe.`);
+ const blocker=recipeRequirements(farm,id).find(requirement=>!requirement.met);
+ if(blocker)return fail(blocker.message);
  rules.recordCoins(farm,-spec.licensePrice,"expenses",{label:"Recipe licence · "+spec.name,product:id});
  farm.bakery.licenses[id]=true;
  return {ok:true,action:"unlockRecipe",recipe:id,spent:spec.licensePrice,message:`${spec.name} recipe unlocked.`};
@@ -2485,7 +2511,7 @@ const api={creameryPantryTarget,confectioneryPantryTarget,stepCreamery,BAKERY_TI
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,bakeryWalkIn,wholesaleDetails,wholesale};
+ recipeRequirements,canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,bakeryWalkIn,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);
