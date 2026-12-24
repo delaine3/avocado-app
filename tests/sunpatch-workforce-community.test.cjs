@@ -587,3 +587,48 @@ test("premium recipe discoveries require valid unlocked products across faciliti
   else spec.progression=original;
  }
 });
+
+
+test("premium recipes require all prerequisite recipe licences",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ try{
+  spec.progression={
+   recipes:["applePie","cherryLatticePie"]
+  };
+
+  const requirement=id=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="recipe:"+id);
+
+  delete farm.bakery.licenses.applePie;
+  delete farm.bakery.licenses.cherryLatticePie;
+
+  assert.equal(requirement("applePie").met,false);
+  assert.equal(requirement("cherryLatticePie").met,false);
+
+  const balance=farm.coins;
+  assert.equal(bakery.unlockRecipe(farm,recipe).ok,false);
+  assert.equal(farm.coins,balance);
+
+  assert.ok(bakery.unlockRecipe(farm,"applePie").ok);
+  assert.equal(requirement("applePie").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(bakery.unlockRecipe(farm,"cherryLatticePie").ok);
+  assert.equal(requirement("cherryLatticePie").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  spec.progression.recipes.push("unknownRecipe");
+  assert.equal(requirement("unknownRecipe").met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+  spec.progression.recipes.pop();
+
+  const beforePurchase=farm.coins;
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  assert.equal(farm.coins,beforePurchase-spec.licensePrice);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

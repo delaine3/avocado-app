@@ -1554,6 +1554,17 @@ function premiumRecipeRequirements(farm,spec){
   mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
    artisan.entry(farm,id).xp,target);
  }
+ for(const id of progression.recipes||[]){
+  const valid=Object.hasOwn(RECIPES,id);
+  const name=valid?RECIPES[id].name:id;
+  requirements.push({
+   id:"recipe:"+id,
+   label:"Unlock "+name,
+   met:valid&&farm.bakery.licenses[id]===true,
+   message:valid?`Unlock the ${name} recipe first.`:
+    `Invalid prerequisite recipe: ${id}.`
+  });
+ }
  for(const requirement of progression.discoveries||[]){
   const {facility,product}=requirement;
   const creamery=facility==="creamery";
