@@ -21,7 +21,11 @@ const needsArt=id=>pendingIds.has(id)&&!Object.hasOwn(pastryFiles,id);
 const spriteFallbacks={};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
- celebrationCake:"berry",cornbread:"golden",pineappleTart:"chocolate",pineappleCreamCake:"golden",mascarponeBerryTart:"berry"};
+ celebrationCake:"berry",cornbread:"golden",pineappleTart:"chocolate",pineappleCreamCake:"golden",mascarponeBerryTart:"berry",
+ applePie:"apple",appleRoseTart:"apple",cherryLatticePie:"cherry",
+ culturedButterShortbread:"butter",cheddarScones:"butter",
+ jamFilledShortbread:"butter",jamCreamScones:"butter",
+ greekYoghurtCake:"cream-cheese",blueberryCheesecake:"cream-cheese"};
 const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","young-braids","young-linen"]
  .map(name=>path+"customers/"+name+".webp");
 const rack=path+"equipment/cooling-rack.webp";

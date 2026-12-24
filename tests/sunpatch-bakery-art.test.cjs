@@ -7,7 +7,7 @@ const dir=path.join(__dirname,"../public",art.path);
 const manifest=require(path.join(dir,"manifest.json"));
 const webp=file=>art.path+file.replace(/\.png$/,".webp");
 
-test("all 60 approved bakery sprites are referenced by the live artwork catalog",async()=>{
+test("all 120 approved bakery sprites are active or reserved",async()=>{
  await install();
  const approved=[...Object.values(manifest.bowls),...Object.values(manifest.mixing).flat(),
   ...Object.values(manifest.pastries),...manifest.customers,manifest.coolingRack].map(webp)
@@ -22,19 +22,41 @@ test("all 60 approved bakery sprites are referenced by the live artwork catalog"
   art.path+"mixing/golden-02.webp",
   art.path+"mixing/golden-03.webp"
  );
- assert.equal(new Set(approved).size,60);
+ const newFamilies=[
+  "caramel","cherry","butter","apple","citrus","peach",
+  "watermelon","grape","pumpkin","chocolate-chip",
+  "cream-cheese","nuts","pear","plum-fig","cranberry"
+ ];
+ for(const color of newFamilies){
+  approved.push(art.bowl(color),...art.frames(color));
+ }
+ assert.equal(new Set(approved).size,120);
  assert.equal(art.shade("cornbread"),"golden");
  assert.equal(art.shade("pineappleCreamCake"),"golden");
  const colors=new Set(Object.keys(RECIPES).map(art.shade));
  const live=[art.bowl("empty"),...[...colors].flatMap(color=>[art.bowl(color),...art.frames(color)]),
   ...Object.keys(RECIPES).map(art.pastry).filter(Boolean),...art.customers,art.rack];
- assert.deepEqual([...new Set(live)].sort(),approved.sort());
+ const reserved=newFamilies.filter(color=>!colors.has(color));
+ const reservedArt=reserved.flatMap(color=>[art.bowl(color),...art.frames(color)]);
+ assert.deepEqual([...new Set([...live,...reservedArt])].sort(),[...new Set(approved)].sort());
+ for(const color of newFamilies){
+  assert.equal(art.frames(color).length,4);
+  assert.equal(new Set(art.frames(color)).size,4);
+ }
+ for(const [id,color] of Object.entries({
+  applePie:"apple",appleRoseTart:"apple",cherryLatticePie:"cherry",
+  culturedButterShortbread:"butter",cheddarScones:"butter",
+  jamFilledShortbread:"butter",jamCreamScones:"butter",
+  greekYoghurtCake:"cream-cheese",blueberryCheesecake:"cream-cheese"
+ })){
+  assert.equal(art.shade(id),color);
+ }
  for(const color of colors){
   assert.equal(art.frames(color).length,4);
   assert.equal(new Set(art.frames(color)).size,4);
   assert.equal(art.frames(color)[3],art.bowl(color));
  }
- for(const file of live){
+ for(const file of new Set(approved)){
   const bytes=fs.readFileSync(path.join(__dirname,"../public",file));
   assert.equal(bytes.toString("ascii",8,12),"WEBP");
   const type=bytes.toString("ascii",12,16);
