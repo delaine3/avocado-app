@@ -400,3 +400,72 @@ test("premium bakery licences count residents and remain unlocked after populati
   else spec.progression=original;
  }
 });
+
+
+test("premium recipe workforce requirements count distinct permanently employed qualified workers",()=>{
+ const farm=estate(),key="bakery:creamOperator";
+ const recipe="carrotCake",spec=bakery.RECIPES[recipe];
+ const original=spec.progression;
+ try{
+  spec.progression={
+   workforce:[
+    {facility:"creamery",topic:"equipment",level:3,count:2}
+   ]
+  };
+
+  const requirement=()=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="workforce:creamery:equipment:3");
+
+  assert.equal(requirement().current,0);
+
+  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+  const primary=ops.person(farm,key);
+
+  primary.levels.equipment=2;
+  primary.skill="equipment";
+  primary.skillUntil=farm.dayClock+60000;
+
+  assert.equal(requirement().current,0);
+
+  primary.levels.equipment=3;
+  delete primary.skill;
+  delete primary.skillUntil;
+
+  assert.equal(requirement().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(ops.upgradeHours(farm,"creamery").ok);
+  assert.ok(ops.hireCoverage(farm,key,1).ok);
+
+  const cover=farm.operations.workforce.extra[key][1];
+  cover.levels.equipment=3;
+
+  assert.equal(requirement().current,2);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  const identity=cover.identity;
+  cover.identity=primary.identity;
+  assert.equal(requirement().current,1);
+  cover.identity=identity;
+
+  cover.until=farm.dayClock+60000;
+  assert.equal(requirement().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+  delete cover.until;
+
+  primary.leaveUntil=farm.dayClock+DAY;
+  assert.equal(requirement().current,2);
+
+  assert.ok(bakery.hireStaff(farm,"dairy").ok);
+  ops.person(farm,"bakery:dairy").levels.equipment=3;
+  assert.equal(requirement().current,2);
+
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  cover.levels.equipment=2;
+  assert.equal(requirement().current,1);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

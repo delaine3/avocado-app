@@ -1506,6 +1506,23 @@ function tickFactories(farm,events,elapsed,activeDepartment){
  }
 }
 
+function qualifiedPermanentWorkers(farm,facility,topic,level){
+ const ops=rules.operations,qualified=new Set();
+ const include=record=>{
+  if(record?.identity&&(record.levels?.[topic]||0)>=level){
+   qualified.add(record.identity);
+  }
+ };
+ for(const row of ops.roster(farm)){
+  if(ops.department(row.key)!==facility)continue;
+  if(row.worker.hired)include(ops.person(farm,row.key));
+  for(const record of Object.values(farm.operations.workforce.extra[row.key]||{})){
+   if(record.hired&&!record.until)include(record);
+  }
+ }
+ return qualified.size;
+}
+
 function premiumRecipeRequirements(farm,spec){
  const progression=spec.progression;
  if(!progression)return [];
@@ -1536,6 +1553,16 @@ function premiumRecipeRequirements(farm,spec){
  for(const [id,target] of Object.entries(progression.professionRanks||{})){
   mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
    artisan.entry(farm,id).xp,target);
+ }
+ for(const requirement of progression.workforce||[]){
+  const {facility,topic,level,count}=requirement;
+  const ops=rules.operations;
+  const current=qualifiedPermanentWorkers(farm,facility,topic,level);
+  minimum(
+   "workforce:"+facility+":"+topic+":"+level,
+   `${ops.BUSINESS[facility]||facility} · ${ops.SKILLS[topic]||topic} Level ${level} employees`,
+   current,count
+  );
  }
  for(const [id,target] of Object.entries(progression.competencies||{})){
   minimum("competency:"+id,artisan.PROFESSIONS[id].name+" competency",
