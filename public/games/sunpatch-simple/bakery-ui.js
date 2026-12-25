@@ -162,7 +162,14 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   setText(license,`Unlock · ${gold(recipe.licensePrice)}`);
   license.setAttribute("aria-label",`Unlock ${recipe.name} for ${gold(recipe.licensePrice)}`);
   bakeButton.setAttribute("aria-label",`Bake ${recipe.name} for ${gold(recipe.bakeFee)}`);
-  recipeCards[id]={...entry,hero,inventory,license,bakeButton};
+  const progression=make("details","bakery-progression");
+  const progressionSummary=make("summary","","Licence requirements");
+  const progressionList=make("div","bakery-progression-list");
+  progression.append(progressionSummary,progressionList);
+  progression.hidden=true;
+  if(recipe.progression)entry.element.append(progression);
+  recipeCards[id]={...entry,hero,inventory,license,bakeButton,
+   progression,progressionSummary,progressionList,progressionRows:new Map()};
  }
 
  const pantry=make("dl","bakery-pantry");
@@ -407,8 +414,79 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    const shelf=bakery.trade.stockInfo(farm,id),older=shelf["day-old"]+shelf["last chance"];
    setText(entry.inventory,`${state.products[id]||0} on rack${older?" · "+older+" marked down":""}${shelf.reserved?" · "+shelf.reserved+" reserved":""}`);
    entry.license.hidden=unlocked;
-   entry.license.disabled=!bakery.canUnlockRecipe(farm,id);
-   explain(entry.license,farm,recipe.licensePrice,[...(!enoughLevel?[`Bakery level ${state.level} / ${recipe.level}`]:[]),...(recipe.requiresDairy&&!window.SunpatchCreameryCatalog.unlocked(farm,recipe.requiresDairy)?["Discover "+bakery.INGREDIENTS[recipe.requiresDairy].name+" in Creamery Drop"]:[])]);
+   const requirements=unlocked?[]:bakery.recipeRequirements(farm,id);
+   entry.license.disabled=unlocked||!requirements.every(item=>item.met);
+   entry.progression.hidden=unlocked||!recipe.progression;
+
+   if(!entry.progression.hidden){
+    const visible=requirements.filter(item=>item.id!=="licence");
+    const completed=visible.filter(item=>item.met).length;
+    setText(entry.progressionSummary,
+     `Licence requirements (${completed}/${visible.length})`);
+
+    for(const requirement of visible){
+     let item=entry.progressionRows.get(requirement.id);
+
+     if(!item){
+      const row=make("div","bakery-progression-row");
+      const heading=make("strong","bakery-progression-label");
+      const value=make("div","bakery-progression-value");
+      const next=make("button","","Go to requirement");
+      next.type="button";
+      next.hidden=true;
+
+      const task={
+       type:"recipe-progression",
+       recipe:id,
+       id:requirement.id,
+       amount:1
+      };
+
+      next.addEventListener("click",()=>{
+       onRequirement(task,{view:"bakery-recipe",id},item.label);
+      });
+
+      row.append(heading,value,next);
+      item={row,heading,value,next,task,label:requirement.label};
+      entry.progressionRows.set(requirement.id,item);
+      entry.progressionList.append(row);
+     }
+
+     item.label=requirement.label;
+     item.row.dataset.met=String(requirement.met);
+
+     setText(item.heading,
+      `${requirement.met?"✓":"○"} ${requirement.label}`);
+
+     const progress=requirement.currentLabel!==undefined?
+      `${requirement.currentLabel} / ${requirement.targetLabel}`:
+      requirement.target!==undefined?
+       `${requirement.current.toLocaleString()} / ${requirement.target.toLocaleString()}`:
+       requirement.met?"Completed":requirement.message;
+
+     setText(item.value,progress);
+
+     if(item.met!==requirement.met){
+      item.met=requirement.met;
+      const guide=window.SunpatchGuidance.create(farmRules,bakery);
+      item.next.hidden=requirement.met||!guide.route(farm,item.task);
+     }
+    }
+
+    const activeIds=new Set(visible.map(item=>item.id));
+    for(const [key,item] of entry.progressionRows){
+     if(!activeIds.has(key)){
+      item.row.remove();
+      entry.progressionRows.delete(key);
+     }
+    }
+   }
+   const blockers=requirements.filter(item=>
+    !item.met&&item.id!=="gold"&&item.id!=="licence");
+   const reasons=recipe.progression&&blockers.length?
+    ["Complete the outstanding licence requirements below."]:
+    blockers.map(item=>item.message);
+   explain(entry.license,farm,recipe.licensePrice,reasons);
    entry.bakeButton.hidden=!unlocked;
    entry.bakeButton.disabled=!bakery.canBake(farm,id);
    entry.summary.setAttribute("aria-label","Available / required ingredients");

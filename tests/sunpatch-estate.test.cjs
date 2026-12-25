@@ -208,3 +208,31 @@ test("premium bakery customers buy licensed estate goods at a higher price",()=>
  assert.equal(bakery.serve(farm,order.id,NOW).earned,order.reward);
  assert.equal(farm.ledger[rules.ledgerDay(farm)].revenue,order.reward);
 });
+
+
+for(const [id,yieldCount] of [
+ ["applePie",2],
+ ["cherryLatticePie",3],
+ ["appleRoseTart",3]
+]){
+ test(id+" supports assigned employee production",()=>{
+  const farm=estate(5);
+  assert.ok(bakery.hireStaff(farm,"baker",NOW).ok);
+  assert.ok(bakery.unlockRecipe(farm,id).ok);
+  assert.ok(bakery.assignStaff(farm,"baker",id).ok);
+  for(const input of bakery.recipeInputs(id)){
+   rules.production.stock(farm,input.from)[input.id]=input.qty;
+  }
+  bakery.tick(farm,1500,NOW);
+  assert.equal(farm.bakery.jobs.length,1);
+  assert.equal(farm.bakery.jobs[0].recipe,id);
+  assert.deepEqual(farm.bakery.pantry,{});
+  assert.deepEqual(farm.market.stock,{});
+  for(let i=0;i<60&&farm.bakery.jobs.length;i++){
+   bakery.tick(farm,1000,NOW);
+  }
+  assert.equal(farm.bakery.jobs.length,0);
+  assert.equal(farm.bakery.products[id],yieldCount);
+  assert.equal(rules.production.stockBalance(farm,"market",id).total,0);
+ });
+}

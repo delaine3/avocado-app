@@ -190,7 +190,47 @@ const RECIPES={
  culturedButterShortbread:{name:"Cultured butter shortbread",icon:"🍪",level:2,licensePrice:4200,crops:{},requiresDairy:"culturedButter",ingredients:{flour:3,sugar:2,culturedButter:2},bakeFee:110,bakeMs:24000,yield:3,unitValue:420},
  mascarponeBerryTart:{name:"Mascarpone berry tart",icon:"🥧",level:4,licensePrice:9800,crops:{strawberry:6,blueberry:4},requiresDairy:"mascarpone",ingredients:{flour:3,sugar:2,mascarpone:3,eggs:2},bakeFee:240,bakeMs:36000,yield:3,unitValue:790},
  greekYoghurtCake:{name:"Greek yoghurt cake",icon:"🍰",level:3,licensePrice:6200,crops:{},requiresDairy:"greekYoghurt",ingredients:{flour:4,sugar:3,greekYoghurt:3,eggs:3},bakeFee:170,bakeMs:32000,yield:3,unitValue:620},
- cheddarScones:{name:"Mature cheddar scones",icon:"🥐",level:4,licensePrice:8900,crops:{},requiresDairy:"cheddar",ingredients:{flour:4,butter:2,cheddar:3,eggs:2},bakeFee:200,bakeMs:29000,yield:4,unitValue:610}
+ cheddarScones:{name:"Mature cheddar scones",icon:"🥐",level:4,licensePrice:8900,crops:{},requiresDairy:"cheddar",ingredients:{flour:4,butter:2,cheddar:3,eggs:2},bakeFee:200,bakeMs:29000,yield:4,unitValue:610},
+ applePie:{name:"Apple pie",icon:"🥧",level:4,licensePrice:2200,crops:{apple:6},
+  ingredients:{flour:3,sugar:2,butter:1},bakeFee:78,bakeMs:23000,yield:2,unitValue:480},
+ cherryLatticePie:{name:"Cherry lattice pie",icon:"🥧",level:4,licensePrice:3600,crops:{cherry:6},
+  ingredients:{flour:3,sugar:2,butter:2},bakeFee:110,bakeMs:26000,yield:3,unitValue:360},
+ appleRoseTart:{name:"Apple rose tart",icon:"🥧",level:4,licensePrice:9800,crops:{apple:8},
+  ingredients:{flour:4,sugar:3,butter:2,cream:2,eggs:2},bakeFee:235,bakeMs:36000,yield:3,unitValue:790},
+ blueberryCrumbleMuffin:{name:"Blueberry crumble muffin",icon:"🧁",level:5,licensePrice:250000,crops:{blueberry:6},
+  ingredients:{flour:3,sugar:2,butter:2,eggs:1},bakeFee:110,bakeMs:22000,yield:3,unitValue:250,
+  progression:{population:100,artisanRank:5,professionRanks:{bakery:4,mill:3}}},
+mixedBerryMuffin:{name:"Mixed berry muffin",icon:"🧁",level:5,licensePrice:350000,crops:{strawberry:4,blueberry:4},
+  ingredients:{flour:4,sugar:3,butter:2,eggs:2},bakeFee:145,bakeMs:26000,yield:4,unitValue:310,
+  progression:{population:125,artisanRank:6,professionRanks:{bakery:5,sugarworks:4}}},
+ caramelDoughnut:{name:"Caramel doughnut",icon:"🍩",level:5,licensePrice:450000,crops:{},
+  ingredients:{flour:4,sugar:2,butter:2,eggs:2,caramel:4},bakeFee:180,bakeMs:26000,yield:4,unitValue:410,
+  progression:{population:150,artisanRank:7,professionRanks:{bakery:5,confectionery:5},
+   discoveries:[{facility:"chocolateFactory",product:"caramel"}]}},
+ caramelCupcake:{name:"Caramel cupcake",icon:"🧁",level:5,licensePrice:550000,crops:{},
+  ingredients:{flour:4,sugar:3,butter:3,eggs:2,caramel:4},bakeFee:200,bakeMs:28000,yield:4,unitValue:440,
+  progression:{population:175,artisanRank:7,professionRanks:{bakery:6,confectionery:6},
+   discoveries:[{facility:"chocolateFactory",product:"caramel"}]}},
+ chocolateChipMuffin:{name:"Chocolate chip muffin",icon:"🧁",level:5,licensePrice:650000,crops:{},
+  ingredients:{flour:4,sugar:3,butter:2,eggs:2,chocolate:4},bakeFee:210,bakeMs:29000,yield:4,unitValue:460,
+  progression:{population:200,artisanRank:8,professionRanks:{bakery:6,chocolateFactory:5}}},
+ chocolateCupcake:{name:"Chocolate cupcake",icon:"🧁",level:5,licensePrice:800000,crops:{},
+  ingredients:{flour:4,sugar:3,butter:2,eggs:2,chocolate:4,cream:3},bakeFee:240,bakeMs:32000,yield:4,unitValue:510,
+  progression:{population:225,artisanRank:8,professionRanks:{bakery:7,creamery:5},
+   recipes:["chocolateChipMuffin"]}},
+ caramelAppleCupcake:{name:"Caramel apple cupcake",icon:"🧁",level:5,licensePrice:1100000,crops:{apple:6},
+  ingredients:{flour:4,sugar:3,butter:3,eggs:2,caramel:4},bakeFee:270,bakeMs:34000,yield:4,unitValue:590,
+  progression:{population:250,artisanRank:9,professionRanks:{bakery:7,orchard:3,confectionery:7},
+   discoveries:[{facility:"chocolateFactory",product:"caramel"}],
+   recipes:["caramelCupcake"]}},
+ chocolateGanacheTart:{name:"Chocolate ganache tart",icon:"🥧",level:5,licensePrice:1500000,crops:{},
+  ingredients:{flour:4,sugar:3,butter:4,eggs:2,chocolate:6,cream:5},bakeFee:350,bakeMs:40000,yield:3,unitValue:920,
+  progression:{population:275,artisanRank:10,professionRanks:{bakery:8,creamery:6,confectionery:8},
+   competencies:{creamery:3},
+   services:[{id:"health",level:3,capacity:280},{id:"park",level:3,capacity:300}],
+   workforce:[{facility:"creamery",topic:"equipment",level:3,count:1}],
+   discoveries:[{facility:"chocolateFactory",product:"truffles"}],
+   recipes:["chocolateCupcake","caramelAppleCupcake"]}}
 };
 const CUSTOMERS=[
  {name:"Eli",kind:"household",patience:112000,avatar:1},
@@ -1500,18 +1540,146 @@ function tickFactories(farm,events,elapsed,activeDepartment){
  }
 }
 
-function canUnlockRecipe(farm,id){
- if(!Object.hasOwn(RECIPES,id))return false;
+function qualifiedPermanentWorkers(farm,facility,topic,level){
+ const ops=rules.operations,qualified=new Set();
+ const include=record=>{
+  if(record?.identity&&(record.levels?.[topic]||0)>=level){
+   qualified.add(record.identity);
+  }
+ };
+ for(const row of ops.roster(farm)){
+  if(ops.department(row.key)!==facility)continue;
+  if(row.worker.hired)include(ops.person(farm,row.key));
+  for(const record of Object.values(farm.operations.workforce.extra[row.key]||{})){
+   if(record.hired&&!record.until)include(record);
+  }
+ }
+ return qualified.size;
+}
+
+function premiumRecipeRequirements(farm,spec){
+ const progression=spec.progression;
+ if(!progression)return [];
+ const requirements=[],artisan=rules.artisan;
+ const minimum=(id,label,current,target,instruction)=>{
+  requirements.push({
+   id,label,current,target,met:current>=target,
+   message:instruction||`${label}: ${current} / ${target} required.`
+  });
+ };
+ const mastery=(id,label,xp,target)=>{
+  const current=artisan.rank(xp);
+  requirements.push({
+   id,label,current,target,met:current>=target,
+   currentLabel:artisan.RANKS[current-1],
+   targetLabel:artisan.RANKS[target-1],
+   message:id==="artisanRank"?`Complete activities across the estate that award Artisan experience until you reach ${artisan.RANKS[target-1]}.`:`Complete activities in ${label} that award profession experience until you reach ${artisan.RANKS[target-1]}.`
+  });
+ };
+ if(progression.population){
+  minimum("population","Estate residents",
+   rules.neighborhood.demand(farm).people,progression.population,`Increase the estate population to ${progression.population} residents. Build housing and move employee households into Willow Lane. Commuting households do not count.`);
+ }
+ if(progression.artisanRank){
+  mastery("artisanRank","Overall Artisan Mastery",
+   farm.artisan.xp,progression.artisanRank);
+ }
+ for(const [id,target] of Object.entries(progression.professionRanks||{})){
+  mastery("professionRank:"+id,artisan.PROFESSIONS[id].name,
+   artisan.entry(farm,id).xp,target);
+ }
+ for(const id of progression.recipes||[]){
+  const valid=Object.hasOwn(RECIPES,id);
+  const name=valid?RECIPES[id].name:id;
+  requirements.push({
+   id:"recipe:"+id,
+   label:"Unlock "+name,
+   met:valid&&farm.bakery.licenses[id]===true,
+   message:valid?`Unlock the ${name} recipe first.`:
+    `Invalid prerequisite recipe: ${id}.`
+  });
+ }
+ for(const requirement of progression.discoveries||[]){
+  const {facility,product}=requirement;
+  const creamery=facility==="creamery";
+  const confection=facility==="chocolateFactory";
+  const valid=creamery?Object.hasOwn(dairyCatalog.products,product):
+   confection&&confectionery.UNLOCK_ORDER.includes(product);
+  const name=INGREDIENTS[product]?.name||product;
+  requirements.push({
+   id:"discovery:"+facility+":"+product,
+   label:"Discover "+name,
+   met:Boolean(valid&&(creamery?dairyCatalog.unlocked(farm,product):
+    confectionery.unlocked(farm,product))),
+   message:valid?(creamery?
+    `Visit the Creamery and select Play Creamery Drop or Resume Creamery Drop. Drop and merge dairy products until you discover ${name}. If the equipment is broken or the workshop is paused, restore operations first.`:
+    `Visit Confectionery Works and open the Merge table. Merge products until you discover ${name}.`):
+    `Invalid discovery requirement: ${facility}/${product}.`
+  });
+ }
+ for(const requirement of progression.services||[]){
+  const {id,level,capacity}=requirement;
+  const service=rules.neighborhood.serviceInfo(farm,id);
+  if(level!==undefined){
+   minimum("serviceLevel:"+id,service.name+" level",
+    service.tier,level,`Visit ${service.name} in community management. Build or upgrade the facility to Level ${level}.`);
+  }
+  if(capacity!==undefined){
+   minimum("serviceCapacity:"+id,service.name+" installed capacity",
+    service.capacity,capacity,`Upgrade and expand ${service.name} until its installed capacity reaches at least ${capacity}.`);
+  }
+ }
+ for(const requirement of progression.workforce||[]){
+  const {facility,topic,level,count}=requirement;
+  const ops=rules.operations;
+  const current=qualifiedPermanentWorkers(farm,facility,topic,level);
+  minimum(
+   "workforce:"+facility+":"+topic+":"+level,
+   `${ops.BUSINESS[facility]||facility} · ${ops.SKILLS[topic]||topic} Level ${level} employees`,
+   current,count,`Hire or retain at least ${count} permanent employees at ${ops.BUSINESS[facility]||facility}. Train them in ${ops.SKILLS[topic]||topic} to Level ${level} or higher. Temporary cover and unfinished training do not count.`
+  );
+ }
+ for(const [id,target] of Object.entries(progression.competencies||{})){
+  minimum("competency:"+id,artisan.PROFESSIONS[id].name+" competency",
+   artisan.entry(farm,id).level,target,`Open Artisan Mastery and select ${artisan.PROFESSIONS[id].name}. Complete the required mentorship lessons and practice batches until competency Level ${target} is reached.`);
+ }
+ return requirements;
+}
+function recipeRequirements(farm,id){
+ if(!Object.hasOwn(RECIPES,id))return [];
  const spec=RECIPES[id];
- return farm.bakery.level>=spec.level&&!farm.bakery.licenses[id]&&(!spec.requiresDairy||dairyCatalog.unlocked(farm,spec.requiresDairy))&&enoughCoins(farm,spec.licensePrice);
+ const requirements=[
+  {id:"bakeryLevel",label:"Bakery level",current:farm.bakery.level,
+   target:spec.level,met:farm.bakery.level>=spec.level,
+   message:`Build ${BAKERY_TIERS[spec.level].name} first.`},
+  {id:"licence",label:"Recipe not already unlocked",
+   met:!farm.bakery.licenses[id],
+   message:"This recipe is already unlocked."}
+ ];
+ if(spec.requiresDairy){
+  requirements.push({
+   id:"dairyDiscovery",label:"Discover "+INGREDIENTS[spec.requiresDairy].name,
+   met:dairyCatalog.unlocked(farm,spec.requiresDairy),
+   message:"Discover "+INGREDIENTS[spec.requiresDairy].name+" in Creamery Drop first."
+  });
+ }
+ requirements.push(...premiumRecipeRequirements(farm,spec));
+ requirements.push({
+  id:"gold",label:"Licence funds",current:farm.coins,
+  target:spec.licensePrice+rules.seedReserve(farm),
+  met:enoughCoins(farm,spec.licensePrice),
+  message:`Save ${spec.licensePrice+rules.seedReserve(farm)} gold for the recipe.`
+ });
+ return requirements;
+}
+function canUnlockRecipe(farm,id){
+ return Object.hasOwn(RECIPES,id)&&recipeRequirements(farm,id).every(requirement=>requirement.met);
 }
 function unlockRecipe(farm,id){
  if(!Object.hasOwn(RECIPES,id))return fail("Choose a recipe to unlock.");
  const spec=RECIPES[id];
- if(farm.bakery.level<spec.level)return fail(`Build ${BAKERY_TIERS[spec.level].name} first.`);
- if(farm.bakery.licenses[id])return fail("This recipe is already unlocked.");
- if(spec.requiresDairy&&!dairyCatalog.unlocked(farm,spec.requiresDairy))return fail("Discover "+INGREDIENTS[spec.requiresDairy].name+" in Creamery Drop first.");
- if(!enoughCoins(farm,spec.licensePrice))return fail(`Save ${spec.licensePrice+rules.seedReserve(farm)} gold for the recipe.`);
+ const blocker=recipeRequirements(farm,id).find(requirement=>!requirement.met);
+ if(blocker)return fail(blocker.message);
  rules.recordCoins(farm,-spec.licensePrice,"expenses",{label:"Recipe licence · "+spec.name,product:id});
  farm.bakery.licenses[id]=true;
  return {ok:true,action:"unlockRecipe",recipe:id,spent:spec.licensePrice,message:`${spec.name} recipe unlocked.`};
@@ -2479,7 +2647,7 @@ const api={creameryPantryTarget,confectioneryPantryTarget,stepCreamery,BAKERY_TI
  LIVESTOCK,animalLimit,freeRangeCapacity,coopRunQuote,expandCoopRun,dairyExpansion,expandDairy,milkingInfo,startMilking,milkRunQuote,finishMilkRun,prepareDairyFeed,livestockInfo,livestockCycle,feedStock,feedPlan,feedingBlockers,feedAnimals,collectAnimals,buyAnimal,
  initial,normalize,tick,nextBakeryUpgrade,canUpgradeBakery,upgradeBakery,nextDairyUpgrade,canUpgradeDairy,
  upgradeDairy,nextCoopUpgrade,canUpgradeCoop,upgradeCoop,canBuySupply,buySupply,canProcess,process,
- canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,bakeryWalkIn,wholesaleDetails,wholesale};
+ recipeRequirements,canUnlockRecipe,unlockRecipe,canBake,hasProductSpace,bakeDuration,bake,placeBake,unloadBake,bakeStage,tendBake,canServe,serve,artisanOrder,cafeMenu,cafeQuote,isCafeOrder,orderQuote,orderItemName,nextOrder,bakeryWalkIn,wholesaleDetails,wholesale};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakery=api;
 })(typeof window!=="undefined"?window:globalThis);

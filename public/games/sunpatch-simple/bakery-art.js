@@ -2,7 +2,8 @@
 (function(root){
 "use strict";
 const path="/games/sunpatch-simple/sprites/bakery-approved/";
-const pastryFiles={carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
+const pastryFiles={applePie:"apple-pie",cherryLatticePie:"cherry-lattice-pie",appleRoseTart:"apple-rose-tart",blueberryCrumbleMuffin:"blueberry-crumble-muffin",mixedBerryMuffin:"mixed-berry-muffin",caramelDoughnut:"caramel-doughnut",caramelCupcake:"caramel-cupcake",chocolateChipMuffin:"chocolate-chip-muffin",chocolateCupcake:"chocolate-cupcake",caramelAppleCupcake:"caramel-apple-cupcake",chocolateGanacheTart:"chocolate-ganache-tart",
+ carrotCake:"carrot-cake",strawberryShortcake:"strawberry-shortcake",
  cornCustard:"kiwi-cheesecake",pineappleTart:"brownies",
  greekYoghurtCake:"greek-yoghurt-cake",cheddarScones:"mature-cheddar-scones",
  mascarponeBerryTart:"mascarpone-berry-tart",culturedButterShortbread:"cultured-butter-shortbread",
@@ -19,14 +20,18 @@ const pendingIds=new Set(["strawberryJamSwirlBuns","blueberryJamThumbprints","ja
 const needsArt=id=>pendingIds.has(id)&&!Object.hasOwn(pastryFiles,id);
 const spriteFallbacks={};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
-const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",cornCustard:"kiwi",
- celebrationCake:"berry",cornbread:"vanilla",pineappleTart:"chocolate",pineappleCreamCake:"vanilla",mascarponeBerryTart:"berry"};
+const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",blueberryCrumbleMuffin:"berry",mixedBerryMuffin:"berry",caramelDoughnut:"caramel",caramelCupcake:"caramel",chocolateChipMuffin:"chocolate-chip",chocolateCupcake:"chocolate",caramelAppleCupcake:"caramel",chocolateGanacheTart:"chocolate",cornCustard:"kiwi",
+ celebrationCake:"berry",cornbread:"golden",pineappleTart:"chocolate",pineappleCreamCake:"golden",mascarponeBerryTart:"berry",
+ applePie:"apple",appleRoseTart:"apple",cherryLatticePie:"cherry",
+ culturedButterShortbread:"butter",cheddarScones:"butter",
+ jamFilledShortbread:"butter",jamCreamScones:"butter",
+ greekYoghurtCake:"cream-cheese",blueberryCheesecake:"cream-cheese"};
 const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","young-braids","young-linen"]
  .map(name=>path+"customers/"+name+".webp");
 const rack=path+"equipment/cooling-rack.webp";
 const pastry=id=>Object.hasOwn(pastryFiles,id)?path+"pastries/"+pastryFiles[id]+".webp":"";
 const bowl=shade=>path+"bowls/"+shade+".webp";
-const frames=shade=>["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp");
+const frames=shade=>[...["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp"),bowl(shade)];
 const shade=id=>shades[id]||"vanilla";
 const images=new Map();
 function preload(source){

@@ -577,7 +577,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const recommended=Object.keys(lane.SERVICES).map(id=>({id,service:lane.serviceInfo(farm,id,rows),quote:lane.serviceQuote(farm,id)}))
    .filter(({service,quote})=>quote&&!quote.blockers.length&&service.used>service.capacity);
   const advice=recommended.slice(0,3).map(({id,service,quote})=>button("alert","neighborhood|"+id,service.name+" "+coin(quote.price))).join("");
-  const summary=card("Willow Lane",`<small><b>Households</b> · ${active.length-resident.length} commuting · ${bunk} in bunks · ${resident.length-bunk} in private homes</small>
+  const population=lane.demand(farm,rows);
+  const localEmployees=resident.reduce((total,entry)=>total+entry.members.length,0);
+  const commutingEmployees=active.filter(entry=>entry.household.home==="commute").reduce((total,entry)=>total+entry.members.length,0);
+  const summary=card("Willow Lane",`<small><b>Population</b> · ${population.people} residents · ${population.people-population.children} adults · ${population.children} children</small>
+   <small><b>Employees</b> · ${localEmployees} living locally · ${commutingEmployees} commuting</small>
+   <small><b>Households</b> · ${active.length-resident.length} commuting · ${bunk} in bunks · ${resident.length-bunk} in private homes</small>
    <small>${reviews.filter(({issues})=>issues.essential.length).length} with essential gaps · ${active.filter(({household})=>household.notice).length} retention reviews</small>
    <small><b>Homes needed by bedroom count</b> · ${bedroom.map((count,i)=>`${i+1} BR ${count}`).join(" · ")}</small>
    <small>${vacancies} vacant homes · ${[...suitable.values()].reduce((sum,n)=>sum+n,0)} fit households seeking a move</small>

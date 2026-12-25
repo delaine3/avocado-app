@@ -88,3 +88,54 @@ test("full finished storage blocks starting another batch without charging or co
  assert.equal(bakery.placeBake(f,id,0).ok,false);
  assert.equal(JSON.stringify(f.bakery.pantry),before);assert.equal(f.coins,coins);
 });
+
+
+for(const [id,yieldCount] of [
+ ["applePie",2],
+ ["cherryLatticePie",3],
+ ["appleRoseTart",3]
+]){
+ test(id+" survives manual baking, aging, grocery delivery and checkout",()=>{
+  let f=farm();
+  f.bakery.level=5;
+  f.bakery.licenses[id]=true;
+  assert.ok(G.build(f,"bakery").ok);
+  assert.ok(G.build(f,"dry").ok);
+  assert.equal(G.fits("bakery",id),true);
+  assert.equal(G.fits("ambient",id),false);
+  for(const input of bakery.recipeInputs(id)){
+   P.stock(f,input.from)[input.id]=input.qty*3;
+  }
+  for(let i=0;i<3;i++)assert.ok(bakery.placeBake(f,id,i).ok);
+  f.bakery.clock=Math.max(...f.bakery.jobs.map(j=>j.dueAt));
+  for(const j of [...f.bakery.jobs]){
+   assert.ok(bakery.unloadBake(f,j.id).ok);
+  }
+  const total=yieldCount*3;
+  assert.equal(f.bakery.products[id],total);
+  bakery.trade.advanceTime(f,rules.WORKER_DAY_MS*10,false);
+  bakery.trade.tick(f);
+  assert.equal(f.bakery.products[id],total);
+  assert.equal(P.stockBalance(f,"market",id).total,0);
+  assert.ok(G.deliveryChoices(f).some(row=>row.id===id&&row.from==="baked"&&row.count>=4));
+  assert.ok(L.requestGrocery(f,id,"baked",4,"Player").ok);
+  assert.equal(P.stockBalance(f,"baked",id).total,total-4);
+  assert.equal(P.stockBalance(f,"grocery-reserved",id).total,4);
+  assert.ok(L.loadGrocery(f,100));
+  assert.equal(L.deliverGrocery(f),4);
+  for(const action of ["unload","drop","pick"]){
+   assert.ok(G.handleBox(f,action).ok);
+  }
+  assert.ok(G.handleBox(f,"stock",1).ok);
+  assert.equal(P.stockBalance(f,"grocery",id).total,4);
+  f.grocery.queue=[{id:99,basket:{[id]:2},quote:{[id]:P.unit(id)},ready:true,scanned:1}];
+  assert.ok(G.pay(f,99).ok);
+  f=reload(f);
+  assert.equal(P.stockBalance(f,"baked",id).total,total-4);
+  assert.equal(P.stockBalance(f,"grocery",id).total,2);
+  assert.equal(P.stockBalance(f,"market",id).total,0);
+  const totals=f.bakery.trade.movementTotals;
+  assert.equal(Object.entries(totals).filter(([key])=>key.startsWith(id+"|oven|baked|")).reduce((n,[,v])=>n+v,0),total);
+  assert.equal(totals[id+"|grocery|grocery-retail|checkout sale"],2);
+ });
+}

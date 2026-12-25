@@ -174,3 +174,89 @@ test("milk, eggs and processing ingredients already in stock can be retrieved fo
   assert.equal(guide.route(farm,resource(id,"pantry",2)),null);
  }
 });
+
+test("premium recipe requirements navigate to their corresponding facilities",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ try{
+  spec.progression={
+   population:100,
+   artisanRank:5,
+   professionRanks:{creamery:5},
+   competencies:{creamery:3},
+   services:[{id:"health",level:3,capacity:280}],
+   workforce:[{facility:"creamery",topic:"equipment",level:3,count:2}],
+   recipes:["applePie"]
+  };
+  const route=id=>guide.route(farm,{
+   type:"recipe-progression",recipe,id,amount:1
+  });
+  assert.deepEqual(route("population"),{view:"office",tab:"neighborhood"});
+  assert.deepEqual(route("artisanRank"),{view:"artisan",id:""});
+  assert.deepEqual(route("professionRank:creamery"),{view:"artisan",id:"creamery"});
+  assert.deepEqual(route("competency:creamery"),{view:"artisan",id:"creamery"});
+  assert.deepEqual(route("serviceLevel:health"),{view:"office",tab:"neighborhood",id:"health"});
+  assert.deepEqual(route("serviceCapacity:health"),{view:"office",tab:"neighborhood",id:"health"});
+  assert.deepEqual(route("workforce:creamery:equipment:3"),{view:"workforce",id:"creamery"});
+  assert.deepEqual(route("recipe:applePie"),{view:"bakery-recipe",id:"applePie"});
+  assert.equal(route("unknown"),null);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+test("premium recipe guidance preserves nested tasks and exact return addresses",()=>{
+ const farm=estate(),tasks=guide.stack();
+ const parent=bakery.RECIPES.carrotCake;
+ const child=bakery.RECIPES.applePie;
+ const originalParent=parent.progression;
+ const originalChild=child.progression;
+ try{
+  parent.progression={recipes:["applePie"],artisanRank:5};
+  child.progression={artisanRank:3};
+  farm.bakery.licenses.applePie=false;
+  farm.artisan.xp=0;
+
+  const prerequisite={
+   type:"recipe-progression",recipe:"carrotCake",
+   id:"recipe:applePie",amount:1
+  };
+  const mastery={
+   type:"recipe-progression",recipe:"applePie",
+   id:"artisanRank",amount:1
+  };
+
+  assert.ok(tasks.push(prerequisite,
+   {view:"bakery-recipe",id:"carrotCake"},"Unlock Apple Pie"));
+  assert.equal(guide.progress(farm,prerequisite),0);
+
+  assert.ok(tasks.push(mastery,
+   {view:"bakery-recipe",id:"applePie"},"Artisan Mastery"));
+  assert.equal(tasks.push(mastery,
+   {view:"artisan"},"Duplicate"),false);
+
+  assert.equal(tasks.complete(farm),null);
+
+  farm.artisan.xp=750;
+  assert.equal(guide.progress(farm,mastery),1);
+  assert.deepEqual(tasks.complete(farm).origin,
+   {view:"bakery-recipe",id:"applePie"});
+
+  assert.deepEqual(tasks.top().requirement,prerequisite);
+  assert.equal(tasks.complete(farm),null);
+
+  assert.ok(bakery.unlockRecipe(farm,"applePie").ok);
+  assert.equal(guide.progress(farm,prerequisite),1);
+  assert.equal(guide.route(farm,prerequisite),null);
+  assert.deepEqual(tasks.complete(farm).origin,
+   {view:"bakery-recipe",id:"carrotCake"});
+
+  assert.equal(tasks.top(),undefined);
+ }finally{
+  if(originalParent===undefined)delete parent.progression;
+  else parent.progression=originalParent;
+  if(originalChild===undefined)delete child.progression;
+  else child.progression=originalChild;
+ }
+});

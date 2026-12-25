@@ -377,3 +377,199 @@ test("late bakery expansions reach twenty-eight independent ovens and preserve s
  assert.equal(state.bakery.products[id],28*bakery.RECIPES[id].yield);
  assert.equal(bakery.freeOvens(state).length,28);
 });
+
+
+for(const [id,level,license,fee,crops,ingredients,yieldCount] of [
+ ["applePie",4,2200,78,{apple:6},{flour:3,sugar:2,butter:1},2],
+ ["cherryLatticePie",4,3600,110,{cherry:6},{flour:3,sugar:2,butter:2},3],
+ ["appleRoseTart",4,9800,235,{apple:8},{flour:4,sugar:3,butter:2,cream:2,eggs:2},3]
+]){
+ test(id+" consumes exact ingredients and preserves finished goods through saves",()=>{
+  let state=open(farm({coins:100000,unlocked:40,harvests:150}));
+  for(let tier=1;tier<level;tier++){
+   assert.equal(bakery.unlockRecipe(state,id).ok,false);
+   assert.equal(bakery.upgradeBakery(state).ok,true);
+  }
+  const starting=state.coins;
+  assert.equal(bakery.bake(state,id).ok,false);
+  assert.equal(bakery.unlockRecipe(state,id).spent,license);
+  assert.equal(bakery.unlockRecipe(state,id).ok,false);
+  assert.equal(bakery.bake(state,id).ok,false);
+  state.market.stock={...crops,carrot:11};
+  state.bakery.pantry={...ingredients};
+  assert.equal(bakery.canBake(state,id),true);
+  const result=bakery.bake(state,id);
+  assert.equal(result.ok,true);
+  assert.equal(result.spent,fee);
+  assert.equal(state.coins,starting-license-fee);
+  assert.deepEqual(state.market.stock,{carrot:11});
+  assert.deepEqual(state.bakery.pantry,{});
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.jobs.length,1);
+  assert.equal(state.bakery.jobs[0].recipe,id);
+  const remaining=state.bakery.jobs[0].dueAt-state.bakery.clock;
+  assert.ok(remaining>0);
+  assert.equal(bakery.tick(state,remaining-1).events.some(event=>event.type==="baked"),false);
+  assert.equal(bakery.tick(state,1).events.find(event=>event.type==="baked").count,yieldCount);
+  assert.equal(state.bakery.products[id],yieldCount);
+  assert.equal(state.market.stock[id]||0,0);
+  assert.deepEqual(state.bakery.jobs,[]);
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.products[id],yieldCount);
+  assert.equal(state.market.stock[id]||0,0);
+ });
+}
+
+
+test("recipe requirements agree with licence eligibility and protect seed reserves",()=>{
+ const state=farm(),id="carrotCake",spec=bakery.RECIPES[id];
+ const requirement=key=>bakery.recipeRequirements(state,id).find(item=>item.id===key);
+ const agrees=()=>assert.equal(
+  bakery.canUnlockRecipe(state,id),
+  bakery.recipeRequirements(state,id).every(item=>item.met)
+ );
+
+ assert.equal(requirement("bakeryLevel").met,false);
+ assert.equal(requirement("bakeryLevel").target,spec.level);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ agrees();
+
+ open(state);
+ const reserve=farmRules.seedReserve(state);
+ state.coins=spec.licensePrice+reserve-1;
+
+ assert.equal(requirement("gold").met,false);
+ assert.equal(requirement("gold").current,state.coins);
+ assert.equal(requirement("gold").target,spec.licensePrice+reserve);
+ const before=JSON.stringify(state);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(JSON.stringify(state),before);
+ agrees();
+
+ state.coins++;
+ const ready=JSON.stringify(state);
+ assert.equal(bakery.canUnlockRecipe(state,id),true);
+ agrees();
+ assert.equal(JSON.stringify(state),ready);
+
+ assert.equal(bakery.unlockRecipe(state,id).spent,spec.licensePrice);
+ assert.equal(state.coins,reserve);
+ assert.equal(requirement("licence").met,false);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(state.coins,reserve);
+ agrees();
+});
+
+test("unknown recipes cannot be purchased through the requirements evaluator",()=>{
+ const state=open(farm()),id="nonexistentRecipe";
+ const before=JSON.stringify(state);
+ assert.deepEqual(bakery.recipeRequirements(state,id),[]);
+ assert.equal(bakery.canUnlockRecipe(state,id),false);
+ assert.equal(bakery.unlockRecipe(state,id).ok,false);
+ assert.equal(JSON.stringify(state),before);
+});
+
+
+test("premium recipe licences enforce population, mastery and competency requirements",()=>{
+ const state=open(farm()),id="carrotCake",spec=bakery.RECIPES[id];
+ const original=spec.progression;
+ try{
+  spec.progression={
+   population:225,
+   artisanRank:8,
+   professionRanks:{bakery:7,creamery:5},
+   competencies:{bakery:3,creamery:2}
+  };
+  const requirement=key=>bakery.recipeRequirements(state,id).find(item=>item.id===key);
+
+  assert.equal(requirement("population").current,0);
+  assert.equal(requirement("population").met,false);
+  assert.equal(requirement("artisanRank").current,1);
+  assert.equal(requirement("professionRank:bakery").current,1);
+  assert.equal(requirement("competency:bakery").current,0);
+
+  state.artisan.xp=12000;
+  state.artisan.professions.bakery={xp:8000,level:3};
+  state.artisan.professions.creamery={xp:3000,level:2};
+
+  for(const key of ["artisanRank","professionRank:bakery","professionRank:creamery","competency:bakery","competency:creamery"]){
+   assert.equal(requirement(key).met,true,key);
+  }
+
+  const before=JSON.stringify(state);
+  assert.equal(bakery.canUnlockRecipe(state,id),false);
+  assert.equal(bakery.unlockRecipe(state,id).ok,false);
+  assert.equal(JSON.stringify(state),before);
+
+  delete spec.progression.population;
+
+  for(const [record,key,field] of [
+   [state.artisan,"artisanRank","xp"],
+   [state.artisan.professions.bakery,"professionRank:bakery","xp"],
+   [state.artisan.professions.creamery,"professionRank:creamery","xp"],
+   [state.artisan.professions.bakery,"competency:bakery","level"],
+   [state.artisan.professions.creamery,"competency:creamery","level"]
+  ]){
+   record[field]--;
+   assert.equal(requirement(key).met,false,key);
+   assert.equal(bakery.canUnlockRecipe(state,id),false,key);
+   record[field]++;
+   assert.equal(requirement(key).met,true,key);
+  }
+
+  assert.equal(bakery.canUnlockRecipe(state,id),true);
+  const coins=state.coins;
+  assert.equal(bakery.unlockRecipe(state,id).ok,true);
+  assert.equal(state.coins,coins-spec.licensePrice);
+  assert.equal(state.bakery.licenses[id],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+
+test("all eight premium pastries have valid progression and saved production",()=>{
+ const ids=[
+  "blueberryCrumbleMuffin","mixedBerryMuffin","caramelDoughnut",
+  "caramelCupcake","chocolateChipMuffin","chocolateCupcake",
+  "caramelAppleCupcake","chocolateGanacheTart"
+ ];
+ const prices=[250000,350000,450000,550000,650000,800000,1100000,1500000];
+ assert.equal(Object.keys(bakery.RECIPES).length,36);
+ for(const [index,id] of ids.entries()){
+  let state=open(farm({coins:10000000,unlocked:48,harvests:150}));
+  state.bakery.level=5;
+  const spec=bakery.RECIPES[id];
+  assert.equal(spec.licensePrice,prices[index],id);
+  assert.equal(spec.progression.population,100+index*25,id);
+  const requirements=bakery.recipeRequirements(state,id);
+  assert.ok(requirements.length>=6,id);
+  assert.ok(requirements.every(item=>!item.message?.startsWith("Invalid")),id);
+  assert.equal(bakery.canUnlockRecipe(state,id),false,id);
+  const before=state.coins;
+  assert.equal(bakery.unlockRecipe(state,id).ok,false,id);
+  assert.equal(state.coins,before,id);
+  assert.equal(bakery.bake(state,id).ok,false,id);
+
+  // Isolate production from licence eligibility.
+  state.bakery.licenses[id]=true;
+  state.market.stock={...spec.crops};
+  state.bakery.pantry={...spec.ingredients};
+  assert.equal(bakery.canBake(state,id),true,id);
+  const result=bakery.bake(state,id);
+  assert.equal(result.ok,true,id);
+  assert.equal(result.spent,spec.bakeFee,id);
+  assert.equal(state.coins,before-spec.bakeFee,id);
+  assert.deepEqual(state.market.stock,{},id);
+  assert.deepEqual(state.bakery.pantry,{},id);
+
+  state=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(state.bakery.licenses[id],true,id);
+  assert.equal(state.bakery.jobs[0].recipe,id);
+  const remaining=state.bakery.jobs[0].dueAt-state.bakery.clock;
+  assert.ok(remaining>0,id);
+  const event=bakery.tick(state,remaining).events.find(event=>event.type==="baked");
+  assert.equal(event?.count,spec.yield,id);
+ }
+});

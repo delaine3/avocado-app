@@ -350,3 +350,285 @@ test("Academy explains service pathways and prerequisites before enrollment",()=
  assert.deepEqual(roles("course",""),[]);
  assert.deepEqual(roles("practice",""),[]);
 });
+
+
+test("premium bakery licences count residents and remain unlocked after population declines",()=>{
+ let farm=estate();
+ const recipe="carrotCake",spec=bakery.RECIPES[recipe];
+ const original=spec.progression;
+ try{
+  spec.progression={population:2};
+
+  assert.ok(bakery.hireStaff(farm,"dairy").ok);
+  assert.ok(bakery.hireStaff(farm,"coop").ok);
+
+  for(const home of ["cottage","cottage:2"]){
+   assert.ok(lane.buildHome(farm,home).ok);
+  }
+
+  const a=solo(farm,"bakery:dairy","commute");
+  const b=solo(farm,"bakery:coop","commute");
+  const population=()=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="population");
+
+  assert.equal(population().current,0);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(lane.move(farm,a,"cottage").ok);
+  assert.equal(population().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(lane.move(farm,b,"cottage:2").ok);
+  assert.equal(population().current,2);
+  assert.equal(population().met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  const coins=farm.coins;
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  assert.equal(farm.coins,coins-spec.licensePrice);
+
+  assert.ok(lane.move(farm,b,"commute").ok);
+  assert.equal(population().current,1);
+  assert.equal(population().met,false);
+  assert.equal(farm.bakery.licenses[recipe],true);
+
+  farm=reload(farm);
+  assert.equal(population().current,1);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+
+test("premium recipe workforce requirements count distinct permanently employed qualified workers",()=>{
+ const farm=estate(),key="bakery:creamOperator";
+ const recipe="carrotCake",spec=bakery.RECIPES[recipe];
+ const original=spec.progression;
+ try{
+  spec.progression={
+   workforce:[
+    {facility:"creamery",topic:"equipment",level:3,count:2}
+   ]
+  };
+
+  const requirement=()=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="workforce:creamery:equipment:3");
+
+  assert.equal(requirement().current,0);
+
+  assert.ok(bakery.hireStaff(farm,"creamOperator").ok);
+  const primary=ops.person(farm,key);
+
+  primary.levels.equipment=2;
+  primary.skill="equipment";
+  primary.skillUntil=farm.dayClock+60000;
+
+  assert.equal(requirement().current,0);
+
+  primary.levels.equipment=3;
+  delete primary.skill;
+  delete primary.skillUntil;
+
+  assert.equal(requirement().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(ops.upgradeHours(farm,"creamery").ok);
+  assert.ok(ops.hireCoverage(farm,key,1).ok);
+
+  const cover=farm.operations.workforce.extra[key][1];
+  cover.levels.equipment=3;
+
+  assert.equal(requirement().current,2);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  const identity=cover.identity;
+  cover.identity=primary.identity;
+  assert.equal(requirement().current,1);
+  cover.identity=identity;
+
+  cover.until=farm.dayClock+60000;
+  assert.equal(requirement().current,1);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+  delete cover.until;
+
+  primary.leaveUntil=farm.dayClock+DAY;
+  assert.equal(requirement().current,2);
+
+  assert.ok(bakery.hireStaff(farm,"dairy").ok);
+  ops.person(farm,"bakery:dairy").levels.equipment=3;
+  assert.equal(requirement().current,2);
+
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  cover.levels.equipment=2;
+  assert.equal(requirement().current,1);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+
+test("premium recipe infrastructure requirements use installed levels and capacity",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ try{
+  spec.progression={
+   services:[{id:"park",level:3,capacity:72}]
+  };
+
+  const requirement=id=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id===id);
+
+  const level=()=>requirement("serviceLevel:park");
+  const capacity=()=>requirement("serviceCapacity:park");
+
+  assert.equal(level().current,0);
+  assert.equal(capacity().current,0);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.services.park=2;
+  assert.equal(level().current,2);
+  assert.equal(capacity().current,36);
+  assert.equal(level().met,false);
+
+  farm.neighborhood.services.park=3;
+  assert.equal(level().met,true);
+  assert.equal(capacity().current,54);
+  assert.equal(capacity().met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.expansions.park=1;
+  assert.equal(capacity().current,72);
+  assert.equal(capacity().met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  farm.neighborhood.expansions.park=0;
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.neighborhood.expansions.park=1;
+  farm.dayClock=DAY/2;
+
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+
+  farm.neighborhood.services.park=0;
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+
+test("premium recipe discoveries require valid unlocked products across facilities",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ const confectionery=require("../public/games/sunpatch-simple/confectionery-core");
+ try{
+  spec.progression={
+   discoveries:[
+    {facility:"creamery",product:"mascarpone"},
+    {facility:"chocolateFactory",product:"truffles"}
+   ]
+  };
+
+  const discovery=(facility,product)=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="discovery:"+facility+":"+product);
+
+  farm.bakery.creameryDiscoveries=[];
+  farm.confectionery=confectionery.initial();
+
+  assert.equal(discovery("creamery","mascarpone").met,false);
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  farm.bakery.pantry.mascarpone=100;
+  farm.bakery.pantry.truffles=100;
+
+  assert.equal(discovery("creamery","mascarpone").met,false);
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+
+  farm.bakery.creameryDiscoveries.push("mascarpone");
+
+  assert.equal(discovery("creamery","mascarpone").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  const index=confectionery.UNLOCK_ORDER.indexOf("truffles");
+  assert.ok(index>=0);
+
+  farm.confectionery.unlockedCount=index;
+  assert.equal(discovery("chocolateFactory","truffles").met,false);
+
+  farm.confectionery.unlockedCount=index+1;
+  assert.equal(discovery("chocolateFactory","truffles").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  for(const invalid of [
+   {facility:"creamery",product:"unknownIngredient"},
+   {facility:"chocolateFactory",product:"unknownIngredient"},
+   {facility:"unknownFacility",product:"mascarpone"}
+  ]){
+   spec.progression.discoveries.push(invalid);
+   assert.equal(discovery(invalid.facility,invalid.product).met,false);
+   assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+   spec.progression.discoveries.pop();
+  }
+
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+
+  farm.bakery.creameryDiscoveries=[];
+  farm.confectionery.unlockedCount=1;
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});
+
+
+test("premium recipes require all prerequisite recipe licences",()=>{
+ const farm=estate(),recipe="carrotCake";
+ const spec=bakery.RECIPES[recipe],original=spec.progression;
+ try{
+  spec.progression={
+   recipes:["applePie","cherryLatticePie"]
+  };
+
+  const requirement=id=>bakery.recipeRequirements(farm,recipe)
+   .find(item=>item.id==="recipe:"+id);
+
+  delete farm.bakery.licenses.applePie;
+  delete farm.bakery.licenses.cherryLatticePie;
+
+  assert.equal(requirement("applePie").met,false);
+  assert.equal(requirement("cherryLatticePie").met,false);
+
+  const balance=farm.coins;
+  assert.equal(bakery.unlockRecipe(farm,recipe).ok,false);
+  assert.equal(farm.coins,balance);
+
+  assert.ok(bakery.unlockRecipe(farm,"applePie").ok);
+  assert.equal(requirement("applePie").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+
+  assert.ok(bakery.unlockRecipe(farm,"cherryLatticePie").ok);
+  assert.equal(requirement("cherryLatticePie").met,true);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),true);
+
+  spec.progression.recipes.push("unknownRecipe");
+  assert.equal(requirement("unknownRecipe").met,false);
+  assert.equal(bakery.canUnlockRecipe(farm,recipe),false);
+  spec.progression.recipes.pop();
+
+  const beforePurchase=farm.coins;
+  assert.ok(bakery.unlockRecipe(farm,recipe).ok);
+  assert.equal(farm.coins,beforePurchase-spec.licensePrice);
+  assert.equal(farm.bakery.licenses[recipe],true);
+ }finally{
+  if(original===undefined)delete spec.progression;
+  else spec.progression=original;
+ }
+});

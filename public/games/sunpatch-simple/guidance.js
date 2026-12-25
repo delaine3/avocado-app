@@ -22,6 +22,11 @@ function create(rules,bakery){
    case "condition":return rules.operations.condition(farm,key).condition;
    case "contracts":return farm.production.commercial.done;
    case "capacity":return bakery.pantryCapacity(farm);
+   case "recipe-progression":{
+    const requirement=bakery.recipeRequirements(farm,r.recipe)
+     .find(item=>item.id===key);
+    return Number(requirement?.met===true);
+   }
    case "recipeLicence":return Number(farm.bakery.licenses[key]);
    case "licence":return Number(rules.hasCrop(farm,key));
    default:return 0;
@@ -31,6 +36,44 @@ function create(rules,bakery){
   const id=r.id;
   if(r.type!=="resource"){
    if(r.type==="fieldIrrigation")return {view:"irrigation",field:r.field};
+   if(r.type==="recipe-progression"){
+    const requirement=bakery.recipeRequirements(farm,r.recipe)
+     .find(item=>item.id===id);
+    if(!requirement||requirement.met)return null;
+
+    const [kind,target,product]=id.split(":");
+
+    if(kind==="population"){
+     return {view:"office",tab:"neighborhood"};
+    }
+    if(kind==="serviceLevel"||kind==="serviceCapacity"){
+     return {view:"office",tab:"neighborhood",id:target};
+    }
+    if(kind==="artisanRank"){
+     return {view:"artisan",id:""};
+    }
+    if(kind==="professionRank"||kind==="competency"){
+     return {view:"artisan",id:target};
+    }
+    if(kind==="workforce"){
+     return {view:"workforce",id:target};
+    }
+    if(kind==="bakeryLevel"){
+     return {view:"upgrade",id:"bakery"};
+    }
+    if(kind==="recipe"&&Object.hasOwn(bakery.RECIPES,target)){
+     return {view:"bakery-recipe",id:target};
+    }
+    if(kind==="discovery"&&
+     ["creamery","chocolateFactory"].includes(target)&&
+     Object.hasOwn(bakery.INGREDIENTS,product)){
+     return {
+      view:farm.bakery.factories[target]?.tier?"station":"upgrade",
+      id:target,product
+     };
+    }
+    return null;
+   }
    if(r.type==="recipeLicence")return {view:"bakery-recipe",id};
    if(r.type==="qualification")return {view:"office",tab:"training",id};
    return {flock:{view:"upgrade",id:"coop"},irrigation:{view:"irrigation"},trainedDairy:farm.bakery.staff.dairy.hired||farm.bakery.staff.dairyHand.hired?
@@ -114,7 +157,7 @@ function create(rules,bakery){
  }
  function stack(limit=6){
   const tasks=[];
-  const key=r=>[r.type,r.from,r.id,r.field,r.grade,r.feed,r.product].join(":");
+  const key=r=>[r.type,r.from,r.id,r.field,r.grade,r.feed,r.product,r.type==="recipe-progression"?r.recipe:undefined].join(":");
   return {
    push(requirement,origin,label){
     if(tasks.length>=limit||tasks.some(task=>key(task.requirement)===key(requirement)))return false;
@@ -176,10 +219,26 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   const advance=canAdvance();
   const detail=step?.phase==="ready"?" · Harvest highlighted beds":step?.phase==="growing"?" · Crop growing":"";
   const label=task.label+" · "+Math.min(current,r.amount)+"/"+r.amount+detail+(step?.reason?" · "+step.reason:"");
-  const key=[label,step?.view,advance].join("|");
+  let displayLabel=label;
+  if(r.type==="recipe-progression"){
+   const condition=bakery.recipeRequirements(farm,r.recipe)
+    .find(item=>item.id===r.id);
+
+   if(condition){
+    const status=condition.met?"Completed":
+     condition.currentLabel!==undefined?
+      condition.currentLabel+" / "+condition.targetLabel:
+     condition.target!==undefined?
+      condition.current.toLocaleString()+" / "+condition.target.toLocaleString():
+      "Not yet completed";
+
+    displayLabel=task.label+" · "+status;
+   }
+  }
+  const key=[displayLabel,step?.view,advance].join("|");
   if(badge.dataset.label===key)return;
   badge.dataset.label=key;
-  badge.replaceChildren(make("span",label));
+  badge.replaceChildren(make("span",displayLabel));
   if(step&&advance&&!step.wait)button(badge,step.label||"Next step",follow);
   button(badge,"Cancel",()=>{tasks.cancel();tick();});
  }
@@ -187,6 +246,35 @@ root.SunpatchGuidance.mount=function({getFarm,open,close,canReturn,canAdvance=ca
   if(!tasks.push(requirement,origin,label))return false;
   const farm=getFarm(),step=model.route(farm,requirement);
   if(!step){tasks.cancel();return false;}
+  if(requirement.type==="recipe-progression"){
+   const condition=bakery.recipeRequirements(farm,requirement.recipe)
+    .find(item=>item.id===requirement.id);
+
+   close();
+   prompt.replaceChildren(
+    make("h2",label),
+    make("p",condition.message)
+   );
+
+   const destinations={
+    office:"Open community management",
+    artisan:"Open Artisan Mastery",
+    workforce:"Manage employees",
+    upgrade:"Open upgrades",
+    station:"Visit production facility",
+    "bakery-recipe":"Open prerequisite recipe"
+   };
+
+   button(prompt,destinations[step.view]||"Go to requirement",()=>{
+    prompt.close();follow();tick();
+   });
+
+   button(prompt,"Cancel",()=>{
+    prompt.close();tasks.cancel();open(origin);tick();
+   });
+
+   prompt.showModal();tick();return true;
+  }
   if(requirement.type!=="resource"){follow();tick();return true;}
   close();
   prompt.replaceChildren(make("h2",label),make("p",model.progress(farm,requirement)+" / "+requirement.amount));
