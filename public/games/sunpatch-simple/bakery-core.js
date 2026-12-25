@@ -67,9 +67,9 @@ const PROCESSING={
 // Progression is the position within each Creamery collection, not the product ID.
 function creameryAutomation(product){
  const tile=dairyCatalog.tile(product),rank=tile?tile.index+1:0;
- if(rank>=8)return {bonus:6,rate:.55};
- if(rank>=6)return {bonus:4,rate:.70};
- if(rank>=3)return {bonus:2,rate:.85};
+ if(rank>=8)return {bonus:20,rate:.35};
+ if(rank>=6)return {bonus:12,rate:.50};
+ if(rank>=3)return {bonus:6,rate:.70};
  return {bonus:0,rate:1};
 }
 const confectioneryRanks=new Map(confectionery.UNLOCK_ORDER.map((id,index)=>[id,index+1]));
@@ -841,10 +841,15 @@ function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,pr
  return Math.max(nextBake,demand[id]||0);
 }
 // A small buffer is enough to stop one depleted ingredient monopolizing the queue.
+function creameryRecipeReserve(farm,id){
+ return 6*Object.entries(RECIPES).reduce((max,[recipe,spec])=>
+  farm.bakery.licenses[recipe]?
+   Math.max(max,spec.ingredients[id]||0):max,0);
+}
 function creameryPantryTarget(farm,id,demand){
  if(!dairyCatalog.products[id]||!creameryAutomation(id).bonus)return 0;
  const base=3*(PROCESSING[id].quantity+creameryAutomation(id).bonus);
- return Math.min(pantryCapacity(farm),Math.max(base,(demand??creameryIngredientDemand(farm))[id]||0));
+ return Math.min(pantryCapacity(farm),Math.max(base,creameryRecipeReserve(farm,id)+((demand??creameryIngredientDemand(farm))[id]||0)));
 }
 function creameryDestination(farm,id,quote,demand){
  const room=production.outputRooms(farm,id);
@@ -860,7 +865,7 @@ function prioritizeCreamery(farm,products,need,demand){
   const stock=production.stockBalance(farm,"pantry",id).total+queuedIngredient(farm,id);
   const target=creameryPantryTarget(farm,id,demand)||3*PROCESSING[id].quantity;
   const shortage=Math.max(0,1-stock/target);
-  return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)-stock)),shortage,rank}];
+  return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)+creameryRecipeReserve(farm,id)-stock)),shortage,rank}];
  }));
  dairy.sort((a,b)=>{
   const x=priorities.get(a),y=priorities.get(b);
