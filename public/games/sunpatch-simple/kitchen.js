@@ -169,13 +169,18 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const batch=state.prep?.recipe===selected?state.prep:null;
   if(mixing&&mixing.batch!==batch)finishMix();
   const added=batch?.added||[],phase=mixing?"stirring":batch?.mixed?"pan":"ingredients";
-  update(recipes,JSON.stringify([menu.day,featured,featured.map(id=>Boolean(state.licenses[id]))]),()=>{
-   const choices=featured.map(id=>{
+  const handcrafted=typeof bakery.handcrafted==="function"?bakery.handcrafted(farm):false;const availability=featured.map(id=>{if(!state.licenses[id])return false;const hasSpace=typeof bakery.hasProductSpace==="function"?bakery.hasProductSpace(farm,id):true;return hasSpace&&bakery.recipeInputs(id).every(input=>bakery.manualRecipeStock(farm,id,input,handcrafted)>=input.qty);});
+ update(recipes,JSON.stringify([menu.day,featured,featured.map(id=>Boolean(state.licenses[id])),availability]),()=>{
+   const choices=featured.map((id,index)=>{
     const isLocked=!state.licenses[id];
+    const available=availability[index];
+    const isUnavailable=!isLocked&&!available;
     const label=bakery.RECIPES[id].name+(isLocked?" (Locked)":"");
+    const cls="kitchen-recipe-choice"+(isLocked?" is-locked":"")+(isUnavailable?" is-unavailable":"");
     const choice=isLocked
-     ?Object.assign(touch("manage","kitchen",label,"kitchen-recipe-choice is-locked"),{title:"Unlock licence in Recipe licences"})
-     :Object.assign(touch("recipe",id,label,"kitchen-recipe-choice"),{title:label});
+     ?Object.assign(touch("manage","kitchen",label,cls),{title:"Unlock licence in Recipe licences"})
+     :Object.assign(touch("recipe",id,label,cls),{title:isUnavailable?label+" · Missing ingredients or rack space":label});
+    choice.setAttribute("aria-disabled",String(isUnavailable));
     choice.append(picture(id,40),make("span","",label));
     return choice;
    });

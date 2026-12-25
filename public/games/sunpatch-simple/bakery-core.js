@@ -2671,11 +2671,11 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
    job.ready=true;
    events.push({type:"oven-ready",recipe:job.recipe,slot:job.slot});
   }
-  if((!job.manual||!playerKitchen)&&!job.operator){
+  if(!job.manual&&!job.operator){
    events.push({...finishBake(farm,job),type:"baked"});
    return false;
   }
-  if(!waitingPaused&&(playerKitchen||watchedByStaff&&job.operator)){
+  if(!waitingPaused&&(playerKitchen||job.manual||watchedByStaff&&job.operator)){
    const before=job.hot||0,spent=Math.min(deltaMs,state.clock-job.dueAt);
    job.hot=Math.min(heat.collect+heat.burn,Math.floor(before+spent));
    if(before<heat.collect&&job.hot>=heat.collect)handedOver=true;

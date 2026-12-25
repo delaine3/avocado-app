@@ -439,3 +439,5 @@
  flex:0 0 auto;
  min-width:0;
 }
+
+.kitchen-recipe-choice.is-unavailable{opacity:.48;filter:grayscale(.82);border-style:dashed;}
