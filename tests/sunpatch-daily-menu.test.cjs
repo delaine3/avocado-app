@@ -95,3 +95,45 @@ test("menu rotation does not modify inventory or existing jobs",()=>{
   pantry:f.bakery.pantry
  },before);
 });
+
+test("daily menu reserves one slot for an unlicensed recipe",()=>{
+ const f=farm();
+ const ids=Object.keys(B.RECIPES);
+ for(const id of ids.slice(-10))delete f.bakery.licenses[id];
+
+ const menu=B.dailyMenu(f);
+ const locked=menu.recipes.filter(id=>!f.bakery.licenses[id]);
+
+ assert.equal(menu.recipes.length,8);
+ assert.equal(locked.length,1);
+ assert.equal(new Set(menu.recipes).size,8);
+ assert.ok(!B.menuRecipes(f).includes(locked[0]));
+});
+
+test("unlocking the daily discovery preserves today's selection",()=>{
+ const f=farm();
+ const ids=Object.keys(B.RECIPES);
+ for(const id of ids.slice(-10))delete f.bakery.licenses[id];
+
+ const before=[...B.dailyMenu(f).recipes];
+ const locked=before.find(id=>!f.bakery.licenses[id]);
+
+ assert.ok(locked);
+ f.bakery.licenses[locked]=true;
+
+ assert.deepEqual(B.dailyMenu(f).recipes,before);
+ assert.ok(B.menuRecipes(f).includes(locked));
+});
+
+test("early bakery offers a locked recipe without making it producible",()=>{
+ const f=farm();
+ const starter=Object.keys(B.RECIPES)[0];
+ f.bakery.licenses={[starter]:true};
+
+ const menu=B.dailyMenu(f);
+ const locked=menu.recipes.filter(id=>!f.bakery.licenses[id]);
+
+ assert.equal(locked.length,1);
+ assert.ok(menu.recipes.length<=8);
+ assert.ok(B.menuRecipes(f).every(id=>f.bakery.licenses[id]));
+});

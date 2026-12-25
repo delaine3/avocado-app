@@ -140,7 +140,19 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
  const jobs=make("ul","bakery-jobs");
  jobs.setAttribute("aria-label","Batches in the oven");
  const recipeGrid=make("div","bakery-cards");
- panels.kitchen.append(ovenStatus,jobs,recipeGrid);
+ let showAllRecipes=false;
+ const dailyHeader=make("div","bakery-daily-header");
+ const dailyTitle=make("strong","bakery-daily-title");
+ const dailyToggle=make("button","bakery-daily-toggle");
+ dailyToggle.type="button";
+ dailyToggle.textContent="All Recipes";
+ dailyToggle.setAttribute("aria-pressed","false");
+ dailyToggle.addEventListener("click",()=>{
+  showAllRecipes=!showAllRecipes;
+  render();
+ });
+ dailyHeader.append(dailyTitle,dailyToggle);
+ panels.kitchen.append(ovenStatus,jobs,dailyHeader,recipeGrid);
  const recipeCards={};
  for(const [id,recipe] of Object.entries(bakery.RECIPES)){
   const entry=card(recipe.name);
@@ -404,7 +416,15 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const slots=bakery.BAKERY_TIERS[state.level]?.slots||0;
   setText(ovenStatus,state.level?`Ovens ${state.jobs.length} / ${slots}`:"Build the bakery to open the kitchen.");
   renderJobs(jobs,state.jobs,bakery.RECIPES,state.clock,slots,state,farm);
+  const menu=bakery.dailyMenu(farm);
+  const featured=menu.recipes.filter(id=>state.licenses[id]).slice(0,8);
+  const featuredIds=new Set(featured);
+  setText(dailyTitle,menu.theme+" | "+featured.length+" featured recipes");
+  setText(dailyToggle,showAllRecipes?"Today's Menu":"All Recipes");
+  dailyToggle.setAttribute("aria-pressed",String(showAllRecipes));
   for(const [id,entry] of Object.entries(recipeCards)){
+   entry.element.hidden=!showAllRecipes&&!featuredIds.has(id);
+   if(entry.element.hidden)continue;
    if(!entry.hero.dataset.art){entry.hero.dataset.art="true";entry.hero.prepend(icon(id,76));}
    const recipe=bakery.RECIPES[id];
    const unlocked=state.licenses[id]===true;
@@ -901,6 +921,10 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   const state=getFarm()?.bakery;
   if(!state||!dialog.open&&document.querySelector("dialog[open]"))return;
   showMessage("");
+  if(!dialog.open)showAllRecipes=false;
+  if(tab==="kitchen"&&id&&recipeCards[id]){
+   showAllRecipes=!bakery.dailyMenu(getFarm()).recipes.includes(id);
+  }
   selectTab(tabs[tab]?tab:state.level?"kitchen":"upgrades");
   if(!dialog.open)dialog.showModal();
   panelContainer.scrollTop=0;

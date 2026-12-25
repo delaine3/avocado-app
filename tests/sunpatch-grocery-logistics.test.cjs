@@ -111,7 +111,11 @@ test("Bakery orders protect confectionery pantry stock and reserve top-ups",()=>
  const needed=spec.ingredients[id]*4;
  f.bakery.pantry[id]=needed-1;
  f.production.reserve[id]=7;
- assert.equal(B.confectioneryPantryTarget(f,id),needed);
+ assert.equal(B.confectioneryProtectedStock(f,id),needed);
+ assert.ok(B.confectioneryPantryTarget(f,id)>=needed);
+ if(B.menuRecipes(f).includes(recipe)){
+  assert.equal(B.confectioneryPantryTarget(f,id),needed+spec.ingredients[id]*6);
+ }
  assert.equal(G.available(f,id,"pantry"),0);
  assert.equal(G.available(f,id,"reserve"),6);
  assert.equal(G.legacySell(f,id,12,"pantry").ok,false);

@@ -396,3 +396,46 @@
  aspect-ratio:1.78;
  max-height:none;
 }
+
+/* Daily menu interface v1 */
+#kitchenRoom .kitchen-menu-container {
+ display:flex;
+ flex-direction:column;
+ gap:3px;
+ min-width:0;
+ min-height:0;
+}
+#kitchenRoom .kitchen-daily-header {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:6px;
+ min-width:0;
+ padding:3px 6px;
+ border:1px solid #b79d76;
+ border-radius:7px;
+ background:#fff3d6;
+ color:#54351f;
+}
+#kitchenRoom .kitchen-daily-title {
+ font-size:clamp(.8rem,1.5cqw,1rem);
+ font-weight:800;
+ line-height:1.2;
+}
+#kitchenRoom .kitchen-daily-toggle {
+ flex:0 0 auto;
+ min-height:32px;
+ padding:4px 8px;
+ border:1px solid #b79d76;
+ border-radius:6px;
+ background:#fff9eb;
+ color:#54351f;
+ font:inherit;
+ font-size:.8rem;
+ font-weight:750;
+ cursor:pointer;
+}
+#kitchenRoom .kitchen-menu-container .kitchen-recipe-bar {
+ flex:0 0 auto;
+ min-width:0;
+}
