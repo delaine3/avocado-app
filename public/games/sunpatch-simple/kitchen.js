@@ -139,19 +139,23 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   qualityButton.setAttribute("aria-pressed",String(useBest));
   qualityButton.textContent=useBest?"Best grades first":"Standard first";
   if(!tier)return;
-  const owned=Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]);
+  const menu=bakery.dailyMenu(farm);
+  const owned=[
+   ...menu.recipes,
+   ...Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]&&!menu.recipes.includes(id))
+  ];
   if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
   if(mixing&&mixing.batch!==batch)finishMix();
   const added=batch?.added||[],phase=mixing?"stirring":batch?.mixed?"pan":"ingredients";
-  update(recipes,owned.join(",")||"no-recipes",()=>{
+  update(recipes,JSON.stringify([menu.day,menu.theme,menu.recipes,owned]),()=>{
    if(!owned.length)return [Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})];
-   return owned.map(id=>{
+   return [make("p","kitchen-daily-menu",menu.theme+" | "+menu.recipes.length+" featured recipes"),...owned.map(id=>{
     const label=bakery.RECIPES[id].name,choice=touch("recipe",id,label,"kitchen-recipe-choice");
-    choice.append(picture(id,40),make("span","",label));
+    choice.append(picture(id,40),make("span","",label+(menu.recipes.includes(id)?" | Today":"")));
     return choice;
-   });
+   })];
   });
   for(const choice of recipeBar.querySelectorAll("[data-kitchen=recipe]")){
    choice.setAttribute("aria-pressed",String(choice.dataset.value===selected));
