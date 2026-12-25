@@ -67,9 +67,9 @@ const PROCESSING={
 // Progression is the position within each Creamery collection, not the product ID.
 function creameryAutomation(product){
  const tile=dairyCatalog.tile(product),rank=tile?tile.index+1:0;
- if(rank>=8)return {bonus:6,rate:.55};
- if(rank>=6)return {bonus:4,rate:.70};
- if(rank>=3)return {bonus:2,rate:.85};
+ if(rank>=8)return {bonus:20,rate:.35};
+ if(rank>=6)return {bonus:12,rate:.50};
+ if(rank>=3)return {bonus:6,rate:.70};
  return {bonus:0,rate:1};
 }
 const confectioneryRanks=new Map(confectionery.UNLOCK_ORDER.map((id,index)=>[id,index+1]));
@@ -254,7 +254,7 @@ function initial(){
  return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,milkRunRecovered:null,dairyPrepared:null,creameryDiscoveries:[],creameryRound:null,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, grainGallery:[], sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
-  prep:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
+  prep:null,dailyMenu:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};
 }
 function integer(value,min,max,fallback){
  return Number.isSafeInteger(value)&&value>=min&&value<=max?value:fallback;
@@ -270,7 +270,7 @@ function inventory(raw,ids,max){
 const CAFE_DAIRY=dairyCatalog.ids.filter(id=>id!=="ghee");
 const CAFE_SWEETS=[...new Set(["turkishDelight","chocolate",...confectionery.IDS])];
 const CAFE_PRODUCTS=["milk",...CAFE_DAIRY,...CAFE_SWEETS];
-const isCafeOrder=order=>Boolean(order&&Object.keys(order.items).some(id=>CAFE_PRODUCTS.includes(id)));
+const isCafeOrder=order=>Boolean(order&&Object.keys(order.items).some(id=>!Object.hasOwn(RECIPES,id)));
 const orderItemName=id=>RECIPES[id]?.name||(id==="milk"?"Bottle of milk":dairyCatalog.products[id]?.name||production.product(id)?.name||INGREDIENTS[id]?.name||id);
 function orderFor(id,customer,items,createdAt,dueAt){
  const {name,kind,avatar}=CUSTOMERS[customer];
@@ -318,6 +318,14 @@ function normalize(raw,groceryPurchased=false){
  if(!state.level){if(groceryPurchased)restoreStaff(state,raw,id=>STAFF[id].facility==="grocery");return state;}
  const limit=Number.MAX_SAFE_INTEGER;
  state.clock=integer(raw.clock,0,limit,0);
+ const savedMenu=raw.dailyMenu;
+ if(savedMenu&&Number.isSafeInteger(savedMenu.day)&&savedMenu.day>=0&&Array.isArray(savedMenu.recipes)){
+  state.dailyMenu={
+   day:savedMenu.day,
+   theme:typeof savedMenu.theme==="string"?savedMenu.theme.slice(0,60):"Baker's Selection",
+   recipes:[...new Set(savedMenu.recipes.filter(id=>Object.hasOwn(RECIPES,id)))].slice(0,8)
+  };
+ }
  state.pantryLevel=integer(raw.pantryLevel,0,PANTRY_TIERS.length-1,0);
  state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_TIERS[state.pantryLevel].capacity);
  state.dairyLevel=integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0);
@@ -372,6 +380,23 @@ function normalize(raw,groceryPurchased=false){
  state.missed=integer(raw.missed,0,limit,0);
  const licensed=RECIPE_IDS.filter(id=>raw.licenses?.[id]===true&&RECIPES[id].level<=state.level);
  state.licenses=Object.fromEntries(licensed.map(id=>[id,true]));
+  const savedDiscoveryMenu=raw.dailyMenu;
+  if(savedDiscoveryMenu?.discoveryRevision===1&&
+     Number.isSafeInteger(savedDiscoveryMenu.day)&&
+     typeof savedDiscoveryMenu.theme==="string"&&
+     Array.isArray(savedDiscoveryMenu.recipes)){
+   const savedRecipes=[...new Set(savedDiscoveryMenu.recipes)]
+    .filter(id=>RECIPE_IDS.includes(id))
+    .slice(0,DAILY_MENU_LIMIT);
+   if(savedRecipes.filter(id=>!state.licenses[id]).length<=1){
+    state.dailyMenu={
+     day:savedDiscoveryMenu.day,
+     theme:savedDiscoveryMenu.theme,
+     recipes:savedRecipes,
+     discoveryRevision:1
+    };
+   }
+  }
  state.products=inventory(raw.products,licensed,Math.min(1e9,Math.max(PRODUCT_LIMIT,Math.ceil(PRODUCT_LIMIT*PANTRY_TIERS[state.pantryLevel].capacity/360))));
  state.trade=trade.restore(raw.trade,state);
  if(licensed.includes(raw.prep?.recipe)&&Array.isArray(raw.prep.added)&&(raw.recipeRevision>=2||!["cornCustard","pineappleTart"].includes(raw.prep.recipe))){
@@ -445,7 +470,7 @@ function normalize(raw,groceryPurchased=false){
   for(const order of raw.orders.slice(0,BAKERY_TIERS[state.level].orderLimit)){
    const id=integer(order?.id,1,limit-1,0),customer=integer(order?.customer,0,CUSTOMERS.length-1,-1);
    const createdAt=integer(order?.createdAt,0,state.clock,0),dueAt=integer(order?.dueAt,createdAt+1,limit,0);
-   const items=inventory(order?.items,[...licensed,...CAFE_PRODUCTS],12);
+   const items=inventory(order?.items,licensed,12);
    if(!id||seen.has(id)||customer<0||!dueAt||!Object.keys(items).length)continue;
    state.orders.push(orderFor(id,customer,items,createdAt,dueAt));
    state.nextOrderId=Math.max(state.nextOrderId,id+1);
@@ -835,16 +860,28 @@ function bakeryIngredientDemand(farm,includes){
  return ingredients;
 }
 const creameryIngredientDemand=farm=>bakeryIngredientDemand(farm,id=>Object.hasOwn(dairyCatalog.products,id));
-function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery)){
+function confectioneryProtectedStock(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery)){
  const nextBake=Object.entries(RECIPES).reduce((max,[recipe,spec])=>farm.bakery.licenses[recipe]?
   Math.max(max,spec.ingredients[id]||0):max,0);
  return Math.max(nextBake,demand[id]||0);
 }
+function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery)){
+ const featured=new Set(menuRecipes(farm));
+ const nextBake=Object.entries(RECIPES).reduce((max,[recipe,spec])=>farm.bakery.licenses[recipe]?
+  Math.max(max,(spec.ingredients[id]||0)*(featured.has(recipe)?6:1)):max,0);
+ return Math.min(pantryCapacity(farm),nextBake+(demand[id]||0));
+}
 // A small buffer is enough to stop one depleted ingredient monopolizing the queue.
+function creameryRecipeReserve(farm,id){
+ const featured=new Set(menuRecipes(farm));
+ return Object.entries(RECIPES).reduce((max,[recipe,spec])=>
+  farm.bakery.licenses[recipe]?
+   Math.max(max,(spec.ingredients[id]||0)*(featured.has(recipe)?8:6)):max,0);
+}
 function creameryPantryTarget(farm,id,demand){
  if(!dairyCatalog.products[id]||!creameryAutomation(id).bonus)return 0;
  const base=3*(PROCESSING[id].quantity+creameryAutomation(id).bonus);
- return Math.min(pantryCapacity(farm),Math.max(base,(demand??creameryIngredientDemand(farm))[id]||0));
+ return Math.min(pantryCapacity(farm),Math.max(base,creameryRecipeReserve(farm,id)+((demand??creameryIngredientDemand(farm))[id]||0)));
 }
 function creameryDestination(farm,id,quote,demand){
  const room=production.outputRooms(farm,id);
@@ -860,7 +897,7 @@ function prioritizeCreamery(farm,products,need,demand){
   const stock=production.stockBalance(farm,"pantry",id).total+queuedIngredient(farm,id);
   const target=creameryPantryTarget(farm,id,demand)||3*PROCESSING[id].quantity;
   const shortage=Math.max(0,1-stock/target);
-  return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)-stock)),shortage,rank}];
+  return [id,{demand:Math.max(need(id),Math.max(0,(demand[id]||0)+creameryRecipeReserve(farm,id)-stock)),shortage,rank}];
  }));
  dairy.sort((a,b)=>{
   const x=priorities.get(a),y=priorities.get(b);
@@ -920,11 +957,7 @@ function operatorWork(farm,id,activeDepartment){
  const shift=staffStatus(farm,id);
  if(shift!=="working")return {reason:({training:"In training",unqualified:"Required training missing",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
  const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
- const needs=new Map();
- const need=product=>{
-  if(!needs.has(product))needs.set(product,Math.max(0,state.orders.reduce((sum,o)=>sum+(o.items[product]||0),0)-cafeStock(farm,product,100000).reduce((sum,p)=>sum+p.count,0)-(state.factories[PROCESSING[product]?.facility]?.jobs||[]).filter(j=>j.product===product).reduce((sum,j)=>sum+j.count,0)));
-  return needs.get(product);
- };
+ const need=()=>0;
  const demand=STAFF[id].facility==="creamery"||id==="processor"?creameryIngredientDemand(farm):{};
  const rotated=assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a));
  const sweets=rotated.some(production.isConfectionery)?confectioneryPriorities(farm,rotated):new Map();
@@ -1951,6 +1984,19 @@ function tendBake(farm,jobId){
  return {ok:true,action:"tendBake",recipe:job.recipe,job,savedMs,message:"Oven tended. This batch will finish sooner."};
 }
 
+function migrateCafeOrders(state){
+ const previous=state.orders;
+ state.orders=previous.flatMap(order=>{
+  if(!isCafeOrder(order))return [order];
+  const items=Object.fromEntries(
+   Object.entries(order.items).filter(([id])=>Object.hasOwn(RECIPES,id))
+  );
+  if(!Object.keys(items).length)return [];
+  return [orderFor(order.id,order.customer,items,order.createdAt,order.dueAt)];
+ });
+ return state.orders.length!==previous.length||
+  state.orders.some((order,index)=>order!==previous[index]);
+}
 function selectOrder(state,orderId){
  const id=typeof orderId==="string"?Number(orderId):orderId;
  return state.orders.find(order=>order.id===id);
@@ -1960,52 +2006,12 @@ function canServe(farm,orderId){
 }
 function orderReward(farm,order){return trade.quoteOrder(farm,order).earned;}
 // Use actual pantry and uncommitted Market stock, never duplicate inventory.
-function cafeStock(farm,id,qty,allowArtisan=false,preferArtisan=false){
- const ordinary=[],handmade=[];
- for(const from of ["pantry","market"]){
-  const available=from==="market"?production.availableMarket(farm,id):production.grades(farm,from,id);
-  for(const [grade,count] of Object.entries(production.allocate(available,qty)))ordinary.push({from,id,grade,count});
-  if(allowArtisan)handmade.push(...rules.artisan.orderStock(farm,id,qty,"standard",from));
- }
- handmade.sort((a,b)=>rules.artisan.price(a,1)-rules.artisan.price(b,1));
- let left=qty;const picks=[];
- for(const p of preferArtisan?[...handmade,...ordinary]:[...ordinary,...handmade]){
-  const count=Math.min(left,p.count);if(!count)continue;
-  picks.push({...p,count,earned:p.designation?rules.artisan.price(p,count):production.proceeds(id,{[p.grade]:count})});left-=count;if(!left)break;
- }
- return picks;
-}
-function cafeMenu(farm){
- const b=farm.bakery;
- const offered=(site,ids)=>ids.filter(id=>(rules.operations.opening(farm,site).open&&!farm.business.suspended[site])||cafeStock(farm,id,1,true).length);
- return [...(b.dairyLevel?offered("dairy",["milk"]):[]),
- ...(b.factories.creamery.tier?offered("creamery",CAFE_DAIRY.filter(id=>dairyCatalog.unlocked(farm,id))):[]),
- ...(b.factories.chocolateFactory.tier?offered("chocolateFactory",CAFE_SWEETS):[])];
-}
+
+function cafeMenu(farm){return [];}
 function cafeQuote(farm,order,allowArtisan=false,preferArtisan=false){
- const picks={},external=[],artisan=[],available={},items={};
- if(!order||order.dueAt<=farm.bakery.clock)return {picks,external,artisan,available,items,count:0,earned:0,complete:false};
- let total=0,ordinaryValue=0,ordinaryBase=0,artisanValue=0,hasOlder=false;
- for(const [id,qty] of Object.entries(order.items)){
-  let n=0;
-  if(Object.hasOwn(RECIPES,id)){
-   const handmade=allowArtisan?rules.artisan.orderStock(farm,id,qty,order.kind==="premium"?"premium":"standard","baked"):[];
-   const takeArtisan=limit=>{for(const lot of handmade){const count=Math.min(limit,lot.count);if(!count)break;const earned=rules.artisan.price(lot,count);artisan.push({...lot,count,earned});artisanValue+=earned;n+=count;limit-=count;}};
-   if(preferArtisan)takeArtisan(qty);
-   const rows=trade.pick(farm,id,qty-n,{fresh:order.kind==="premium"});picks[id]=rows;n+=trade.count(rows);
-   ordinaryBase+=rows.reduce((sum,r)=>sum+r.qty*Math.floor(production.unit(id)*(r.stage==="fresh"?1:r.stage==="day-old"?.75:.5)),0);
-   ordinaryValue+=trade.value(id,rows,1);hasOlder||=rows.some(r=>r.stage!=="fresh");
-   if(!preferArtisan&&n<qty)takeArtisan(qty-n);
-  }else if(CAFE_PRODUCTS.includes(id)){
-   for(const p of cafeStock(farm,id,qty,allowArtisan,preferArtisan)){n+=p.count;if(p.designation){artisan.push(p);artisanValue+=p.earned;}else{external.push(p);ordinaryValue+=p.earned;ordinaryBase+=production.unit(id)*p.count;}}
-  }
-  available[id]=n;if(n)items[id]=n;total+=n;
- }
- const complete=total===production.sum(order.items);
- if(!complete)return {picks,external,artisan,available,items,count:0,earned:0,complete:false};
- const base=Object.entries(order.items).reduce((sum,[id,n])=>sum+production.unit(id)*n,0),factor=base?order.reward/base:1;
- return {picks,external,artisan,available,items,count:total,earned:Math.round(ordinaryBase*factor)+Math.max(0,ordinaryValue-ordinaryBase)+artisanValue,complete,hasOlder};
+ return {picks:{},external:[],artisan:[],available:{},items:{},count:0,earned:0,complete:false};
 }
+
 function orderQuote(farm,order,preferArtisan=false){
  if(isCafeOrder(order))return cafeQuote(farm,order,true,preferArtisan);
  return preferArtisan&&artisanOrder(farm,order)||trade.quoteOrder(farm,order);
@@ -2067,6 +2073,75 @@ function recipeSupplyReady(farm,id){
  if(id==="pineappleTart")return (farm.bakery.factories.chocolateFactory.tier>0&&rules.hasCrop(farm,"cacao"))||(farm.bakery.pantry.chocolate||0)>=4;
  return true;
 }
+const DAILY_MENU_LIMIT=8;
+const DAILY_THEMES=[
+ {name:"Chocolate Day",match:/chocolate|brownie|ganache|cacao/i},
+ {name:"Berry Day",match:/berry|strawberry|blueberry|raspberry/i},
+ {name:"Orchard Day",match:/apple|cherry|peach|orange|pear|apricot/i},
+ {name:"Caramel Day",match:/caramel|toffee/i},
+ {name:"Creamery Day",match:/cream|cheese|mascarpone|yoghurt|yogurt/i},
+ {name:"Traditional Bakery Day",match:/shortbread|scone|muffin|doughnut|cookie/i}
+];
+
+function dailyMenu(farm){
+ const state=farm.bakery,day=rules.dayNumber(farm.dayClock);
+ const eligible=RECIPE_IDS.filter(id=>state.licenses[id]&&recipeSupplyReady(farm,id));
+ const saved=state.dailyMenu;
+ if(saved?.day===day&&saved.discoveryRevision===1&&Array.isArray(saved.recipes)&&saved.recipes.length<=DAILY_MENU_LIMIT&&saved.recipes.every(id=>RECIPE_IDS.includes(id))&&saved.recipes.filter(id=>!state.licenses[id]).length<=1)return saved;
+
+ let seed=Math.imul(day,2654435761)>>>0;
+ const random=()=>{
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  return seed/4294967296;
+ };
+ const shuffle=items=>{
+  const result=[...items];
+  for(let i=result.length-1;i>0;i--){
+   const j=Math.floor(random()*(i+1));
+   [result[i],result[j]]=[result[j],result[i]];
+  }
+  return result;
+ };
+
+ const themes=DAILY_THEMES.map(theme=>({
+  name:theme.name,
+  recipes:eligible.filter(id=>theme.match.test(id+" "+RECIPES[id].name))
+ })).filter(theme=>theme.recipes.length>=3);
+
+ const theme=themes.length&&random()<.75?
+  themes[Math.floor(random()*themes.length)]:null;
+
+ const featured=theme?shuffle(theme.recipes).slice(0,DAILY_MENU_LIMIT):[];
+ const remaining=shuffle(eligible.filter(id=>!featured.includes(id)));
+ const locked=RECIPE_IDS.filter(id=>!state.licenses[id]);
+  const attainable=locked.filter(id=>
+   recipeRequirements(farm,id).every(item=>
+    item.met||item.id==="gold"||item.id==="licence"
+   )
+  );
+  const levelEligible=locked.filter(id=>RECIPES[id].level<=state.level);
+  const discoveryPool=attainable.length?attainable:
+   levelEligible.length?levelEligible:locked;
+  const discovery=shuffle(discoveryPool)[0];
+  const recipes=[...featured,...remaining].slice(
+   0,DAILY_MENU_LIMIT-(discovery?1:0)
+  );
+  if(discovery)recipes.push(discovery);
+
+ state.dailyMenu={day,theme:theme?.name||"Baker's Selection",recipes,discoveryRevision:1};
+ return state.dailyMenu;
+}
+
+function menuRecipes(farm){
+ return dailyMenu(farm).recipes.filter(id=>farm.bakery.licenses[id]);
+}
+
+function menuCommitments(farm,id){
+ const state=farm.bakery;
+ return state.orders.some(order=>order.dueAt>state.clock&&order.items[id]>0)||
+  Boolean(state.trade.advance?.accepted&&state.trade.advance.items[id]>0);
+}
+
 function nextOrder(farm,licensed){
  const state=farm.bakery;
  const id=state.nextOrderId++;
@@ -2078,7 +2153,7 @@ function nextOrder(farm,licensed){
   available.find(index=>index>=start)??available[0];
  const {kind,patience}=CUSTOMERS[customer];
  const extras=cafeMenu(farm);
- if(!licensed.length&&!extras.length)return null;
+ if(!licensed.length)return null;
  const premiumRecipes=kind==="premium"?licensed.filter(id=>RECIPES[id].level>=3):[];
  const selection=premiumRecipes?.length?premiumRecipes:licensed;
  const recipe=selection[(id-1)%selection.length];
@@ -2535,15 +2610,17 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  }
  const walkIn=bakeryWalkIn(farm,staffName(farm,id));
  if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
- const candidates=assignedProducts(worker).filter(recipe=>state.licenses[recipe]&&canBake(farm,recipe,true));
+ const featured=new Set(menuRecipes(farm));
+ const candidates=assignedProducts(worker).filter(recipe=>state.licenses[recipe]&&
+  (featured.has(recipe)||menuCommitments(farm,recipe))&&canBake(farm,recipe,true));
  const commitment=state.trade.advance;
  const deficit=recipe=>state.orders.reduce((sum,order)=>sum+(order.items[recipe]||0),0)+
-  (commitment?.reserve&&commitment.items[recipe]?Math.max(0,commitment.items[recipe]-trade.line(farm,commitment,recipe))*2:0)
+  (commitment?.accepted&&commitment.items[recipe]?Math.max(0,commitment.items[recipe]-trade.line(farm,commitment,recipe))*2:0)
   -trade.stockInfo(farm,recipe).saleable-rules.artisan.total(farm,"baked",recipe)-state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
  const rotation=(worker.rotation||0)%Math.max(candidates.length,1);
  const assignment=candidates.slice(rotation).concat(candidates.slice(0,rotation)).filter(recipe=>{
   const spare=trade.stockInfo(farm,recipe).saleable+rules.artisan.total(farm,"baked",recipe)+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
-  return deficit(recipe)>0||trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
+  return deficit(recipe)>0||featured.has(recipe)&&trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
  }).sort((a,b)=>Math.max(0,deficit(b))-Math.max(0,deficit(a)))[0];
  if(assignment){
   worker.rotation=(candidates.indexOf(assignment)+1)%candidates.length;
@@ -2562,12 +2639,15 @@ function openForTrade(farm,now=farm.dayClock){
 }
 function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartment="",waitingPaused=false){
  const state=farm.bakery,events=[];
- let handedOver=finishSkills(farm,now);
+ let handedOver=migrateCafeOrders(state);if(finishSkills(farm,now))handedOver=true;
  if(rules.operations.finishTraining(farm,now))handedOver=true;
  if(!state.level||!Number.isFinite(deltaMs)||deltaMs<1)return {changed:handedOver,events};
  state.clock+=Math.floor(deltaMs);
  trade.advanceTime(farm,Math.floor(deltaMs),waitingPaused);
  tickPayroll(farm,now,events);
+ const previousMenu=state.dailyMenu;
+ dailyMenu(farm);
+ if(previousMenu!==state.dailyMenu)handedOver=true;
  const coopDay=rules.dayNumber(now),coopUpkeep=120*(state.coopRuns||0);
  if(coopUpkeep&&state.coopUpkeepDay<coopDay&&enoughCoins(farm,coopUpkeep)){
   rules.recordCoins(farm,-coopUpkeep,"expenses",{label:"Coop outdoor run upkeep"});
@@ -2595,7 +2675,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
    events.push({...finishBake(farm,job),type:"baked"});
    return false;
   }
-  if(!waitingPaused&&(playerKitchen||watchedByStaff&&job.operator)){
+  if(!waitingPaused&&(playerKitchen||job.manual||watchedByStaff&&job.operator)){
    const before=job.hot||0,spent=Math.min(deltaMs,state.clock-job.dueAt);
    job.hot=Math.min(heat.collect+heat.burn,Math.floor(before+spent));
    if(before<heat.collect&&job.hot>=heat.collect)handedOver=true;
@@ -2617,8 +2697,8 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   return false;
  });
  if(trade.accepting(farm)&&state.clock>=state.nextOrderAt&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const licensed=RECIPE_IDS.filter(id=>state.licenses[id]&&recipeSupplyReady(farm,id));
-  const order=(licensed.length||cafeMenu(farm).length)&&nextOrder(farm,licensed);
+  const licensed=menuRecipes(farm).filter(id=>recipeSupplyReady(farm,id));
+  const order=licensed.length&&nextOrder(farm,licensed);
   if(order){
    state.orders.push(order);
    state.nextOrderAt=state.clock+trade.forecast(farm).pace;
@@ -2639,7 +2719,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  return {changed:handedOver||events.length>0,events};
 }
 
-const api={creameryPantryTarget,confectioneryPantryTarget,stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
+const api={dailyMenu,menuRecipes,menuCommitments,DAILY_MENU_LIMIT,recipeSupplyReady,creameryPantryTarget,confectioneryPantryTarget,confectioneryProtectedStock,stepCreamery,BAKERY_TIERS,DAIRY_TIERS,COOP_TIERS,INGREDIENTS,SUPPLIES,PROCESSING,RECIPES,trainingSuites,
  FACILITIES,creameryStartRound,creameryClaimQuote,creameryClaim,PARALLEL_LINES,lineQuote,expandLine,extraLineOpen,openForTrade,staffName,qualificationName,qualifications,productTrainingTerms,availableTrainingProducts,factoryTrainingQuote,trainFactoryTeam,skillQuote,trainSkill,operatorIds,operator,operatorWork,processingBlock,delegation,factoryInfo,canUpgradeFactory,upgradeFactory,factoryQuote,canStartProcess,startProcess,stageFactory,runFactory,sandYield,grainLines,GRAIN_GALLERY,FAIRY_GALLERY,grainPattern,grainTarget,grainPalette,grainUnlocked,grainNext,grainProgress,grainSelection,moveGrainJewels,startGrainPuzzle,finishGrainPuzzle,migrateGrainBakery,startSandBatch,recoverSandBatch,sandAction,stepSandBatch,sandWorkBlocked,needsHeat,heatFactory,factoryCollectionBlockers,collectProcess,orderReward,
  PANTRY_TIERS,pantryCapacity,pantryRoom,finishedCapacity,canUpgradePantry,upgradePantry,
  STAFF,trade,recipeStock,manualRecipeStock,ingredientPlan,butterPlan:ingredientPlan,bakeryValuePreview,ovenWindow,staffStatus,tickPayroll,staffCapacity,canHireStaff,hireStaff,dismissStaff,assignStaff,

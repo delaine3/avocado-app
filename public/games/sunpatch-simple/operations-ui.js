@@ -1341,7 +1341,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ops.developmentOptions(farm,row).filter(option=>option.kind==="crossProduct").map(option=>card(safe(option.name),qualificationGuideMarkup(farm,option.kind,option.id)+developmentAction(farm,row,option),"",row.key)).join("");
  }
  function renderIncidents(farm){
-  const reports=[...farm.business.reports].reverse().filter(report=>!target||/^\d+$/.test(target)||report.worker===target);
+  const reports=[...farm.business.reports].reverse().filter(report=>!report.resolution&&(!target||/^\d+$/.test(target)||report.worker===target));
   return reports.length?reports.map(item=>{
    const report=business.incidentQuote(farm,item.id),id=String(report.id);
    const [action,label]=report.serious||report.type==="commercial"?["compensation","Pay compensation"]:

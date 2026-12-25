@@ -541,7 +541,7 @@ function create(rules){
  function claim(farm,id){
   const quote=incidentQuote(farm,id);
   if(!quote?.claimable)return fail("There is no eligible paid loss to claim.");
-  farm.business.reports.find(item=>item.id===quote.id).claim=quote.claimable;
+  const target=farm.business.reports.find(item=>item.id===quote.id);if(target)target.claim=quote.claimable;
   cashIn(farm,quote.claimable,"claims");
   return ok("Claim paid.");
  }

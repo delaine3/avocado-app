@@ -78,6 +78,13 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  const mixer=touch("mix",undefined,"Mix batter","kitchen-bowl-button"),bowl=make("img","kitchen-bowl");
  bowl.alt="";bowl.draggable=false;mixer.disabled=true;mixer.append(bowl);mix.append(mixer);
  let selected="",pendingRecipe="",useBest=false,mixing=null,mixTimer=0;
+ let lastMenuDay=null;
+ const menuContainer=make("div","kitchen-menu-container");
+ const dailyHeader=make("div","kitchen-daily-header");
+ const dailyTitle=make("strong","kitchen-daily-title");
+ dailyHeader.append(dailyTitle);
+ recipeBar.before(menuContainer);
+ menuContainer.append(dailyHeader,recipeBar);
  const known=id=>Object.hasOwn(bakery.RECIPES,id);
  const stock=(farm,item)=>bakery.recipeStock(farm,selected,item);
  function update(node,key,build){
@@ -139,19 +146,48 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   qualityButton.setAttribute("aria-pressed",String(useBest));
   qualityButton.textContent=useBest?"Best grades first":"Standard first";
   if(!tier)return;
-  const owned=Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]);
-  if(!state.licenses[selected])selected=state.prep?.recipe||owned.find(id=>state.orders.some(o=>o.items[id]))||owned[0]||"";
+  const menu=bakery.dailyMenu(farm);
+  const featured=menu.recipes.slice(0,8);
+  const unlocked=featured.filter(id=>state.licenses[id]);
+  const licensed=Object.keys(bakery.RECIPES).filter(id=>state.licenses[id]);
+  if(lastMenuDay!==menu.day){
+   lastMenuDay=menu.day;
+   if(!state.prep&&!pendingRecipe&&!mixing){
+    selected=unlocked.includes(selected)?selected:unlocked[0]||"";
+   }
+  }
+  if(!state.licenses[selected]){
+   selected=state.prep?.recipe||unlocked[0]||licensed[0]||"";
+  }
+  if(!unlocked.includes(selected)&&!state.prep&&!pendingRecipe&&!mixing){
+   selected=unlocked[0]||"";
+  }
+  const offMenuBatch=state.prep&&!unlocked.includes(state.prep.recipe);
+  const heading=menu.theme+" | "+featured.length+" featured recipes"+(offMenuBatch?" | Off-menu batch in progress":"");
+  if(dailyTitle.textContent!==heading)dailyTitle.textContent=heading;
   const recipe=bakery.RECIPES[selected],inputs=bakery.recipeInputs(selected);
   const batch=state.prep?.recipe===selected?state.prep:null;
   if(mixing&&mixing.batch!==batch)finishMix();
   const added=batch?.added||[],phase=mixing?"stirring":batch?.mixed?"pan":"ingredients";
-  update(recipes,owned.join(",")||"no-recipes",()=>{
-   if(!owned.length)return [Object.assign(touch("manage","kitchen","Unlock a recipe","kitchen-unlock"),{textContent:"Choose a recipe to unlock"})];
-   return owned.map(id=>{
-    const label=bakery.RECIPES[id].name,choice=touch("recipe",id,label,"kitchen-recipe-choice");
+  const handcrafted=typeof bakery.handcrafted==="function"?bakery.handcrafted(farm):false;const availability=featured.map(id=>{if(!state.licenses[id])return false;const hasSpace=typeof bakery.hasProductSpace==="function"?bakery.hasProductSpace(farm,id):true;return hasSpace&&bakery.recipeInputs(id).every(input=>bakery.manualRecipeStock(farm,id,input,handcrafted)>=input.qty);});
+ update(recipes,JSON.stringify([menu.day,featured,featured.map(id=>Boolean(state.licenses[id])),availability]),()=>{
+   const choices=featured.map((id,index)=>{
+    const isLocked=!state.licenses[id];
+    const available=availability[index];
+    const isUnavailable=!isLocked&&!available;
+    const label=bakery.RECIPES[id].name+(isLocked?" (Locked)":"");
+    const cls="kitchen-recipe-choice"+(isLocked?" is-locked":"")+(isUnavailable?" is-unavailable":"");
+    const choice=isLocked
+     ?Object.assign(touch("manage","kitchen",label,cls),{title:"Unlock licence in Recipe licences"})
+     :Object.assign(touch("recipe",id,label,cls),{title:isUnavailable?label+" · Missing ingredients or rack space":label});
+    choice.setAttribute("aria-disabled",String(isUnavailable));
     choice.append(picture(id,40),make("span","",label));
     return choice;
    });
+   if(!unlocked.length){
+    choices.push(Object.assign(touch("manage","kitchen","Recipe licences","kitchen-unlock"),{textContent:"Recipe licences"}));
+   }
+   return choices;
   });
   for(const choice of recipeBar.querySelectorAll("[data-kitchen=recipe]")){
    choice.setAttribute("aria-pressed",String(choice.dataset.value===selected));
@@ -165,7 +201,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    Object.assign(touch("recipe-keep",undefined,"Keep this batch"),{textContent:"Keep batch"})
   ]:[]);
   customers.style.setProperty("--customers",Math.max(1,state.orders.length));
-  ovens.dataset.count=tier.slots;
+  const visibleOvens=6;
 
 
   customerPortraits(state.orders);
@@ -284,7 +320,20 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   const quote=rules.affordability(farm,fees,requirements);
   update(ovenBlockers,JSON.stringify([phase,quote.shortfall,quote.reserve,requirements]),()=>
    phase==="pan"&&!quote.ok?[polish.blockerContent(farm,fees,requirements)]:[]);
-  update(ovens,JSON.stringify([phase,free,[...burntSlots.keys()],jobs.map((job,i)=>[job?.id,stages[i]?.label,stages[i]?.readyToTend])]),()=>jobs.map((job,i)=>{
+  update(ovens,JSON.stringify([phase,tier.slots,free,[...burntSlots.keys()],jobs.slice(0,visibleOvens).map((job,i)=>[job?.id,stages[i]?.label,stages[i]?.readyToTend])]),()=>Array.from({length:visibleOvens},(_,i)=>{
+   const locked=i>=tier.slots;
+   if(locked){
+    const button=touch("oven",i,`Oven ${i+1}: Locked`,"kitchen-oven is-locked");
+    button.dataset.stage="locked";
+    button.disabled=true;
+    const window=make("span","kitchen-oven-window");
+    const meter=make("progress","kitchen-oven-progress");meter.max=1;meter.hidden=true;
+    const face=make("span","kitchen-oven-face");
+    face.append(window,make("span","kitchen-oven-label","Locked"),meter);
+    button.append(face);
+    return button;
+   }
+   const job=jobs[i];
    const stage=stages[i],ready=stage?.collecting;
    const broken=!job&&!free.includes(i);
    const burnt=!job&&!broken&&burntSlots.has(i);
@@ -305,7 +354,8 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   }));
   stages.forEach((stage,index)=>{
    if(!stage)return;
-   const button=ovens.children[index],meter=button.querySelector("progress");
+   const button=ovens.children[index];if(!button)return;
+   const meter=button.querySelector("progress");
    meter.value=stage.collecting?stage.remaining/stage.window:stage.progress;
    if(!stage.collecting){
     if(!stage.readyToTend){
@@ -430,7 +480,15 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  });
  function open(recipe){
   if(dialog.open||document.querySelector("dialog[open]")||!getFarm().bakery.level)return;
-  if(recipe&&getFarm().bakery.licenses[recipe])choose(recipe);
+  const farm=getFarm(),menu=bakery.dailyMenu(farm);
+  lastMenuDay=menu.day;
+  if(recipe&&farm.bakery.licenses[recipe]){
+   choose(recipe);
+  }else if(farm.bakery.prep){
+   selected=farm.bakery.prep.recipe;
+  }else{
+   selected=menu.recipes[0]||"";
+  }
   find(".kitchen-management").open=false;
   const rack=find(".kitchen-rack-art");
   if(!rack.hasAttribute("src"))bakeryArt.use(rack,bakeryArt.rack,sheet+"rack.webp");

@@ -330,7 +330,7 @@ function create(rules){
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
   const creameryFloor=from==="pantry"&&p().reusable(id)?(b()?.creameryPantryTarget(f,id)||0):0;
-  const bakeryFloor=p().isConfectionery(id)?(b()?.confectioneryPantryTarget(f,id)||0):0;
+  const bakeryFloor=p().isConfectionery(id)?(b()?.confectioneryProtectedStock(f,id)||0):0;
   const pantryUse=b()?.heldIngredient(f,"pantry",id)||0;
   const protectedStock=Math.max(bakeryFloor,pantryUse);
   const held=from==="pantry"?Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(p().reusable(id)&&!p().isConfectionery(id)?12:0)):

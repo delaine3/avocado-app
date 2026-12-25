@@ -17,7 +17,7 @@ test("every Creamery collection uses its own rank; manual batches, inputs and fe
  let advanced=0;
  for(const collection of Object.values(C.collections)){
   collection.products.forEach((product,index)=>{
-   const rank=index+1,bonus=rank>=8?6:rank>=6?4:rank>=3?2:0,rate=rank>=8?.55:rank>=6?.70:rank>=3?.85:1;
+   const rank=index+1,bonus=rank>=8?20:rank>=6?12:rank>=3?6:0,rate=rank>=8?.35:rank>=6?.50:rank>=3?.70:1;
    const q=B.factoryQuote(f,product.id,"creamOperator"),m=B.factoryQuote(f,product.id,"");
    assert.equal(q.count,m.count+bonus,product.id);
    assert.deepEqual(q.ingredients,m.ingredients,product.id);
@@ -113,4 +113,30 @@ test("a ready employee batch remains intact when the player visits the Creamery 
  const job=restored.bakery.factories.creamery.jobs.find(j=>j.id===result.job.id);
  assert.equal(job?.count,result.job.count);
  assert.equal(job?.ready,true);
+});
+
+test("licensed Bakery recipes establish advance Creamery ingredient reserves",()=>{
+ const f=farm(["butter","mascarpone","cheddar"]);
+ f.bakery.pantryLevel=B.PANTRY_TIERS.length-1;
+ f.bakery.licenses.strawberryMascarponeCake=true;
+ f.bakery.licenses.mascarponeBerryTart=true;
+ f.bakery.orders=[];
+ const max=Math.max(...Object.entries(B.RECIPES)
+  .filter(([id])=>f.bakery.licenses[id])
+  .map(([,spec])=>spec.ingredients.mascarpone||0));
+ assert.ok(max>0);
+ assert.ok(B.creameryPantryTarget(f,"mascarpone")>=max*6);
+ f.bakery.pantry.mascarpone=0;
+ f.bakery.pantry.cheddar=0;
+ assert.equal(B.operatorWork(f,"creamOperator").product,"mascarpone");
+});
+
+test("advanced automated Creamery production preserves manual batch economics",()=>{
+ const f=farm(["mascarpone"]);
+ const manual=B.factoryQuote(f,"mascarpone","");
+ const automated=B.factoryQuote(f,"mascarpone","creamOperator");
+ assert.equal(automated.count,manual.count+20);
+ assert.equal(automated.price,manual.price);
+ assert.deepEqual(automated.ingredients,manual.ingredients);
+ assert.ok(automated.durationMs<manual.durationMs);
 });

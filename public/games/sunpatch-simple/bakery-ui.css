@@ -293,3 +293,36 @@
   white-space: normal;
   font-size: 12px;
 }
+
+/* Daily menu interface v1 */
+#bakeryDialog .bakery-cards > [data-bakery-recipe][hidden] {
+ display:none !important;
+}
+#bakeryDialog .bakery-daily-header {
+ display:flex;
+ align-items:center;
+ justify-content:space-between;
+ gap:10px;
+ padding:10px;
+ margin:4px 0 8px;
+ border:1px solid #b79d76;
+ border-radius:8px;
+ background:#fff3d6;
+ color:#54351f;
+}
+#bakeryDialog .bakery-daily-title {
+ font-size:1rem;
+ font-weight:800;
+}
+#bakeryDialog .bakery-daily-toggle {
+ flex:0 0 auto;
+ min-height:40px;
+ padding:6px 12px;
+ border:1px solid #b79d76;
+ border-radius:7px;
+ background:#fff9eb;
+ color:#54351f;
+ font:inherit;
+ font-weight:750;
+ cursor:pointer;
+}
