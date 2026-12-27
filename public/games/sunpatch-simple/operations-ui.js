@@ -200,12 +200,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const agency=entry.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,entry):null;
   const primaryAgency=agency?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:"";
   const booked=entry.relief||entry.booked;
-  const actions=(booked?permanentPlacement(farm,entry,booked,"Make "+safe(ops.employeeName(farm,booked))+" permanent"):"")+assignments+recruit;
+  const actions=recruit+(booked?permanentPlacement(farm,entry,booked,"Make "+safe(ops.employeeName(farm,booked))+" permanent"):"")+assignments;
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small>
    ${entry.state==="uncovered"?`<small>${available.length?available.length+" available employee"+(available.length===1?"":"s"):"No qualified staff available"}</small>`:""}
-   ${primaryAgency}<div class="operations-actions">${actions}</div>
-   ${lazyDetails("quick-gap-details:"+value,"Review relief, training & backup options",()=>renderShiftPanel(farm,value,false,true,Boolean(agency)),entry.state==="uncovered"&&!available.length&&!recruit&&!agency)}
+   <div class="operations-actions">${actions}</div>
+   ${lazyDetails("quick-gap-details:"+value,"Review relief, training & backup options",()=>renderShiftPanel(farm,value,false,true,Boolean(agency)),entry.state==="uncovered")}
+   ${primaryAgency}
    </div></article>`;
  }
  function renderGap(farm){
@@ -236,6 +237,9 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <small>Day ${day} · ${safe(slot.shift.name)} · ${slot.shift.label}</small></div>
    ${inline?button("shift-close","","Close shift panel"):""}</header>
    <p role="status">${safe(label||"No open gap for this shift.")}${slot.state==="uncovered"&&row.worker.hired&&index===0?" · "+safe(row.spec.name):""}</p>
+   ${slot.state==="uncovered"?`<div class="shift-alternatives">${index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):""}
+    ${lazyDetails("alternatives:"+value,"Other staffing options",()=>vacancyOptions(farm,slot,row,true,true),true)}
+    </div>`:""}
    ${primaryAgency&&!agencyShown?`<section class="agency-primary"><span class="agency-primary-copy"><strong>Agency relief available</strong><small>Temporary cover for this shift</small></span>${priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers)}</section>`:""}
    ${bookings?permanentPlacement(farm,slot,bookings,"Make "+safe(ops.employeeName(farm,bookings))+" permanent")+button("release-gap",value,"Release booked relief",false,"secondary"):""}
    ${canBook?`<h4>Available for this shift · ${available.length}</h4>
@@ -246,9 +250,6 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     ${untrained.length>ready.length?`<small>${untrained.length-ready.length} cannot start training now.</small>`:""}`:""}
     ${unavailable.length?`<details data-detail-key="unavailable:${safe(value)}"><summary>Qualified but unavailable · ${unavailable.length}</summary>
      <ul class="shift-candidates">${unavailable.map(o=>shiftCandidate(farm,o,slot,value)).join("")}</ul></details>`:""}
-    ${slot.state==="uncovered"?`<div class="shift-alternatives">${index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):""}
-     ${lazyDetails("alternatives:"+value,"Other staffing options",()=>vacancyOptions(farm,slot,row,true,true))}
-     </div>`:""}
     ${slot.state==="uncovered"&&(!primaryAgency||slot.current)?`<details class="agency-fallback" data-detail-key="agency:${safe(value)}"><summary>${primaryAgency?"Emergency options":"Emergency &amp; agency cover"}</summary>
      <div class="shift-alternatives">${emergencyCover(farm,slot,true)}
      ${agency&&!primaryAgency?priced(farm,"temp-hire",key+"|"+index+"|"+day,"Agency cover "+coin(agency.price),agency.price,agency.blockers):""}</div></details>`:""}
@@ -491,7 +492,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const availability=plan.availability.filter(home=>home.vacant).sort((a,b)=>a.beds-b.beds||a.quality-b.quality||a.name.localeCompare(b.name))
    .map(home=>`<li>${safe(home.name)} · ${bedrooms(home.beds)} · Quality ${home.quality} · <strong>${home.vacant} vacant</strong> · ${coin(home.rent)}/day</li>`).join("");
   return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} can move · ${plan.unmatched.length} unmatched. Automatic assignments require the exact bedroom count. Larger residences are available only through individual assignment.</small>
-   <details open><summary>Available housing</summary><ul>${availability||"<li>No vacant private homes.</li>"}</ul></details>
+   <details><summary>Available housing</summary><ul>${availability||`<li>No vacant private homes (${plan.availability.length} built · ${plan.availability.reduce((s,h)=>s+h.vacant,0)} open slots).</li>`}</ul></details>
    ${count?`<details><summary>Preview ${count} moves & requirements</summary><ul>${preview}</ul></details>`:""}
    ${unmatched?`<details><summary>Households still needing housing</summary><ul>${unmatched}</ul></details>`:""}
    ${repair.moves.length?`<details><summary>Oversized assignments to correct · ${repair.moves.length}</summary><ul>${repairPreview}</ul></details>`:""}`,
@@ -546,9 +547,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const quote=lane.homeQuote(farm,nextId);
    if(!quote)return "";
    const label=spec.beds+"-bedroom "+(spec.type==="Apartment"?"apartment building":"house");
+   const maxAfford=quote.price>0?Math.floor(farm.coins/quote.price):0;
    return card(safe(spec.name),`<small>${spec.type} · ${bedrooms(spec.beds)} / unit · ${spec.units} ${spec.units===1?"unit":"units"} · ${homes.length} built</small>
-    <small>Quality 1 · Estate upkeep ${coin(quote.next.upkeep)} / day</small>`,
-    priced(farm,"home-build",nextId,"Build "+(homes.length?"another ":"a ")+label+" "+coin(quote.price),quote.price,quote.blockers),nextId);
+    <small>Quality 1 · Estate upkeep <span data-home-upkeep="${safe(nextId)}">${coin(quote.next.upkeep)} / day</span></small>`,
+    `<div class="home-build-controls" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap"><label class="home-build-qty">Qty <input type="number" min="1" max="100" step="1" value="1" data-home-build-qty="${safe(nextId)}" data-unit-price="${quote.price}" data-unit-upkeep="${quote.next.upkeep}" data-max-afford="${maxAfford}" style="width:4.2rem"></label><button type="button" data-home-build-max="${safe(nextId)}" ${maxAfford<1?"disabled":""}>Max (${maxAfford})</button></div>`+
+    priced(farm,"home-build",nextId,"Build 1 · "+coin(quote.price),quote.price,quote.blockers),nextId);
   }).join("");
   const services=Object.keys(lane.SERVICES).map(id=>{
    const service=lane.serviceInfo(farm,id,rows),quote=lane.serviceQuote(farm,id),expansion=lane.expansionQuote(farm,id);
@@ -570,8 +573,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const reviews=active.map(entry=>({entry,issues:lane.retention(farm,entry,rows)}));
   const looking=reviews.filter(({entry,issues})=>issues.privacy||!entry.household.commute&&entry.household.home==="commute"||
    entry.household.home!=="commute"&&lane.moveBlockers(farm,entry.household,entry.household.home,entry.id,rows).length);
-  const bedroom=[1,2,3,4].map(size=>looking.filter(({entry})=>entry.household.beds===size).length);
-  const suitable=new Map(looking.flatMap(({entry})=>lane.housingOptions(farm,entry,rows).suitable.map(home=>[home.id,home.vacant])));
+  const bulkPlan=lane.bulkMovePlan(farm);
+  const needEntries=bulkPlan.unmatched.length?active.filter(entry=>bulkPlan.unmatched.some(u=>u.id===entry.id)):looking.map(({entry})=>entry);
+  const bedroom=[1,2,3,4].map(size=>needEntries.filter(entry=>entry.household.beds===size).length);
+  const fitHouseholds=looking.filter(({entry})=>lane.housingOptions(farm,entry,rows).suitable.some(home=>home.vacant>0)).length;
   const vacancies=lane.builtHomes(farm).reduce((total,home)=>total+lane.vacancies(farm,home.id,rows),0);
   const bunk=resident.filter(entry=>entry.household.home==="bunk").length;
   const recommended=Object.keys(lane.SERVICES).map(id=>({id,service:lane.serviceInfo(farm,id,rows),quote:lane.serviceQuote(farm,id)}))
@@ -585,7 +590,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    <small><b>Households</b> · ${active.length-resident.length} commuting · ${bunk} in bunks · ${resident.length-bunk} in private homes</small>
    <small>${reviews.filter(({issues})=>issues.essential.length).length} with essential gaps · ${active.filter(({household})=>household.notice).length} retention reviews</small>
    <small><b>Homes needed by bedroom count</b> · ${bedroom.map((count,i)=>`${i+1} BR ${count}`).join(" · ")}</small>
-   <small>${vacancies} vacant homes · ${[...suitable.values()].reduce((sum,n)=>sum+n,0)} fit households seeking a move</small>
+   <small>${vacancies} vacant homes · ${fitHouseholds} fit households seeking a move</small>
    <details><summary>How housing works</summary><small>The daily affordability limit is a housing eligibility check. It does not come out of payroll.
    Housing upgrades improve quality. The farm pays upkeep, and the household housing cost stays fixed.
    Commuting households live off-estate and need no Willow Lane home or services.</small></details>`,
@@ -1158,7 +1163,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const blocked=new Set(!showVacancies?[]:ops.managerReports(farm,"",true).filter(report=>["staff","orders","inactivity"].includes(report.kind)).map(report=>report.workplace));
   const priority=row=>Number(urgent.has(row.key))+(urgent.has(row.key)&&blocked.has(ops.department(row.key))?1:0);
   const vacancies=staffingGroups(recruitmentChoices.sort((a,b)=>priority(b)-priority(a)),row=>
-   card(safe(row.role)+" · Vacancy",`<small>${safe(row.workplace)} · Day shift ${ops.SHIFTS[0].label}</small>`+interview(farm,row,Boolean(targetedRecruitment||recruitmentChoices.length===1)),
+   card(safe(row.role)+" · Vacancy",`<small>${safe(row.workplace)} · Day shift ${ops.SHIFTS[0].label}</small>`+interview(farm,row,true),
     ops.recruitOptions(farm,row.key,row).length?"":priced(farm,"workforce-hire",row.key,"Hire "+safe(row.spec.name)+" "+coin(row.spec.hirePrice+row.spec.dailyWage),
      row.spec.hirePrice+row.spec.dailyWage),row.key));
   const bookings=!showHours?"":all.flatMap(row=>Object.entries(farm.operations.workforce.extra[row.key]||{}).filter(([,staff])=>staff.until>farm.dayClock).map(([index,staff])=>
@@ -1491,7 +1496,20 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      priced(farm,"cultivate",index,"Upgrade to "+next.name+" "+coin(next.price),next.price,rules.cultivationBlockers(farm,index)):
      "<small>Highest cultivation tier</small>"}
      ${irrigation?`<small>Installed: ${rules.irrigationTier(farm,index).name} · Required for ${next.name}: ${rules.IRRIGATION[irrigation.amount].name}</small>`+
-      button("field-irrigation",index,"Upgrade "+rules.FIELDS[index].shortName+" irrigation"):""}
+      button("field-irrigation",index,"Open irrigation requirement"):""}
+    </section>
+    <section><h4>Irrigation</h4>${(()=>{
+     const currentIrr=rules.irrigationTier(farm,index),nextIrr=rules.nextIrrigation(farm,index);
+     const broken=Boolean(farm.irrigation[index]&&ops.condition(farm,"irrigation:"+index).broken);
+     const blockers=!nextIrr?[]:[
+      !rules.canUpgradeIrrigation(farm,index)?`Need ${coin(nextIrr.price+rules.seedReserve(farm))} (incl. seed reserve)`:"",
+      broken?"Repair broken irrigation lines first":""
+     ].filter(Boolean);
+     return `<small>Current: ${currentIrr.name} · ${currentIrr.labor}</small>`+
+      (nextIrr?change("Cycle rate",Math.round(currentIrr.rate*100)+"%",Math.round(nextIrr.rate*100)+"%")+
+       priced(farm,"upgrade-irrigation",index,"Upgrade to "+nextIrr.name+" "+coin(nextIrr.price),nextIrr.price,blockers):
+       "<small>Highest irrigation tier installed</small>");
+    })()}
      ${farm.cultivation[index]>=2?`<details><summary>Specialization · ${rules.SPECIALTIES[farm.specialties[index]].name}</summary>${specialties}</details>`:""}
     </section>
     <section><h4>Collection space</h4>${(()=>{
@@ -2113,7 +2131,45 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="logistics-policy")result=logistics.configure(farm,{[value]:!farm.logistics[value]});
   if(op==="logistics-transfer")result=production.transferLivestock(farm,...value.split("|"),1000000);
   if(op==="district-open")result=lane.buyDistrict(farm);
-  if(op==="home-build")result=lane.buildHome(farm,value);
+  if(!dialog.dataset.homeQtyWired){
+   dialog.dataset.homeQtyWired="1";
+   const syncHomeQty=input=>{
+    const id=input.dataset.homeBuildQty;
+    const qty=Math.max(1,Math.min(100,Math.floor(Number(input.value)||1)));
+    const unitPrice=Number(input.dataset.unitPrice)||0;
+    const unitUpkeep=Number(input.dataset.unitUpkeep)||0;
+    const btn=dialog.querySelector(`button[data-op="home-build"][data-value="${CSS.escape(id)}"]`);
+    if(btn)btn.innerHTML=`Build ${qty} · ${coin(unitPrice*qty)}`;
+    const upkeepEl=dialog.querySelector(`[data-home-upkeep="${CSS.escape(id)}"]`);
+    if(upkeepEl)upkeepEl.innerHTML=qty>1?`${coin(unitUpkeep)} / day (${coin(unitUpkeep*qty)} / day for qty ${qty})`:`${coin(unitUpkeep)} / day`;
+   };
+   dialog.addEventListener("input",e=>{
+    const input=e.target.closest("[data-home-build-qty]");
+    if(input)syncHomeQty(input);
+   });
+   dialog.addEventListener("click",e=>{
+    const maxBtn=e.target.closest("[data-home-build-max]");
+    if(!maxBtn)return;
+    const id=maxBtn.dataset.homeBuildMax;
+    const input=dialog.querySelector(`[data-home-build-qty="${CSS.escape(id)}"]`);
+    if(!input)return;
+    const maxVal=Math.max(1,Math.min(100,Number(input.dataset.maxAfford)||1));
+    input.value=String(maxVal);
+    syncHomeQty(input);
+   });
+  }
+  if(op==="home-build"){
+   const qtyInput=dialog.querySelector(`[data-home-build-qty="${CSS.escape(value)}"]`);
+   const qty=Math.max(1,Math.min(100,Math.floor(Number(qtyInput?.value)||1)));
+   let built=0,last=null;
+   for(let i=0;i<qty;i++){
+    const targetId=i===0?value:lane.housingTypes(farm).find(t=>t.nextId===value||t.spec?.id===lane.homeInfo(farm,value)?.type)?.nextId||value;
+    const step=lane.buildHome(farm,targetId);
+    if(!step?.ok){last=step;break;}
+    built++;last=step;
+   }
+   result=built?{...last,ok:true,message:`Built ${built} ${built===1?"home":"homes"}.`}:last;
+  }
   if(op==="development-percent"){
    developmentAmounts.percent=value;developmentComplete=false;
    content.querySelector("[data-development-amount]").value=value;
@@ -2153,6 +2209,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="fertilize")result=ops.fertilize(farm,Number(value));
   if(op==="blend"){const [index,id]=value.split("|");result=ops.fertilize(farm,Number(index),"cash",id);}
   if(op==="cultivate")result=rules.improveCultivation(farm,Number(value));
+  if(op==="upgrade-irrigation")result=rules.upgradeIrrigation(farm,Number(value));
   if(op==="crate-upgrade")result=rules.upgradeCrate(farm,Number(value));
   if(op==="specialize"){const [index,id]=value.split("|");result=rules.specialize(farm,Number(index),id);}
   if(op==="reserve-upgrade")result=production.upgradeReserve(farm);

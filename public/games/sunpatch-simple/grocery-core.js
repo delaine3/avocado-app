@@ -298,10 +298,21 @@ function create(rules){
   const prod=p();
   let baked=0,expires=0;
   if(from==="baked"){
-   const picks=b().trade.pick(f,id,n,{fresh:true});baked=b().trade.count(picks);
+   const tradeApi=b()?.trade;
+   const shelfLots=tradeApi?.shelf?tradeApi.shelf(f,id):[];
+   const totalBaked=shelfLots.reduce((sum,row)=>sum+(row.count||0),0);
+   const keep=Math.ceil(totalBaked/2);
+   const expiringPicks=tradeApi?.pick?tradeApi.pick(f,id,n,{purpose:"clearance"}):[];
+   const expiringCount=tradeApi?.count?tradeApi.count(expiringPicks):0;
+   const freshCap=Math.max(0,Math.min(n-expiringCount,totalBaked-keep));
+   const freshPicks=freshCap&&tradeApi?.pick?tradeApi.pick(f,id,freshCap,{fresh:true}):[];
+   const picks=[...expiringPicks,...freshPicks];
+   baked=tradeApi?.count?tradeApi.count(picks):0;
    if(baked){
-    const lot={};for(const {lot:l,qty:k} of picks)lot[l.grade]=(lot[l.grade]||0)+k;
-    b().trade.remove(f,id,picks);prod.add(f,destination,id,lot);const target=prod.stock(f,destination);target[id]=(target[id]||0)+baked;
+    const lot=prod.allocate(prod.grades(f,"baked",id),baked);
+    tradeApi.remove(f,id,picks,destination,"grocery storage transfer");
+    prod.add(f,destination,id,lot);
+    const target=prod.stock(f,destination);target[id]=(target[id]||0)+baked;
     expires=f.dayClock+Math.round(rules.WORKER_DAY_MS*.85);
    }
   }
