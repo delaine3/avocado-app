@@ -474,15 +474,16 @@ function create(rules){
    }).map(([id])=>SERVICES[id].name+" needs capacity or service");
   };
   const pending=candidates.map(entry=>({entry,homes:choices(entry)}));
-  const moves=[],unmatched=[];
+  const moves=[],unmatched=[],totalVacancies=[...rooms.values()].reduce((sum,n)=>sum+Math.max(0,n),0);
   while(pending.length){
    // Re-evaluate vacancies after each move; a former home may become available.
    const ranked=pending.map((item,index)=>({...item,index,available:item.homes.filter(h=>rooms.get(h.id)>0),blockers:serviceBlockers(item.entry)}));
-   const viable=ranked.filter(item=>item.available.length&&!item.blockers.length).sort((a,b)=>a.available.length-b.available.length||
-    b.entry.household.beds-a.entry.household.beds||a.entry.id.localeCompare(b.entry.id));
+   const originRank=home=>home==="bunk"?0:home==="commute"?1:2;
+
+   const viable=ranked.filter(item=>item.available.length&&!item.blockers.length).sort((a,b)=>originRank(a.entry.household.home)-originRank(b.entry.household.home)||a.available.length-b.available.length|| b.entry.household.beds-a.entry.household.beds||a.entry.id.localeCompare(b.entry.id));
    if(!viable.length){
     for(const {entry,homes:eligible,blockers} of ranked)unmatched.push({id:entry.id,name:entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & "),
-     reason:blockers.join(" · ")||(!eligible.length?"No home meets bedroom, quality and affordability requirements":"No suitable vacant unit")});
+     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"no exact-BR/budget/quality match":"no vacant exact-BR match",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
     break;
    }
    const {entry,available,index}=viable[0],h=entry.household,home=available[0];

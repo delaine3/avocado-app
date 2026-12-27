@@ -280,12 +280,24 @@ function mount({host,getFarm,onChange}){
  }
  function moveLauncher(x){startX=Math.max(RADII[0],Math.min(W-RADII[0],x));}
  function fire(target){
-  if(!assets||pack)return;
-  const result=game.launch(getFarm(),target.x,target.y,startX);
-  if(result.ok){chain=0;latestMerge=0;save();lastUI="";refresh();}
-  else say(result.message);
-  draw();
+ if(!assets||pack)return;
+ const farm=getFarm();
+ let result=game.launch(farm,target.x,target.y,startX);
+ if(!result.ok){
+  const id=game.family(farm);
+  if(!game.remaining(farm,id)){
+   const ordinaryBlock=game.batchBlock(farm,id);
+   const useHandcrafted=Boolean(ordinaryBlock&&!game.batchBlock(farm,id,true));
+   if(!ordinaryBlock||useHandcrafted){
+    const refilled=game.prepare(farm,id,useHandcrafted);
+    if(refilled?.ok)result=game.launch(farm,target.x,target.y,startX);
+   }
+  }
  }
+ if(result.ok){chain=0;latestMerge=0;save();lastUI="";refresh();}
+ else say(result.message);
+ draw();
+}
  collection.addEventListener("change",()=>{const farm=getFarm();game.choose(farm,Number(collection.value));refreshPantry(farm);pack=false;startX=W/2;sparks=[];save();refresh();});
  recipes.addEventListener("click",event=>{
   const recipe=event.target.closest("[data-recipe]")?.dataset.recipe;

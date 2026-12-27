@@ -541,3 +541,12 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
  .agency-primary > button {justify-self:start;width:auto;}
 }
 .agency-fallback {margin-top:9px;}
+
+/* seed-select-width-fix */
+#seedSelect {
+  flex: 0 0 auto;
+  min-width: 96px;
+  width: auto;
+  padding-left: 12px;
+  padding-right: 30px;
+}

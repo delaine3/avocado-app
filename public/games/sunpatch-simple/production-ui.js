@@ -305,18 +305,20 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
   let html='<h3>Artwork collection</h3>';
   {
    const done=farm.bakery.grainGallery||[],art=grainArt??bakery.grainNext(farm);
-   html+='<div class="grain-gallery">'+bakery.FAIRY_GALLERY.map((item,i)=>{
+   const grainControls='<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,id===selected)).join("")+'</div>'+
+    '<p>'+coin(quote.price)+' \u00b7 '+quote.count+' handcrafted units'+(block?' \u00b7 '+block.reason:'')+'</p>'+
+    '<div class="dialog-actions" style="align-items:center;gap:.6rem;flex-wrap:wrap">'+
+    Object.entries({...quote.crops,...quote.ingredients,...quote.reserve}).map(([id,n])=>'<small style="display:inline-flex;align-items:center;gap:4px">'+icon(id,24)+' '+n+' '+(rules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)+'</small>').join(" ")+
+    guarded(farm,"grain-start",done.includes(art)?"Replay artwork":"Start artwork "+(art+1),block?[block.reason]:[],quote.price)+
+    '</div>';
+   html+=grainControls;   html+='<div class="grain-gallery">'+bakery.FAIRY_GALLERY.map((item,i)=>{
     const complete=done.includes(i),available=bakery.grainUnlocked(farm,i);
     let thumb=grainThumbs.get(i);
     if(complete&&item.image)thumb='<img src="'+item.image+'" alt="" style="display:block;width:100%;aspect-ratio:1;object-fit:contain">';
     if(complete&&!thumb){thumb='<svg viewBox="0 0 48 48" aria-hidden="true" shape-rendering="crispEdges">'+window.SunpatchGrainBoard.colorsFor(item.palette).map((color,c)=>'<path fill="'+color+'" d="'+[...item.pixels].map((v,j)=>parseInt(v,16)===c?'M'+j%48+' '+Math.floor(j/48)+'h1v1h-1z':'').join('')+'"/>').join('')+'</svg>';grainThumbs.set(i,thumb);}
     if(!complete)thumb='<span class="grain-mystery">'+(available?'?':'🔒')+'</span>';
     return '<button type="button" data-production="grain-art:'+i+'" aria-pressed="'+(art===i)+'" '+(available?'':'disabled')+'>'+thumb+'<span>'+(complete?item.name:'Artwork '+(i+1))+'</span><small>'+(complete?'Completed':available?'Ready':'Locked')+'</small></button>';
-   }).join('')+'</div>';
-   html+='<div class="dialog-actions">'+bakery.FACILITIES.mill.products.map(id=>action("grain-product:"+id,bakery.INGREDIENTS[id].name,id===selected)).join("")+'</div>'+
-   '<p>'+coin(quote.price)+' · '+quote.count+' handcrafted units'+(block?' · '+block.reason:'')+'</p>'+
-   Object.entries({...quote.crops,...quote.ingredients,...quote.reserve}).map(([id,n])=>'<small>'+icon(id,24)+' '+n+' '+(rules.CROPS[id]?.name||bakery.INGREDIENTS[id]?.name||id)+'</small>').join(" ")+
-   guarded(farm,"grain-start",done.includes(art)?"Replay artwork":"Start artwork "+(art+1),block?[block.reason]:[],quote.price);
+   }).join('')+'</div>'
   }
   if(html!==grainPrevious){
    grainPrevious=html;
