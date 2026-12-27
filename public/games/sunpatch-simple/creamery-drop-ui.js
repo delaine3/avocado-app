@@ -110,7 +110,7 @@ function mount({host,dialog,getFarm,onChange,onProgress,onExit,destination}){
   ellipse(-.35,-.46,.23,.055,"#ffffffba");
  }
  function food(product,x,y,r,a,ghost=false){
-  const shape=product.shape,col=product.color;ctx.save();ctx.translate(x,y);ctx.rotate(a||0);ctx.scale(r,r);ctx.globalAlpha=ghost?.65:1;
+  const shape=product.shape,col=product.color;ctx.save();ctx.translate(x,y);/* stop-creamery-spin */ void(0);ctx.scale(r,r);ctx.globalAlpha=ghost?.65:1;
   if(paintedFood(ctx,product)){ctx.restore();return;}
   if(butterArt[product.id]||dairyBowls[product.id]){ctx.save();ctx.beginPath();ctx.arc(0,0,.98,0,Math.PI*2);ctx.clip();if(butterArt[product.id])butterFood(product);else dairyBowl(product);ctx.restore();ctx.beginPath();ctx.arc(0,0,.97,0,Math.PI*2);ctx.strokeStyle="#8e6c4566";ctx.lineWidth=.035;ctx.stroke();ctx.restore();return;}
   // Circular body silhouette matches physical contact geometry, with detailed surface features.
