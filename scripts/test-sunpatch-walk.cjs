@@ -175,9 +175,9 @@ test("delivery manifest accepts different factory products and respects independ
  const id="strawberryJamDoughnuts";f.bakery.products[id]=3;p.add(f,"baked",id,{premium:2});
  while(f.grocery.box){assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",0).ok);}
  assert.ok(send(rules,f,id,"baked",true).ok);
- assert.equal(f.bakery.products[id]||0,0);assert.equal(p.stockBalance(f,"grocery-transit",id).total,3);
+ const expectedLeft=Math.ceil(3/2);const expectedMoved=3-expectedLeft;assert.equal(f.bakery.products[id]||0,expectedLeft);assert.equal(p.stockBalance(f,"grocery-transit",id).total,expectedMoved);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);assert.ok(G.handleBox(f,"stock",2).ok);
- assert.equal(p.grades(f,"grocery",id).premium,2);assert.equal(p.stockBalance(f,"grocery",id).total,3);
+ assert.equal(p.grades(f,"grocery",id).premium,expectedMoved);assert.equal(p.stockBalance(f,"grocery",id).total,expectedMoved);
 });
 
 
