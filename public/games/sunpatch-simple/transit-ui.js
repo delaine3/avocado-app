@@ -33,28 +33,39 @@ function mount({getFarm,onChange,onStaff}){
  function routeBadge(route){
   const item=ROUTES[route];return `<span class="transit-badge" style="--route:${item.color}" aria-hidden="true">${item.symbol}</span>`;
  }
+ const art=root.SunpatchTransitArt;
+ const ground=art.terrain(grid);
  function puzzle(f){
-  const s=f.transit,p=s.puzzle;
-  const arrow={east:"→",west:"←",north:"↑",south:"↓"};
-  const counts=Object.fromEntries(Object.keys(ROUTES).map(id=>[id,T.riders(f,id).length]));
-  const lanes=Object.entries(ROUTES).map(([id,route])=>`<div class="transit-queue" style="--route:${route.color}">${routeBadge(id)}<span>${route.label}<span class="transit-line" aria-hidden="true">${Array.from({length:Math.min(5,counts[id])},()=>"<i></i>").join("")}</span></span><strong>${counts[id]}</strong></div>`).join("");
-  const yard=p?.board.map(bus=>{
-   const spec=VEHICLES[bus.type],route=ROUTES[bus.route],across=["east","west"].includes(bus.dir);
-   return `<button class="transit-vehicle ${across?"across":"upright"} ${bus.dir} ${bus.type}" type="button" data-action="release" data-id="${bus.id}"
-    style="--route:${route.color};grid-area:${bus.y+1} / ${bus.x+1} / span ${across?spec.width:spec.length} / span ${across?spec.length:spec.width}"
-    aria-label="${spec.label} · ${route.label} · ${spec.seats} seats · exit ${bus.dir}"><span class="transit-windshield"></span><span class="transit-bus-mark">${route.symbol} <b>${arrow[bus.dir]}</b></span></button>`;
-  }).join("")||"";
+  const s=f.transit,p=s.puzzle,session=T.sessionInfo(f);
+  const lanes=Object.entries(ROUTES).map(([id,route])=>{
+   const count=T.sessionRiders(f,id).length;
+   return `<div class="transit-queue" style="--route:${route.color}">${routeBadge(id)}<span>${route.label}</span><strong>${count}</strong>
+    <div class="transit-people">${Array.from({length:Math.min(8,count)},(_,i)=>art.person(i,id)).join("")}</div></div>`;
+  }).join("");
+  const yard=[...(p?.board||[])].sort((a,b)=>a.x*.27+a.y-b.x*.27-b.y).map(bus=>{
+   const spec=VEHICLES[bus.type],route=ROUTES[bus.route];
+   return `<g class="transit-bus" data-action="release" data-id="${bus.id}" tabindex="0" role="button"
+    aria-label="${bus.transfer?"Clear yard transfer":spec.label+" · "+route.label} · exit ${bus.dir}">${art.bus(bus,spec,route.symbol)}</g>`;
+  }).join("");
   const stalls=Array.from({length:T.bays(f)},(_,i)=>{
    const bus=p?.boarding[i],spec=bus&&VEHICLES[bus.type],count=bus?T.boarded(f,bus.id).length:0;
-   return `<div class="transit-bay" ${bus?`data-bay-bus="${bus.id}"`:""}>${bus?`<strong>${routeBadge(bus.route)} ${spec.label}</strong><div class="transit-riders" aria-label="${count} waiting to board">${Array.from({length:count},()=>'<i></i>').join("")}</div><small>${count} / ${spec.seats} boarding</small>
-    ${btn("send","Depart",bus.id,!count)}${btn("park","Garage",bus.id)}`:`<strong>Bay ${i+1}</strong><small>Available</small>`}</div>`;
+   const fleet=bus&&s.fleet.find(v=>v.id===(bus.fleetId??bus.id)),busy=fleet&&(fleet.readyAt>f.dayClock||s.trips.some(t=>t.bus===fleet.id));
+   return `<div class="transit-bay" ${bus?`data-bay-bus="${bus.id}"`:""}>
+    ${bus?`<svg class="transit-bay-vehicle" viewBox="148 19 ${spec.length*60+52} ${spec.length*13+85}" aria-hidden="true">${art.bus({...bus,x:0,y:0,dir:"east"},spec,ROUTES[bus.route].symbol)}</svg>
+     <strong>${routeBadge(bus.route)} ${busy?"Bus returning":spec.label} · ${count}/${spec.seats}</strong><div class="transit-seats" aria-hidden="true">${Array.from({length:spec.seats},(_,n)=>`<i class="${n<count?"taken":""}"></i>`).join("")}</div>
+     ${btn("send","Depart",bus.id,!count||busy)}${btn("park","Clear bay",bus.id)}`:`<strong>Bay ${i+1}</strong><span class="transit-empty-bay">Available</span>`}</div>`;
   }).join("");
-  return `<section class="transit-platform"><div class="transit-roof"><span>Passenger platforms</span><span>${[T.level(f,"shelters")&&"Covered shelters",T.level(f,"workshop")&&"Workshop",T.level(f,"terminal")&&"Regional terminal"].filter(Boolean).join(" · ")||"Open platforms"}</span></div>
-   <div class="transit-queues">${lanes}</div><div class="transit-bays">${stalls}</div></section>
-   <section class="transit-yard-shell"><div class="transit-yard-head"><strong>Dispatch yard</strong><span>${s.trips.length} on the road</span></div>
-   <div class="transit-yard" aria-label="Vehicle dispatch puzzle" style="--cols:${grid.width};--rows:${grid.height}">${yard}
-    ${!yard?`<div class="transit-empty">${s.fleet.length?"Yard clear":"The garage is empty"} ${btn(s.fleet.length?"reset":"manage",s.fleet.length?"Arrange buses":"Buy a bus")}</div>`:""}</div></section>
-   <footer class="transit-controls">${btn("reset","Reset yard")}${btn("delegate","Hand over to staff")}${btn("sound",sound?"Sound on":"Sound off")}</footer>`;
+  const ready=s.fleet.filter(v=>v.condition>=18&&v.readyAt<=f.dayClock&&!s.trips.some(t=>t.bus===v.id)).length;
+  const completed=session?.done,waiting=session&&!session.left;
+  const needsBus=!s.fleet.some(v=>v.condition>=18);
+  return `<section class="transit-mission">${session?`<div><strong>${esc(session.title)}</strong><small>Wave ${session.waveNumber}</small></div><progress max="${session.goal}" value="${session.sent}"></progress><b>${session.sent} / ${session.goal}</b>`:"<strong>Dispatch yard</strong>"}<span>${ready} buses ready</span></section>
+   <section class="transit-platform" aria-label="Passenger platforms"><div class="transit-queues">${lanes}</div><div class="transit-bays">${stalls}</div></section>
+   <section class="transit-yard-shell"><svg class="transit-map" viewBox="0 0 760 535" aria-label="Bus dispatch yard">
+    <defs><linearGradient id="yard-grass" x2="0" y2="1"><stop stop-color="#c8dfa3"/><stop offset="1" stop-color="#8db887"/></linearGradient></defs>
+    <rect width="760" height="535" fill="url(#yard-grass)"/>${ground}${yard}</svg>
+    ${completed||waiting||(!yard&&!p?.boarding.length)?`<div class="transit-finish"><strong>${completed?"✦ Service complete":waiting?"Wave closed":"Yard ready"}</strong>
+     ${needsBus?btn("manage","Fleet office"):btn("next","Next service")}</div>`:""}</section>
+   <footer class="transit-controls">${btn("reset","Reset yard")}${btn("delegate","Hand over")}${btn("sound",sound?"Sound on":"Sound off")}</footer>`;
  }
  function office(f){
   const s=f.transit,installed=T.level(f,"depot"),stats=s.stats;
@@ -100,20 +111,61 @@ function mount({getFarm,onChange,onStaff}){
   for(const [selector,text] of [["[data-clock]",clock],["[data-wallet]",wallet]]){
    const node=scene.querySelector(selector);if(node.textContent!==text)node.textContent=text;
   }
-  const next=JSON.stringify([panel,confirm,s.manual,s.puzzle,s.queue.length,s.trips.length,s.stats,s.infrastructure,s.fleet,s.contract,s.window,
+  const next=JSON.stringify([panel,confirm,s.manual,s.puzzle,T.sessionInfo(f)?.left,s.queue.length,s.trips.length,s.stats,s.infrastructure,s.fleet,s.contract,s.window,s.fleet.map(v=>v.readyAt<=f.dayClock),
    panel?f.dayClock>=s.nextAuto:false,panel?f.coins:0]);
-  if(force||next!==key){key=next;main.innerHTML=panel||!s.manual?office(f):puzzle(f);}
+  if(force||next!==key){
+   if(!panel)for(const node of main.querySelectorAll("[data-bay-bus]")){
+    if(s.trips.some(trip=>trip.ticket===Number(node.dataset.bayBus)))departAnimation(node);
+   }
+   key=next;main.innerHTML=panel||!T.level(f,"depot")?office(f):puzzle(f);
+  }
  }
- function travelGhost(source,box,dest){
-  if(!source||!box||reduced.matches||scene.hidden||document.hidden)return;
-  const ghost=source.cloneNode(true);ghost.classList.add("transit-ghost");
-  ghost.style.cssText+=`;position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;`;
-  ghost.style.gridArea="auto";ghost.removeAttribute("data-action");ghost.setAttribute("aria-hidden","true");ghost.tabIndex=-1;
+ function departAnimation(bay){
+  effect("depart");
+  const source=bay.querySelector(".transit-bay-vehicle");
+  if(!source||reduced.matches)return;
+  const bounds=source.getBoundingClientRect(),ghost=source.cloneNode(true);
+  ghost.classList.add("transit-flyover");
+  Object.assign(ghost.style,{left:bounds.left+"px",top:bounds.top+"px",width:bounds.width+"px",height:bounds.height+"px"});
   scene.append(ghost);
-  const x=dest?dest.left+dest.width/2-box.left-box.width/2:box.width+60;
-  const y=dest?dest.top-box.top:-20;
-  const animation=ghost.animate([{transform:"none",opacity:1},{transform:`translate(${x}px,${y}px)`,opacity:0}],260);
+  const animation=ghost.animate([{transform:"none",opacity:1},{transform:"translate(55px, 11px) rotate(5deg)",opacity:1,offset:.6},
+   {transform:"translate(125px, 23px) rotate(7deg)",opacity:0}],{duration:480,easing:"ease-in"});
   animation.onfinish=animation.oncancel=()=>ghost.remove();
+ }
+ function travelGhost(source,bus,dest){
+  if(!source||!bus||reduced.matches||scene.hidden||document.hidden)return;
+  const svg=scene.querySelector(".transit-map"),ghost=source.cloneNode(true);
+  ghost.removeAttribute("data-action");ghost.removeAttribute("role");ghost.removeAttribute("tabindex");
+  ghost.classList.add("transit-moving");ghost.setAttribute("aria-hidden","true");
+  const layer=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const bounds=svg.getBoundingClientRect();
+  layer.setAttribute("viewBox",svg.getAttribute("viewBox"));
+  layer.setAttribute("aria-hidden","true");
+  layer.classList.add("transit-flyover");
+  Object.assign(layer.style,{left:bounds.left+"px",top:bounds.top+"px",width:bounds.width+"px",height:bounds.height+"px"});
+  layer.append(ghost);scene.append(layer);
+  const [dx,dy]=art.face[bus.dir],distance=({east:grid.width-bus.x,west:bus.x+2,south:grid.height-bus.y,north:bus.y+2})[bus.dir];
+  const [startX,startY]=art.project(bus.x,bus.y),[x,y]=art.project(bus.x+dx*distance,bus.y+dy*distance);
+  const coords=dest?.getBoundingClientRect();
+  const end=coords&&new DOMPoint(coords.left+coords.width/2,coords.top+9).matrixTransform(svg.getScreenCTM().inverse());
+  const points=[{transform:"translate(0,0)",opacity:1},{transform:`translate(${x-startX}px,${y-startY}px)`,opacity:.95,offset:.68},
+   {transform:end?`translate(${end.x-startX}px,${end.y-startY}px) rotate(3deg)`:`translate(${x-startX+12}px,${y-startY-20}px)`,opacity:0}];
+  const animation=ghost.animate(points,{duration:500,easing:"ease-in-out"});
+  animation.onfinish=animation.oncancel=()=>layer.remove();
+ }
+ function boardAnimation(route,dest,count){
+  if(!dest||!count||reduced.matches||document.hidden)return;
+  const start=scene.querySelectorAll(".transit-queue")[Object.keys(ROUTES).indexOf(route)];
+  if(!start)return;
+  const a=start.getBoundingClientRect(),b=dest.getBoundingClientRect();
+  for(let i=0;i<Math.min(count,9);i++){
+   const actor=document.createElement("div");actor.className="transit-walker";actor.innerHTML=art.person(i,route);
+   actor.style.left=a.left+a.width/2+"px";actor.style.top=a.bottom-30+"px";scene.append(actor);
+   const animation=actor.animate([{transform:"translate(0,0)",opacity:0},{opacity:1,offset:.15},
+    {transform:`translate(${b.left+b.width/2-a.left-a.width/2}px,${b.top-a.bottom+34}px)`,opacity:0}],
+    {duration:260,delay:390+i*55,fill:"both",easing:"ease-out"});
+   animation.onfinish=animation.oncancel=()=>actor.remove();
+  }
  }
  function close(delegate=true){
   if(scene.hidden)return;
@@ -125,7 +177,7 @@ function mount({getFarm,onChange,onStaff}){
   if(!f.neighborhood.open)return false;
   scene.hidden=false;status("");confirm=null;
   panel=T.level(f,"depot")?"":"office";
-  if(!panel){T.resumeManual(f);onChange();}
+  if(!panel&&!T.sessionInfo(f)){const result=T.startSession(f);status(result.message,!result.ok);if(result.ok)onChange();}
   render(true);return true;
  }
  scene.addEventListener("click",event=>{
@@ -138,10 +190,10 @@ function mount({getFarm,onChange,onStaff}){
   const purchasing=["build","purchase","retire","repair","tune","replace","hours"].includes(action);
   if(purchasing&&confirm!==action+":"+id){confirm=action+":"+id;render(true);return;}
   confirm=null;
-  const source=action==="release"?button:action==="send"?button.closest(".transit-bay"):null;
-  const box=source?.getBoundingClientRect();
+  const source=action==="release"?button:null;
+  const ticket=action==="release"?f.transit.puzzle?.board.find(b=>b.id===Number(id)):null;
   const actions={build:()=>T.build(f,id),purchase:()=>T.purchase(f,id),contract:()=>T.openContract(f),
-   hours:()=>rules.operations.upgradeHours(f,"transit"),hire:()=>root.SunpatchBakery.hireStaff(f,id),manual:()=>T.resumeManual(f),delegate:()=>T.handOver(f),reset:()=>T.resetPuzzle(f),
+   hours:()=>rules.operations.upgradeHours(f,"transit"),hire:()=>root.SunpatchBakery.hireStaff(f,id),manual:()=>f.transit.puzzle?.session?{ok:true,message:""}:T.startSession(f),delegate:()=>T.handOver(f),reset:()=>T.startSession(f,true),next:()=>T.startSession(f),
    release:()=>T.release(f,Number(id)),send:()=>T.send(f,Number(id)),park:()=>T.park(f,Number(id))};
   const result=actions[action]?.()??(purchasing?T.service(f,Number(id),action):null);
   if(!result)return;
@@ -152,14 +204,16 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="manual")panel="";
   if(action==="delegate")panel="office";
   status(result.message);onChange();render(true);
-  if(action==="release"||action==="send"){
+  if(action==="release"){
    effect("depart");
-   const node=scene.querySelector(action==="release"?".transit-bays":".transit-yard-head");
+   const node=scene.querySelector(".transit-bays");
    if(node&&!reduced.matches)node.animate([{opacity:.45,transform:"translateY(4px)"},{opacity:1,transform:"none"}],210);
-   const bay=action==="release"?scene.querySelector(`[data-bay-bus="${Number(id)}"]`):null;
-   travelGhost(source,box,bay?.getBoundingClientRect());
+   const bay=scene.querySelector(`[data-bay-bus="${Number(id)}"]`);
+   travelGhost(source,ticket,bay);
+   if(ticket)boardAnimation(ticket.route,bay,T.boarded(f,ticket.id).length);
   }
  });
+ scene.addEventListener("keydown",e=>{if(e.target.matches("g[data-action]")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!scene.hidden){e.preventDefault();close();}});
  document.addEventListener("visibilitychange",()=>{if(document.hidden)scene.getAnimations({subtree:true}).forEach(a=>a.cancel());else render(true);});
  return {open,close,render,active:()=>!scene.hidden&&!document.hidden};

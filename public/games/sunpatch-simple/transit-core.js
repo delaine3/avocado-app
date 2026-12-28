@@ -35,7 +35,7 @@ const success=message=>({ok:true,message}),fail=message=>({ok:false,message});
 const number=(n,max=1e12)=>Number.isSafeInteger(n)&&n>=0?Math.min(n,max):0;
 const initial=()=>({infrastructure:{},fleet:[],vehicleSerial:0,window:-1,shift:-1,queue:[],trips:[],admissions:[],
  attendance:{},stats:{fares:0,fuel:0,maintenance:0,wages:0,riders:0,visitors:0,late:0,missed:0,shops:0,walkers:0},reputation:0,
- puzzle:null,commuterVisits:{},serial:0,nextAuto:0,manual:false,contract:null,contractDay:0});
+ puzzle:null,sessions:0,commuterVisits:{},serial:0,nextAuto:0,manual:false,contract:null,contractDay:0});
 const grid={width:9,height:7};
 const offsets={east:[1,0],west:[-1,0],south:[0,1],north:[0,-1]};
 const horizontal=dir=>dir==="east"||dir==="west";
@@ -61,10 +61,11 @@ function generate(fleet,routes,seed){
  const board=[],directions=Object.keys(offsets);
  for(const vehicle of fleet){
   const taken=new Set(board.flatMap(cells).map(key)),choices=[];
+  const exposed=board.filter(other=>clearExit(board,other));
   for(const dir of directions)for(let y=0;y<grid.height;y++)for(let x=0;x<grid.width;x++){
-   const bus={id:vehicle.id,type:vehicle.type,route:routes[board.length%routes.length]||"work",x,y,dir};
+   const bus={id:vehicle.id,type:vehicle.type,...(vehicle.fleetId?{fleetId:vehicle.fleetId}:{}),...(vehicle.transfer?{transfer:true}:{}),route:vehicle.route||routes[board.length%routes.length]||"work",x,y,dir};
    if(cells(bus).some(cell=>!inside(cell)||taken.has(key(cell)))||!clearExit(board,bus))continue;
-   const blocks=board.reduce((n,other)=>n+Number(clearExit(board,other)&&!clearExit([...board,bus],other)),0);
+   const blocks=exposed.reduce((n,other)=>n+Number(!clearExit([...board,bus],other)),0);
    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
    choices.push({bus,score:blocks*2+seed/4294967296});
   }
@@ -110,7 +111,7 @@ function create(rules){
   return success(spec.label+" added to the fleet.");
  }
  const vehicle=(f,id)=>S(f).fleet.find(v=>v.id===id);
- const parked=(f,id)=>!S(f).trips.some(t=>t.bus===id)&&!S(f).puzzle?.board.some(b=>b.id===id)&&!S(f).puzzle?.boarding.some(b=>b.id===id);
+ const parked=(f,id)=>!S(f).trips.some(t=>t.bus===id)&&!S(f).puzzle?.board.some(b=>!b.transfer&&(b.fleetId??b.id)===id)&&!S(f).puzzle?.boarding.some(b=>(b.fleetId??b.id)===id);
  function vehicleQuote(f,id,action){
   const v=vehicle(f,id);if(!v||!parked(f,id))return null;
   const spec=VEHICLES[v.type];
@@ -269,18 +270,76 @@ function create(rules){
  function boarded(f,id){
   const used=new Set();
   for(const slot of S(f).puzzle?.boarding||[]){
-   const bus=vehicle(f,slot.id);
+   const bus=vehicle(f,slot.fleetId??slot.id);
    if(!bus)continue;
-   const assigned=riders(f,slot.route).filter(p=>!used.has(p.id)).slice(0,seats(bus));
+   const assigned=sessionRiders(f,slot.route).filter(p=>!used.has(p.id)).slice(0,seats(bus));
    if(slot.id===id)return assigned;
    assigned.forEach(p=>used.add(p.id));
   }
   return [];
  }
- function depart(f,bus,route,manual){
+ function sessionRiders(f,route){
+  const session=S(f).puzzle?.session,live=riders(f,route);
+  return session?live.filter(p=>session.wave.includes(p.id)):live;
+ }
+ function sessionInfo(f){
+  const session=S(f).puzzle?.session;
+  if(!session)return null;
+  const live=S(f).queue.filter(p=>session.wave.includes(p.id)&&isLive(f,p));
+  return {...session,left:live.length,done:session.sent>=session.goal};
+ }
+ function scheduleWave(f,session){
+  const s=S(f),fleet=s.fleet.filter(v=>v.condition>=18);
+  const waiting=s.queue.filter(p=>session.ids.includes(p.id)&&isLive(f,p));
+  session.wave=waiting.slice(0,14+level(f,"depot")*2).map(p=>p.id);
+  session.waveNumber++;
+  const jobs=[],chosen=waiting.filter(p=>session.wave.includes(p.id));
+  for(const route of Object.keys(ROUTES)){
+   let remaining=chosen.filter(p=>p.route===route).length;
+   for(let i=0;remaining>0&&fleet.length;i++){
+    const v=fleet[i%fleet.length];
+    jobs.push({id:++s.serial,fleetId:v.id,type:v.type,route});
+    remaining-=seats(v);
+   }
+  }
+  // Transfer tickets are yard positioning moves only, with no riders or fare.
+  const minimum=Math.min(13,9+Math.floor(s.sessions/2)+level(f,"depot"));
+  const roadTypes=["mini","shuttle","city","mini","shuttle"];
+  for(let i=jobs.length;i<minimum&&jobs.length;i++){
+   jobs.push({id:++s.serial,type:roadTypes[i%roadTypes.length],route:Object.keys(ROUTES)[i%4],transfer:true});
+  }
+  const board=generate(jobs,[],session.seed+session.waveNumber*997);
+  s.puzzle={board,boarding:[],session};
+ }
+ function startSession(f,reset=false){
+  const s=S(f);
+  if(!level(f,"depot"))return fail("Build the transit depot first.");
+  refresh(f);
+  const old=s.puzzle?.session;
+  if(old&&!reset&&sessionInfo(f).left&&(s.puzzle.board.length||s.puzzle.boarding.length))return success("Dispatch session resumed.");
+  if(!s.fleet.some(v=>v.condition>=18))return fail("Buy or service a bus to start dispatch.");
+  const wait=s.queue.filter(p=>isLive(f,p)).sort((a,b)=>a.until-b.until).slice(0,36);
+  if(!wait.length)return fail("No journeys are due. Staff can take the next shift.");
+  const shift=ops().clock(f).index;
+  const title=wait.some(p=>p.kind==="worker")?(shift===0?"Morning commute":shift===1?"Evening commute":"Overnight relief"):
+   wait.some(p=>p.kind==="visitor")?"Regional arrivals":wait.some(p=>p.kind==="community")?"Community shuttle":
+   wait.some(p=>p.kind==="return")?"Homebound service":"Shopping rush";
+  const session=reset&&old&&wait.some(p=>old.ids.includes(p.id))?old:
+   {ids:wait.map(p=>p.id),wave:[],goal:wait.length,sent:0,waveNumber:0,seed:++s.serial,title};
+  s.manual=true;scheduleWave(f,session);
+  return success(reset?"Yard reset. Dispatch progress kept.":title);
+ }
+ function advanceSession(f){
+  const s=S(f),info=sessionInfo(f);
+  if(!info||info.left||info.done)return false;
+  const remains=s.queue.some(p=>info.ids.includes(p.id)&&isLive(f,p));
+  if(!remains)return false;
+  scheduleWave(f,s.puzzle.session);return true;
+ }
+ function depart(f,bus,route,manual,ticket){
   const s=S(f),spec=VEHICLES[bus?.type];
   if(!spec||!ready(f,bus)||!Object.hasOwn(ROUTES,route))return fail("This bus is not ready for service.");
-  const passengers=manual?boarded(f,bus.id):riders(f,route).slice(0,seats(bus));
+  const passengers=manual?boarded(f,ticket?.id??bus.id):riders(f,route).slice(0,seats(bus));
   if(!passengers.length)return fail("No passengers are waiting for this route.");
   if(s.trips.length>=bays(f)+level(f,"dispatch"))return fail("Wait for a route to finish before dispatching another bus.");
   const full=passengers.length===seats(bus),trained=crew(f,"transitMechanic")?1:0;
@@ -289,10 +348,15 @@ function create(rules){
   const cost=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual&&full?12:0))/100));
   const blocked=buyable(f,cost);if(blocked)return blocked;
   const ids=new Set(passengers.map(p=>p.id)),due=Math.floor(f.dayClock+hour*(route==="regional"?.12:.065));
-  const trip={bus:bus.id,route,passengers,due,manual,full};
+  const trip={bus:bus.id,route,passengers,due,manual,full,...(ticket&&{ticket:ticket.id})};
   s.queue=s.queue.filter(p=>!ids.has(p.id));s.trips.push(trip);
   bus.condition=Math.max(0,bus.condition-Math.max(1,spec.wear-trained-level(f,"workshop")));
   bus.readyAt=Math.ceil(due+hour*(.04+(.02*(3-spec.turn))));
+  const session=s.puzzle?.session;
+  if(manual&&session){
+   session.sent+=passengers.length;
+   if(session.sent===session.goal){s.sessions++;s.reputation=Math.min(100,s.reputation+3);}
+  }
   s.stats.fuel+=cost;
   rules.recordCoins(f,-cost,"expenses",{category:"transitFuel",label:spec.label+" · "+ROUTES[route].label});
   return success(spec.label+" departed with "+passengers.length+" passengers.");
@@ -352,24 +416,31 @@ function create(rules){
  function syncBoarding(f){
   const boarding=S(f).puzzle?.boarding||[];
   for(const bus of [...boarding]){
-   const v=vehicle(f,bus.id);
-   if(v&&boarded(f,bus.id).length>=seats(v)&&depart(f,v,bus.route,true).ok)boarding.splice(boarding.indexOf(bus),1);
+   const v=vehicle(f,bus.fleetId??bus.id);
+   const timed=bus.boardAt!==undefined&&f.dayClock>=bus.boardAt+1400;
+   const count=v?boarded(f,bus.id).length:0;
+   const last=Boolean(S(f).puzzle.session)&&count>0&&sessionRiders(f,bus.route).length<=count;
+   if(v&&(bus.boardAt===undefined||timed)&&(count>=seats(v)||last)&&depart(f,v,bus.route,true,bus).ok)boarding.splice(boarding.indexOf(bus),1);
   }
  }
  function release(f,id){
   const s=S(f),p=s.puzzle,bus=p?.board.find(row=>row.id===id);
-  if(!s.manual||!bus||!ready(f,vehicle(f,id)))return fail("That bus is not in the yard.");
-  if(p.boarding.length>=bays(f))return fail("All boarding bays are occupied. Send a bus or return it to the garage.");
+  if(!s.manual||!bus||!bus.transfer&&!vehicle(f,bus.fleetId??id))return fail("That bus is not in the yard.");
   if(!clearExit(p.board,bus))return fail("Blocked. Move the bus in its path first.");
-  p.board=p.board.filter(row=>row!==bus);p.boarding.push(bus);
+  if(bus.transfer){p.board=p.board.filter(row=>row!==bus);return success("Yard transfer cleared.");}
+  if(p.boarding.length>=bays(f))return fail("All boarding bays are occupied.");
+  if(!p.session&&!ready(f,vehicle(f,id)))return fail("That bus is on the road.");
+  p.board=p.board.filter(row=>row!==bus);
+  if(p.session)bus.boardAt=Math.floor(f.dayClock);
+  p.boarding.push(bus);
   syncBoarding(f);
   return success("Bus released to a boarding bay.");
  }
  function send(f,id){
   const s=S(f),p=s.puzzle,bus=p?.boarding.find(row=>row.id===id);
   if(!s.manual||!bus)return fail("Choose a bus in a boarding bay.");
-  const result=depart(f,vehicle(f,id),bus.route,true);
-  if(result.ok)p.boarding=p.boarding.filter(row=>row!==bus);
+  const result=depart(f,vehicle(f,bus.fleetId??id),bus.route,true,bus);
+  if(result.ok){p.boarding=p.boarding.filter(row=>row!==bus);advanceSession(f);}
   return result;
  }
  function park(f,id){
@@ -386,7 +457,7 @@ function create(rules){
   let changed=refresh(f);
   changed=settle(f)||changed;
   if(s.manual){
-   const count=s.trips.length;syncBoarding(f);return changed||count!==s.trips.length;
+   const count=s.trips.length;syncBoarding(f);return advanceSession(f)||changed||count!==s.trips.length;
   }
   if(f.dayClock<s.nextAuto)return changed;
   const dispatcher=crew(f,"transitDispatcher");
@@ -432,7 +503,7 @@ function create(rules){
   }).map(p=>({id:p.id,person:p.person.slice(0,100),kind:p.kind,route:p.route,until:p.until,job:typeof p.job==="string"?p.job.slice(0,100):"",
    dest:p.dest,facility:p.facility,shift:number(p.shift)}));
   const offline=Math.min(hour*.25,Math.max(0,(number(now,Number.MAX_SAFE_INTEGER)||0)-(number(raw.savedAt,Number.MAX_SAFE_INTEGER)||number(now,Number.MAX_SAFE_INTEGER))));
-  for(const t of (Array.isArray(raw.trips)?raw.trips:[]).slice(0,4)){
+  for(const t of (Array.isArray(raw.trips)?raw.trips:[]).slice(0,1+(s.infrastructure.bays||0)+(s.infrastructure.dispatch||0))){
    if(!owned.has(t?.bus)||travelling.has(t.bus)||!Object.hasOwn(ROUTES,t.route)||!number(t.due))continue;
    const v=s.fleet.find(v=>v.id===t.bus),rows=passengers(Array.isArray(t.passengers)?t.passengers.slice(0,seats(v)):[]);
    if(!rows.length)continue;
@@ -448,25 +519,36 @@ function create(rules){
    s.attendance[job]={person:a.person,shift:a.shift,until:a.until,arrived:a.arrived===true,onsite:a.onsite===true,external:a.external===true};
   for(const [id,day] of Object.entries(raw.commuterVisits||{}).slice(0,CAP))if(id.length<=100&&number(day))s.commuterVisits[id]=day;
   for(const key of Object.keys(s.stats))s.stats[key]=number(raw.stats?.[key]);
-  for(const key of ["window","shift","nextAuto","contractDay"])if(Number.isSafeInteger(raw[key])&&raw[key]>=0)s[key]=raw[key];
+  for(const key of ["window","shift","nextAuto","contractDay","sessions"])if(Number.isSafeInteger(raw[key])&&raw[key]>=0)s[key]=raw[key];
   s.serial=Math.max(number(raw.serial),...seen);s.reputation=number(raw.reputation,100);
   if(number(raw.contract?.target,5))s.contract={target:number(raw.contract.target,5),delivered:number(raw.contract.delivered,CAP),done:raw.contract.done===true};
   if(raw.manual===true&&raw.puzzle){
-   const placed=new Set(travelling),occupied=new Set();
-   const rows=(list,board)=>Array.isArray(list)?list.slice(0,7).flatMap(b=>{
-    if(!owned.has(b?.id)||placed.has(b.id)||!Object.hasOwn(offsets,b.dir)||!Object.hasOwn(ROUTES,b.route)||
+   const session=raw.puzzle.session;
+   const scheduled=Array.isArray(session?.ids)&&Array.isArray(session.wave);
+   const placed=new Set(scheduled?[]:travelling),occupied=new Set();
+   const rows=(list,board)=>Array.isArray(list)?list.slice(0,scheduled?18:7).flatMap(b=>{
+    if(!number(b?.id)||!(scheduled&&b.transfer===true&&board||owned.has(b.fleetId??b.id))||placed.has(b.id)||!Object.hasOwn(offsets,b.dir)||!Object.hasOwn(ROUTES,b.route)||
      !Number.isInteger(b.x)||!Number.isInteger(b.y))return [];
-    const v=s.fleet.find(v=>v.id===b.id),bus={id:v.id,type:v.type,route:b.route,x:b.x,y:b.y,dir:b.dir};
+    const v=s.fleet.find(v=>v.id===(b.fleetId??b.id)),type=v?.type??b.type;
+    if(!Object.hasOwn(VEHICLES,type))return [];
+    const bus={id:b.id,type,route:b.route,x:b.x,y:b.y,dir:b.dir,
+     ...(scheduled?(b.transfer?{transfer:true}:{fleetId:v.id,...(!board&&{boardAt:number(b.boardAt)})}):{})};
     if(board&&cells(bus).some(c=>!inside(c)||occupied.has(key(c))))return [];
     placed.add(bus.id);if(board)cells(bus).forEach(c=>occupied.add(key(c)));
     return [bus];
    }):[];
    s.manual=true;s.puzzle={board:rows(raw.puzzle.board,true),boarding:rows(raw.puzzle.boarding,false).slice(0,1+(s.infrastructure.bays||0))};
+   if(scheduled){
+    const ids=[...new Set(session.ids.filter(id=>number(id)))].slice(0,36);
+    s.puzzle.session={ids,wave:[...new Set(session.wave.filter(id=>ids.includes(id)))],goal:ids.length,
+     sent:number(session.sent,ids.length),waveNumber:number(session.waveNumber,36),seed:number(session.seed),title:String(session.title||"Dispatch session").slice(0,40)};
+    s.serial=Math.max(s.serial,...ids,...s.puzzle.board.map(b=>b.id),...s.puzzle.boarding.map(b=>b.id));
+   }
   }
   return s;
  }
  return {normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,attendance,
-  refresh,tick,openContract,boarded,resetPuzzle,resumeManual,release,send,park,handOver,riders,snapshot};
+  refresh,tick,openContract,boarded,sessionInfo,sessionRiders,startSession,resetPuzzle,resumeManual,release,send,park,handOver,riders,snapshot};
 }
 const api={ROUTES,VEHICLES,BUILDS,STAFF,grid,cells,clearExit,generate,initial,create};
 if(typeof module==="object"&&module.exports)module.exports=api;

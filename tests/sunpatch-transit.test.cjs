@@ -190,3 +190,66 @@ test("evening and overnight drivers use the existing qualified shift roster",()=
   assert.equal(T.drivers(f),1);
  }
 });
+
+test("a dense scheduled session reuses one owned bus across waves without selling phantom seats",()=>{
+ const f=estate();loadedGrocery(f);assert.ok(T.purchase(f,"mini").ok);
+ T.refresh(f);f.transit.queue=[];for(let i=0;i<19;i++)passenger(f);
+ assert.ok(T.startSession(f).ok);
+ assert.ok(f.transit.puzzle.board.length>=9);
+ assert.equal(new Set(f.transit.puzzle.board.filter(b=>!b.transfer).map(b=>b.fleetId)).size,1);
+ let count=0;
+ while(!T.sessionInfo(f).done&&count++<50){
+  const p=f.transit.puzzle;
+  const bus=p.board.find(b=>model.clearExit(p.board,b)&&(!p.boarding.length||b.transfer));
+  if(bus)assert.ok(T.release(f,bus.id).ok);
+  const pending=f.transit.puzzle.boarding[0];
+  if(pending){
+   const v=f.transit.fleet[0];
+   tickAt(f,Math.max(f.dayClock+1500,v.readyAt));
+   assert.ok(f.transit.trips.length<=1);
+  }
+  if(f.transit.trips.length)tickAt(f,f.transit.trips[0].due);
+ }
+ assert.equal(T.sessionInfo(f).sent,19);
+ assert.ok(T.sessionInfo(f).waveNumber>1);
+ assert.equal(f.transit.fleet.length,1);
+ assert.equal(f.transit.stats.riders,19);
+ assert.equal(f.transit.sessions,1);
+ assert.ok(f.transit.reputation>=3);
+});
+
+test("a scheduled yard and occupied bay survive normalization inside the managed save limit",()=>{
+ const f=estate();loadedGrocery(f);T.purchase(f,"mini");T.refresh(f);
+ f.transit.queue=[];for(let i=0;i<36;i++)passenger(f);
+ T.startSession(f);
+ const board=f.transit.puzzle.board;
+ let next;
+ while((next=board.find(b=>model.clearExit(f.transit.puzzle.board,b)&&f.transit.puzzle.board.includes(b)))?.transfer)T.release(f,next.id);
+ if(next)T.release(f,next.id);
+ const text=JSON.stringify(f);
+ assert.ok(Buffer.byteLength(text)<1_048_576);
+ const copy=rules.normalize(JSON.parse(text));
+ assert.deepEqual(copy.transit.puzzle,f.transit.puzzle);
+ assert.deepEqual(copy.transit.queue,f.transit.queue.map(row=>({...row,job:"",shift:0,facility:undefined})));
+ assert.equal(copy.transit.fleet.length,1);
+ assert.equal(copy.coins,f.coins);
+});
+
+test("an expanded depot reloads and settles all five lawful in-flight trips exactly once",()=>{
+ const f=estate();loadedGrocery(f);
+ for(const id of ["depot","depot","bays","bays","dispatch","dispatch"])assert.ok(T.build(f,id).ok);
+ for(let i=0;i<5;i++){
+  assert.ok(T.purchase(f,"mini").ok);
+  const bus=f.transit.fleet.at(-1),rider=passenger(f);
+  f.transit.queue.pop();
+  f.transit.trips.push({bus:bus.id,route:"shops",passengers:[rider],due:1000,manual:true,full:false});
+ }
+ const copy=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(copy.transit.trips.length,5);
+ tickAt(copy,1000);
+ assert.equal(copy.transit.stats.riders,5);
+ const fares=copy.transit.stats.fares;
+ assert.ok(fares>0);
+ tickAt(copy,1000);
+ assert.equal(copy.transit.stats.fares,fares);
+});
