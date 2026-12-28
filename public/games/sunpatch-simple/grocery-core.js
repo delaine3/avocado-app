@@ -606,6 +606,7 @@ function create(rules){
    const cashiers=["groceryCashier","groceryCashier2","groceryCashier3","groceryCashier4","groceryManager"].filter(id=>staffCan(f,id,"checkout")).length;
    for(let i=0;i<Math.min(t.counters,cashiers);i++){const q=g.queue.find(q=>q.ready);if(!q)break;pay(f,q.id,true);changed=true;}
   }
+  if(g.queue.length<t.customers&&rules.transit?.takeAdmission(f,"grocery"))changed=arrive(f)||changed;
   if(arrive(f))changed=true;
   return changed;
  }

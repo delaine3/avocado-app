@@ -1,0 +1,474 @@
+/* Willow Lane Transit. Trips, fares and passenger identities are independent of depot art. */
+(function(root){
+"use strict";
+const ROUTES={
+ work:{label:"Workplaces",symbol:"◆",color:"#416d92"},
+ town:{label:"Willow Lane",symbol:"✚",color:"#537744"},
+ shops:{label:"Farm shops",symbol:"●",color:"#9b5a36"},
+ regional:{label:"Regional",symbol:"★",color:"#765789"}
+};
+const VEHICLES={
+ mini:{label:"Minibus",seats:4,length:2,width:1,price:2500,fuel:13,wear:2,turn:3},
+ shuttle:{label:"Shuttle",seats:6,length:3,width:1,price:4100,fuel:22,wear:3,turn:2},
+ city:{label:"City bus",seats:9,length:4,width:1,price:7400,fuel:36,wear:4,turn:1},
+ articulated:{label:"Articulated bus",seats:15,length:5,width:1,price:13900,fuel:63,wear:7,turn:0},
+ deck:{label:"Double-decker",seats:12,length:4,width:2,price:15500,fuel:49,wear:6,turn:1}
+};
+const BUILDS={
+ depot:{label:"Transit depot",prices:[12000,17500,28000]},
+ bays:{label:"Boarding bays",prices:[4200,8500]},
+ shelters:{label:"Bus shelters",prices:[2100,3800]},
+ workshop:{label:"Maintenance workshop",prices:[3900,7100]},
+ dispatch:{label:"Dispatch office",prices:[4500,7900]},
+ terminal:{label:"Regional terminal",prices:[9700,15900]}
+};
+const STAFF={
+ transitDriver:{name:"Inez",role:"Bus driver",hirePrice:1100,dailyWage:145,topics:["logistics"]},
+ transitDriver2:{name:"Tariq",role:"Second bus driver",hirePrice:1100,dailyWage:145,topics:["logistics"],depot:2},
+ transitDriver3:{name:"Pia",role:"Third bus driver",hirePrice:1100,dailyWage:145,topics:["logistics"],depot:3},
+ transitDispatcher:{name:"Caleb",role:"Bus dispatcher",hirePrice:1450,dailyWage:115,topics:["logistics","customers"]},
+ transitMechanic:{name:"Naledi",role:"Bus mechanic",hirePrice:1400,dailyWage:120,topics:["equipment"]},
+ transitManager:{name:"Jules",role:"Transit manager",hirePrice:2200,dailyWage:175,topics:["supervision","logistics"]}
+};
+const DEST=["market","bakery","grocery","restaurant"],CAP=96;
+const success=message=>({ok:true,message}),fail=message=>({ok:false,message});
+const number=(n,max=1e12)=>Number.isSafeInteger(n)&&n>=0?Math.min(n,max):0;
+const initial=()=>({infrastructure:{},fleet:[],vehicleSerial:0,window:-1,shift:-1,queue:[],trips:[],admissions:[],
+ attendance:{},stats:{fares:0,fuel:0,maintenance:0,wages:0,riders:0,visitors:0,late:0,missed:0,shops:0,walkers:0},reputation:0,
+ puzzle:null,commuterVisits:{},serial:0,nextAuto:0,manual:false,contract:null,contractDay:0});
+const grid={width:9,height:7};
+const offsets={east:[1,0],west:[-1,0],south:[0,1],north:[0,-1]};
+const horizontal=dir=>dir==="east"||dir==="west";
+function cells(bus){
+ const car=VEHICLES[bus.type],width=horizontal(bus.dir)?car.length:car.width,height=horizontal(bus.dir)?car.width:car.length;
+ return Array.from({length:width*height},(_,i)=>[bus.x+i%width,bus.y+Math.floor(i/width)]);
+}
+const key=([x,y])=>x+","+y;
+const inside=([x,y])=>x>=0&&x<grid.width&&y>=0&&y<grid.height;
+function clearExit(board,bus){
+ const other=new Set(board.filter(item=>item.id!==bus.id).flatMap(cells).map(key));
+ const [dx,dy]=offsets[bus.dir];
+ for(let step=1;step<=grid.width;step++){
+  const live=cells(bus).map(([x,y])=>[x+step*dx,y+step*dy]).filter(inside);
+  if(!live.length)return true;
+  if(live.some(cell=>other.has(key(cell))))return false;
+ }
+ return false;
+}
+// Insert from an empty yard in reverse exit order. The last insertion can
+// always leave first, even after the player chooses a different legal exit.
+function generate(fleet,routes,seed){
+ const board=[],directions=Object.keys(offsets);
+ for(const vehicle of fleet){
+  const taken=new Set(board.flatMap(cells).map(key)),choices=[];
+  for(const dir of directions)for(let y=0;y<grid.height;y++)for(let x=0;x<grid.width;x++){
+   const bus={id:vehicle.id,type:vehicle.type,route:routes[board.length%routes.length]||"work",x,y,dir};
+   if(cells(bus).some(cell=>!inside(cell)||taken.has(key(cell)))||!clearExit(board,bus))continue;
+   const blocks=board.reduce((n,other)=>n+Number(clearExit(board,other)&&!clearExit([...board,bus],other)),0);
+   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+   choices.push({bus,score:blocks*2+seed/4294967296});
+  }
+  if(choices.length){choices.sort((a,b)=>b.score-a.score);board.push(choices[0].bus);}
+ }
+ return board;
+}
+function create(rules){
+ const S=f=>f.transit,ops=()=>rules.operations;
+ const hour=rules.WORKER_DAY_MS/24;
+ const level=(f,id)=>S(f)?.infrastructure[id]||0;
+ const fleetLimit=f=>level(f,"depot")?3+level(f,"depot")*2:0;
+ const bays=f=>1+level(f,"bays");
+ const crew=(f,id)=>root.SunpatchBakery?.staffStatus(f,id)==="working";
+ const drivers=f=>["transitDriver","transitDriver2","transitDriver3"].filter(id=>crew(f,id)).length;
+ const staffAvailable=(f,id)=>level(f,"depot")>=(STAFF[id]?.depot||1);
+ function buyable(f,price,blockers=[]){
+  return ops().costFailure(f,price,blockers);
+ }
+ function buildQuote(f,id){
+  const spec=BUILDS[id],next=level(f,id)+1;if(!spec?.prices[next-1])return null;
+  const blockers=[];
+  if(!f.neighborhood.open)blockers.push("Open Willow Lane first");
+  if(id!=="depot"&&!level(f,"depot"))blockers.push("Build the transit depot first");
+  if((id==="terminal"||next===2&&id==="bays")&&level(f,"depot")<2)blockers.push("Upgrade the transit depot to level 2");
+  if(id==="terminal"&&!level(f,"dispatch"))blockers.push("Build the dispatch office");
+  return {price:spec.prices[next-1],next,blockers};
+ }
+ function build(f,id){
+  const q=buildQuote(f,id);if(!q)return fail("No further expansion is available here.");
+  const blocked=buyable(f,q.price,q.blockers);if(blocked)return blocked;
+  S(f).infrastructure[id]=q.next;
+  rules.recordCoins(f,-q.price,"expenses",{category:"infrastructure",label:BUILDS[id].label+" · level "+q.next});
+  return success(BUILDS[id].label+" is ready.");
+ }
+ function purchase(f,type){
+  const spec=VEHICLES[type];if(!spec||!level(f,"depot"))return fail("Build the depot and choose a bus.");
+  if(S(f).fleet.length>=fleetLimit(f))return fail("No garage space. Upgrade the depot or retire a vehicle.");
+  if((type==="articulated"||type==="deck")&&level(f,"depot")<2)return fail("This bus requires a level 2 depot.");
+  const blocked=buyable(f,spec.price);if(blocked)return blocked;
+  S(f).fleet.push({id:++S(f).vehicleSerial,type,condition:100,upgrade:0,readyAt:0});
+  rules.recordCoins(f,-spec.price,"expenses",{category:"infrastructure",label:"Purchased "+spec.label});
+  return success(spec.label+" added to the fleet.");
+ }
+ const vehicle=(f,id)=>S(f).fleet.find(v=>v.id===id);
+ const parked=(f,id)=>!S(f).trips.some(t=>t.bus===id)&&!S(f).puzzle?.board.some(b=>b.id===id)&&!S(f).puzzle?.boarding.some(b=>b.id===id);
+ function vehicleQuote(f,id,action){
+  const v=vehicle(f,id);if(!v||!parked(f,id))return null;
+  const spec=VEHICLES[v.type];
+  if(action==="retire")return Math.floor(spec.price*(.18+v.condition/650));
+  if(action==="tune"&&v.upgrade<2)return Math.round(spec.price*(.16+v.upgrade*.12));
+  if(action==="repair"&&v.condition<100)return Math.ceil((100-v.condition)*(2+spec.wear*.6)/(1+level(f,"workshop")*.22));
+  if(action==="replace")return spec.price-Math.floor(spec.price*(.18+v.condition/650));
+  return null;
+ }
+ function service(f,id,action){
+  const v=vehicle(f,id),cost=vehicleQuote(f,id,action);
+  if(cost===null)return fail("That service is unavailable while the bus is assigned or already at its limit.");
+  const spec=VEHICLES[v.type];
+  if(action==="retire"){
+   S(f).fleet=S(f).fleet.filter(bus=>bus!==v);
+   rules.recordCoins(f,cost,"revenue",{category:"assetSales",label:"Retired "+spec.label});
+  }else{
+   const blocked=buyable(f,cost);if(blocked)return blocked;
+   if(action==="tune")v.upgrade++;
+   else{v.condition=100;if(action==="replace")v.upgrade=0;}
+   rules.recordCoins(f,-cost,"expenses",{category:"maintenance",label:spec.label+" · "+action});
+  }
+  return success(spec.label+" · "+action+" complete.");
+ }
+
+ function available(f,id,at=f.dayClock){
+  if(f.business.suspended[id]||!ops().opening(f,id,at).open)return false;
+  if(id==="market")return root.SunpatchMarket?.openForTrade(f,at);
+  if(id==="bakery")return f.bakery.level>0&&root.SunpatchBakery?.openForTrade(f,at);
+  if(id==="grocery")return f.grocery.level>0;
+  return Boolean(f.restaurant.built);
+ }
+ function room(f,id){
+  if(id==="market")return Math.max(0,(root.SunpatchMarket?.MARKET_TIERS[f.market.tier]?.orders||0)-f.market.orders.length);
+  if(id==="bakery")return Math.max(0,(root.SunpatchBakery?.BAKERY_TIERS[f.bakery.level]?.orderLimit||0)-f.bakery.orders.length);
+  if(id==="grocery")return Math.max(0,(rules.grocery.tier(f)?.customers||0)-f.grocery.queue.length);
+  return Math.max(0,2-f.restaurant.parties.filter(p=>!p.table).length);
+ }
+ function takeAdmission(f,dest){
+  const admissions=S(f)?.admissions;if(!admissions||!available(f,dest))return false;
+  const index=admissions.findIndex(row=>row.dest===dest&&row.until>f.dayClock);
+  if(index<0)return false;
+  admissions.splice(index,1);return true;
+ }
+ const shiftKey=(f,now)=>rules.dayNumber(now)*3+ops().clock(f,now).index;
+ function attendance(f,key,record,now){
+  const entry=S(f)?.attendance[key];
+  if(!entry||entry.shift!==shiftKey(f,now)||entry.person!==record.identity)return null;
+  return entry.arrived?0:entry.until>now?entry.until:0;
+ }
+ function add(f,row){
+  const state=S(f);
+  if(state.queue.length<CAP)state.queue.push({id:++state.serial,...row});
+ }
+ function workers(f,shift,until){
+  const s=S(f),previous=s.attendance,opsApi=ops();
+  s.attendance={};
+  for(const [job,row] of Object.entries(previous)){
+   if(row.onsite&&!row.arrived&&row.until<=f.dayClock)s.stats.late++;
+   if(!row.external&&row.onsite&&opsApi.person(f,job).identity===row.person)
+    add(f,{kind:"return",route:"town",person:row.person,job,until:f.dayClock+hour});
+   else if(row.external&&row.onsite&&opsApi.person(f,job).identity===row.person)
+    add(f,{kind:"return",route:"regional",person:row.person,job,until:f.dayClock+hour});
+  }
+  const seen=new Set();
+  for(const row of opsApi.roster(f)){
+   const job=row.key,site=opsApi.staffingSite(job);
+   if(site==="transit"||job.startsWith("reserve:")||!["working","commute"].includes(row.status))continue;
+   const cover=opsApi.extraStaff(f,job),coveredBy=opsApi.coverIdentity(f,job);
+   const record=coveredBy?opsApi.person(f,coveredBy):cover||opsApi.person(f,job);
+   if(!record.identity||seen.has(record.identity))continue;
+   const household=rules.neighborhood.householdFor(f,record.identity);
+   if(!household||household.home==="bunk")continue;
+   const external=household.home==="commute";
+   if(!external&&job.startsWith("civic:")){s.stats.walkers++;continue;}
+   seen.add(record.identity);
+   // A shift already in progress is never interrupted when service starts.
+   const offset=[0,8,13][opsApi.clock(f).index]*hour;
+   const start=rules.dayEnd(f.dayClock)-rules.WORKER_DAY_MS+offset;
+   const hold=Math.min(until,start+hour*.45);
+   if(hold<=f.dayClock||s.queue.length>=CAP)continue;
+   const entry={shift,person:record.identity,until:hold,arrived:false,onsite:true,external};
+   s.attendance[job]=entry;
+   if(coveredBy)s.attendance[coveredBy]={...entry,onsite:false};
+   add(f,{kind:"worker",route:external?"regional":"work",job,person:record.identity,shift,until:hold});
+  }
+ }
+ function shopping(f,stamp,until){
+  const destinations=DEST.filter(id=>available(f,id)&&room(f,id)>0);
+  const counts=Object.fromEntries(destinations.map(id=>[id,room(f,id)]));
+  const offers=()=>destinations.filter(id=>counts[id]>0);
+  const visit=(kind,route,person,options)=>{
+   if(!options.length)return false;
+   const dest=options[(stamp+sCount++)%options.length];counts[dest]--;
+   add(f,{kind,route,person,dest,until});return true;
+  };
+  let sCount=0;
+  const dayShift=ops().clock(f).index===0;
+  const population=rules.neighborhood.active(f);
+  const residents=population.filter(row=>row.household.home!=="commute");
+  const travelling=new Set(S(f).queue.filter(p=>p.kind==="worker").map(p=>p.person));
+  for(const {household,members} of residents){
+   if(household.home==="commute"||household.home==="bunk")continue;
+   const visitors=[...members.filter(member=>!travelling.has(member.id)&&member.row.status!=="working").map(member=>member.id),...household.dependents||[]];
+   for(const id of visitors){
+    if((sCount+stamp)%4===0&&dayShift&&(f.neighborhood.services.park||f.neighborhood.services.shops)){
+     S(f).stats.walkers++;sCount++;continue;
+    }
+    if(!visit("customer","shops",id,offers()))break;
+   }
+  }
+  const event=Object.values(f.neighborhood.community.pending).some(row=>row.expires>=rules.dayNumber(f.dayClock));
+  const civic=dayShift&&["school","health","park"].find(id=>f.neighborhood.services[id]&&rules.neighborhood.serviceInfo(f,id).available);
+  // External families visiting a live service use the town route. Local
+  // families are already on foot and are never added to this queue.
+  if(civic)for(const {household,members} of population.filter(entry=>entry.household.home==="commute").slice(0,event?6:3)){
+   if(civic==="school"&&!household.children)continue;
+   add(f,{kind:"community",route:"town",person:members[0].id,facility:civic,until});
+  }
+  if(!level(f,"terminal"))return;
+  const terminal=level(f,"terminal"),quota=2*terminal+Math.min(4,Math.floor(S(f).reputation/12));
+  for(let i=0;i<quota;i++)if(!visit("visitor","regional","region:"+stamp+":"+i,offers()))break;
+ }
+ function isLive(f,p){
+  if(p.until<=f.dayClock)return false;
+  if(p.dest)return available(f,p.dest);
+  if(p.facility)return Boolean(f.neighborhood.services[p.facility]&&rules.neighborhood.serviceInfo(f,p.facility).available);
+  if(p.kind==="worker"){
+   const entry=S(f).attendance[p.job];
+   const assignment=ops().coverIdentity(f,p.job);
+   const person=assignment?ops().person(f,assignment):ops().extraStaff(f,p.job)||ops().person(f,p.job);
+   return entry?.person===p.person&&entry.shift===p.shift&&!entry.arrived&&person.identity===p.person;
+  }
+  return Boolean(ops().person(f,p.job).identity===p.person);
+ }
+ function refresh(f){
+  if(!level(f,"depot")||!f.neighborhood.open)return false;
+  const s=S(f),stamp=Math.floor(f.dayClock/(hour*2)),shift=shiftKey(f,f.dayClock);
+  if(stamp===s.window&&shift===s.shift)return false;
+  const next=(stamp+1)*hour*2;
+  if(shift!==s.shift){s.shift=shift;workers(f,shift,next);}
+  if(stamp!==s.window){
+   const old=s.queue.length;
+   s.queue=s.queue.filter(p=>p.until>f.dayClock&&isLive(f,p));
+   s.stats.missed+=old-s.queue.length;
+   s.admissions=s.admissions.filter(p=>p.until>f.dayClock);
+   s.window=stamp;
+   shopping(f,stamp,Math.ceil(next+level(f,"shelters")*hour*.25));
+  }
+  return true;
+ }
+ const ready=(f,v)=>v&&v.condition>=18&&v.readyAt<=f.dayClock&&!S(f).trips.some(t=>t.bus===v.id);
+ function seats(v){return VEHICLES[v.type].seats;}
+ function riders(f,route){return S(f).queue.filter(p=>p.route===route&&isLive(f,p));}
+ function fare(p){return p.kind==="visitor"?19:p.kind==="worker"||p.kind==="return"?15:13;}
+ function boarded(f,id){
+  const used=new Set();
+  for(const slot of S(f).puzzle?.boarding||[]){
+   const bus=vehicle(f,slot.id);
+   if(!bus)continue;
+   const assigned=riders(f,slot.route).filter(p=>!used.has(p.id)).slice(0,seats(bus));
+   if(slot.id===id)return assigned;
+   assigned.forEach(p=>used.add(p.id));
+  }
+  return [];
+ }
+ function depart(f,bus,route,manual){
+  const s=S(f),spec=VEHICLES[bus?.type];
+  if(!spec||!ready(f,bus)||!Object.hasOwn(ROUTES,route))return fail("This bus is not ready for service.");
+  const passengers=manual?boarded(f,bus.id):riders(f,route).slice(0,seats(bus));
+  if(!passengers.length)return fail("No passengers are waiting for this route.");
+  if(s.trips.length>=bays(f)+level(f,"dispatch"))return fail("Wait for a route to finish before dispatching another bus.");
+  const full=passengers.length===seats(bus),trained=crew(f,"transitMechanic")?1:0;
+  const skill=Math.max(0,...["transitDriver","transitDriver2","transitDriver3"].filter(id=>crew(f,id))
+   .map(id=>ops().proficiency(f,"bakery:"+id,"logistics")));
+  const cost=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual&&full?12:0))/100));
+  const blocked=buyable(f,cost);if(blocked)return blocked;
+  const ids=new Set(passengers.map(p=>p.id)),due=Math.floor(f.dayClock+hour*(route==="regional"?.12:.065));
+  const trip={bus:bus.id,route,passengers,due,manual,full};
+  s.queue=s.queue.filter(p=>!ids.has(p.id));s.trips.push(trip);
+  bus.condition=Math.max(0,bus.condition-Math.max(1,spec.wear-trained-level(f,"workshop")));
+  bus.readyAt=Math.ceil(due+hour*(.04+(.02*(3-spec.turn))));
+  s.stats.fuel+=cost;
+  rules.recordCoins(f,-cost,"expenses",{category:"transitFuel",label:spec.label+" · "+ROUTES[route].label});
+  return success(spec.label+" departed with "+passengers.length+" passengers.");
+ }
+ function settle(f){
+  const s=S(f),due=s.trips.filter(trip=>trip.due<=f.dayClock);
+  if(!due.length)return false;
+  s.trips=s.trips.filter(trip=>trip.due>f.dayClock);
+  for(const trip of due){
+   let earned=0;
+   for(const p of trip.passengers){
+    earned+=fare(p);s.stats.riders++;
+    if(p.kind==="worker"&&isLive(f,p)){
+     s.attendance[p.job].arrived=true;
+     for(const entry of Object.values(s.attendance))if(entry.person===p.person)entry.arrived=true;
+     if(p.route==="regional"){
+      delete s.commuterVisits[p.person];
+      s.commuterVisits[p.person]=rules.dayNumber(f.dayClock);
+      const ids=Object.keys(s.commuterVisits);
+      if(ids.length>CAP)delete s.commuterVisits[ids[0]];
+     }
+    }
+    if(p.dest&&available(f,p.dest)&&s.admissions.length<CAP){
+     s.admissions.push({id:p.id,dest:p.dest,until:Math.ceil(f.dayClock+hour*.5)});
+     s.stats.shops++;
+    }
+    if(p.kind==="visitor")s.stats.visitors++;
+    if(s.contract&&!s.contract.done&&p.kind==="visitor"&&trip.manual)s.contract.delivered++;
+   }
+   if(trip.manual&&trip.full)s.reputation=Math.min(100,s.reputation+2);
+   if(s.contract&&!s.contract.done&&s.contract.delivered>=s.contract.target){
+    s.contract.done=true;s.reputation=Math.min(100,s.reputation+8);
+   }
+   s.stats.fares+=earned;
+   rules.recordCoins(f,earned,"revenue",{category:"transitFare",label:ROUTES[trip.route].label+" · passenger fares"});
+  }
+  return true;
+ }
+ function openContract(f){
+  const state=S(f),today=rules.dayNumber(f.dayClock);
+  if(!level(f,"terminal")||state.reputation<8||state.contractDay===today)return fail("Regional group bookings require a terminal, 8 reputation, and an open booking day.");
+  state.contract={target:3+level(f,"terminal"),delivered:0,done:false};state.contractDay=today;
+  for(const id of DEST.filter(id=>available(f,id)&&room(f,id)>0)){
+   add(f,{kind:"visitor",route:"regional",person:"booking:"+today+":"+id,dest:id,until:Math.ceil(f.dayClock+hour*2)});
+  }
+  return success("Regional booking accepted. Passengers pay normal fares.");
+ }
+ function resetPuzzle(f){
+  const s=S(f);
+  if(!level(f,"depot"))return fail("Build the transit depot first.");
+  refresh(f);
+  const routes=Object.keys(ROUTES).sort((a,b)=>riders(f,b).length-riders(f,a).length).filter(route=>riders(f,route).length);
+  const fleet=s.fleet.filter(v=>ready(f,v));
+  s.manual=true;s.puzzle={board:generate(fleet,routes,++s.serial+s.window*19),boarding:[]};
+  return success("Yard rearranged. Waiting passengers kept their places.");
+ }
+ function syncBoarding(f){
+  const boarding=S(f).puzzle?.boarding||[];
+  for(const bus of [...boarding]){
+   const v=vehicle(f,bus.id);
+   if(v&&boarded(f,bus.id).length>=seats(v)&&depart(f,v,bus.route,true).ok)boarding.splice(boarding.indexOf(bus),1);
+  }
+ }
+ function release(f,id){
+  const s=S(f),p=s.puzzle,bus=p?.board.find(row=>row.id===id);
+  if(!s.manual||!bus||!ready(f,vehicle(f,id)))return fail("That bus is not in the yard.");
+  if(p.boarding.length>=bays(f))return fail("All boarding bays are occupied. Send a bus or return it to the garage.");
+  if(!clearExit(p.board,bus))return fail("Blocked. Move the bus in its path first.");
+  p.board=p.board.filter(row=>row!==bus);p.boarding.push(bus);
+  syncBoarding(f);
+  return success("Bus released to a boarding bay.");
+ }
+ function send(f,id){
+  const s=S(f),p=s.puzzle,bus=p?.boarding.find(row=>row.id===id);
+  if(!s.manual||!bus)return fail("Choose a bus in a boarding bay.");
+  const result=depart(f,vehicle(f,id),bus.route,true);
+  if(result.ok)p.boarding=p.boarding.filter(row=>row!==bus);
+  return result;
+ }
+ function park(f,id){
+  const s=S(f),board=s.puzzle?.boarding;
+  if(!s.manual||!board?.some(v=>v.id===id))return fail("Choose a bus in a boarding bay.");
+  s.puzzle.boarding=board.filter(v=>v.id!==id);
+  return success("Bus returned to the garage. Passengers kept their places.");
+ }
+ function handOver(f){S(f).manual=false;S(f).puzzle=null;return success("Employees now control the depot.");}
+ function resumeManual(f){return S(f).manual&&S(f).puzzle?success("Resumed depot dispatch."):resetPuzzle(f);}
+ function tick(f){
+  if(!level(f,"depot")||!f.neighborhood.open)return false;
+  const s=S(f);
+  let changed=refresh(f);
+  changed=settle(f)||changed;
+  if(s.manual){
+   const count=s.trips.length;syncBoarding(f);return changed||count!==s.trips.length;
+  }
+  if(f.dayClock<s.nextAuto)return changed;
+  const dispatcher=crew(f,"transitDispatcher");
+  const training=dispatcher?ops().proficiency(f,"bakery:transitDispatcher","logistics"):0;
+  s.nextAuto=Math.ceil(f.dayClock+hour*Math.max(.08,(dispatcher?.15:.22)-.015*training-.02*level(f,"dispatch")));
+  const driversFree=Math.max(0,drivers(f)-s.trips.length);
+  if(!driversFree)return changed;
+  const mechanic=crew(f,"transitMechanic");
+  const candidates=Object.keys(ROUTES).map(route=>({route,people:riders(f,route)})).filter(row=>row.people.length);
+  candidates.sort((a,b)=>Number(b.people.some(p=>p.kind==="worker"))-Number(a.people.some(p=>p.kind==="worker"))||a.people[0].until-b.people[0].until);
+  if(mechanic){
+   const bus=s.fleet.find(v=>v.condition<42&&parked(f,v.id));
+   if(bus)changed=service(f,bus.id,"repair").ok||changed;
+  }
+  for(const {route,people} of candidates.slice(0,Math.min(driversFree,crew(f,"transitManager")?3:2))){
+   const fleet=s.fleet.filter(v=>ready(f,v)).sort((a,b)=>{
+    const fit=v=>Math.min(seats(v),people.length)*8-VEHICLES[v.type].fuel*.5;
+    return fit(b)-fit(a);
+   });
+   const result=fleet.length&&depart(f,fleet[0],route,false);
+   changed=result?.ok||changed;
+  }
+  return changed;
+ }
+ function snapshot(f,now=Date.now()){return S(f)?{...S(f),savedAt:Math.floor(now)}:null;}
+ function normalize(raw,f,now){
+  const s=initial();if(!raw||!f.neighborhood.open)return s;
+  for(const [id,spec] of Object.entries(BUILDS)){
+   const n=number(raw.infrastructure?.[id],spec.prices.length);if(n)s.infrastructure[id]=n;
+  }
+  if(!s.infrastructure.depot)return initial();
+  const owned=new Set(),seen=new Set(),travelling=new Set(),sites=new Set(DEST);
+  for(const v of (Array.isArray(raw.fleet)?raw.fleet:[]).slice(0,3+s.infrastructure.depot*2)){
+   if(!number(v?.id)||owned.has(v.id)||!Object.hasOwn(VEHICLES,v.type))continue;
+   owned.add(v.id);s.fleet.push({id:v.id,type:v.type,condition:number(v.condition,100),upgrade:number(v.upgrade,2),readyAt:number(v.readyAt)});
+  }
+  s.vehicleSerial=Math.max(number(raw.vehicleSerial),...owned);
+  const passengers=list=>(Array.isArray(list)?list:[]).slice(0,CAP).filter(p=>{
+   if(!number(p?.id)||seen.has(p.id)||!Object.hasOwn(ROUTES,p.route)||!number(p.until)||
+    !["worker","return","visitor","customer","community"].includes(p.kind)||typeof p.person!=="string")return false;
+   if(p.dest&&!sites.has(p.dest)||p.facility&&!Object.hasOwn(rules.neighborhood.SERVICES,p.facility))return false;
+   seen.add(p.id);return true;
+  }).map(p=>({id:p.id,person:p.person.slice(0,100),kind:p.kind,route:p.route,until:p.until,job:typeof p.job==="string"?p.job.slice(0,100):"",
+   dest:p.dest,facility:p.facility,shift:number(p.shift)}));
+  const offline=Math.min(hour*.25,Math.max(0,(number(now,Number.MAX_SAFE_INTEGER)||0)-(number(raw.savedAt,Number.MAX_SAFE_INTEGER)||number(now,Number.MAX_SAFE_INTEGER))));
+  for(const t of (Array.isArray(raw.trips)?raw.trips:[]).slice(0,4)){
+   if(!owned.has(t?.bus)||travelling.has(t.bus)||!Object.hasOwn(ROUTES,t.route)||!number(t.due))continue;
+   const v=s.fleet.find(v=>v.id===t.bus),rows=passengers(Array.isArray(t.passengers)?t.passengers.slice(0,seats(v)):[]);
+   if(!rows.length)continue;
+   travelling.add(t.bus);s.trips.push({bus:t.bus,route:t.route,passengers:rows,due:Math.max(0,t.due-offline),manual:t.manual===true,full:rows.length===seats(v)});
+   v.readyAt=Math.max(0,v.readyAt-offline);
+  }
+  s.queue=passengers(raw.queue).filter(p=>p.until>f.dayClock);
+  for(const item of (Array.isArray(raw.admissions)?raw.admissions:[]).slice(0,CAP)){
+   if(!number(item?.id)||seen.has(item.id)||!sites.has(item.dest)||number(item.until)<=f.dayClock)continue;
+   seen.add(item.id);s.admissions.push({id:item.id,dest:item.dest,until:item.until});
+  }
+  for(const [job,a] of Object.entries(raw.attendance||{}).slice(0,CAP))if(typeof a?.person==="string"&&number(a.shift)&&number(a.until))
+   s.attendance[job]={person:a.person,shift:a.shift,until:a.until,arrived:a.arrived===true,onsite:a.onsite===true,external:a.external===true};
+  for(const [id,day] of Object.entries(raw.commuterVisits||{}).slice(0,CAP))if(id.length<=100&&number(day))s.commuterVisits[id]=day;
+  for(const key of Object.keys(s.stats))s.stats[key]=number(raw.stats?.[key]);
+  for(const key of ["window","shift","nextAuto","contractDay"])if(Number.isSafeInteger(raw[key])&&raw[key]>=0)s[key]=raw[key];
+  s.serial=Math.max(number(raw.serial),...seen);s.reputation=number(raw.reputation,100);
+  if(number(raw.contract?.target,5))s.contract={target:number(raw.contract.target,5),delivered:number(raw.contract.delivered,CAP),done:raw.contract.done===true};
+  if(raw.manual===true&&raw.puzzle){
+   const placed=new Set(travelling),occupied=new Set();
+   const rows=(list,board)=>Array.isArray(list)?list.slice(0,7).flatMap(b=>{
+    if(!owned.has(b?.id)||placed.has(b.id)||!Object.hasOwn(offsets,b.dir)||!Object.hasOwn(ROUTES,b.route)||
+     !Number.isInteger(b.x)||!Number.isInteger(b.y))return [];
+    const v=s.fleet.find(v=>v.id===b.id),bus={id:v.id,type:v.type,route:b.route,x:b.x,y:b.y,dir:b.dir};
+    if(board&&cells(bus).some(c=>!inside(c)||occupied.has(key(c))))return [];
+    placed.add(bus.id);if(board)cells(bus).forEach(c=>occupied.add(key(c)));
+    return [bus];
+   }):[];
+   s.manual=true;s.puzzle={board:rows(raw.puzzle.board,true),boarding:rows(raw.puzzle.boarding,false).slice(0,1+(s.infrastructure.bays||0))};
+  }
+  return s;
+ }
+ return {normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,attendance,
+  refresh,tick,openContract,boarded,resetPuzzle,resumeManual,release,send,park,handOver,riders,snapshot};
+}
+const api={ROUTES,VEHICLES,BUILDS,STAFF,grid,cells,clearExit,generate,initial,create};
+if(typeof module==="object"&&module.exports)module.exports=api;
+root.SunpatchTransit=api;
+})(typeof window==="undefined"?globalThis:window);

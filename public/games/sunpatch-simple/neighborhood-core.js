@@ -674,7 +674,10 @@ function create(rules){
   for(const code of Object.keys(community.pending))if(!live.has(code))delete community.pending[code];
   if(today<community.next||live.size>=2)return true;
   const entries=active(farm).filter(entry=>(entry.household.review||0)<=today&&
-   entry.members.every(member=>(farm.operations.staff[member.row.key]?.shifts||member.who.shifts||0)>=12)&&
+   entry.members.every(member=>{
+    const localInterest=farm.transit?.infrastructure.terminal&&farm.transit.commuterVisits[member.id]>=today-4;
+    return (farm.operations.staff[member.row.key]?.shifts||member.who.shifts||0)>=(localInterest?8:12);
+   })&&
    !Object.values(community.pending).some(r=>entry.members.some(member=>[r.first,r.second].includes(member.id))));
   const candidates=[];
   for(const entry of entries){

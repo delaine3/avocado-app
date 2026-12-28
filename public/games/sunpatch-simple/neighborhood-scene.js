@@ -3,7 +3,7 @@
 "use strict";
 const START=5200,END=6600;
 const end=farm=>Object.keys(farm.neighborhood.homePlots||{}).length?7660:END;
-const entrance={x:5305,y:550};
+const entrance={x:5305,y:550},depot={id:"transit",name:"Transit depot",frame:"market-awning",color:0xc1d0a5,x:5322,y:765};
 const catalog=[
  ["flats","Garden apartments","bakery",0xd5e4e5],["terrace","Willow apartments","bakery-grand",0xe8dcf5],
  ["cottage","Pear cottage","coop",0xf3e4ae],["orchard","Orchard house","dairy",0xffebbc],
@@ -63,9 +63,10 @@ function create(scene){
  }
  const view=lots.map(lot=>makeLot(lot,ground));
  const extra=new Map();
- const sites=[...lots];
+ const transitLot=makeLot(depot,ground);
+ const sites=[...lots,depot];
  let layout="";
- const tier=(farm,id)=>id==="directory"?1:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
+ const tier=(farm,id)=>id==="directory"?1:id==="transit"?farm.transit?.infrastructure.depot||0:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
  return {
   update(farm){
    const opened=farm.neighborhood.open,roads=farm.neighborhood.services.roads||0,lights=farm.neighborhood.services.safety||0;
@@ -73,7 +74,7 @@ function create(scene){
    const households=householdRecords.map(([,household])=>household);
    const lane=window.SunpatchSimple.neighborhood;
    const placements=opened?farm.neighborhood.homePlots||{}:{};
-   const key=JSON.stringify([opened,roads,lights,farm.neighborhood.homes,farm.neighborhood.services,placements,householdRecords.map(([id,h])=>[id,h.home,h.children,h.dependents])]);
+   const key=JSON.stringify([opened,roads,lights,tier(farm,"transit"),farm.neighborhood.homes,farm.neighborhood.services,placements,householdRecords.map(([id,h])=>[id,h.home,h.children,h.dependents])]);
    if(key===layout)return;
    layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);road.image.setVisible(opened);
    const extended=opened&&end(farm)>END;
@@ -96,7 +97,7 @@ function create(scene){
    }
    const rules=window.SunpatchSimple;
    const residents=opened?rules.neighborhood.residents(farm):[];
-   for(const entry of [...view,...extra.values()]){
+   for(const entry of [...view,transitLot,...extra.values()]){
     const level=tier(farm,entry.id);
     const size=extra.has(entry.id)?124+level*12:144+level*15;
     entry.sprite.setVisible(opened&&level>0).setDisplaySize(size,size).setTint(entry.lot.color);

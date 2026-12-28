@@ -17,7 +17,7 @@ const STANDARDS={
  dairy:{name:"Specialty dairy",fee:2350,term:12,grade:"certified",buyer:"Northside cafés",products:"Milk"}
 };
 const ROUTES={pantry:"Bakery",market:"Market",split:"Split",manual:"Manual"};
-const CASH={grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
+const CASH={transitFare:"Transit passenger fares",transitFuel:"Transit fuel",grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
  commercial:"Commercial revenue",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
  supplies:"Ingredients and supplies",training:"Training",premiums:"Insurance",repayments:"Financing repayments",supplier:"Supplier payments",
  incidents:"Incident losses",housing:"Housing",infrastructure:"Neighborhood services",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};

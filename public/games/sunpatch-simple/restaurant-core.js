@@ -319,16 +319,16 @@ function create(rules){
   party.recipe=next;party.patience=farm.restaurant.clock+45000;
   return ok("Guests accepted "+catalog.MENU[next].name+".");
  }
- function spawnGuests(farm,map){
+ function spawnGuests(farm,map,transit=false){
   const state=farm.restaurant;
   const wait=map.layout.waiting.findIndex((_,i)=>!state.parties.some(p=>["arriving","waiting","welcomed","walking"].includes(p.phase)&&p.wait===i));
   if(wait<0)return false;
   const id=state.nextId;
-  let size=state.upgrades.booth&&id%5===0?3:id%3===0?1:2;
+  let size=transit?1:state.upgrades.booth&&id%5===0?3:id%3===0?1:2;
   let offers=availableMenu(farm,size);
   if(!offers.length&&size>1){size=1;offers=availableMenu(farm,1);}
-  state.nextPartyAt=state.clock+(offers.length?6500:2500);
-  if(!offers.length)return false;
+  if(!transit)state.nextPartyAt=state.clock+(offers.length?6500:2500);
+  if(!offers.length||transit&&!rules.transit?.takeAdmission(farm,"restaurant"))return false;
   state.nextId++;
   state.parties.push({id,size,recipe:offers[(id-1)%offers.length],phase:"arriving",table:null,wait,until:0,patience:state.clock+45000,
    guests:Array.from({length:size},()=>({pos:[...map.layout.entrance],facing:0}))});
@@ -360,7 +360,10 @@ function create(rules){
  function tickGuests(farm,map,open){
   const state=farm.restaurant;
   let changed=false;
-  if(open&&state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
+  if(open&&state.parties.filter(p=>!p.table).length<2){
+   if(farm.transit?.admissions.some(p=>p.dest==="restaurant"&&p.until>farm.dayClock))changed=spawnGuests(farm,map,true)||changed;
+   if(state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
+  }
   for(const party of [...state.parties]){
    const fixture=map.fixtures[party.table];
    if(["waiting","welcomed","seated"].includes(party.phase)&&state.clock>(party.patience||state.clock)){
