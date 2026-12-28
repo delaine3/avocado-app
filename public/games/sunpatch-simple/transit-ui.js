@@ -1,222 +1,242 @@
 (function(root){
 "use strict";
-function mount({getFarm,onChange,onStaff}){
- const rules=root.SunpatchSimple,T=rules.transit,{ROUTES,VEHICLES,BUILDS,STAFF,grid}=root.SunpatchTransit;
+const P=root.SunpatchTransitPuzzle,A=root.SunpatchTransitArt;
+const svgNS="http://www.w3.org/2000/svg";
+function position(node,x,y,angle=0){
+ node.style.transform=`translate(${x}px,${y}px) rotate(${angle}deg)`;
+}
+function motion(points,angle){
+ const path=[points[0]],mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+ for(let i=1;i<points.length-1;i++){
+  const a=points[i-1],b=points[i],c=points[i+1];
+  const distance=p=>Math.hypot(p[0]-b[0],p[1]-b[1]);
+  const u=mix(b,a,Math.min(.46,28/(distance(a)||1))),v=mix(b,c,Math.min(.46,28/(distance(c)||1)));
+  for(let n=0;n<=6;n++)path.push(mix(mix(u,b,n/6),mix(b,v,n/6),n/6));
+ }
+ path.push(points.at(-1));
+ let distance=0,heading=angle;
+ return path.map(([x,y],i)=>{
+  const prev=path[Math.max(0,i-1)],after=path[Math.min(i+1,path.length-1)];
+  distance+=Math.hypot(x-prev[0],y-prev[1]);
+  const raw=Math.atan2(after[1]-prev[1],after[0]-prev[0])*180/Math.PI;
+  if(angle!==null&&i>0)heading+=((raw-heading+540)%360)-180;
+  return {x,y,heading:angle===null?0:heading,distance};
+ });
+}
+function move(node,points,angle,duration,done,easing="ease-in-out"){
+ const frames=motion(points,angle),end=frames.at(-1);
+ position(node,end.x,end.y,end.heading);
+ const animation=node.animate(frames.map(({x,y,heading,distance})=>({
+  transform:`translate(${x}px,${y}px) rotate(${heading}deg)`,offset:distance/(end.distance||1)
+ })),{duration,easing});
+ animation.onfinish=done;
+ return animation;
+}
+function mount({getFarm}){
  const scene=document.createElement("section");
  scene.className="transit-scene";scene.hidden=true;
- scene.setAttribute("aria-label","Willow Lane Transit depot");
- scene.innerHTML='<header class="transit-header"><button data-action="close">← Map</button><div><h2>Willow Lane Transit</h2><span data-clock></span></div><span data-wallet></span><button data-action="manage">Office</button></header><main class="transit-main"></main><div class="transit-note" role="status" aria-live="polite"></div>';
+ scene.setAttribute("aria-label","Willow Lane bus puzzle");
+ scene.innerHTML=`<header class="transit-top">
+  <button data-action="back" aria-label="Back">←</button>
+  <div class="transit-level"><strong></strong><progress aria-label="Passengers transported"></progress></div>
+  <button data-action="restart" aria-label="Restart level">↻</button>
+ </header><div class="transit-stage">
+  <svg class="transit-map" role="group" aria-label="Boarding platforms and bus yard"></svg>
+  <div class="transit-result" hidden></div><div class="transit-status" role="status"></div>
+ </div>`;
  document.body.append(scene);
- const main=scene.querySelector("main"),note=scene.querySelector(".transit-note");
- const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const btn=(action,label,id="",off=false)=>`<button type="button" data-action="${action}" data-id="${esc(id)}" ${off?"disabled":""}>${esc(label)}</button>`;
- const gold=value=>value.toLocaleString()+" gold";
+ const map=scene.querySelector("svg"),result=scene.querySelector(".transit-result"),status=scene.querySelector(".transit-status");
+ const title=scene.querySelector("strong"),progress=scene.querySelector("progress");
  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
- let panel="",key="",audio=null,sound=false,confirm=null;
- function effect(kind){
-  if(!sound||document.hidden||scene.hidden)return;
-  // A short synthesized air brake or door signal. No recorded music or samples.
-  try{
-   audio??=new (root.AudioContext||root.webkitAudioContext)();
-   if(audio.state==="suspended")audio.resume().catch(()=>{});
-   const at=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain();
-   osc.type=kind==="blocked"?"triangle":"sine";
-   osc.frequency.setValueAtTime(kind==="blocked"?152:580,at);
-   osc.frequency.exponentialRampToValueAtTime(kind==="blocked"?95:820,at+.11);
-   gain.gain.setValueAtTime(.032,at);gain.gain.exponentialRampToValueAtTime(.0001,at+.14);
-   osc.connect(gain);gain.connect(audio.destination);osc.start();osc.stop(at+.15);
-  }catch{}
+ const preference="sunpatch-transit-arcade-level";
+ const storage=()=>{
+  try{return Math.max(1,Math.min(999,parseInt(root.localStorage.getItem(preference),10)||1));}catch{return 1;}
+ };
+ let current=storage(),game,layout,queue,buses,actors,cooldown,noteTimer,revision=0;
+ const duration=ms=>reduced.matches?Math.max(25,ms*.22):ms;
+ const visible=()=>!scene.hidden&&!document.hidden;
+ const animate=(node,path,bearing,ms,next,ease)=>{
+  const generation=revision;
+  const animation=move(node,path,bearing,duration(ms),()=>{if(generation===revision)next?.();},ease);
+  if(document.hidden)animation.pause();
+  return animation;
+ };
+ function message(text){
+  clearTimeout(noteTimer);status.textContent=text;
+  if(text)noteTimer=setTimeout(()=>{status.textContent="";},1100);
  }
- function status(message,error=false){
-  note.textContent=message||"";note.classList.toggle("is-error",error);
+ function group(){
+  return document.createElementNS(svgNS,"g");
  }
- function routeBadge(route){
-  const item=ROUTES[route];return `<span class="transit-badge" style="--route:${item.color}" aria-hidden="true">${item.symbol}</span>`;
+ function stop(){
+  revision++;clearTimeout(cooldown);cooldown=undefined;message("");
+  for(const animation of scene.getAnimations({subtree:true}))animation.cancel();
  }
- const art=root.SunpatchTransitArt;
- const ground=art.terrain(grid);
- function puzzle(f){
-  const s=f.transit,p=s.puzzle,session=T.sessionInfo(f);
-  const lanes=Object.entries(ROUTES).map(([id,route])=>{
-   const count=T.sessionRiders(f,id).length;
-   return `<div class="transit-queue" style="--route:${route.color}">${routeBadge(id)}<span>${route.label}</span><strong>${count}</strong>
-    <div class="transit-people">${Array.from({length:Math.min(8,count)},(_,i)=>art.person(i,id)).join("")}</div></div>`;
-  }).join("");
-  const yard=[...(p?.board||[])].sort((a,b)=>a.x*.27+a.y-b.x*.27-b.y).map(bus=>{
-   const spec=VEHICLES[bus.type],route=ROUTES[bus.route];
-   return `<g class="transit-bus" data-action="release" data-id="${bus.id}" tabindex="0" role="button"
-    aria-label="${bus.transfer?"Clear yard transfer":spec.label+" · "+route.label} · exit ${bus.dir}">${art.bus(bus,spec,route.symbol)}</g>`;
-  }).join("");
-  const stalls=Array.from({length:T.bays(f)},(_,i)=>{
-   const bus=p?.boarding[i],spec=bus&&VEHICLES[bus.type],count=bus?T.boarded(f,bus.id).length:0;
-   const fleet=bus&&s.fleet.find(v=>v.id===(bus.fleetId??bus.id)),busy=fleet&&(fleet.readyAt>f.dayClock||s.trips.some(t=>t.bus===fleet.id));
-   return `<div class="transit-bay" ${bus?`data-bay-bus="${bus.id}"`:""}>
-    ${bus?`<svg class="transit-bay-vehicle" viewBox="148 19 ${spec.length*60+52} ${spec.length*13+85}" aria-hidden="true">${art.bus({...bus,x:0,y:0,dir:"east"},spec,ROUTES[bus.route].symbol)}</svg>
-     <strong>${routeBadge(bus.route)} ${busy?"Bus returning":spec.label} · ${count}/${spec.seats}</strong><div class="transit-seats" aria-hidden="true">${Array.from({length:spec.seats},(_,n)=>`<i class="${n<count?"taken":""}"></i>`).join("")}</div>
-     ${btn("send","Depart",bus.id,!count||busy)}${btn("park","Clear bay",bus.id)}`:`<strong>Bay ${i+1}</strong><span class="transit-empty-bay">Available</span>`}</div>`;
-  }).join("");
-  const ready=s.fleet.filter(v=>v.condition>=18&&v.readyAt<=f.dayClock&&!s.trips.some(t=>t.bus===v.id)).length;
-  const completed=session?.done,waiting=session&&!session.left;
-  const needsBus=!s.fleet.some(v=>v.condition>=18);
-  return `<section class="transit-mission">${session?`<div><strong>${esc(session.title)}</strong><small>Wave ${session.waveNumber}</small></div><progress max="${session.goal}" value="${session.sent}"></progress><b>${session.sent} / ${session.goal}</b>`:"<strong>Dispatch yard</strong>"}<span>${ready} buses ready</span></section>
-   <section class="transit-platform" aria-label="Passenger platforms"><div class="transit-queues">${lanes}</div><div class="transit-bays">${stalls}</div></section>
-   <section class="transit-yard-shell"><svg class="transit-map" viewBox="0 0 760 535" aria-label="Bus dispatch yard">
-    <defs><linearGradient id="yard-grass" x2="0" y2="1"><stop stop-color="#c8dfa3"/><stop offset="1" stop-color="#8db887"/></linearGradient></defs>
-    <rect width="760" height="535" fill="url(#yard-grass)"/>${ground}${yard}</svg>
-    ${completed||waiting||(!yard&&!p?.boarding.length)?`<div class="transit-finish"><strong>${completed?"✦ Service complete":waiting?"Wave closed":"Yard ready"}</strong>
-     ${needsBus?btn("manage","Fleet office"):btn("next","Next service")}</div>`:""}</section>
-   <footer class="transit-controls">${btn("reset","Reset yard")}${btn("delegate","Hand over")}${btn("sound",sound?"Sound on":"Sound off")}</footer>`;
- }
- function office(f){
-  const s=f.transit,installed=T.level(f,"depot"),stats=s.stats;
-  const infra=Object.entries(BUILDS).map(([id,spec])=>{
-   const q=T.buildQuote(f,id),owned=T.level(f,id);
-   if(!installed&&id!=="depot")return "";
-   return `<article><strong>${spec.label}</strong><small>${owned?"Level "+owned:"Available plot"}</small>
-    ${q?btn("build",(confirm==="build:"+id?"Confirm · ":owned?"Expand · ":"Build · ")+gold(q.price),id,Boolean(q.blockers.length)):""}
-    ${q?.blockers.length?`<small>${esc(q.blockers.join(" · "))}</small>`:""}</article>`;
-  }).join("");
-  const fleet=s.fleet.map(v=>{
-   const spec=VEHICLES[v.type];
-   return `<article><strong>${spec.label} ${v.id}</strong><small>${spec.seats} seats · ${v.condition}% condition${v.upgrade?" · Tune "+v.upgrade:""}</small>
-    ${["repair","tune","replace","retire"].map(action=>{
-     const price=T.vehicleQuote(f,v.id,action);
-     return price===null?"":btn(action,(confirm===action+":"+v.id?"Confirm ":"")+action[0].toUpperCase()+action.slice(1)+" · "+gold(price),v.id);
-    }).join("")}</article>`;
-  }).join("");
-  const offers=Object.entries(VEHICLES).map(([id,spec])=>`<article><strong>${spec.label}</strong><small>${spec.seats} seats · ${spec.length} × ${spec.width} · ${spec.fuel} fuel gold · ${spec.wear} wear</small>
-   <small>${["Wide turn","Through routes","Local routes","Tight turn"][spec.turn]}</small>${btn("purchase",(confirm==="purchase:"+id?"Confirm · ":"Buy · ")+gold(spec.price),id)}</article>`).join("");
-  const crew=Object.entries(STAFF).map(([id,spec])=>`<article><strong>${spec.role}</strong><small>${esc(root.SunpatchBakery.staffStatus(f,id))} · ${gold(spec.dailyWage)} per day</small>
-   ${!f.bakery.staff[id]?.hired?btn("hire","Hire · "+gold(spec.hirePrice),id,!T.staffAvailable(f,id)):""}</article>`).join("");
-  const pending=s.queue.filter(p=>p.kind==="worker"&&p.until>f.dayClock).length;
-  const contract=s.contract;
-  return `<div class="transit-office">
-    <div class="transit-office-top"><div><h3>Dispatch office</h3><p>${s.manual?"Personal dispatch":"Employee dispatch"} · ${s.fleet.length} / ${T.fleetLimit(f)} garage spaces</p></div>${installed?btn("manual",s.manual?"Return to yard":"Take over dispatch"):""}</div>
-    ${installed?`<div class="transit-metrics"><span><small>Passengers</small><strong>${stats.riders}</strong></span><span><small>Fares</small><strong>${stats.fares.toLocaleString()}</strong></span><span><small>Operating costs</small><strong>${(stats.fuel+stats.maintenance+stats.wages).toLocaleString()}</strong></span><span><small>Reputation</small><strong>${s.reputation}</strong></span></div>
-    <p>${pending} employees waiting · ${stats.late} fallback commutes · ${stats.walkers} local walkers · ${stats.shops} shop arrivals</p>
-    ${pending?"<p>Dispatch a work or regional route before the fallback departure to avoid a late start.</p>":""}
-    ${!s.fleet.length?"<p>Buy a bus before starting service.</p>":""}
-    ${!s.manual&&!T.drivers(f)?"<p>Employee service needs a paid driver on this shift.</p>":""}
-    ${T.level(f,"terminal")?`<h4>Regional booking</h4><p>${contract?(contract.done?"Group booking completed.":contract.delivered+" / "+contract.target+" visitors carried personally"):"Group bookings open at 8 reputation."}</p>${btn("contract","Open group booking","",s.reputation<8||s.contractDay===rules.dayNumber(f.dayClock))}`:""}`:""}
-    <h4>Facilities</h4><div class="transit-cards">${infra}</div>
-    ${installed?(()=>{const q=rules.operations.hoursQuote(f,"transit");return q?
-     `<p>Service hours ${rules.operations.opening(f,"transit").label} · ${btn("hours",q.label+" · "+gold(q.price),"",Boolean(q.blockers.length))} ${esc(q.blockers.join(" · "))}</p>`:"";})():""}
-    ${installed?`<h4>Fleet</h4><div class="transit-cards">${fleet||"<p>No buses in the garage.</p>"}</div><h4>Vehicle sales</h4><div class="transit-cards">${offers}</div>
-    <h4>Crew</h4><div class="transit-cards">${crew}</div>${btn("staff","Training and shift coverage")}`:""}</div>`;
- }
- function render(force=false){
-  if(scene.hidden||document.hidden)return;
-  const f=getFarm(),s=f.transit;
-  const clock=rules.operations.clock(f).text,wallet=gold(f.coins);
-  for(const [selector,text] of [["[data-clock]",clock],["[data-wallet]",wallet]]){
-   const node=scene.querySelector(selector);if(node.textContent!==text)node.textContent=text;
-  }
-  const next=JSON.stringify([panel,confirm,s.manual,s.puzzle,T.sessionInfo(f)?.left,s.queue.length,s.trips.length,s.stats,s.infrastructure,s.fleet,s.contract,s.window,s.fleet.map(v=>v.readyAt<=f.dayClock),
-   panel?f.dayClock>=s.nextAuto:false,panel?f.coins:0]);
-  if(force||next!==key){
-   if(!panel)for(const node of main.querySelectorAll("[data-bay-bus]")){
-    if(s.trips.some(trip=>trip.ticket===Number(node.dataset.bayBus)))departAnimation(node);
+ function drawQueue(initial=false,rider){
+  const nodes=new Map([...queue.children].map(el=>[Number(el.dataset.rider),el]));
+  const remaining=game.queue.slice(0,layout.run*3);
+  queue.setAttribute("aria-label",remaining.length?`${A.paint[remaining[0].color][4]} passenger first, ${game.queue.length} waiting`:"Queue empty");
+  for(const [i,item] of remaining.entries()){
+   let node=nodes.get(item.id);
+   if(!node){
+    node=group();node.dataset.rider=item.id;node.innerHTML=A.passenger(item);
+    queue.append(node);
    }
-   key=next;main.innerHTML=panel||!T.level(f,"depot")?office(f):puzzle(f);
+   const next=A.queuePoint(layout,i),from=Number(node.dataset.index);
+   if(!initial&&from!==i){
+    const points= [A.queuePoint(layout,Number.isFinite(from)?from:i+1)];
+    if(i%layout.run===layout.run-1){
+     const [x,y]=next;
+     points.push([x+(Math.floor(i/layout.run)%2?-27:27),y-layout.qGap*.5]);
+    }
+    points.push(next);
+    animate(node,points,null,98);
+   }else position(node,...next);
+   node.dataset.index=i;
+   nodes.delete(item.id);
+  }
+  for(const [id,node] of nodes)if(id!==rider?.id)node.remove();
+ }
+ function render(){
+  const wide=innerWidth/innerHeight>1.13;
+  const [w,h]=wide?[1050,720]:[760,982];
+  layout=A.geometry(game,w,h);
+  map.setAttribute("viewBox",`0 0 ${w} ${h}`);
+  map.innerHTML=A.scenery(layout,game)+'<g data-queue></g><g data-buses></g><g data-actors></g>';
+  queue=map.querySelector("[data-queue]");buses=map.querySelector("[data-buses]");actors=map.querySelector("[data-actors]");
+  drawQueue(true);
+  for(const bus of game.buses){
+   if(bus.state==="gone")continue;
+   const node=group();
+   node.dataset.bus=bus.id;node.classList.add("transit-vehicle");
+   node.setAttribute("role","button");node.setAttribute("tabindex","0");
+   node.setAttribute("aria-label",`${A.paint[bus.color][4]} bus, ${bus.capacity} seats, ${["right","down","left","up"][bus.dir]}`);
+   const groupNode=group();groupNode.classList.add("transit-body");groupNode.innerHTML=A.vehicle(bus,layout);
+   node.append(groupNode);buses.append(node);
+   position(node,...(bus.state==="yard"?A.busPos(layout,bus,P.directions):A.bay(layout,bus.bay,game.bayCount)),bus.state==="yard"?bus.dir*90:90);
+   if(bus.state!=="yard"){node.removeAttribute("tabindex");node.removeAttribute("role");setLamp(bus,true);}
+   updateSeats(bus);
+  }
+  if(game.ending)showResult(game.ending);
+ }
+ const byBus=bus=>buses.querySelector(`[data-bus="${bus.id}"]`);
+ function setLamp(bus,occupied){
+  map.querySelector("#transit-lamp-"+bus.bay)?.setAttribute("fill",occupied?A.paint[bus.color][0]:"#81bea6");
+ }
+ function updateSeats(bus){
+  for(const [i,seat] of (byBus(bus)?.querySelectorAll("[data-seat]")||[]).entries()){
+   if(i<bus.loaded){seat.setAttribute("fill","#fff7df");seat.setAttribute("opacity","1");}
   }
  }
- function departAnimation(bay){
-  effect("depart");
-  const source=bay.querySelector(".transit-bay-vehicle");
-  if(!source||reduced.matches)return;
-  const bounds=source.getBoundingClientRect(),ghost=source.cloneNode(true);
-  ghost.classList.add("transit-flyover");
-  Object.assign(ghost.style,{left:bounds.left+"px",top:bounds.top+"px",width:bounds.width+"px",height:bounds.height+"px"});
-  scene.append(ghost);
-  const animation=ghost.animate([{transform:"none",opacity:1},{transform:"translate(55px, 11px) rotate(5deg)",opacity:1,offset:.6},
-   {transform:"translate(125px, 23px) rotate(7deg)",opacity:0}],{duration:480,easing:"ease-in"});
-  animation.onfinish=animation.oncancel=()=>ghost.remove();
+ function start(level=current){
+  current=level;stop();
+  game=P.create(P.generate(level));result.hidden=true;
+  title.textContent="Level "+level;progress.max=game.total;progress.value=0;
+  render();
  }
- function travelGhost(source,bus,dest){
-  if(!source||!bus||reduced.matches||scene.hidden||document.hidden)return;
-  const svg=scene.querySelector(".transit-map"),ghost=source.cloneNode(true);
-  ghost.removeAttribute("data-action");ghost.removeAttribute("role");ghost.removeAttribute("tabindex");
-  ghost.classList.add("transit-moving");ghost.setAttribute("aria-hidden","true");
-  const layer=document.createElementNS("http://www.w3.org/2000/svg","svg");
-  const bounds=svg.getBoundingClientRect();
-  layer.setAttribute("viewBox",svg.getAttribute("viewBox"));
-  layer.setAttribute("aria-hidden","true");
-  layer.classList.add("transit-flyover");
-  Object.assign(layer.style,{left:bounds.left+"px",top:bounds.top+"px",width:bounds.width+"px",height:bounds.height+"px"});
-  layer.append(ghost);scene.append(layer);
-  const [dx,dy]=art.face[bus.dir],distance=({east:grid.width-bus.x,west:bus.x+2,south:grid.height-bus.y,north:bus.y+2})[bus.dir];
-  const [startX,startY]=art.project(bus.x,bus.y),[x,y]=art.project(bus.x+dx*distance,bus.y+dy*distance);
-  const coords=dest?.getBoundingClientRect();
-  const end=coords&&new DOMPoint(coords.left+coords.width/2,coords.top+9).matrixTransform(svg.getScreenCTM().inverse());
-  const points=[{transform:"translate(0,0)",opacity:1},{transform:`translate(${x-startX}px,${y-startY}px)`,opacity:.95,offset:.68},
-   {transform:end?`translate(${end.x-startX}px,${end.y-startY}px) rotate(3deg)`:`translate(${x-startX+12}px,${y-startY-20}px)`,opacity:0}];
-  const animation=ghost.animate(points,{duration:500,easing:"ease-in-out"});
-  animation.onfinish=animation.oncancel=()=>layer.remove();
- }
- function boardAnimation(route,dest,count){
-  if(!dest||!count||reduced.matches||document.hidden)return;
-  const start=scene.querySelectorAll(".transit-queue")[Object.keys(ROUTES).indexOf(route)];
-  if(!start)return;
-  const a=start.getBoundingClientRect(),b=dest.getBoundingClientRect();
-  for(let i=0;i<Math.min(count,9);i++){
-   const actor=document.createElement("div");actor.className="transit-walker";actor.innerHTML=art.person(i,route);
-   actor.style.left=a.left+a.width/2+"px";actor.style.top=a.bottom-30+"px";scene.append(actor);
-   const animation=actor.animate([{transform:"translate(0,0)",opacity:0},{opacity:1,offset:.15},
-    {transform:`translate(${b.left+b.width/2-a.left-a.width/2}px,${b.top-a.bottom+34}px)`,opacity:0}],
-    {duration:260,delay:390+i*55,fill:"both",easing:"ease-out"});
-   animation.onfinish=animation.oncancel=()=>actor.remove();
+ function showResult(outcome){
+  game.ending=outcome;
+  const won=outcome==="won";
+  if(won){
+   try{root.localStorage.setItem(preference,String(Math.min(999,current+1)));}catch{}
   }
+  result.innerHTML=won?`<div class="transit-result-card"><div class="transit-stars" aria-hidden="true">✦ ★ ✦</div><h2>All aboard!</h2><button data-action="next">Next level →</button></div>`:
+   `<div class="transit-result-card"><div class="transit-stars is-lost" aria-hidden="true">↶</div><h2>Yard jammed</h2><p>The front passenger has no matching bay.</p><button data-action="restart">Try again</button></div>`;
+  result.hidden=false;
  }
- function close(delegate=true){
-  if(scene.hidden)return;
-  if(delegate&&getFarm().transit.manual){T.handOver(getFarm());onChange();}
-  scene.hidden=true;scene.getAnimations({subtree:true}).forEach(a=>a.cancel());
+ function check(){
+  if(game.ending)return;
+  const report=P.outcome(game);
+  if(report!=="playing")showResult(report);
+ }
+ function departure(bus){
+  const node=byBus(bus),[x,y]=A.bay(layout,bus.bay,game.bayCount),road=layout.roadY;
+  animate(node,[[x,y],[x,road],[layout.w+90,road]],90,570,()=>{
+   setLamp(bus,false);P.depart(game,bus);node.remove();
+   progress.value=game.sent;check();pump();
+  });
+ }
+ function pump(){
+  if(!visible()||cooldown||game.ending)return;
+  const next=P.boardNext(game);
+  if(!next){check();return;}
+  const {bus,rider}=next,actor=queue.querySelector(`[data-rider="${rider.id}"]`);
+  const start=A.queuePoint(layout,0),[x,y]=A.bay(layout,bus.bay,game.bayCount);
+  actors.append(actor);delete actor.dataset.rider;
+  drawQueue(false,rider);
+  animate(actor,[start,[start[0]-18,start[1]+15],[(start[0]+x)/2,y-49],[x-10,y-32],[x,y-5]],null,285,()=>{
+   actor.remove();
+   const full=P.seat(bus);updateSeats(bus);
+   if(full)departure(bus);
+   check();
+  },"linear");
+  cooldown=setTimeout(()=>{cooldown=undefined;pump();},duration(102));
+ }
+ function drive(bus,node){
+  const g=layout,[x,y]=A.busPos(g,bus,P.directions),[bx,by]=A.bay(g,bus.bay,game.bayCount);
+  const [dx,dy]=P.directions[bus.dir],angle=bus.dir*90;
+  const exit=[dx?(dx>0?g.laneR:g.laneL):x,dy?(dy>0?g.lower:g.roadY):y];
+  const side=dx?exit[0]:x<g.w/2?g.laneL:g.laneR;
+  const points=[exit];
+  if(dy>0)points.push([side,g.lower]);
+  if(dy>=0)points.push([side,g.roadY]);
+  // Enter along the side of the assigned space, then turn toward the exit lane.
+  const approach=bx+(bx<g.w/2?-48:48);
+  points.push([approach,g.roadY],[approach,by-42],[bx,by-42],[bx,by]);
+  node.removeAttribute("role");node.removeAttribute("tabindex");
+  buses.append(node);setLamp(bus,true);
+  animate(node,[[x,y],exit],angle,Math.min(365,160+.33*Math.hypot(exit[0]-x,exit[1]-y)),()=>{
+   P.exitYard(bus);
+   const body=node.firstElementChild;
+   body.style.transform="scale(.74)";
+   body.animate([{transform:"scale(1)"},{transform:"scale(.74)"}],{duration:duration(330),easing:"ease-in-out"});
+   animate(node,points,angle,points.length>4?565:410,()=>{P.park(bus);pump();},"linear");
+  },"ease-in");
+ }
+ function tap(node){
+  if(!node||game.ending)return;
+  const bus=game.buses.find(bus=>bus.id===Number(node.dataset.bus));
+  if(!bus||bus.state!=="yard")return;
+  const report=P.stage(game,bus);
+  if(report==="move"){message("");drive(bus,node);return;}
+  node.firstElementChild.animate([{transform:"translateX(0)"},{transform:"translateX(-5px)"},{transform:"translateX(5px)"},{transform:"translateX(0)"}],
+   {duration:duration(165)});
+  message(report==="full"?"All boarding spaces are occupied":"This bus is blocked");check();
  }
  function open(){
-  const f=getFarm();
-  if(!f.neighborhood.open)return false;
-  scene.hidden=false;status("");confirm=null;
-  panel=T.level(f,"depot")?"":"office";
-  if(!panel&&!T.sessionInfo(f)){const result=T.startSession(f);status(result.message,!result.ok);if(result.ok)onChange();}
-  render(true);return true;
+  if(!getFarm().neighborhood.open)return false;
+  if(!scene.hidden)return true;
+  scene.hidden=false;start(storage());return true;
  }
+ function close(){if(scene.hidden)return;stop();scene.hidden=true;map.replaceChildren();result.hidden=true;}
  scene.addEventListener("click",event=>{
-  const button=event.target.closest("[data-action]");if(!button)return;
-  const {action,id}=button.dataset,f=getFarm();
-  if(action==="close"){close();return;}
-  if(action==="staff"){close();onStaff();return;}
-  if(action==="manage"){panel=panel&&f.transit.manual?"":"office";confirm=null;render(true);return;}
-  if(action==="sound"){sound=!sound;render(true);return;}
-  const purchasing=["build","purchase","retire","repair","tune","replace","hours"].includes(action);
-  if(purchasing&&confirm!==action+":"+id){confirm=action+":"+id;render(true);return;}
-  confirm=null;
-  const source=action==="release"?button:null;
-  const ticket=action==="release"?f.transit.puzzle?.board.find(b=>b.id===Number(id)):null;
-  const actions={build:()=>T.build(f,id),purchase:()=>T.purchase(f,id),contract:()=>T.openContract(f),
-   hours:()=>rules.operations.upgradeHours(f,"transit"),hire:()=>root.SunpatchBakery.hireStaff(f,id),manual:()=>f.transit.puzzle?.session?{ok:true,message:""}:T.startSession(f),delegate:()=>T.handOver(f),reset:()=>T.startSession(f,true),next:()=>T.startSession(f),
-   release:()=>T.release(f,Number(id)),send:()=>T.send(f,Number(id)),park:()=>T.park(f,Number(id))};
-  const result=actions[action]?.()??(purchasing?T.service(f,Number(id),action):null);
-  if(!result)return;
-  if(!result.ok){
-   if(action==="release"&&!reduced.matches)button.animate([{transform:"translateX(-3px)"},{transform:"translateX(3px)"},{transform:"none"}],165);
-   effect("blocked");status(result.message,true);if(purchasing)render(true);return;
-  }
-  if(action==="manual")panel="";
-  if(action==="delegate")panel="office";
-  status(result.message);onChange();render(true);
-  if(action==="release"){
-   effect("depart");
-   const node=scene.querySelector(".transit-bays");
-   if(node&&!reduced.matches)node.animate([{opacity:.45,transform:"translateY(4px)"},{opacity:1,transform:"none"}],210);
-   const bay=scene.querySelector(`[data-bay-bus="${Number(id)}"]`);
-   travelGhost(source,ticket,bay);
-   if(ticket)boardAnimation(ticket.route,bay,T.boarded(f,ticket.id).length);
+  const action=event.target.closest("[data-action]")?.dataset.action;
+  if(action==="back")close();
+  else if(action==="restart")start();
+  else if(action==="next"&&game.ending==="won")start(Math.min(999,current+1));
+  else tap(event.target.closest("[data-bus]"));
+ });
+ scene.addEventListener("keydown",event=>{
+  if(!event.target.matches("[data-bus]")||![" ","Enter"].includes(event.key))return;
+  event.preventDefault();tap(event.target);
+ });
+ document.addEventListener("keydown",event=>{if(!scene.hidden&&event.key==="Escape"){event.preventDefault();close();}});
+ document.addEventListener("visibilitychange",()=>{
+  if(scene.hidden)return;
+  if(document.hidden){
+   clearTimeout(cooldown);cooldown=undefined;
+   for(const animation of scene.getAnimations({subtree:true}))animation.pause();
+  }else{
+   for(const animation of scene.getAnimations({subtree:true}))if(animation.playState==="paused")animation.play();
+   pump();
   }
  });
- scene.addEventListener("keydown",e=>{if(e.target.matches("g[data-action]")&&(e.key==="Enter"||e.key===" ")){e.preventDefault();e.target.dispatchEvent(new MouseEvent("click",{bubbles:true}));}});
- document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!scene.hidden){e.preventDefault();close();}});
- document.addEventListener("visibilitychange",()=>{if(document.hidden)scene.getAnimations({subtree:true}).forEach(a=>a.cancel());else render(true);});
- return {open,close,render,active:()=>!scene.hidden&&!document.hidden};
+ root.addEventListener("resize",()=>{
+  if(scene.hidden||layout.wide===(innerWidth/innerHeight>1.13))return;
+  // Existing animations keep their path until a new round. A static yard may reflow immediately.
+  if(!game.buses.some(bus=>!["yard","gone"].includes(bus.state)))render();
+ });
+ return {open,close,active:visible};
 }
 root.SunpatchTransitUI={mount};
 })(window);
