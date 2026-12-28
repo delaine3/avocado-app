@@ -1,64 +1,113 @@
-/* Original projected geometry for the depot. Drawing has no clock or game state. */
+/* Original overhead park, buses and passengers for Willow Lane. */
 (function(root){
 "use strict";
-const colors={work:["#4ac0f6","#2277b8","#174d83"],town:["#9fdb61","#5f982d","#386631"],
- shops:["#ffaf50","#d76232","#9c3e33"],regional:["#cd9afa","#8956be","#593879"]};
-const face={east:[1,0],west:[-1,0],north:[0,-1],south:[0,1]};
-const project=(x,y,z=0)=>[182+60*x-20*y,53+13*x+49*y-z];
-const poly=(points,fill,stroke=fill,w=1)=>`<polygon points="${points.map(p=>project(...p).join(",")).join(" ")}" fill="${fill}" stroke="${stroke}" stroke-width="${w}" stroke-linejoin="round"/>`;
-const rect=(x,y,w,h,c)=>poly([[x,y],[x+w,y],[x+w,y+h],[x,y+h]],c);
-function terrain(grid){
- let art=rect(-.42,-.48,grid.width+.84,grid.height+.97,"#78aa73");
- art+=rect(-.23,-.27,grid.width+.46,grid.height+.54,"#dfbea0");
- art+=rect(0,0,grid.width,grid.height,"#b5b1a6");
- art+=rect(0,-.44,grid.width,.36,"#ece4cb");
- art+=rect(-.34,grid.height+.04,grid.width+.55,.35,"#e8c395");
- for(let x=0;x<grid.width;x++)for(let y=0;y<grid.height;y++){
-  art+=rect(x+.035,y+.032,.93,.936,(x+y)%2?"#bab7ab":"#bdbab0");
-  art+=rect(x+.14,y+.13,.16,.025,"#e1d7bd");
- }
- for(const [x,y] of [[-.19,.6],[-.19,3.6],[-.19,6.5],[8.94,-.22],[5.48,7.23],[.85,7.24]]){
-  const [a,b]=project(x,y);art+=`<ellipse cx="${a+3}" cy="${b+3}" rx="17" ry="7" fill="#3d604f" opacity=".3"/>
-    <path d="M${a},${b}v-15" stroke="#805940" stroke-width="4"/><circle cx="${a}" cy="${b-17}" r="12" fill="#49855a"/>
-    <circle cx="${a-4}" cy="${b-21}" r="7" fill="#86bd69"/><circle cx="${a+5}" cy="${b-23}" r="2.6" fill="#f3d887"/>`;
- }
- return art;
+const paint={
+ red:["#fa4d63","#bd2346","#ff9e97","●","Red"],blue:["#3587fa","#2155ca","#8ad2ff","◆","Blue"],
+ gold:["#ffca38","#d88913","#fff292","✦","Yellow"],green:["#60cc4c","#299742","#b7f36b","▲","Green"],
+ violet:["#9c66ef","#643cc0","#d3adff","✿","Purple"],pink:["#f369be","#cb3892","#ffb7df","♥","Pink"],
+ orange:["#ff8a40","#ce511e","#ffc274","■","Orange"],teal:["#24cbbc","#138f99","#80f5e0","✚","Turquoise"]
+};
+const skins=["#e8a877","#b67753","#f5c899","#8f593f","#d99165"];
+const hairs=["#362e37","#593947","#47332d","#54302c","#744333"];
+const point=([x,y])=>x.toFixed(2)+" "+y.toFixed(2);
+function geometry(game,w,h){
+ const wide=w>h,top=wide?331:415,low=h-54;
+ const sy=(low-top)/game.rows,sx=Math.min((w-152)/game.cols,sy*1.31);
+ const left=(w-sx*game.cols)/2,right=w-left,roadY=top-26;
+ const first=wide?146:153,last=w-first,qBottom=wide?155:205,qGap=wide?46:58;
+ const run=Math.floor((last-first)/(wide?34:35))+1,step=(last-first)/(run-1);
+ return {w,h,wide,top,low,left,right,sx,sy,roadY,laneL:left-38,laneR:right+38,lower:low+22,
+  bayY:wide?233:311,run,first,last,qBottom,qGap,step};
 }
-function bus(bus,spec,symbol){
- const [dx,dy]=face[bus.dir],horizontal=Boolean(dx);
- const width=horizontal?spec.length:spec.width,height=horizontal?spec.width:spec.length;
- const cx=bus.x+width/2,cy=bus.y+height/2;
- const length=spec.length/2-.09,side=spec.width/2-.095,z=bus.type==="deck"?36:27;
- const [roof,body,shade]=bus.transfer?["#deccb0","#988c7d","#685f56"]:colors[bus.route];
- const point=(u,v,h)=>[cx+u*dx-v*dy,cy+u*dy+v*dx,h];
- const panel=(pts,color,edge=color,w=1)=>poly(pts.map(p=>point(...p)),color,edge,w);
- const sideSign=horizontal?(dx>0?1:-1):(dy>0?-1:1);
- const end=dx+dy>0?length:-length;
- let result=panel([[-length-.04,-side-.04,0],[length+.08,-side-.04,0],[length+.08,side+.08,0],[-length-.04,side+.08,0]],"#7f8076");
- for(const u of [-length+.28,length-.29]){
-  const [x,y]=project(...point(u,sideSign*side,4));result+=`<ellipse cx="${x}" cy="${y}" rx="6" ry="7" fill="#292d39"/><ellipse cx="${x}" cy="${y}" rx="2.7" ry="3.3" fill="#8995a4"/>`;
- }
- for(const v of [-side,side])result+=panel([[-length,v,6],[length,v,6],[length,v,z],[-length,v,z]],v===sideSign*side?body:shade,shade,1.5);
- result+=panel([[end,-side,6],[end,side,6],[end,side,z],[end,-side,z]],body,shade,1.4);
- for(let u=-length+.22;u<length-.23;u+=.43)
-  result+=panel([[u,sideSign*side,z-14],[u+.29,sideSign*side,z-14],[u+.29,sideSign*side,z-5],[u,sideSign*side,z-5]],"#304f69","#b9e1e7");
- result+=panel([[-length,-side,z],[length,-side,z],[length,side,z],[-length,side,z]],roof,shade,2.4);
- result+=panel([[length-.34,-side+.075,z+.1],[length-.07,-side+.075,z+.1],[length-.07,side-.075,z+.1],[length-.34,side-.075,z+.1]],"#31536e","#9ee0ef");
- for(const v of [-side+.13,side-.13]){
-  const [x,y]=project(...point(length+.005,v,10));
-  result+=`<circle cx="${x}" cy="${y}" r="2.8" fill="#ffefb3"/>`;
- }
- const [a,b]=project(...point(0,0,z+1)),arrow={east:"↘",west:"↖",north:"↗",south:"↙"}[bus.dir];
- return result+`<text x="${a}" y="${b+5}" text-anchor="middle" font-size="18" font-weight="800" fill="#193149" stroke="#ffffffa0" stroke-width=".35">${bus.transfer?"↔":symbol} ${arrow}</text>`;
+const gridCenter=(g,x,y)=>[g.left+(x+.5)*g.sx,g.top+(y+.5)*g.sy];
+const bay=(g,index,count)=>[g.w/2+(index-(count-1)/2)*(g.wide?118:133),g.bayY];
+function queuePoint(g,index){
+ const row=Math.floor(index/g.run),col=index%g.run;
+ return [row%2?g.last-col*g.step:g.first+col*g.step,g.qBottom-row*g.qGap];
 }
-function person(i,route){
- const skin=["#dfab7e","#9c6145","#bc8054","#f3c59a"][i%4],hair=["#433537","#292939","#69513c"][i%3];
- const coat=colors[route][1];
- return `<svg class="transit-person" viewBox="0 0 24 36" aria-hidden="true"><ellipse cx="12" cy="34" rx="9" ry="2" fill="#24442e" opacity=".22"/>
- <path d="M8 24l-1 8m9-8 1 8" stroke="#414861" stroke-width="4" stroke-linecap="round"/>
- <path d="M5 17q7-5 14 0l-1 10H6z" fill="${coat}" stroke="#334252" stroke-width="1"/>
- <circle cx="12" cy="11" r="6.4" fill="${skin}"/><path d="M5.5 11q-.5-12 9-8 5 1 4 7-6-1-8-4-2 4-5 5" fill="${hair}"/>
- <circle cx="10" cy="11" r=".75" fill="#302d36"/><circle cx="15" cy="11" r=".75" fill="#302d36"/><path d="M11 14q1.5 1 3 0" fill="none" stroke="#75494c" stroke-width=".65"/></svg>`;
+const busPos=(g,bus,dirs)=>{
+ const [dx,dy]=dirs[bus.dir];
+ return gridCenter(g,bus.x+dx*(bus.length-1)/2,bus.y+dy*(bus.length-1)/2);
+};
+
+function scenery(g,game){
+ const {w,h,laneL,laneR,roadY,lower,left,right,top,low,first,last,qBottom,qGap}=g;
+ const track=`M${laneL+25},${roadY} H${laneR-25} Q${laneR},${roadY} ${laneR},${roadY+25} V${lower-25}
+ Q${laneR},${lower} ${laneR-25},${lower} H${laneL+25} Q${laneL},${lower} ${laneL},${lower-25}
+ V${roadY+25} Q${laneL},${roadY} ${laneL+25},${roadY}Z`;
+ const queue=`M${first-32} ${qBottom}H${last} Q${last+34} ${qBottom} ${last+34} ${qBottom-qGap/2}
+ Q${last+34} ${qBottom-qGap} ${last} ${qBottom-qGap}H${first} Q${first-34} ${qBottom-qGap} ${first-34} ${qBottom-qGap*1.5}
+ Q${first-34} ${qBottom-qGap*2} ${first} ${qBottom-qGap*2}H${last+10}`;
+ const trees=[[54,52,1],[w-49,73,1.12],[65,qBottom+12,.79],[w-57,qBottom+12,.82],
+  [laneL-46,roadY+85,.9],[laneR+48,roadY+118,.88],[laneL-43,lower-65,.78],[laneR+47,lower-45,1.03]];
+ const bays=Array.from({length:game.bayCount},(_,index)=>{
+  const [x,y]=bay(g,index,game.bayCount);
+  return `<g transform="translate(${x} ${y})"><path d="M-34 39v-69q0-15 15-15h38q15 0 15 15v69" fill="#92aab5" stroke="#e9f2ee" stroke-width="3" stroke-linejoin="round"/>
+   <path d="M-26 38v-62q0-14 14-14h24q14 0 14 14v62" fill="none" stroke="#cdd9dc" stroke-width="2" stroke-dasharray="5 5"/>
+   <rect x="-25" y="-48" width="50" height="7" rx="3" fill="#fdf3c7"/><path d="M-8 21 0 13l8 8" fill="none" stroke="#dae8eb" stroke-width="2.5" stroke-linecap="round"/>
+   <circle id="transit-lamp-${index}" cx="0" cy="-61" r="5" fill="#81bea6"/></g>`;
+ }).join("");
+ const edge=game.level>=4&&(game.level%3===1?26:game.level%3===2?18:7)||7;
+ return `<defs>
+  <linearGradient id="transit-turf" x2="0" y2="1"><stop stop-color="#cbedda"/><stop offset="1" stop-color="#a9d6c9"/></linearGradient>
+  <linearGradient id="transit-pad" x2="0" y2="1"><stop stop-color="#e7ecf0"/><stop offset="1" stop-color="#cfdae4"/></linearGradient>
+  <linearGradient id="transit-shine" x2="0" y2="1"><stop stop-color="white" stop-opacity=".48"/><stop offset=".68" stop-color="white" stop-opacity="0"/></linearGradient>
+  <pattern id="transit-paver" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 0h24M0 12h24M6 0v12m12 0v12" stroke="#a2b6ba" opacity=".18"/></pattern>
+  <g id="transit-tree"><ellipse cx="6" cy="15" rx="24" ry="13" fill="#598a80" opacity=".25"/><path d="M-3 13h6V-2h-6z" fill="#98704f"/>
+   <path d="M-19 2c-9-13 0-29 15-29 9-9 24 0 24 11 11 19-18 35-39 18" fill="#5ca786"/>
+   <path d="M-17-2c-5-13 5-24 16-21 6-5 12-2 15 4-2 12-13 22-31 17" fill="#8bc69b"/><circle cx="-10" cy="-11" r="3" fill="#bee198"/></g>
+  </defs>
+  <rect width="${w}" height="${h}" fill="url(#transit-turf)"/>
+  <rect x="86" y="${qBottom-2*qGap-28}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="#90b5a9" opacity=".45"/>
+  <rect x="86" y="${qBottom-2*qGap-33}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="#edf1e9"/>
+  <rect x="86" y="${qBottom-2*qGap-33}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="url(#transit-paver)"/>
+  <path d="${queue}" fill="none" stroke="#c4d4d1" stroke-width="22" stroke-linecap="round"/>
+  <path d="${queue}" fill="none" stroke="#f6faf6" stroke-width="1.5" stroke-dasharray="3 9"/>
+  <path d="M${first-43} ${qBottom-5}l-6 5 6 5" fill="none" stroke="#719b98" stroke-width="3" stroke-linecap="round"/>
+  <path d="M0 ${roadY}H${w}" stroke="#748ca0" stroke-width="48"/><path d="M0 ${roadY}H${w}" stroke="#b9cbd5" stroke-width="2" stroke-dasharray="12 12"/>
+  <path d="${track}" fill="none" stroke="#a3bdc2" stroke-width="55" stroke-linejoin="round"/>
+  <path d="${track}" fill="none" stroke="#8299ac" stroke-width="44" stroke-linejoin="round"/>
+  <path d="${track}" fill="none" stroke="#dce7e9" stroke-width="1.5" stroke-dasharray="10 10" opacity=".8"/>
+  <rect x="${left-edge*.27}" y="${top-4}" width="${right-left+edge*.54}" height="${low-top+7}" rx="${edge}" fill="url(#transit-pad)" stroke="#b4c7d1" stroke-width="2"/>
+  <path d="M${left+16} ${top+10}h${right-left-32}M${left+16} ${low-8}h${right-left-32}" stroke="white" stroke-width="2" opacity=".55" stroke-dasharray="4 12"/>
+  <path d="M${w/2-(game.bayCount*67)} ${roadY-17}v-${roadY-g.bayY-13}q0-24 24-24h${game.bayCount*134-48}q24 0 24 24v${roadY-g.bayY-13}" fill="#c4d4d8" stroke="#e9efed" stroke-width="3"/>
+  ${bays}
+  ${Array.from({length:9},(_,i)=>`<rect x="${w/2-32+i*8}" y="${roadY-23}" width="4" height="13" rx="1" fill="#edf1e8" opacity=".8"/>`).join("")}
+  ${trees.filter(([x])=>x>15&&x<w-15).map(([x,y,s])=>`<use href="#transit-tree" transform="translate(${x} ${y}) scale(${s})"/>`).join("")}`;
 }
-root.SunpatchTransitArt={project,terrain,bus,person,face,colors};
+
+function vehicle(bus,g){
+ const [body,dark,light,mark]=paint[bus.color];
+ const width=Math.min(g.sx,g.sy)*.81,len=Math.min(width*3.9,(bus.dir%2?g.sy:g.sx)*bus.length-7);
+ const drawLen=len/width*40,r=drawLen/2;
+ const dots=Array.from({length:bus.capacity},(_,i)=>`<circle data-seat="${i}" cx="${-r+10+i*6.5}" cy="-8" r="2.35" fill="#28344d" opacity=".53"/>`).join("");
+ return `<g transform="scale(${width/40})"><rect x="${-r-2}" y="-23" width="${drawLen+4}" height="46" rx="11" fill="transparent"/>
+  <rect x="${-r+1}" y="-15" width="${drawLen+4}" height="41" rx="15" fill="#3a557b" opacity=".2"/>
+  <path d="M${-r+10} -18v36m${drawLen-23} -36v36" stroke="#29364d" stroke-width="10" stroke-linecap="round"/>
+  <rect x="${-r}" y="-18" width="${drawLen}" height="38" rx="13" fill="${dark}"/>
+  <rect x="${-r}" y="-19.5" width="${drawLen}" height="34" rx="12" fill="${body}" stroke="${dark}" stroke-width="1.2"/>
+  <rect x="${-r+3}" y="-18" width="${drawLen-6}" height="26" rx="10" fill="url(#transit-shine)"/>
+  <path d="M${-r+10} 12h${drawLen-37}" stroke="#293e62" stroke-width="5" stroke-dasharray="10 3" opacity=".8"/>
+  <path d="M${r-19} -14q13 0 15 8v11q-1 6-15 6l-3-4v-17z" fill="#243c60"/>
+  <path d="M${r-17} -11q10 0 11 7v6l-12-9z" fill="#87c3e2"/>
+  <path d="M${r-5} -13l2 3m-2 18-2 3" fill="none" stroke="#fffbd5" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M${-r+4} 5v5" stroke="#ffbeab" stroke-width="2.6" stroke-linecap="round"/>
+  ${dots}<text x="${-r+13}" y="7" text-anchor="middle" fill="#fffdf3" font-size="14" font-weight="900">${mark}</text>
+  <path d="M${r-39} -2h13l-5-5m5 5-5 5" fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
+ </g>`;
+}
+function passenger(rider){
+ const [body,dark,light,mark]=paint[rider.color],i=rider.id;
+ return `<g><ellipse cx="2" cy="11" rx="12" ry="5" opacity=".20" fill="#36506b"/>
+  <path d="M-5 6v6m10-6v6" stroke="#415273" stroke-width="4" stroke-linecap="round"/>
+  <path d="M-11 6q-1-10 11-10T11 6q-3 7-11 7T-11 6" fill="${body}" stroke="${dark}" stroke-width="1.4"/>
+  <text x="0" y="9" font-size="8" text-anchor="middle" fill="white">${mark}</text>
+  <circle cy="-7" r="9" fill="${skins[i%5]}"/>
+  <path d="M-9-7q-2-12 10-11 10 0 8 10l-5-4-5 2-4-1z" fill="${hairs[i%5]}"/>
+  <path d="M-6-15q3-2 7-2" stroke="${light}" stroke-width="1.4" opacity=".7" stroke-linecap="round"/>
+  <circle cx="-3" cy="-7" r="1" fill="#27334a"/><circle cx="3" cy="-7" r="1" fill="#27334a"/>
+  <path d="M-1-4q1.5 1.3 3 0" fill="none" stroke="#773d49" stroke-linecap="round"/>
+ </g>`;
+}
+root.SunpatchTransitArt={geometry,bay,queuePoint,busPos,scenery,vehicle,passenger,paint,point};
 })(window);

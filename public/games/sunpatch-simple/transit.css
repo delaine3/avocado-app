@@ -1,44 +1,13 @@
-.transit-scene[hidden]{display:none}
-.transit-scene{position:fixed;inset:0;z-index:10000;overflow:auto;background:radial-gradient(ellipse at top,#e8edd6,#c6d4ae 56%,#a6bc8f);color:#28392e;font:600 16px/1.4 system-ui,sans-serif}
-.transit-scene button{font:inherit;border:1px solid #71866d;border-radius:7px;min-height:44px;padding:6px 12px;color:#263d30;background:#f8f4e1;cursor:pointer}
-.transit-scene button:disabled{opacity:.49;cursor:default}
-.transit-scene button:focus-visible{outline:3px solid #a56838;outline-offset:2px}
+.transit-business[hidden]{display:none}
+.transit-business{position:fixed;inset:0;z-index:10000;overflow:auto;background:radial-gradient(ellipse at top,#e8edd6,#c6d4ae 56%,#a6bc8f);color:#28392e;font:600 16px/1.4 system-ui,sans-serif}
+.transit-business button{font:inherit;border:1px solid #71866d;border-radius:7px;min-height:44px;padding:6px 12px;color:#263d30;background:#f8f4e1;cursor:pointer}
+.transit-business button:disabled{opacity:.49;cursor:default}
+.transit-business button:focus-visible{outline:3px solid #a56838;outline-offset:2px}
 .transit-header{position:sticky;top:0;z-index:4;display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:12px;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 10px max(14px,env(safe-area-inset-left));background:#e9efddeF;border-bottom:1px solid #97ad8c}
 .transit-header h2{margin:0;font:700 clamp(20px,3vw,31px)/1.1 Georgia,serif}
 .transit-header [data-clock]{font-size:13px;font-variant-numeric:tabular-nums;color:#526c58}
 .transit-header [data-wallet]{font-size:14px;white-space:nowrap}
 .transit-main{width:min(1120px,100%);margin:auto;padding:16px 18px 4px;box-sizing:border-box}
-.transit-platform,.transit-yard-shell,.transit-office{border:1px solid #8fa183;border-radius:12px;overflow:hidden;background:#e8edd8;box-shadow:0 6px 18px #53684d30}
-.transit-roof{display:flex;justify-content:space-between;gap:8px;padding:8px 13px;background:repeating-linear-gradient(110deg,#365d50 0 16px,#3c6557 16px 32px);color:#f8f2d7;border-bottom:4px solid #2f4b41}
-.transit-roof span:last-child{font-size:13px;align-self:center}
-.transit-queues,.transit-bays{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:6px;padding:7px}
-.transit-queue{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;padding:6px 8px;background:#f3f3e3;border-bottom:3px solid var(--route);border-radius:6px;font-size:14px}
-.transit-badge{display:inline-grid;place-items:center;width:25px;height:25px;background:var(--route);color:white;border-radius:5px}
-.transit-bay{padding:6px 8px;background:#dbe4cc;border:1px dashed #869b79;border-radius:6px;min-height:37px}
-.transit-bay small{margin:0 9px;color:#4e6752}.transit-bay button{margin-right:5px;min-height:38px}
-.transit-yard-shell{margin-top:12px}
-.transit-yard-head{display:flex;justify-content:space-between;padding:7px 12px;background:#4b6a58;color:#fff4d1}
-.transit-yard{position:relative;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(38px,1fr));gap:3px;padding:10px;height:clamp(320px,47svh,620px);background:repeating-linear-gradient(0deg,#d2cfab 0 42px,#cac5a3 42px 44px);box-sizing:border-box}
-.transit-yard::before{content:"";position:absolute;inset:5px;border:2px dashed #f8f2c6aa;border-radius:8px;pointer-events:none}
-.transit-scene .transit-vehicle{position:relative;background:var(--route);color:white;border:2px solid #243d34;border-radius:8px;box-shadow:inset 0 -5px #0003,0 2px 2px #0003;padding:2px;min-height:0;display:grid;place-items:center;font-size:clamp(16px,2.7vw,25px);touch-action:manipulation}
-.transit-vehicle .transit-bus-mark{z-index:1;background:#24363488;border-radius:4px;padding:0 4px;white-space:nowrap}
-.transit-windshield{position:absolute;inset:4px 11px;border:2px solid #e1ead4a1;border-radius:6px;background:#2d4138a3;box-shadow:inset 0 2px #d6e5c14d}
-.transit-vehicle.east .transit-windshield{left:auto;width:19%}
-.transit-vehicle.west .transit-windshield{right:auto;width:19%}
-.transit-vehicle.north .transit-windshield{bottom:auto;height:18%;inset-inline:4px}
-.transit-vehicle.south .transit-windshield{top:auto;height:18%;inset-inline:4px}
-.transit-vehicle::before{content:"";position:absolute;inset:4px 5px;border-block:3px dashed #e7f2d7a3;border-radius:3px;pointer-events:none}
-.transit-vehicle.upright::before{border-block:0;border-inline:3px dashed #e7f2d7a3}
-.transit-vehicle::after{content:"";position:absolute;inset:15% 22%;border:1px solid #eef1de66;border-radius:3px;pointer-events:none}
-.transit-vehicle.articulated::after{inset:42% 3px;background:#283c3588}
-.transit-vehicle.articulated.across::after{inset:3px 45%}
-.transit-vehicle.deck::after{box-shadow:0 0 0 3px #f3efce5c}
-.transit-line{display:flex;gap:3px;height:7px;margin-top:3px}
-.transit-line i{width:5px;height:6px;border-radius:2px;background:var(--route);box-shadow:0 -2px #c29876}
-.transit-empty{grid-area:1 / 1 / -1 / -1;display:grid;align-content:center;justify-items:center;gap:10px;z-index:1;color:#394c3c}
-.transit-riders{display:inline-flex;gap:3px;margin-left:8px}
-.transit-riders i{display:inline-block;width:6px;height:10px;border-radius:5px;background:#637a57;box-shadow:0 -3px #dfb886}
-.transit-controls{display:flex;flex-wrap:wrap;gap:7px;padding:10px 0 0}
 .transit-note{min-height:25px;width:min(1080px,calc(100% - 36px));margin:4px auto max(12px,env(safe-area-inset-bottom));color:#314e3e;font-size:14px}
 .transit-note.is-error{color:#762e25}
 .transit-office{padding:18px}.transit-office h3,.transit-office h4,.transit-office p{margin:0 0 8px}
@@ -47,40 +16,36 @@
 .transit-metrics>span,.transit-cards article{padding:10px;border-radius:6px;background:#f6f4e4;border:1px solid #9cad8d}
 .transit-metrics small,.transit-cards small,.transit-cards strong{display:block}
 .transit-cards button{margin:5px 4px 0 0;font-size:13px}
-@media(max-width:650px){.transit-main{padding:10px 8px}.transit-header{gap:6px;padding-inline:7px}.transit-header button{padding-inline:7px;font-size:13px}.transit-header [data-wallet]{font-size:12px}.transit-queues{grid-auto-flow:row;grid-template-columns:1fr 1fr}.transit-bay button{min-height:44px}.transit-bays{grid-auto-columns:minmax(110px,1fr);overflow:auto}}
-.transit-scene .transit-ghost{z-index:6;pointer-events:none}
+.transit-business{background:radial-gradient(ellipse at top,#e9f1cc,#c4d5a8 61%,#96b794)}
 
-/* The playing surface is an independently projected depot miniature. */
-.transit-scene{background:radial-gradient(ellipse at top,#e9f1cc,#c4d5a8 61%,#96b794)}
-.transit-main{width:min(1060px,100%);padding-top:9px}
-.transit-mission{display:flex;align-items:center;gap:13px;min-height:40px;color:#214536}
-.transit-mission small{display:block;font-size:11px;color:#486658}
-.transit-mission progress{flex:1;accent-color:#438956;height:17px}
-.transit-mission>span{margin-left:auto;font-size:13px;white-space:nowrap}
-.transit-platform{border-color:#789a76;background:#dfead0}
-.transit-queues{grid-auto-flow:column;grid-template-columns:repeat(4,1fr)}
-.transit-queue{padding:3px 7px;gap:5px;align-items:center;background:#fff8de}
-.transit-people{grid-column:1/-1;display:flex;min-height:29px;gap:1px;overflow:hidden}
-.transit-person{width:19px;height:29px;flex:none}
-.transit-bays{padding-block:4px}
-.transit-bay{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px 6px;border-style:solid;background:#d2dfc3}
-.transit-bay button{padding:2px 7px;margin:0;min-height:36px}
-.transit-bay-vehicle{width:65px;height:35px;flex:none;overflow:visible}
-.transit-seats{display:inline-flex;gap:2px}
-.transit-seats i{width:5px;height:8px;border-radius:2px;background:#9ca99c}
-.transit-seats i.taken{background:#447753}
-.transit-empty-bay{font-size:12px;color:#507357}
-.transit-yard-shell{position:relative;margin-top:7px;border:0;background:#bbd2a1}
-.transit-map{display:block;width:100%;height:min(57svh,630px);overflow:visible}
-.transit-bus{cursor:pointer;outline:none;touch-action:manipulation}
-.transit-bus:hover,.transit-bus:focus-visible{filter:brightness(1.14);outline:none}
-.transit-moving,.transit-walker{pointer-events:none}
-.transit-walker{position:fixed;z-index:12;opacity:0}
-.transit-finish{position:absolute;inset:0;display:grid;gap:10px;place-content:center;justify-items:center;background:#315c49a6;color:#fff7dd}
-.transit-finish strong{font:700 clamp(26px,6vw,46px) Georgia,serif;text-shadow:0 2px #265032}
-.transit-controls{padding-top:6px}
-@media(max-width:800px){.transit-queue{font-size:12px}.transit-main{padding-inline:9px}.transit-mission{gap:7px}.transit-map{height:auto;max-height:60svh}}
-.transit-finish strong{animation:transit-finish-in .3s ease-out both}
-@keyframes transit-finish-in{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
-@media(prefers-reduced-motion:reduce){.transit-finish strong{animation:none}}
-.transit-flyover{position:fixed;z-index:10;pointer-events:none;overflow:visible}
+.transit-scene[hidden],.transit-result[hidden]{display:none}
+.transit-scene{position:fixed;inset:0;z-index:10000;display:grid;grid-template-rows:auto minmax(0,1fr);background:#bbdfd2;color:#233754;font:700 16px/1.25 system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+.transit-top{display:grid;grid-template-columns:48px minmax(132px,250px) 48px;justify-content:space-between;align-items:center;gap:18px;padding:max(8px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 8px max(16px,env(safe-area-inset-left));background:#eaf6ee;box-shadow:0 2px 15px #3e79662a;z-index:1}
+.transit-scene button{cursor:pointer;min-height:44px;border:1px solid #a6c9c5;border-radius:13px;background:#fcfffa;color:#264563;font:inherit;box-shadow:0 3px 0 #adcac4;touch-action:manipulation}
+.transit-top button{font-size:27px;line-height:1}
+.transit-scene button:active{transform:translateY(2px);box-shadow:0 1px 0 #adcac4}
+.transit-scene button:focus-visible{outline:3px solid #253e71;outline-offset:3px}
+.transit-level{display:grid;justify-items:center;gap:5px}
+.transit-level strong{font-size:clamp(17px,3vw,23px);letter-spacing:.025em}
+.transit-level progress{appearance:none;width:min(100%,165px);height:7px;border:0;border-radius:10px;background:#bed8d4;overflow:hidden}
+.transit-level progress::-webkit-progress-bar{background:#bed8d4}
+.transit-level progress::-webkit-progress-value{background:#3196a6;border-radius:10px}
+.transit-level progress::-moz-progress-bar{background:#3196a6;border-radius:10px}
+.transit-stage{min-width:0;min-height:0;position:relative;display:grid;place-items:center;background:linear-gradient(#cbedda,#a9d6c9);padding-bottom:env(safe-area-inset-bottom)}
+.transit-map{display:block;width:100%;height:100%;min-height:0;overflow:hidden;user-select:none;-webkit-user-select:none}
+.transit-map text{pointer-events:none;font-family:system-ui,sans-serif}
+.transit-map g[role=button]{cursor:pointer}
+.transit-map g[role=button]:focus{outline:none}
+.transit-map g[role=button]:focus-visible .transit-body{filter:brightness(1.22)}
+@media(hover:hover){.transit-map g[role=button]:hover .transit-body{filter:brightness(1.11)}}
+.transit-status{pointer-events:none;position:absolute;bottom:max(10px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);border-radius:20px;background:#273d59;color:#fff;padding:8px 14px;font-size:14px;white-space:nowrap}
+.transit-status:empty{display:none}
+.transit-result{position:absolute;inset:0;display:grid;place-items:center;background:#263e628c}
+.transit-result-card{width:min(360px,calc(100% - 36px));box-sizing:border-box;text-align:center;background:#fcfff5;border:3px solid white;border-radius:25px;padding:25px;box-shadow:0 12px 0 #29497055,0 21px 60px #22395d7d;animation:transit-celebrate 340ms cubic-bezier(.18,.73,.29,1.35) both}
+.transit-result h2{margin:2px 0 16px;font-size:32px}
+.transit-result p{font-size:15px;margin:0 0 14px}
+.transit-result button{background:#2d8caa;border-color:#267594;color:white;padding:8px 23px;box-shadow:0 4px 0 #226984}
+.transit-stars{color:#dd931b;font-size:43px;letter-spacing:4px;text-shadow:0 3px #f9dea0}
+.transit-stars.is-lost{color:#436889;text-shadow:none}
+@keyframes transit-celebrate{from{opacity:0;transform:translateY(18px) scale(.84)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.transit-result-card{animation:none}}
