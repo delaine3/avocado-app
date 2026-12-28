@@ -2,7 +2,8 @@
 (function(root){
 "use strict";
 const START=5200,END=6600;
-const entrance={x:5305,y:550};
+const end=farm=>Object.keys(farm.neighborhood.homePlots||{}).length?7660:END;
+const entrance={x:5305,y:550},depot={id:"transit",name:"Transit depot",frame:"market-awning",color:0xc1d0a5,x:5322,y:765};
 const catalog=[
  ["flats","Garden apartments","bakery",0xd5e4e5],["terrace","Willow apartments","bakery-grand",0xe8dcf5],
  ["cottage","Pear cottage","coop",0xf3e4ae],["orchard","Orchard house","dairy",0xffebbc],
@@ -20,19 +21,28 @@ function create(scene){
  const ground=scene.add.graphics().setDepth(-9910).setVisible(false);
  ground.fillStyle(0xb7d484).fillRoundedRect(5220,165,1360,1050,62);
  ground.fillStyle(0x94b760,.48).fillRoundedRect(5240,185,1320,990,55);
- const paths=scene.add.graphics().setDepth(-9900).setVisible(false);
- function road(rim,base,wide){
-  paths.lineStyle(wide,rim).lineBetween(START-35,550,5380,550);
-  paths.lineBetween(5380,250,5380,1160);
-  for(const y of [451,677,903,1129])paths.lineBetween(5380,y,6485,y);
-  paths.lineStyle(wide-10,base).lineBetween(START-35,550,5380,550);
-  paths.lineBetween(5380,250,5380,1160);
-  for(const y of [451,677,903,1129])paths.lineBetween(5380,y,6485,y);
- }
- const view=lots.map(lot=>{
+ const streets=[[[5380,250],[5380,1160]],...[451,677,903,1129].map(y=>[[5380,y],[6485,y]])];
+ const entry=[[[START-35,550],[5380,550]]];
+ const extensionGround=scene.add.graphics().setDepth(-9910).setVisible(false);
+ extensionGround.fillStyle(0xb7d484).fillRoundedRect(6470,165,1170,1050,62);
+ extensionGround.fillStyle(0x94b760,.48).fillRoundedRect(6490,185,1130,990,55);
+ const extensionStreets=[451,677,903,1129].map(y=>[[6485,y],[7555,y]]);
+ const streetLayer=roads=>{
+  const color=roads>=3?"#e6d5ba":roads===2?"#e1ceb1":roads===1?"#dcc6a7":undefined;
+  return [{type:"willow",paths:entry,color,blend:{type:"estate",from:[5282,550],to:[5350,550]}},
+   {type:"willow",paths:streets,color}];
+ };
+ const road=window.SunpatchRoadSurfaces.create(scene,streetLayer(0),-6899);
+ const extensionLayer=tier=>[{...streetLayer(tier)[1],paths:extensionStreets}];
+ const extensionRoad=window.SunpatchRoadSurfaces.create(scene,extensionLayer(0),-6899);
+ extensionRoad.image.setVisible(false);
+ const paths=scene.add.graphics().setDepth(-6898).setVisible(false);
+ road.image.setVisible(false);
+ let roadTier=0;
+ function makeLot(lot,land){
   const {x,y,id}=lot;
-  ground.fillStyle(0xd3df9f).fillRoundedRect(x-105,y-132,210,174,17);
-  ground.fillStyle(0x698649,.32).fillEllipse(x,y-3,177,38);
+  land.fillStyle(0xd3df9f).fillRoundedRect(x-105,y-132,210,174,17);
+  land.fillStyle(0x698649,.32).fillEllipse(x,y-3,177,38);
   const bed=scene.add.graphics().setDepth(y-145).setVisible(false);
   for(const side of [-1,1]){
    bed.fillStyle(0x588554).fillCircle(x+side*94,y-80,19);
@@ -50,22 +60,35 @@ function create(scene){
   const child=scene.add.image(x-35,y+10,"workerArt","maya-front-idle")
    .setOrigin(.5,.96).setDisplaySize(42,42).setDepth(y+8).setTint(0xffe6cb).setVisible(false);
   return {lot,id,sprite,label,plaque,bed,marker,neighbor,child};
- });
+ }
+ const view=lots.map(lot=>makeLot(lot,ground));
+ const extra=new Map();
+ const transitLot=makeLot(depot,ground);
+ const sites=[...lots,depot];
  let layout="";
- const tier=(farm,id)=>id==="directory"?1:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
+ const tier=(farm,id)=>id==="directory"?1:id==="transit"?farm.transit?.infrastructure.depot||0:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
  return {
   update(farm){
    const opened=farm.neighborhood.open,roads=farm.neighborhood.services.roads||0,lights=farm.neighborhood.services.safety||0;
    const householdRecords=opened?Object.entries(farm.neighborhood.households):[];
    const households=householdRecords.map(([,household])=>household);
-   const buildings=new Map(farm.neighborhood.open?window.SunpatchSimple.neighborhood.housingTypes(farm).map(type=>[type.spec.id,type.homes.length]):[]);
-   const occupied=new Set(households.map(household=>household.home.split(":")[0]));
-   const families=new Set(households.filter(household=>household.children).map(household=>household.home.split(":")[0]));
-   const key=[opened,roads,lights,...view.map(entry=>tier(farm,entry.id)),...buildings.values(),...occupied,...families,...householdRecords.map(([id,household])=>id+"@"+household.home)].join(":");
+   const lane=window.SunpatchSimple.neighborhood;
+   const placements=opened?farm.neighborhood.homePlots||{}:{};
+   const key=JSON.stringify([opened,roads,lights,tier(farm,"transit"),farm.neighborhood.homes,farm.neighborhood.services,placements,householdRecords.map(([id,h])=>[id,h.home,h.children,h.dependents])]);
    if(key===layout)return;
-   layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);
+   layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);road.image.setVisible(opened);
+   const extended=opened&&end(farm)>END;
+   extensionGround.setVisible(extended);extensionRoad.image.setVisible(extended);
+   for(const [id,slot] of Object.entries(placements)){
+    if(extra.has(id)||!lane.HOME_PLOTS[slot])continue;
+    const home=lane.homeInfo(farm,id),base=lots.find(lot=>lot.id===home?.typeId);
+    if(base){
+     const lot={...base,...lane.HOME_PLOTS[slot],id,name:home.name};
+     extra.set(id,makeLot(lot,extensionGround));sites.push(lot);
+    }
+   }
    if(opened){
-    road(roads?0xa48362:0xb1976b,roads>=2?0xe9d6b9:0xe4bd8d,roads>=3?54:44);
+    if(roadTier!==roads){road.repaint(streetLayer(roads));extensionRoad.repaint(extensionLayer(roads));roadTier=roads;}
     if(lights)for(const y of [451,677,903,1129])for(let x=5410;x<6485;x+=290){
      paths.fillStyle(0xddac63,.65).fillCircle(x,y+14,lights*4+7);
      paths.fillStyle(0x785c43).fillRect(x-2,y+5,4,15);
@@ -74,19 +97,19 @@ function create(scene){
    }
    const rules=window.SunpatchSimple;
    const residents=opened?rules.neighborhood.residents(farm):[];
-   for(const entry of view){
+   for(const entry of [...view,transitLot,...extra.values()]){
     const level=tier(farm,entry.id);
-    entry.sprite.setVisible(opened&&level>0).setDisplaySize(144+level*15,144+level*15).setTint(entry.lot.color);
-    const count=buildings.get(entry.id)||0;
-    entry.label.setText(entry.lot.name+(count>1?" ×"+count:"")).setVisible(opened);entry.plaque.setVisible(opened);entry.bed.setVisible(opened);
+    const size=extra.has(entry.id)?124+level*12:144+level*15;
+    entry.sprite.setVisible(opened&&level>0).setDisplaySize(size,size).setTint(entry.lot.color);
+    entry.label.setVisible(opened&&(!extra.has(entry.id)||level>0));entry.plaque.setVisible(opened);entry.bed.setVisible(opened);
     entry.marker.setVisible(opened&&!level);
-    const resident=residents.find(person=>person.household.home.split(":")[0]===entry.id);
+    const resident=residents.find(person=>person.household.home===entry.id);
     if(resident){
      const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.members[0].id,farm);
      entry.neighbor.setTexture(visual.worldTexture,visual.worldArt+"-front-idle").setTint(visual.color);
     }
     entry.neighbor.setVisible(Boolean(resident));
-    const child=residents.find(person=>person.household.children&&person.household.home.split(":")[0]===entry.id)
+    const child=residents.find(person=>person.household.children&&person.household.home===entry.id)
      ?.household.dependents?.at(-1);
     if(child){
      const visual=rules.operations.employeeVisual("",child,farm);
@@ -96,12 +119,12 @@ function create(scene){
    }
   },
   blocked(farm,x,y){
-   return !farm.neighborhood.open||x>END-15||y<195||y>1180||
-    lots.some(lot=>tier(farm,lot.id)&&Math.abs(x-lot.x)<68&&y>lot.y-46&&y<lot.y+5);
+   return !farm.neighborhood.open||x>end(farm)-15||y<195||y>1180||
+    sites.some(lot=>tier(farm,lot.id)&&Math.abs(x-lot.x)<68&&y>lot.y-46&&y<lot.y+5);
   },
-  hit(x,y){return lots.find(lot=>Math.abs(x-lot.x)<98&&y>lot.y-136&&y<lot.y+38);},
-  near(x,y){return lots.find(lot=>Math.hypot(x-lot.x,y-(lot.y+58))<105);}
+  hit(x,y){return sites.find(lot=>Math.abs(x-lot.x)<88&&y>lot.y-136&&y<lot.y+38);},
+  near(x,y){return sites.find(lot=>Math.hypot(x-lot.x,y-(lot.y+58))<90);}
  };
 }
-root.SunpatchNeighborhoodScene={START,END,entrance,create};
+root.SunpatchNeighborhoodScene={START,END,end,entrance,create};
 })(window);

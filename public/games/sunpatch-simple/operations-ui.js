@@ -20,7 +20,7 @@ const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;
 function button(action,value,label,disabled=false,style=""){
  return `<button type="button" class="${style}" data-op="${action}" data-value="${safe(value)}" ${disabled?"disabled":""}>${label}</button>`;
 }
-function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onArtisan,onClose,onRequirement,resetInput}){
+function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onVisitTransit,onArtisan,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
@@ -73,6 +73,33 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   return `<article class="operations-card ${style}" data-item="${safe(id)}"><div><strong>${title}</strong>${details}</div>
    ${actions?`<div class="operations-actions">${actions}</div>`:""}</article>`;
  }
+ const homeQuantities=new Map();
+ function syncHomeQty(input){
+  const id=input.dataset.homeBuildQty,qty=Number(input.value),escape=CSS.escape(id);
+  homeQuantities.set(id,input.value);
+  const quote=lane.constructionQuote(getFarm(),id,qty);
+  const build=dialog.querySelector(`button[data-op="home-construct"][data-value="${escape}"]`);
+  if(build){
+   build.disabled=!quote.ok;
+   build.innerHTML=quote.price?`Build ${qty} · ${coin(quote.price)}`:"Build";
+  }
+  dialog.querySelector(`[data-home-blocker="${escape}"]`).textContent=quote.message;
+  const upkeep=dialog.querySelector(`[data-home-upkeep="${escape}"]`);
+  if(upkeep&&quote.upkeep)upkeep.innerHTML=coin(quote.upkeep*(quote.price?qty:1))+" / day";
+ }
+ dialog.addEventListener("input",event=>{
+  const input=event.target.closest("[data-home-build-qty]");
+  if(input)syncHomeQty(input);
+ });
+ dialog.addEventListener("click",event=>{
+  const max=event.target.closest("[data-home-build-max]");
+  if(!max)return;
+  const id=max.dataset.homeBuildMax,input=dialog.querySelector(`[data-home-build-qty="${CSS.escape(id)}"]`);
+  if(!input)return;
+  const quote=lane.constructionQuote(getFarm(),id,1);
+  if(quote.max)input.value=String(quote.max);
+  syncHomeQty(input);
+ });
  function personHeading(name,identity,role,workplace){
   const registry=window.SunpatchEmployeeIdentities;
   const visual=ops.employeeVisual(name,identity,getFarm());
@@ -544,14 +571,15 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     quote?priced(farm,"home-build",home.id,"Upgrade "+coin(quote.price),quote.price,quote.blockers):"",home.id);
   }).join("");
   const construction=types.map(({spec,homes,nextId})=>{
-   const quote=lane.homeQuote(farm,nextId);
-   if(!quote)return "";
-   const label=spec.beds+"-bedroom "+(spec.type==="Apartment"?"apartment building":"house");
-   const maxAfford=quote.price>0?Math.floor(farm.coins/quote.price):0;
-   return card(safe(spec.name),`<small>${spec.type} · ${bedrooms(spec.beds)} / unit · ${spec.units} ${spec.units===1?"unit":"units"} · ${homes.length} built</small>
-    <small>Quality 1 · Estate upkeep <span data-home-upkeep="${safe(nextId)}">${coin(quote.next.upkeep)} / day</span></small>`,
-    `<div class="home-build-controls" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap"><label class="home-build-qty">Qty <input type="number" min="1" max="100" step="1" value="1" data-home-build-qty="${safe(nextId)}" data-unit-price="${quote.price}" data-unit-upkeep="${quote.next.upkeep}" data-max-afford="${maxAfford}" style="width:4.2rem"></label><button type="button" data-home-build-max="${safe(nextId)}" ${maxAfford<1?"disabled":""}>Max (${maxAfford})</button></div>`+
-    priced(farm,"home-build",nextId,"Build 1 · "+coin(quote.price),quote.price,quote.blockers),nextId);
+   const quantity=homeQuantities.get(nextId)??"1";
+   const quote=lane.constructionQuote(farm,nextId,Number(quantity));
+   if(!quote.unitPrice)return "";
+   return card(safe(spec.name),`<small>${spec.type} · ${bedrooms(spec.beds)} / unit · ${spec.units} ${spec.units===1?"unit":"units"} · ${homes.length} built · ${quote.available} free lots</small>
+    <small>Quality 1 · Estate upkeep <span data-home-upkeep="${safe(nextId)}">${coin(quote.upkeep*(quote.price?Number(quantity):1))} / day</span></small>`,
+    `<div class="home-build-controls"><label>Qty <input type="number" min="1" max="100" step="1" value="${safe(quantity)}" data-home-build-qty="${safe(nextId)}" style="width:4.2rem"></label>
+    <button type="button" data-home-build-max="${safe(nextId)}" ${quote.max?"":"disabled"}>Max (${quote.max})</button></div>
+    <small data-home-blocker="${safe(nextId)}" role="status">${safe(quote.message)}</small>`+
+    button("home-construct",nextId,quote.price?"Build "+quantity+" · "+coin(quote.price):"Build",!quote.ok),nextId);
   }).join("");
   const services=Object.keys(lane.SERVICES).map(id=>{
    const service=lane.serviceInfo(farm,id,rows),quote=lane.serviceQuote(farm,id),expansion=lane.expansionQuote(farm,id);
@@ -605,7 +633,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
    `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
    admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
-  return summary+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build more homes on each residential plot. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  return summary+(onVisitTransit?button("visit-transit","","Willow Lane Transit"):"")+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }
@@ -2084,6 +2112,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const origin=site&&(action==="stock"||tab==="reports"||tab==="workshops")?[tab,target]:null;
    dialog.close();onStation(value,action,origin);return;
   }
+  if(op==="visit-transit"){dialog.close();onVisitTransit?.();return;}
   if(op==="visit-lane"){dialog.close();onVisitLane();return;}
   if(op==="department-staff"){select("workplace",value);return;}
   if(op==="workplace-link"){
@@ -2131,44 +2160,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="logistics-policy")result=logistics.configure(farm,{[value]:!farm.logistics[value]});
   if(op==="logistics-transfer")result=production.transferLivestock(farm,...value.split("|"),1000000);
   if(op==="district-open")result=lane.buyDistrict(farm);
-  if(!dialog.dataset.homeQtyWired){
-   dialog.dataset.homeQtyWired="1";
-   const syncHomeQty=input=>{
-    const id=input.dataset.homeBuildQty;
-    const qty=Math.max(1,Math.min(100,Math.floor(Number(input.value)||1)));
-    const unitPrice=Number(input.dataset.unitPrice)||0;
-    const unitUpkeep=Number(input.dataset.unitUpkeep)||0;
-    const btn=dialog.querySelector(`button[data-op="home-build"][data-value="${CSS.escape(id)}"]`);
-    if(btn)btn.innerHTML=`Build ${qty} · ${coin(unitPrice*qty)}`;
-    const upkeepEl=dialog.querySelector(`[data-home-upkeep="${CSS.escape(id)}"]`);
-    if(upkeepEl)upkeepEl.innerHTML=qty>1?`${coin(unitUpkeep)} / day (${coin(unitUpkeep*qty)} / day for qty ${qty})`:`${coin(unitUpkeep)} / day`;
-   };
-   dialog.addEventListener("input",e=>{
-    const input=e.target.closest("[data-home-build-qty]");
-    if(input)syncHomeQty(input);
-   });
-   dialog.addEventListener("click",e=>{
-    const maxBtn=e.target.closest("[data-home-build-max]");
-    if(!maxBtn)return;
-    const id=maxBtn.dataset.homeBuildMax;
-    const input=dialog.querySelector(`[data-home-build-qty="${CSS.escape(id)}"]`);
-    if(!input)return;
-    const maxVal=Math.max(1,Math.min(100,Number(input.dataset.maxAfford)||1));
-    input.value=String(maxVal);
-    syncHomeQty(input);
-   });
-  }
-  if(op==="home-build"){
-   const qtyInput=dialog.querySelector(`[data-home-build-qty="${CSS.escape(value)}"]`);
-   const qty=Math.max(1,Math.min(100,Math.floor(Number(qtyInput?.value)||1)));
-   let built=0,last=null;
-   for(let i=0;i<qty;i++){
-    const targetId=i===0?value:lane.housingTypes(farm).find(t=>t.nextId===value||t.spec?.id===lane.homeInfo(farm,value)?.type)?.nextId||value;
-    const step=lane.buildHome(farm,targetId);
-    if(!step?.ok){last=step;break;}
-    built++;last=step;
-   }
-   result=built?{...last,ok:true,message:`Built ${built} ${built===1?"home":"homes"}.`}:last;
+  if(op==="home-build")result=lane.buildHome(farm,value);
+  if(op==="home-construct"){
+   const input=dialog.querySelector(`[data-home-build-qty="${CSS.escape(value)}"]`);
+   result=lane.constructHomes(farm,value,Number(input?.value));
+   if(result.ok)homeQuantities.delete(value);
   }
   if(op==="development-percent"){
    developmentAmounts.percent=value;developmentComplete=false;
