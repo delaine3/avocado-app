@@ -534,7 +534,7 @@ function create(rules){
    const viable=ranked.filter(item=>item.available.length&&!item.blockers.length).sort((a,b)=>originRank(a.entry.household.home)-originRank(b.entry.household.home)||a.available.length-b.available.length|| b.entry.household.beds-a.entry.household.beds||a.entry.id.localeCompare(b.entry.id));
    if(!viable.length){
     for(const {entry,homes:eligible,blockers} of ranked)unmatched.push({id:entry.id,name:entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & "),
-     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"no exact-BR/budget/quality match":"no vacant exact-BR match",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
+     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"No home matches the required bedroom count, budget, and quality":"No vacant home matches the required bedroom count",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
     break;
    }
    const {entry,available,index}=viable[0],h=entry.household,home=available[0];
