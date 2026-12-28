@@ -1,6 +1,7 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const transitModule=root.SunpatchTransit||(typeof module==="object"?require("./transit-core.js"):null);
 const groceryModule=root.SunpatchGroceryModule||require("./grocery-core.js");
 const restaurantModule=root.SunpatchRestaurant||require("./restaurant-core.js");
 const logisticsModule=root.SunpatchLogistics||require("./logistics-core.js");
@@ -193,7 +194,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   grocery:groceryModule.initial(),hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -552,7 +553,7 @@ function normalize(raw,now=Date.now(),onStage){
   s.market=root.SunpatchMarket?.normalize(migrateMarketCrops(raw.market))??null;
  }
  if(previousVersion>=BAKERY_SAVE_VERSION){
-  s.bakery=root.SunpatchBakery?.normalize(raw.bakery,Number.isInteger(raw.grocery?.level)&&raw.grocery.level>0&&raw.grocery.level<=groceryModule.UPGRADES.length)??null;
+  s.bakery=root.SunpatchBakery?.normalize(raw.bakery,Number.isInteger(raw.grocery?.level)&&raw.grocery.level>0&&raw.grocery.level<=groceryModule.UPGRADES.length,raw.neighborhood?.open===true&&raw.transit?.infrastructure?.depot>0)??null;
   if(previousVersion>=20)s.juicery=juicery.restore(raw.juicery);
   if(previousVersion>=21)s.logistics=logistics.restore(raw.logistics);
   s.confectionery=confectioneryModule.normalize(raw.confectionery);
@@ -590,6 +591,7 @@ function normalize(raw,now=Date.now(),onStage){
  }
  onStage?.("Restore Willow Lane layout and workforce");
  neighborhood.restoreLayout(raw.neighborhood,s);
+ if(api.transit)s.transit=api.transit.normalize(raw.transit,s,now);
  s.restaurant=restaurant.normalize(raw.restaurant);
  s.artisan=artisan.normalize(raw.artisan);
  s.grocery=groceryModule.create(api).normalize(raw.grocery,s);
@@ -1400,6 +1402,7 @@ api.confectionery=confectioneryModule.create(api);
 const restaurant=api.restaurant=restaurantModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;
 api.grocery=groceryModule.create(api);
+if(transitModule)api.transit=transitModule.create(api);
  root.SunpatchSimple=api;
 })(typeof window!=="undefined"?window:globalThis);
 

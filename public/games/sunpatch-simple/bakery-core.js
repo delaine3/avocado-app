@@ -121,6 +121,8 @@ const STAFF={
  groceryCashier:{name:"Amira",role:"Cashier",workplace:"Grocery Store",facility:"grocery",icon:"🧾",hirePrice:2700,dailyWage:225},
  groceryStocker:{name:"Theo",role:"Shelf stocker",workplace:"Grocery Store",facility:"grocery",icon:"📦",hirePrice:2600,dailyWage:205},
  groceryClerk:{name:"Leila",role:"Inventory clerk",workplace:"Grocery Store",facility:"grocery",icon:"📦",hirePrice:2900,dailyWage:235},
+ ...Object.fromEntries(Object.entries((root.SunpatchTransit||(typeof module==="object"?require("./transit-core.js"):null))?.STAFF||{})
+  .map(([id,spec])=>[id,{...spec,workplace:"Willow Lane Transit",facility:"transit",icon:"▰"}])),
  groceryManager:{name:"Rosa",role:"Grocery Store manager",workplace:"Grocery Store",facility:"grocery",icon:"🗂",hirePrice:5200,dailyWage:395},
  chocolateOperator:{name:"Amara",role:"Confectioner",workplace:"Confectionery Works",facility:"chocolateFactory",icon:"🍬",purpose:"Makes dark chocolate and trained confectionery products for the bakery and market.",hirePrice:4400,dailyWage:285},
  marketAssistant:{name:"Muna",role:"Second market attendant",workplace:"Market",facility:"market",expansion:true,icon:"🧺",
@@ -310,12 +312,12 @@ function restoreStaff(state,raw,include=()=>true){
    rotation:integer(saved.rotation,0,Math.max(1,skills.length-1),0),nextAt:integer(saved.nextAt,0,limit,0)};
  }
 }
-function normalize(raw,groceryPurchased=false){
+function normalize(raw,groceryPurchased=false,transitPurchased=false){
  const state=initial();
  if(!raw||typeof raw!=="object")return state;
  raw=migrateGrainBakery(raw);
  state.level=integer(raw.level,1,BAKERY_TIERS.length-1,0);
- if(!state.level){if(groceryPurchased)restoreStaff(state,raw,id=>STAFF[id].facility==="grocery");return state;}
+ if(!state.level){restoreStaff(state,raw,id=>groceryPurchased&&STAFF[id].facility==="grocery"||transitPurchased&&STAFF[id].facility==="transit");return state;}
  const limit=Number.MAX_SAFE_INTEGER;
  state.clock=integer(raw.clock,0,limit,0);
  const savedMenu=raw.dailyMenu;
@@ -2463,7 +2465,7 @@ function staffStatus(farm,id,now=farm.dayClock){
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
  const {used,capacity}=staffCapacity(farm);
- const facility=STAFF[id].facility==="logistics"?rules.operations.logisticsPosition(farm,"bakery:"+id):STAFF[id].facility==="grocery"?farm.grocery.level:id==="juiceOperator"?farm.juicery.tier:id==="marketAssistant"?farm.market.secondCounter:STAFF[id].facility?state.factories[STAFF[id].facility]?.tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
+ const facility=STAFF[id].facility==="transit"?rules.transit?.staffAvailable(farm,id):STAFF[id].facility==="logistics"?rules.operations.logisticsPosition(farm,"bakery:"+id):STAFF[id].facility==="grocery"?farm.grocery.level:id==="juiceOperator"?farm.juicery.tier:id==="marketAssistant"?farm.market.secondCounter:STAFF[id].facility?state.factories[STAFF[id].facility]?.tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
   Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:
   id==="dairyHand"?state.dairyLevel>=4:id==="coopHand"?state.coopLevel>=3:id==="counter"?state.level>=4:state.level;
  return facility&&used<capacity?"available":"locked";
@@ -2482,6 +2484,7 @@ function hireStaff(farm,id,now=farm.dayClock,accommodation){
  rules.recordCoins(farm,-hirePrice,"expenses",{label:"Hired "+candidate.name});
  rules.recordCoins(farm,-dailyWage,"wages",{label:"Payroll · "+candidate.name});
  if(id.startsWith("grocery"))rules.grocery.expense(farm,dailyWage);
+ if(STAFF[id].facility==="transit")farm.transit.stats.wages+=dailyWage;
  farm.bakery.staff[id]={...emptyStaff(),hired:true,paidUntil:rules.dayEnd(now),assignment:id==="creamOperator"?"cream":"",skills:id==="creamOperator"?["cream"]:id==="baker"?Object.keys(farm.bakery.licenses).slice(0,1):FACILITIES[STAFF[id].facility]?.products.slice(0,1)||[]};
  rules.operations.startEmployment(farm,"bakery:"+id);
  if(farm.farmhouse)rules.operations.use(farm,"house",1);
@@ -2515,6 +2518,7 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
   const worker=farm.bakery.staff[id];
   const spent=rules.operations.pay(farm,"bakery:"+id,worker,spec.dailyWage,now);
   if(spent){
+   if(spec.facility==="transit"&&farm.transit)farm.transit.stats.wages+=spent;
    events.push({type:"staff-paid",staff:id,spent});
   }
  }
@@ -2696,12 +2700,15 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   events.push({type:"expired",order,message:`${order.name} left the bakery.`});
   return false;
  });
- if(trade.accepting(farm)&&state.clock>=state.nextOrderAt&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const licensed=menuRecipes(farm).filter(id=>recipeSupplyReady(farm,id));
-  const order=licensed.length&&nextOrder(farm,licensed);
+ if(trade.accepting(farm)&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
+  const ordinary=state.clock>=state.nextOrderAt;
+  const waiting=farm.transit?.admissions.some(p=>p.dest==="bakery"&&p.until>farm.dayClock);
+  const licensed=ordinary||waiting?menuRecipes(farm).filter(id=>recipeSupplyReady(farm,id)):[];
+  const delivered=licensed.length&&waiting&&rules.transit.takeAdmission(farm,"bakery");
+  const order=(ordinary||delivered)&&licensed.length&&nextOrder(farm,licensed);
   if(order){
    state.orders.push(order);
-   state.nextOrderAt=state.clock+trade.forecast(farm).pace;
+   if(!delivered)state.nextOrderAt=state.clock+trade.forecast(farm).pace;
    events.push({type:"arrival",order,message:`${order.name} placed a bakery order.`});
   }
  }

@@ -532,10 +532,11 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  }
 
  const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
- if(open&&market.clock>=market.nextArrivalAt&&market.orders.length<queueSize){
+ const delivered=open&&market.orders.length<queueSize&&rules.transit?.takeAdmission(farm,"market");
+ if(open&&(delivered||market.clock>=market.nextArrivalAt)&&market.orders.length<queueSize){
   const order=nextOrder(farm,market);
   market.orders.push(order);
-  market.nextArrivalAt=market.clock+Math.round(ARRIVAL_MS*MARKET_TIERS[market.tier].arrival);
+  if(!delivered)market.nextArrivalAt=market.clock+Math.round(ARRIVAL_MS*MARKET_TIERS[market.tier].arrival);
   events.push({type:"arrival",order,message:`${order.name} placed an order.`});
  }
  return {changed:events.length>0,events};

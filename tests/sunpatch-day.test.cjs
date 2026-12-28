@@ -15,7 +15,7 @@ function estate(){
 }
 function hireAll(s){
  for(const result of [farm.hireFieldWorker(s,0),farm.hirePlanter(s,0),farm.hireHauler(s),farm.hireRelief(s,0),market.hire(s),
-  ...Object.keys(bakery.STAFF).filter(id=>!bakery.STAFF[id].expansion&&!["juicery","logistics","grocery"].includes(bakery.STAFF[id].facility)).map(id=>bakery.hireStaff(s,id))])assert.ok(result.ok,result.message);
+  ...Object.keys(bakery.STAFF).filter(id=>!bakery.STAFF[id].expansion&&!["juicery","logistics","grocery","transit"].includes(bakery.STAFF[id].facility)).map(id=>bakery.hireStaff(s,id))])assert.ok(result.ok,result.message);
 }
 function payAll(s){
  return [farm.payFieldWorkers(s),farm.payPlanters(s),farm.payHauler(s),farm.payRelief(s),market.payWorker(s),bakery.tickPayroll(s)];
@@ -49,7 +49,7 @@ test("legacy 24-hour payroll migrates an active shift and retains every hire",()
  hireAll(old);
  old.version=12;delete old.dayClock;
  old.ledger={"2026-12-02":{revenue:200,wages:50,expenses:120}};
- const staff=s=>[s.fieldWorkers[0],s.planters[0],s.hauler,s.relief[0],s.market.worker,...Object.entries(s.bakery.staff).filter(([id])=>!bakery.STAFF[id].expansion&&!["juicery","logistics","grocery"].includes(bakery.STAFF[id].facility)).map(([,worker])=>worker)];
+ const staff=s=>[s.fieldWorkers[0],s.planters[0],s.hauler,s.relief[0],s.market.worker,...Object.entries(s.bakery.staff).filter(([id])=>!bakery.STAFF[id].expansion&&!["juicery","logistics","grocery","transit"].includes(bakery.STAFF[id].facility)).map(([,worker])=>worker)];
  staff(old).forEach((worker,i)=>{worker.paidUntil=now+(i===1?-3600:22*60*60*1000);});
  const s=farm.normalize(old,now);
  assert.equal(s.dayClock,0);
