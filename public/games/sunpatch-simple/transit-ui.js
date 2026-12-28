@@ -53,7 +53,7 @@ function mount({getFarm}){
  const storage=()=>{
   try{return Math.max(1,Math.min(999,parseInt(root.localStorage.getItem(preference),10)||1));}catch{return 1;}
  };
- let current=storage(),game,layout,queue,buses,actors,queueMoving=false,noteTimer,revision=0;
+ let current=storage(),game,layout,queues,buses,actors,queueMoving=[false,false],noteTimer,revision=0;
  const duration=ms=>reduced.matches?Math.max(25,ms*.22):ms;
  const visible=()=>!scene.hidden&&!document.hidden;
  const animate=(node,path,bearing,ms,next,ease,followPath)=>{
@@ -70,24 +70,25 @@ function mount({getFarm}){
   return document.createElementNS(svgNS,"g");
  }
  function stop(){
-  revision++;queueMoving=false;message("");
+  revision++;queueMoving.fill(false);message("");
   for(const animation of scene.getAnimations({subtree:true}))animation.cancel();
  }
- function drawQueue(initial=false){
-  const remaining=game.queue;
-  queue.setAttribute("aria-label",remaining.length?`${A.paint[remaining[0].color][4]} passenger first, ${game.queue.length} waiting`:"Queue empty");
+ function drawQueue(gate,initial=false){
+  const queue=queues[gate],remaining=game.queues[gate];
+  const side=gate===0?"Left":"Right";
+  queue.setAttribute("aria-label",remaining.length?`${side} queue: ${A.paint[remaining[0].color][4]} passenger first, ${remaining.length} waiting`:`${side} queue empty`);
   const nodes=[...queue.children];
   for(const [i,item] of remaining.entries()){
    let node=nodes[i];
    if(initial){
     node=group();node.dataset.rider=item.id;node.dataset.color=item.color;
-    node.innerHTML=A.passenger(item,layout.queue.scale);
+    node.innerHTML=A.passenger(item,layout.queues[gate].scale);
     queue.append(node);
-    position(node,...A.queuePoint(layout,i));
+    position(node,...A.queuePoint(layout,gate,i));
    }else{
     // The previously leading rider is already in the boarding layer.
-    const next=i===0?()=>{queueMoving=false;pump();}:undefined;
-    animate(node,A.queueMotion(layout,i+1,i),null,142,next,"linear",true);
+    const next=i===0?()=>{queueMoving[gate]=false;pump();}:undefined;
+    animate(node,A.queueMotion(layout,gate,i+1,i),null,110,next,"linear",true);
    }
    if(i===0)node.dataset.queueHead="";
    else delete node.dataset.queueHead;
@@ -98,9 +99,9 @@ function mount({getFarm}){
   const [w,h]=wide?[1050,720]:[760,982];
   layout=A.geometry(game,w,h);
   map.setAttribute("viewBox",`0 0 ${w} ${h}`);
-  map.innerHTML=A.scenery(layout,game)+'<g data-queue></g><g data-buses></g><g data-actors></g>';
-  queue=map.querySelector("[data-queue]");buses=map.querySelector("[data-buses]");actors=map.querySelector("[data-actors]");
-  drawQueue(true);
+  map.innerHTML=A.scenery(layout,game)+'<g data-queue="0" role="group"></g><g data-queue="1" role="group"></g><g data-buses></g><g data-actors></g>';
+  queues=[...map.querySelectorAll("[data-queue]")];buses=map.querySelector("[data-buses]");actors=map.querySelector("[data-actors]");
+  queues.forEach((_,gate)=>drawQueue(gate,true));
   for(const bus of game.buses){
    if(bus.state==="gone")continue;
    const node=group();
@@ -137,7 +138,7 @@ function mount({getFarm}){
    try{root.localStorage.setItem(preference,String(Math.min(999,current+1)));}catch{}
   }
   result.innerHTML=won?`<div class="transit-result-card"><div class="transit-stars" aria-hidden="true">✦ ★ ✦</div><h2>All aboard!</h2><button data-action="next">Next level →</button></div>`:
-   `<div class="transit-result-card"><div class="transit-stars is-lost" aria-hidden="true">↶</div><h2>Yard jammed</h2><p>The front passenger has no matching bay.</p><button data-action="restart">Try again</button></div>`;
+   `<div class="transit-result-card"><div class="transit-stars is-lost" aria-hidden="true">↶</div><h2>Yard jammed</h2><p>Neither queue can board with these bays occupied.</p><button data-action="restart">Try again</button></div>`;
   result.hidden=false;
  }
  function check(){
@@ -153,22 +154,23 @@ function mount({getFarm}){
   });
  }
  function pump(){
-  if(!visible()||queueMoving||game.ending)return;
-  const next=P.boardNext(game);
-  if(!next){check();return;}
-  const {bus}=next,actor=queue.firstElementChild;
-  const start=A.queuePoint(layout,0),[x,y]=A.bay(layout,bus.bay,game.bayCount);
-  actors.append(actor);delete actor.dataset.queueHead;
-  actor.classList.add("transit-walking");
-  queueMoving=game.queue.length>0;drawQueue();
-  const apron=start[1]+25,door=[x-13,y-10],side=door[0]<start[0]?-1:1;
-  animate(actor,[start,[start[0],apron],[door[0]-14*side,apron],door,[x,y-10]],null,
-   Math.max(255,190+.94*Math.abs(x-start[0])),()=>{
-   actor.remove();
-   const full=P.seat(bus);updateSeats(bus);
-   if(full)departure(bus);
-   check();
-  },"ease-in-out");
+  if(!visible()||game.ending)return;
+  for(let next;(next=P.boardNext(game,gate=>!queueMoving[gate]));){
+   const {bus,gate}=next,actor=queues[gate].firstElementChild;
+   const start=A.queuePoint(layout,gate,0),[x,y]=A.bay(layout,bus.bay,game.bayCount);
+   actors.append(actor);delete actor.dataset.queueHead;
+   actor.classList.add("transit-walking");
+   queueMoving[gate]=game.queues[gate].length>0;drawQueue(gate);
+   const door=[x+(gate===0?-14:14),y-10],apron=start[1]+22;
+   animate(actor,[start,[start[0],apron],[door[0],apron],door,[x,y-10]],null,
+    220+.65*Math.abs(x-start[0]),()=>{
+     actor.remove();
+     const full=P.seat(bus);updateSeats(bus);
+     if(full)departure(bus);
+     check();
+    },"ease-in-out");
+  }
+  check();
  }
  function drive(bus,node){
   const g=layout,[x,y]=A.busPos(g,bus,P.directions),[bx,by]=A.bay(g,bus.bay,game.bayCount);
