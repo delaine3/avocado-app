@@ -1608,10 +1608,11 @@ class LittleFarm extends Phaser.Scene{
   if(!w||!h)return;
   if(this.laneView){
    const laneArt=window.SunpatchNeighborhoodScene;
-   const camera=this.cameras.main,zoom=Math.min((w-10)/1430,(h-171)/1110,1.15);
+   const camera=this.cameras.main,end=laneArt.end(state),zoom=Math.min((w-10)/(end-laneArt.START+30),(h-171)/1110,1.15);
+   this.laneExtent=end;
    camera.setZoom(Math.max(.12,zoom));
-   camera.centerOn(5900,700);
-   this.visibleGround={left:laneArt.START-85,right:laneArt.END-16,top:195,bottom:1180};
+   camera.centerOn((laneArt.START+end)/2,700);
+   this.visibleGround={left:laneArt.START-85,right:end-16,top:195,bottom:1180};
    return;
   }
   const topEdge=$("fieldTools").getBoundingClientRect().bottom;
@@ -1857,7 +1858,7 @@ class LittleFarm extends Phaser.Scene{
   return rules.searchPath(start,point,
    (x,y)=>this.blocked(x,y),{step:24,width:this.worldWidth,height:H});
  }
- get worldWidth(){return this.neighborhood&&state.neighborhood.open?window.SunpatchNeighborhoodScene.END:FARM_WIDTH;}
+ get worldWidth(){return this.neighborhood&&state.neighborhood.open?window.SunpatchNeighborhoodScene.end(state):FARM_WIDTH;}
  get worldHeight(){return H;}
  approachFor(index,exclude=[]){
   const p=S[index];
@@ -2494,7 +2495,10 @@ class LittleFarm extends Phaser.Scene{
   this.estate?.update(state,this.time.now);
   const juiceSite=window.SunpatchJuiceryScene.SITE;
   if(this.visualAt(juiceSite.x,juiceSite.y,280))this.juicery?.update(state,this.time.now);
-  if(this.neighborhood&&this.visualAt(5900,700,820))this.neighborhood.update(state);
+  if(this.neighborhood&&this.visualAt(5900,700,820)){
+   this.neighborhood.update(state);
+   if(this.laneView&&this.laneExtent!==this.worldWidth)this.fitCamera();
+  }
  }
  drawContract(){
   if(!this.mapDrawing())return;
