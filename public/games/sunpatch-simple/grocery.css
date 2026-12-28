@@ -138,7 +138,7 @@
 }
 .grocery-scene .g-road{
  top:12px;left:7px;bottom:auto;width:304px;height:215px;
- border:5px solid #a18c66;border-radius:12px 12px 0 0;box-shadow:0 6px 10px #4e5c3544;
+ border-radius:8px 8px 0 0;
 }
 .g-road::after{
  content:"";position:absolute;left:14px;top:62px;width:165px;height:113px;
