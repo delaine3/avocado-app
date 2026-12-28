@@ -71,3 +71,56 @@ test("a driving bus reserves its exit lane until it clears the parking yard",()=
  P.exitYard(game.buses[0]);
  assert.equal(P.stage(game,game.buses[1]),"move");
 });
+
+test("matching passengers finish the committed bus first, even with another bus of that colour parked",()=>{
+ const game=P.create({cols:6,rows:4,bayCount:2,queue:["red","red","blue"],buses:[
+  {id:0,x:0,y:0,dir:2,length:2,capacity:3,color:"red",state:"yard"},
+  {id:1,x:2,y:2,dir:0,length:2,capacity:3,color:"red",state:"yard"}
+ ]});
+ const [other,committed]=game.buses;
+ release(game,committed);
+ assert.equal(P.boardNext(game).bus,committed);
+ release(game,other);
+ assert.equal(P.boardNext(game).bus,committed);
+ assert.equal(P.outcome(game),"playing");
+ assert.equal(P.seat(committed),false);
+ assert.equal(P.outcome(game),"playing");
+ assert.equal(P.seat(committed),false);
+ assert.equal(P.outcome(game),"lost");
+});
+
+test("a required bus pulling in, boarding or departing prevents premature gridlock",()=>{
+ const level=P.generate(1),game=P.create(level);
+ const [first,second]=game.buses;
+ release(game,second);
+ assert.equal(P.stage(game,first),"move");
+ assert.equal(P.outcome(game),"playing");
+ P.exitYard(first);
+ assert.equal(P.outcome(game),"playing");
+ P.park(first);
+ for(let i=0;i<first.capacity;i++)assert.equal(P.boardNext(game).bus,first);
+ assert.equal(P.outcome(game),"playing");
+ for(let i=0;i<first.capacity;i++)P.seat(first);
+ assert.equal(P.outcome(game),"playing");
+ P.depart(game,first);
+ assert.equal(P.boardNext(game).bus,second);
+ assert.equal(P.validate({...level,queue:level.queue.slice(1)}),false);
+});
+
+test("the full queue fits on the same continuous path the boarding animation follows",()=>{
+ const A=require("../public/games/sunpatch-simple/transit-yard-art");
+ for(const [w,h] of [[1050,720],[760,982]])for(const n of [1,4,12,100,999]){
+  const game=P.create(P.generate(n)),layout=A.geometry(game,w,h);
+  const first=A.queuePoint(layout,0);
+  assert.deepEqual(first,layout.queue.front);
+  assert.ok(first[1]<layout.bayY);
+  for(let i=1;i<game.total;i++){
+   const current=A.queuePoint(layout,i),ahead=A.queuePoint(layout,i-1);
+   assert.ok(current[0]>0&&current[0]<w&&current[1]>0&&current[1]<first[1]);
+   const path=A.queueMotion(layout,i,i-1);
+   assert.deepEqual(path[0],current);
+   assert.deepEqual(path.at(-1),ahead);
+   assert.ok(Math.hypot(ahead[0]-current[0],ahead[1]-current[1])>layout.queue.step*.78);
+  }
+ }
+});

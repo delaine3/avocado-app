@@ -11,19 +11,66 @@ const skins=["#e8a877","#b67753","#f5c899","#8f593f","#d99165"];
 const hairs=["#362e37","#593947","#47332d","#54302c","#744333"];
 const point=([x,y])=>x.toFixed(2)+" "+y.toFixed(2);
 function geometry(game,w,h){
- const wide=w>h,top=wide?331:415,low=h-54;
+ const wide=w>h,top=wide?359:451,low=h-44;
  const sy=(low-top)/game.rows,sx=Math.min((w-152)/game.cols,sy*1.31);
  const left=(w-sx*game.cols)/2,right=w-left,roadY=top-26;
- const first=wide?146:153,last=w-first,qBottom=wide?155:205,qGap=wide?46:58;
- const run=Math.floor((last-first)/(wide?34:35))+1,step=(last-first)/(run-1);
  return {w,h,wide,top,low,left,right,sx,sy,roadY,laneL:left-38,laneR:right+38,lower:low+22,
-  bayY:wide?233:311,run,first,last,qBottom,qGap,step};
+  bayY:wide?278:353,queue:queueTrack(w,wide,game.total)};
 }
 const gridCenter=(g,x,y)=>[g.left+(x+.5)*g.sx,g.top+(y+.5)*g.sy];
 const bay=(g,index,count)=>[g.w/2+(index-(count-1)/2)*(g.wide?118:133),g.bayY];
-function queuePoint(g,index){
- const row=Math.floor(index/g.run),col=index%g.run;
- return [row%2?g.last-col*g.step:g.first+col*g.step,g.qBottom-row*g.qGap];
+// Index zero waits at the only open end. Distances increase back into the queue.
+function queueTrack(w,wide,total){
+ const front=[w/2,wide?210:280],rows=total<=63?3:total<=94?4:5;
+ const radius=Math.floor((front[1]-34)/(rows*2-1)),side=(wide?103:79)+radius;
+ const bottom=front[1]-radius-9;
+ const parts=[];
+ let [x,y]=front,length=0;
+ function add(distance,at){
+  parts.push({begin:length,end:length+distance,at});length+=distance;
+  [x,y]=at(1);
+ }
+ function line(tx,ty){
+  const ox=x,oy=y;
+  add(Math.hypot(tx-ox,ty-oy),t=>[ox+(tx-ox)*t,oy+(ty-oy)*t]);
+ }
+ function turn(cx,cy,from,to){
+  add(radius*Math.abs(to-from),t=>{
+   const angle=from+(to-from)*t;
+   return [cx+radius*Math.cos(angle),cy+radius*Math.sin(angle)];
+  });
+ }
+ line(front[0],bottom+radius);
+ turn(front[0]-radius,bottom+radius,0,-Math.PI/2);
+ for(let row=0;row<rows;row++){
+  const left=row%2===0,edge=left?side:w-side;
+  line(edge,bottom-row*radius*2);
+  if(row<rows-1)turn(edge,y-radius,Math.PI/2,left?Math.PI*1.5:-Math.PI/2);
+ }
+ const step=Math.min(wide?27:25,(length-14)/Math.max(1,total-1));
+ const end=Math.min(length,Math.max(30,(total-1)*step+14));
+ const at=(distance)=>{
+  const d=Math.max(0,Math.min(end,distance));
+  const part=parts.find(part=>d<=part.end)||parts.at(-1);
+  return part.at((d-part.begin)/(part.end-part.begin));
+ };
+ return {front,at,step,end,scale:Math.min(1,step/24)};
+}
+const queuePoint=(g,index)=>g.queue.at(g.queue.step*index);
+function queueMotion(g,from,to){
+ const points=Array.from({length:6},(_,i)=>queuePoint(g,from+(to-from)*i/5));
+ const [a,b]=[points[0],points.at(-1)];
+ const straight=points.every(p=>Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))<.1);
+ return straight?[a,b]:points;
+}
+function queueRail(queue,offset){
+ const count=Math.ceil(queue.end/4);
+ const points=Array.from({length:count+1},(_,i)=>{
+  const d=i*queue.end/count,[x,y]=queue.at(d),a=queue.at(d-1),b=queue.at(d+1);
+  const dx=b[0]-a[0],dy=b[1]-a[1],span=Math.hypot(dx,dy);
+  return point([x-offset*dy/span,y+offset*dx/span]);
+ });
+ return "M"+points.join("L");
 }
 const busPos=(g,bus,dirs)=>{
  const [dx,dy]=dirs[bus.dir];
@@ -31,39 +78,47 @@ const busPos=(g,bus,dirs)=>{
 };
 
 function scenery(g,game){
- const {w,h,laneL,laneR,roadY,lower,left,right,top,low,first,last,qBottom,qGap}=g;
+ const {w,h,laneL,laneR,roadY,lower,left,right,top,low,queue}=g;
  const track=`M${laneL+25},${roadY} H${laneR-25} Q${laneR},${roadY} ${laneR},${roadY+25} V${lower-25}
  Q${laneR},${lower} ${laneR-25},${lower} H${laneL+25} Q${laneL},${lower} ${laneL},${lower-25}
  V${roadY+25} Q${laneL},${roadY} ${laneL+25},${roadY}Z`;
- const queue=`M${first-32} ${qBottom}H${last} Q${last+34} ${qBottom} ${last+34} ${qBottom-qGap/2}
- Q${last+34} ${qBottom-qGap} ${last} ${qBottom-qGap}H${first} Q${first-34} ${qBottom-qGap} ${first-34} ${qBottom-qGap*1.5}
- Q${first-34} ${qBottom-qGap*2} ${first} ${qBottom-qGap*2}H${last+10}`;
- const trees=[[54,52,1],[w-49,73,1.12],[65,qBottom+12,.79],[w-57,qBottom+12,.82],
+ const [headX,headY]=queue.front;
+ const trackFloor=queueRail(queue,0),rails=[queueRail(queue,-15),queueRail(queue,15)];
+ const trees=[[54,52,1],[w-49,73,1.12],[65,headY+12,.79],[w-57,headY+12,.82],
   [laneL-46,roadY+85,.9],[laneR+48,roadY+118,.88],[laneL-43,lower-65,.78],[laneR+47,lower-45,1.03]];
  const bays=Array.from({length:game.bayCount},(_,index)=>{
   const [x,y]=bay(g,index,game.bayCount);
   return `<g transform="translate(${x} ${y})"><path d="M-34 39v-69q0-15 15-15h38q15 0 15 15v69" fill="#92aab5" stroke="#e9f2ee" stroke-width="3" stroke-linejoin="round"/>
    <path d="M-26 38v-62q0-14 14-14h24q14 0 14 14v62" fill="none" stroke="#cdd9dc" stroke-width="2" stroke-dasharray="5 5"/>
    <rect x="-25" y="-48" width="50" height="7" rx="3" fill="#fdf3c7"/><path d="M-8 21 0 13l8 8" fill="none" stroke="#dae8eb" stroke-width="2.5" stroke-linecap="round"/>
-   <circle id="transit-lamp-${index}" cx="0" cy="-61" r="5" fill="#81bea6"/></g>`;
+   <circle id="transit-lamp-${index}" cx="40" cy="-37" r="5" fill="#81bea6"/></g>`;
  }).join("");
  const edge=game.level>=4&&(game.level%3===1?26:game.level%3===2?18:7)||7;
  return `<defs>
-  <linearGradient id="transit-turf" x2="0" y2="1"><stop stop-color="#cbedda"/><stop offset="1" stop-color="#a9d6c9"/></linearGradient>
-  <linearGradient id="transit-pad" x2="0" y2="1"><stop stop-color="#e7ecf0"/><stop offset="1" stop-color="#cfdae4"/></linearGradient>
+  <linearGradient id="transit-turf" x2="0" y2="1"><stop stop-color="#bfe2d5"/><stop offset="1" stop-color="#9fcfc3"/></linearGradient>
+  <linearGradient id="transit-pad" x2="0" y2="1"><stop stop-color="#e5eaf0"/><stop offset="1" stop-color="#c1d3df"/></linearGradient>
   <linearGradient id="transit-shine" x2="0" y2="1"><stop stop-color="white" stop-opacity=".48"/><stop offset=".68" stop-color="white" stop-opacity="0"/></linearGradient>
+  <linearGradient id="transit-glass" x2=".9" y2="1"><stop stop-color="#a9e9ff"/><stop offset=".34" stop-color="#487fa7"/><stop offset="1" stop-color="#263953"/></linearGradient>
+  ${Object.entries(paint).map(([color,[base,dark,light]])=>`<linearGradient id="transit-paint-${color}" x2="0" y2="1"><stop stop-color="${light}"/><stop offset=".23" stop-color="${base}"/><stop offset=".86" stop-color="${base}"/><stop offset="1" stop-color="${dark}"/></linearGradient>`).join("")}
   <pattern id="transit-paver" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 0h24M0 12h24M6 0v12m12 0v12" stroke="#a2b6ba" opacity=".18"/></pattern>
   <g id="transit-tree"><ellipse cx="6" cy="15" rx="24" ry="13" fill="#598a80" opacity=".25"/><path d="M-3 13h6V-2h-6z" fill="#98704f"/>
    <path d="M-19 2c-9-13 0-29 15-29 9-9 24 0 24 11 11 19-18 35-39 18" fill="#5ca786"/>
    <path d="M-17-2c-5-13 5-24 16-21 6-5 12-2 15 4-2 12-13 22-31 17" fill="#8bc69b"/><circle cx="-10" cy="-11" r="3" fill="#bee198"/></g>
   </defs>
   <rect width="${w}" height="${h}" fill="url(#transit-turf)"/>
-  <rect x="86" y="${qBottom-2*qGap-28}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="#90b5a9" opacity=".45"/>
-  <rect x="86" y="${qBottom-2*qGap-33}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="#edf1e9"/>
-  <rect x="86" y="${qBottom-2*qGap-33}" width="${w-172}" height="${2*qGap+65}" rx="29" fill="url(#transit-paver)"/>
-  <path d="${queue}" fill="none" stroke="#c4d4d1" stroke-width="22" stroke-linecap="round"/>
-  <path d="${queue}" fill="none" stroke="#f6faf6" stroke-width="1.5" stroke-dasharray="3 9"/>
-  <path d="M${first-43} ${qBottom-5}l-6 5 6 5" fill="none" stroke="#719b98" stroke-width="3" stroke-linecap="round"/>
+  <rect x="65" y="8" width="${w-130}" height="${headY+34}" rx="33" fill="#8fb8b5"/>
+  <rect x="65" y="4" width="${w-130}" height="${headY+33}" rx="33" fill="#eceee5"/>
+  <rect x="65" y="4" width="${w-130}" height="${headY+33}" rx="33" fill="url(#transit-paver)"/>
+  <path d="${trackFloor}" fill="none" stroke="#abb9b7" stroke-width="34" stroke-linecap="round"/>
+  <path d="${trackFloor}" fill="none" stroke="#cbd5cf" stroke-width="29" stroke-linecap="round"/>
+  ${rails.map(d=>`<path d="${d}" fill="none" stroke="#536f77" stroke-width="6" stroke-linecap="round"/>
+    <path d="${d}" fill="none" stroke="#f9fff7" stroke-width="2.6" stroke-linecap="round" transform="translate(0 -1.5)"/>`).join("")}
+  <g data-boarding-entrance transform="translate(${headX} ${headY})">
+   <path d="M-16 5h32l14 21h-60z" fill="#ecd18d" stroke="#bc9757" stroke-width="1.6"/>
+   <path d="M-13 12h26m-22 5h18" fill="none" stroke="#fff1be" stroke-width="2" stroke-linecap="round"/>
+   <path d="M-18 3v14m36-14v14" stroke="#546f77" stroke-width="6" stroke-linecap="round"/>
+   <circle cx="-18" cy="2" r="4" fill="#fff8de"/><circle cx="18" cy="2" r="4" fill="#fff8de"/>
+  </g>
   <path d="M0 ${roadY}H${w}" stroke="#748ca0" stroke-width="48"/><path d="M0 ${roadY}H${w}" stroke="#b9cbd5" stroke-width="2" stroke-dasharray="12 12"/>
   <path d="${track}" fill="none" stroke="#a3bdc2" stroke-width="55" stroke-linejoin="round"/>
   <path d="${track}" fill="none" stroke="#8299ac" stroke-width="44" stroke-linejoin="round"/>
@@ -77,37 +132,43 @@ function scenery(g,game){
 }
 
 function vehicle(bus,g){
- const [body,dark,light,mark]=paint[bus.color];
+ const [,dark,light,mark]=paint[bus.color];
  const width=Math.min(g.sx,g.sy)*.81,len=Math.min(width*3.9,(bus.dir%2?g.sy:g.sx)*bus.length-7);
  const drawLen=len/width*40,r=drawLen/2;
  const dots=Array.from({length:bus.capacity},(_,i)=>`<circle data-seat="${i}" cx="${-r+10+i*6.5}" cy="-8" r="2.35" fill="#28344d" opacity=".53"/>`).join("");
  return `<g transform="scale(${width/40})"><rect x="${-r-2}" y="-23" width="${drawLen+4}" height="46" rx="11" fill="transparent"/>
-  <rect x="${-r+1}" y="-15" width="${drawLen+4}" height="41" rx="15" fill="#3a557b" opacity=".2"/>
+  <rect x="${-r+2}" y="-14" width="${drawLen+5}" height="41" rx="15" fill="#3a557b" opacity=".12"/>
+  <rect x="${-r+2}" y="-14" width="${drawLen+1}" height="39" rx="14" fill="#3a557b" opacity=".16"/>
   <path d="M${-r+10} -18v36m${drawLen-23} -36v36" stroke="#29364d" stroke-width="10" stroke-linecap="round"/>
   <rect x="${-r}" y="-18" width="${drawLen}" height="38" rx="13" fill="${dark}"/>
-  <rect x="${-r}" y="-19.5" width="${drawLen}" height="34" rx="12" fill="${body}" stroke="${dark}" stroke-width="1.2"/>
-  <rect x="${-r+3}" y="-18" width="${drawLen-6}" height="26" rx="10" fill="url(#transit-shine)"/>
+  <rect x="${-r}" y="-19.5" width="${drawLen}" height="34" rx="12" fill="url(#transit-paint-${bus.color})" stroke="${dark}" stroke-width="1.2"/>
+  <rect x="${-r+4}" y="-17" width="${drawLen-8}" height="23" rx="9" fill="url(#transit-shine)"/>
+  <path d="M${-r+12} -16h${drawLen-39}" stroke="${light}" stroke-width="1.4" stroke-linecap="round" opacity=".88"/>
   <path d="M${-r+10} 12h${drawLen-37}" stroke="#293e62" stroke-width="5" stroke-dasharray="10 3" opacity=".8"/>
-  <path d="M${r-19} -14q13 0 15 8v11q-1 6-15 6l-3-4v-17z" fill="#243c60"/>
-  <path d="M${r-17} -11q10 0 11 7v6l-12-9z" fill="#87c3e2"/>
+  <path d="M${r-19} -14q13 0 15 8v11q-1 6-15 6l-3-4v-17z" fill="url(#transit-glass)" stroke="#27425c" stroke-width="1.3"/>
+  <path d="M${r-17} -11q10 0 11 7v6l-12-9z" fill="#a9e5fb" opacity=".72"/>
   <path d="M${r-5} -13l2 3m-2 18-2 3" fill="none" stroke="#fffbd5" stroke-width="3.2" stroke-linecap="round"/>
   <path d="M${-r+4} 5v5" stroke="#ffbeab" stroke-width="2.6" stroke-linecap="round"/>
   ${dots}<text x="${-r+13}" y="7" text-anchor="middle" fill="#fffdf3" font-size="14" font-weight="900">${mark}</text>
   <path d="M${r-39} -2h13l-5-5m5 5-5 5" fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
  </g>`;
 }
-function passenger(rider){
- const [body,dark,light,mark]=paint[rider.color],i=rider.id;
- return `<g><ellipse cx="2" cy="11" rx="12" ry="5" opacity=".20" fill="#36506b"/>
+function passenger(rider,scale){
+ const [,dark,light,mark]=paint[rider.color],i=rider.id;
+ return `<g transform="scale(${scale})"><ellipse cx="2" cy="12" rx="11" ry="5" opacity=".25" fill="#36506b"/>
+  <g class="transit-rider-body">
   <path d="M-5 6v6m10-6v6" stroke="#415273" stroke-width="4" stroke-linecap="round"/>
-  <path d="M-11 6q-1-10 11-10T11 6q-3 7-11 7T-11 6" fill="${body}" stroke="${dark}" stroke-width="1.4"/>
+  <path d="M-11 6q-1-10 11-10T11 6q-3 7-11 7T-11 6" fill="url(#transit-paint-${rider.color})" stroke="${dark}" stroke-width="1.4"/>
   <text x="0" y="9" font-size="8" text-anchor="middle" fill="white">${mark}</text>
   <circle cy="-7" r="9" fill="${skins[i%5]}"/>
   <path d="M-9-7q-2-12 10-11 10 0 8 10l-5-4-5 2-4-1z" fill="${hairs[i%5]}"/>
   <path d="M-6-15q3-2 7-2" stroke="${light}" stroke-width="1.4" opacity=".7" stroke-linecap="round"/>
   <circle cx="-3" cy="-7" r="1" fill="#27334a"/><circle cx="3" cy="-7" r="1" fill="#27334a"/>
+  <path d="M-8-4q1 5 8 6 7-1 8-6" fill="none" stroke="#9f664e" opacity=".38" stroke-width="1.3"/>
   <path d="M-1-4q1.5 1.3 3 0" fill="none" stroke="#773d49" stroke-linecap="round"/>
- </g>`;
+  </g></g>`;
 }
-root.SunpatchTransitArt={geometry,bay,queuePoint,busPos,scenery,vehicle,passenger,paint,point};
-})(window);
+const api={geometry,bay,queuePoint,queueMotion,busPos,scenery,vehicle,passenger,paint};
+if(typeof module==="object"&&module.exports)module.exports=api;
+root.SunpatchTransitArt=api;
+})(typeof globalThis==="undefined"?this:globalThis);

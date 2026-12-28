@@ -93,10 +93,19 @@ function stage(game,bus){
 }
 function exitYard(bus){if(bus.state==="pulling")bus.state="road";}
 function park(bus){if(bus.state==="pulling"||bus.state==="road")bus.state="bay";}
+function matchingBus(game,rider){
+ let best;
+ for(const bus of game.buses){
+  const occupied=bus.loaded+bus.arriving;
+  if(bus.state!=="bay"||bus.color!==rider?.color||occupied>=bus.capacity)continue;
+  // Finish partially filled buses first so a matching group frees a berth.
+  if(!best||occupied>best.loaded+best.arriving||(occupied===best.loaded+best.arriving&&bus.bay<best.bay))best=bus;
+ }
+ return best;
+}
 function boardNext(game){
  const rider=game.queue[0];
- if(!rider)return null;
- const bus=game.buses.find(bus=>bus.state==="bay"&&bus.color===rider.color&&bus.loaded+bus.arriving<bus.capacity);
+ const bus=matchingBus(game,rider);
  if(!bus)return null;
  bus.arriving++;
  game.queue.shift();
@@ -117,11 +126,15 @@ function depart(game,bus){
 function outcome(game){
  if(game.sent===game.total)return "won";
  if(game.buses.some(bus=>["pulling","road","departing"].includes(bus.state)||bus.arriving))return "playing";
- if(game.queue[0]&&game.buses.some(bus=>bus.state==="bay"&&bus.color===game.queue[0].color))return "playing";
+ if(matchingBus(game,game.queue[0]))return "playing";
  if(game.buses.filter(bus=>bus.state==="bay").length===game.bayCount)return "lost";
  return game.buses.some(bus=>bus.state==="yard"&&clear(game,bus))?"playing":"lost";
 }
 function validate(level){
+ const demand=new Map(),capacity=new Map();
+ for(const color of level.queue)demand.set(color,(demand.get(color)||0)+1);
+ for(const bus of level.buses)capacity.set(bus.color,(capacity.get(bus.color)||0)+bus.capacity);
+ if(demand.size!==capacity.size||[...demand].some(([color,count])=>capacity.get(color)!==count))return false;
  const game=create(level);
  for(const id of level.witness){
   const bus=game.buses.find(bus=>bus.id===id);
