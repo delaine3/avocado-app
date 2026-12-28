@@ -10,6 +10,7 @@ const HOMES=[
  {id:"maple",name:"Maple house",type:"House",beds:3,units:1,price:14200},
  {id:"meadow",name:"Meadow house",type:"House",beds:4,units:1,price:19000}
 ];
+const HOME_PLOTS=Array.from({length:24},(_,i)=>({x:6590+(i%6)*185,y:389+Math.floor(i/6)*226}));
 const SERVICES={
  utilities:{name:"Utilities station",label:"Water, power & sanitation",demand:"people",capacity:16,price:5200,upkeep:90},
  roads:{name:"Road depot",label:"Roads & transport",demand:"people",capacity:18,price:4200,upkeep:70},
@@ -35,7 +36,7 @@ const housingUpkeepFor=(beds,units,tier)=>(18+beds*8)*units*tier;
 const homeTierPrice=(price,tier)=>Math.round(price*[0,1,.64,.92][tier]);
 const expansionSpec=(spec,beds)=>HOMES.find(home=>home.type===spec.type&&home.units===spec.units&&home.beds===beds);
 const integer=value=>Number.isSafeInteger(value)&&value>=0?value:0;
-const initial=()=>({open:false,homes:{},homeBedrooms:{},services:{},households:{},membership:{},community:{pending:{},next:0,checked:0},serial:0,paidDay:0,unfunded:{},expansions:{},outages:{},administrator:null});
+const initial=()=>({open:false,homes:{},homePlots:{},homeBedrooms:{},services:{},households:{},membership:{},community:{pending:{},next:0,checked:0},serial:0,paidDay:0,unfunded:{},expansions:{},outages:{},administrator:null});
 function create(rules){
  const fail=message=>({ok:false,message});
  const pass=message=>({ok:true,message});
@@ -170,9 +171,59 @@ function create(rules){
    upkeep:housingUpkeepFor(current.beds,current.units,tier)};
   return {current,next,price:homeTierPrice(current.price,tier),blockers:state(farm).open?[]:["Open Willow Lane first"]};
  }
+ // The first property of each type has its original lot; numbered properties
+ // share the residential extension. Repair legacy or invalid coordinates deterministically.
+ function homePlacements(farm,saved=state(farm).homePlots){
+  const ids=Object.keys(state(farm).homes).filter(id=>id.includes(":")&&homeSpec(id)&&state(farm).homes[id]);
+  const used=new Set(),plots={};
+  for(const id of ids){
+   const slot=saved?.[id];
+   if(Number.isInteger(slot)&&HOME_PLOTS[slot]&&!used.has(slot)){plots[id]=slot;used.add(slot);}
+  }
+  const free=HOME_PLOTS.map((_,i)=>i).filter(i=>!used.has(i));
+  for(const id of ids)if(!Object.hasOwn(plots,id)&&free.length)plots[id]=free.shift();
+  return plots;
+ }
+ function constructionQuote(farm,id,qty){
+  const district=state(farm),type=housingTypes(farm).find(type=>type.nextId===id);
+  if(!type)return {ok:false,message:"This construction quote changed. Review the current lots before building."};
+  const plots=homePlacements(farm),used=new Set(Object.values(plots));
+  const free=HOME_PLOTS.map((_,i)=>i).filter(i=>!used.has(i));
+  const first=id===type.spec.id,available=free.length+Number(first);
+  const unitPrice=type.spec.price;
+  const max=Math.min(available,Math.floor(Math.max(0,farm.coins-rules.affordability(farm,unitPrice).reserve)/unitPrice));
+  const valid=Number.isSafeInteger(qty)&&qty>=1&&qty<=100;
+  const price=valid?unitPrice*qty:0,shortfall=valid?rules.affordability(farm,price).shortfall:0;
+  const message=!district.open?"Open Willow Lane first.":!valid?"Enter a whole construction quantity from 1 to 100.":
+   qty>available?"Only "+available+" free housing "+(available===1?"lot is":"lots are")+" available for "+type.spec.name+".":
+   shortfall?"Need "+shortfall.toLocaleString()+" more gold for this construction.":"";
+  const ids=[];
+  if(!message){
+   const start=Number(id.split(":")[1]||1);
+   for(let n=0;n<qty;n++){
+    const number=start+n,key=number===1?type.spec.id:type.spec.id+":"+number;
+    if(!homeSpec(key)||district.homes[key])return {ok:false,message:"The requested property IDs are unavailable."};
+    ids.push(key);
+    if(number>1)plots[key]=free.shift();
+   }
+  }
+  return {ok:!message,message,ids,plots,price,unitPrice,upkeep:housingUpkeepFor(type.spec.beds,type.spec.units,1),available,max};
+ }
+ function constructHomes(farm,id,qty){
+  const quote=constructionQuote(farm,id,qty);
+  if(!quote.ok)return fail(quote.message);
+  const district=state(farm),homes={...district.homes};
+  for(const key of quote.ids)homes[key]=1;
+  // All IDs and lots have been allocated before either ledger is changed.
+  const blocked=spend(farm,quote.price,[],"Built "+qty+" Willow Lane "+(qty===1?"property":"properties"),"housing");
+  if(blocked)return blocked;
+  district.homes=homes;district.homePlots=quote.plots;
+  return {...pass("Built "+qty+" "+(qty===1?"property":"properties")+" for "+quote.price.toLocaleString()+" gold."),count:qty,cost:quote.price};
+ }
  function buildHome(farm,id){
   const quote=homeQuote(farm,id);
   if(!quote)return fail("This home has no further upgrade.");
+  if(!quote.current.tier)return constructHomes(farm,id,1);
   const blocked=spend(farm,quote.price,quote.blockers,quote.current.name+" · level "+quote.next.tier,"housing");
   if(blocked)return blocked;
   state(farm).homes[id]=quote.next.tier;
@@ -483,7 +534,7 @@ function create(rules){
    const viable=ranked.filter(item=>item.available.length&&!item.blockers.length).sort((a,b)=>originRank(a.entry.household.home)-originRank(b.entry.household.home)||a.available.length-b.available.length|| b.entry.household.beds-a.entry.household.beds||a.entry.id.localeCompare(b.entry.id));
    if(!viable.length){
     for(const {entry,homes:eligible,blockers} of ranked)unmatched.push({id:entry.id,name:entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & "),
-     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"no exact-BR/budget/quality match":"no vacant exact-BR match",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
+     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"No home matches the required bedroom count, budget, and quality":"No vacant home matches the required bedroom count",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
     break;
    }
    const {entry,available,index}=viable[0],h=entry.household,home=available[0];
@@ -899,6 +950,7 @@ function create(rules){
    if(raw?.unfunded?.administrator===true)district.unfunded.administrator=true;
    for(const {id} of HOMES)district.homes[id]=level(raw?.homes?.[id]);
    for(const [id,value] of Object.entries(raw?.homes||{}))if(id.includes(":")&&homeSpec(id)&&level(value))district.homes[id]=level(value);
+   district.homePlots=homePlacements(farm,raw?.homePlots);
    for(const [id,value] of Object.entries(raw?.homeBedrooms||{})){
     const spec=homeSpec(id);
     if(spec&&district.homes[id]&&value>spec.beds&&expansionSpec(spec,value))district.homeBedrooms[id]=value;
@@ -971,7 +1023,7 @@ function create(rules){
   }
   reconcile(farm,rows);
  }
- return {DISTRICT,HOMES,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
+ return {DISTRICT,HOMES,HOME_PLOTS,homePlacements,constructionQuote,constructHomes,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
   withSnapshot,demand,applicant,applicantHomes,retention,move,bulkMovePlan,bulkMove,rightSizePlan,rightSizeHousing,moveBlockers,housingBudget,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
