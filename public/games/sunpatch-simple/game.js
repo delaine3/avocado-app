@@ -1170,30 +1170,17 @@ class LittleFarm extends Phaser.Scene{
   bg.fillStyle(0x83a952,.18);bg.fillRoundedRect(510,614,606,303,58);
   bg.fillStyle(0xc2d884,.52);bg.fillRoundedRect(506,607,606,300,61);
 
-  // Build soft path joins and keep the dirt behind the garden, between the buildings.
-  function paintPaths(path,paths){
-   for(const [width,color,offset] of [[82,0xbb9d63,7],[74,0xe2bd88,0],[57,0xeac696,0]]){
-    path.lineStyle(width,color);path.fillStyle(color);
-    for(const points of paths){
-     path.beginPath();
-     path.moveTo(points[0][0],points[0][1]+offset);
-     for(const [x,y] of points.slice(1))path.lineTo(x,y+offset);
-     path.strokePath();
-     for(const [x,y] of points)path.fillCircle(x,y+offset,width/2);
-    }
-   }
-  }
-  paintPaths(this.add.graphics().setDepth(-7000),[
+  const paintPaths=(depth,type,paths,blend)=>window.SunpatchRoadSurfaces.create(this,[{type,paths,blend}],depth).image;
+  paintPaths(-7000,"estate",[
    [[346,501],[440,540],[544,558],[690,561],[850,560],[1011,549],[1128,507]],
    [[525,553],[485,679],[483,797],[526,936]],
   ]);
-  this.vehicleBays=[...FIELD_TRANSIT,{bay:MARKET_VEHICLE_BAY,lane:{x:999,y:552}}].map(({bay,lane})=>{
-   const art=this.add.graphics().setDepth(-6975).setVisible(false);
-   for(const [width,color,offset] of [[58,0xbb9d63,5],[52,0xe2bd88,0],[40,0xeac696,0]]){
-    art.lineStyle(width,color).lineBetween(lane.x,lane.y+offset,bay.x,bay.y+offset);
-    art.fillStyle(color).fillEllipse(bay.x,bay.y+offset,width+55,width*.84);
-   }
-   return art;
+  this.vehicleBays=[...FIELD_TRANSIT,{bay:MARKET_VEHICLE_BAY,lane:{x:999,y:552}}].map(({bay,lane},index)=>{
+   const dx=bay.x-lane.x,dy=bay.y-lane.y,length=Math.hypot(dx,dy)||1;
+   const end=[bay.x+22*dx/length,bay.y+22*dy/length];
+   const type=index===FIELD_TRANSIT.length?"commercial":"track";
+   return paintPaths(-6995,type,[[[lane.x,lane.y],[bay.x,bay.y],end]],
+    {type:"estate",from:[lane.x,lane.y],to:end}).setVisible(false);
   });
 
   const rand=new Phaser.Math.RandomDataGenerator(["sunpatch-small-farm"]);
@@ -1240,11 +1227,10 @@ class LittleFarm extends Phaser.Scene{
   meadow.fillStyle(0xc9de94,.58);meadow.fillEllipse(764,1349,874,203);
   meadow.fillStyle(0x83a952,.2);meadow.fillRoundedRect(510,989,606,308,62);
   meadow.fillStyle(0xc6dc8c,.79);meadow.fillRoundedRect(505,982,607,305,60);
-  const southPath=this.add.graphics().setDepth(-6999);
-  paintPaths(southPath,[
+  const southPath=paintPaths(-6999,"track",[
    [[526,936],[485,1045],[480,1203],[551,1316],[711,1329]],
    [[551,1316],[741,1319],[933,1318],[1089,1275]],
-  ]);
+  ],{type:"estate",from:[526,958],to:[485,1060]});
   const drawSouthFence=open=>{
    const fence=this.add.graphics().setDepth(-5980);
    for(const y of [1359,1368]){
@@ -1263,8 +1249,8 @@ class LittleFarm extends Phaser.Scene{
   };
   this.southFenceClosed=drawSouthFence(false);
   this.southFenceOpen=drawSouthFence(true);
-  this.restaurantPath=this.add.graphics().setDepth(-6998);
-  paintPaths(this.restaurantPath,[[[665,1320],[665,1410],[665,1510],[650,1574],[510,1574]]]);
+  this.restaurantPath=paintPaths(-6998,"footpath",[[[665,1320],[665,1410],[665,1510],[650,1574],[510,1574]]],
+   {type:"track",from:[665,1346],to:[665,1420]});
   const southGround=this.add.graphics().setDepth(-6900);
   for(let i=0;i<102;i++){
    const x=rand.integerInRange(55,1342),y=rand.integerInRange(980,1370);
@@ -1293,8 +1279,7 @@ class LittleFarm extends Phaser.Scene{
   orchard.fillEllipse(1434,823,323,561);
   orchard.fillStyle(0x87ab54,.24);orchard.fillRoundedRect(1810,613,606,309,61);
   orchard.fillStyle(0xc2d884,.64);orchard.fillRoundedRect(1805,607,608,305,60);
-  const eastPath=this.add.graphics().setDepth(-6998);
-  paintPaths(eastPath,[
+  const eastPath=paintPaths(-6998,"estate",[
    [[1128,507],[1242,562],[1350,550],[1518,541],[1688,564],[1785,605]],
    [[1785,605],[1751,748],[1760,890],[1848,935],[2116,935],[2403,906],[2498,823]],
   ]);
@@ -1308,8 +1293,7 @@ class LittleFarm extends Phaser.Scene{
   pasture.fillEllipse(2621,1260,451,392);
   pasture.fillStyle(0x87ab54,.25);pasture.fillRoundedRect(1810,989,606,314,63);
   pasture.fillStyle(0xc6dc8c,.68);pasture.fillRoundedRect(1805,982,608,311,60);
-  const southeastPath=this.add.graphics().setDepth(-6997);
-  paintPaths(southeastPath,[
+  const southeastPath=paintPaths(-6999,"track",[
    [[1089,1275],[1221,1234],[1352,1158],[1491,1129],[1656,1117],[1775,1066]],
    [[1760,890],[1766,973],[1775,1066],[1755,1175],[1788,1281],[1923,1327],[2194,1327],[2411,1273]],
   ]);
@@ -1369,7 +1353,6 @@ class LittleFarm extends Phaser.Scene{
    backdrop.fillStyle(palette.shade,.38).fillEllipse(x+1225,y+817,321,323);
    backdrop.fillRoundedRect(x+506,y+614,611,306,61);
    backdrop.fillStyle(palette.ground,.81).fillRoundedRect(x+514,y+622,596,290,58);
-   const road=this.add.graphics().setDepth(-6996);
    const translate=points=>points.map(([xp,yp])=>[xp+x,yp+y]);
    const lanes=south?[
     [[461,523],[465,575],[493,606],[480,756],[520,887],[650,936],[890,938],[1095,898]]
@@ -1377,17 +1360,19 @@ class LittleFarm extends Phaser.Scene{
     [[50,550],[235,555],[456,570],[681,559],[897,552],[1140,550],[1350,550]],
     [[456,570],[468,649],[461,782],[468,903]]
    ];
-   if(field.start===42){
-    const {x:shopX,entrance}=estateArt.confectionery;
-    lanes.push([[shopX-x,937],[shopX-x,1004],[entrance.x-x,entrance.y-y]]);
-   }
    if(south){
     // Join the two parcels just below the planted beds.
     lanes[0].unshift([468,477]);
    }else if(i===0){
     lanes.push([[-811,605],[-650,573],[-433,550],[-205,553],[50,550]]);
    }
-   paintPaths(road,lanes.map(translate));
+   const road=paintPaths(-6996,south?"track":"estate",lanes.map(translate));
+   const scenery=[backdrop,road];
+   if(field.start===42){
+    const {x:shopX,entrance}=estateArt.confectionery;
+    const access=[[shopX,y+937],[shopX,y+1004],[entrance.x,entrance.y]];
+    scenery.push(paintPaths(-6995,"commercial",[access],{type:"track",from:[shopX,y+960],to:access[1]}));
+   }
    const details=this.add.graphics().setDepth(-6900);
    for(let n=0;n<85;n++){
     const xp=rand.integerInRange(100,1297),yp=rand.integerInRange(south?575:145,994);
@@ -1397,7 +1382,7 @@ class LittleFarm extends Phaser.Scene{
      details.fillStyle(0xfff2ca,.86).fillCircle(x+xp+4,y+yp-2,2.5);
     }else details.fillStyle(0x648d48,.29).fillEllipse(x+xp,y+yp,rand.integerInRange(4,9),3);
    }
-   const scenery=[backdrop,road,details];
+   scenery.push(details);
    if(south){
     const fence=this.add.graphics().setDepth(-5980);
     for(const [offset,color,width] of [[0,0xd9c89b,8],[9,0xfff4cc,6]]){
