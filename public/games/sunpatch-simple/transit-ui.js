@@ -5,9 +5,10 @@ const svgNS="http://www.w3.org/2000/svg";
 function position(node,x,y,angle=0){
  node.style.transform=`translate(${x}px,${y}px) rotate(${angle}deg)`;
 }
-function motion(points,angle){
+function motion(points,angle,followPath){
  const path=[points[0]],mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
  for(let i=1;i<points.length-1;i++){
+  if(followPath){path.push(points[i]);continue;}
   const a=points[i-1],b=points[i],c=points[i+1];
   const distance=p=>Math.hypot(p[0]-b[0],p[1]-b[1]);
   const u=mix(b,a,Math.min(.46,28/(distance(a)||1))),v=mix(b,c,Math.min(.46,28/(distance(c)||1)));
@@ -23,8 +24,8 @@ function motion(points,angle){
   return {x,y,heading:angle===null?0:heading,distance};
  });
 }
-function move(node,points,angle,duration,done,easing="ease-in-out"){
- const frames=motion(points,angle),end=frames.at(-1);
+function move(node,points,angle,duration,done,easing="ease-in-out",followPath=false){
+ const frames=motion(points,angle,followPath),end=frames.at(-1);
  position(node,end.x,end.y,end.heading);
  const animation=node.animate(frames.map(({x,y,heading,distance})=>({
   transform:`translate(${x}px,${y}px) rotate(${heading}deg)`,offset:distance/(end.distance||1)
@@ -52,12 +53,12 @@ function mount({getFarm}){
  const storage=()=>{
   try{return Math.max(1,Math.min(999,parseInt(root.localStorage.getItem(preference),10)||1));}catch{return 1;}
  };
- let current=storage(),game,layout,queue,buses,actors,cooldown,noteTimer,revision=0;
+ let current=storage(),game,layout,queue,buses,actors,queueMoving=false,noteTimer,revision=0;
  const duration=ms=>reduced.matches?Math.max(25,ms*.22):ms;
  const visible=()=>!scene.hidden&&!document.hidden;
- const animate=(node,path,bearing,ms,next,ease)=>{
+ const animate=(node,path,bearing,ms,next,ease,followPath)=>{
   const generation=revision;
-  const animation=move(node,path,bearing,duration(ms),()=>{if(generation===revision)next?.();},ease);
+  const animation=move(node,path,bearing,duration(ms),()=>{if(generation===revision)next?.();},ease,followPath);
   if(document.hidden)animation.pause();
   return animation;
  };
@@ -69,33 +70,28 @@ function mount({getFarm}){
   return document.createElementNS(svgNS,"g");
  }
  function stop(){
-  revision++;clearTimeout(cooldown);cooldown=undefined;message("");
+  revision++;queueMoving=false;message("");
   for(const animation of scene.getAnimations({subtree:true}))animation.cancel();
  }
- function drawQueue(initial=false,rider){
-  const nodes=new Map([...queue.children].map(el=>[Number(el.dataset.rider),el]));
-  const remaining=game.queue.slice(0,layout.run*3);
+ function drawQueue(initial=false){
+  const remaining=game.queue;
   queue.setAttribute("aria-label",remaining.length?`${A.paint[remaining[0].color][4]} passenger first, ${game.queue.length} waiting`:"Queue empty");
+  const nodes=[...queue.children];
   for(const [i,item] of remaining.entries()){
-   let node=nodes.get(item.id);
-   if(!node){
-    node=group();node.dataset.rider=item.id;node.innerHTML=A.passenger(item);
+   let node=nodes[i];
+   if(initial){
+    node=group();node.dataset.rider=item.id;node.dataset.color=item.color;
+    node.innerHTML=A.passenger(item,layout.queue.scale);
     queue.append(node);
+    position(node,...A.queuePoint(layout,i));
+   }else{
+    // The previously leading rider is already in the boarding layer.
+    const next=i===0?()=>{queueMoving=false;pump();}:undefined;
+    animate(node,A.queueMotion(layout,i+1,i),null,142,next,"linear",true);
    }
-   const next=A.queuePoint(layout,i),from=Number(node.dataset.index);
-   if(!initial&&from!==i){
-    const points= [A.queuePoint(layout,Number.isFinite(from)?from:i+1)];
-    if(i%layout.run===layout.run-1){
-     const [x,y]=next;
-     points.push([x+(Math.floor(i/layout.run)%2?-27:27),y-layout.qGap*.5]);
-    }
-    points.push(next);
-    animate(node,points,null,98);
-   }else position(node,...next);
-   node.dataset.index=i;
-   nodes.delete(item.id);
+   if(i===0)node.dataset.queueHead="";
+   else delete node.dataset.queueHead;
   }
-  for(const [id,node] of nodes)if(id!==rider?.id)node.remove();
  }
  function render(){
   const wide=innerWidth/innerHeight>1.13;
@@ -151,26 +147,28 @@ function mount({getFarm}){
  }
  function departure(bus){
   const node=byBus(bus),[x,y]=A.bay(layout,bus.bay,game.bayCount),road=layout.roadY;
-  animate(node,[[x,y],[x,road],[layout.w+90,road]],90,570,()=>{
+ animate(node,[[x,y],[x,road],[layout.w+90,road]],90,610,()=>{
    setLamp(bus,false);P.depart(game,bus);node.remove();
    progress.value=game.sent;check();pump();
   });
  }
  function pump(){
-  if(!visible()||cooldown||game.ending)return;
+  if(!visible()||queueMoving||game.ending)return;
   const next=P.boardNext(game);
   if(!next){check();return;}
-  const {bus,rider}=next,actor=queue.querySelector(`[data-rider="${rider.id}"]`);
+  const {bus}=next,actor=queue.firstElementChild;
   const start=A.queuePoint(layout,0),[x,y]=A.bay(layout,bus.bay,game.bayCount);
-  actors.append(actor);delete actor.dataset.rider;
-  drawQueue(false,rider);
-  animate(actor,[start,[start[0]-18,start[1]+15],[(start[0]+x)/2,y-49],[x-10,y-32],[x,y-5]],null,285,()=>{
+  actors.append(actor);delete actor.dataset.queueHead;
+  actor.classList.add("transit-walking");
+  queueMoving=game.queue.length>0;drawQueue();
+  const apron=start[1]+25,door=[x-13,y-10],side=door[0]<start[0]?-1:1;
+  animate(actor,[start,[start[0],apron],[door[0]-14*side,apron],door,[x,y-10]],null,
+   Math.max(255,190+.94*Math.abs(x-start[0])),()=>{
    actor.remove();
    const full=P.seat(bus);updateSeats(bus);
    if(full)departure(bus);
    check();
-  },"linear");
-  cooldown=setTimeout(()=>{cooldown=undefined;pump();},duration(102));
+  },"ease-in-out");
  }
  function drive(bus,node){
   const g=layout,[x,y]=A.busPos(g,bus,P.directions),[bx,by]=A.bay(g,bus.bay,game.bayCount);
@@ -190,7 +188,8 @@ function mount({getFarm}){
    const body=node.firstElementChild;
    body.style.transform="scale(.74)";
    body.animate([{transform:"scale(1)"},{transform:"scale(.74)"}],{duration:duration(330),easing:"ease-in-out"});
-   animate(node,points,angle,points.length>4?565:410,()=>{P.park(bus);pump();},"linear");
+   const distance=points.slice(1).reduce((sum,p,i)=>sum+Math.hypot(p[0]-points[i][0],p[1]-points[i][1]),0);
+   animate(node,points,angle,Math.min(790,330+distance*.28),()=>{P.park(bus);pump();},"cubic-bezier(.19,.42,.56,1)");
   },"ease-in");
  }
  function tap(node){
@@ -224,7 +223,6 @@ function mount({getFarm}){
  document.addEventListener("visibilitychange",()=>{
   if(scene.hidden)return;
   if(document.hidden){
-   clearTimeout(cooldown);cooldown=undefined;
    for(const animation of scene.getAnimations({subtree:true}))animation.pause();
   }else{
    for(const animation of scene.getAnimations({subtree:true}))if(animation.playState==="paused")animation.play();
