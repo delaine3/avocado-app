@@ -80,8 +80,9 @@ test("early windfalls are held for beneficiaries and ordinary profits raise wage
   R.recordCoins(f,-350,"wages",{employee:id});
  }
  f.dayClock=4*DAY;
- const wallet=f.coins,distributed=credits(f.prosperity),wage=R.operations.workforceWage(f,"field:0",100);
+ const wallet=f.coins,distributed=credits(f.prosperity);
  assert.ok(R.prosperity.tick(f));
+ const wage=R.operations.workforceWage(f,"field:0",100);
  const net=credits(f.prosperity)-distributed;
  assert.equal(net,wallet-f.coins);
  assert.ok(net>0);
@@ -93,6 +94,21 @@ test("early windfalls are held for beneficiaries and ordinary profits raise wage
  assert.equal(credits(f.prosperity),total);
  f.coins=10;
  assert.equal(R.operations.workforceWage(f,"field:0",100),wage);
+});
+
+test("one exceptionally profitable day cannot advance permanent pay or create ordinary dividends",()=>{
+ const f=estate();
+ employee(f,true);
+ for(let day=0;day<3;day++){
+  f.dayClock=day*DAY;
+  R.prosperity.tick(f);
+  R.recordCoins(f,-100,"expenses");
+ }
+ R.recordCoins(f,200_000,"revenue");
+ f.dayClock=3*DAY;
+ R.prosperity.tick(f);
+ assert.equal(f.prosperity.tier,0);
+ assert.equal(credits(f.prosperity),0);
 });
 
 test("puzzle departures and staff share real trip capacity, deliver free riders and settle once offline",()=>{

@@ -79,11 +79,14 @@ function create(rules){
   const payroll=rules.operations.payrollForecast(farm);
   if(history.length>=3){
    p.average=Math.max(0,Math.floor(history.reduce((n,row)=>n+margin(row),0)/history.length));
-   const level=[1,2,4,8].filter(ratio=>p.average>=ratio*Math.max(300,payroll)).length;
+   const level=[1,2,4,8].filter(ratio=>{
+    const target=ratio*Math.max(300,payroll);
+    return p.average>=target&&history.filter(row=>margin(row)>=target).length>=3;
+   }).length;
    // Earned pay bands survive an investment or a temporary downturn.
    p.tier=Math.max(p.tier,level);
   }
-  if(!previous||history.length<3||p.average<=0||!prior)return true;
+  if(!previous||history.filter(row=>margin(row)>0).length<3||p.average<=0||!prior)return true;
   const loanDue=farm.business.loans.filter(loan=>loan.overdue||loan.due<=today+1).reduce((n,loan)=>n+Math.min(loan.balance,loan.payment),0);
   const civic=rules.neighborhood.fundingPlan(farm).total;
   const available=Math.max(0,farm.coins-rules.seedReserve(farm)-2*payroll-loanDue-civic);
