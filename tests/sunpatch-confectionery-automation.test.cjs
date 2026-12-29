@@ -9,7 +9,7 @@ function farm(skills=["chocolate",...C.IDS]){
  f.unlocked=48;f.coins=200000;f.bakery.level=4;f.bakery.factories[site].tier=3;
  f.confectionery.unlockedCount=C.UNLOCK_ORDER.length;
  Object.assign(f.bakery.staff[role],{hired:true,paidUntil:rules.WORKER_DAY_MS*3,skills});
- Object.assign(f.market.stock,{cacao:150,strawberry:80,blueberry:80,kiwi:80});
+ Object.assign(f.market.stock,{cacao:150,strawberry:80,blueberry:80,kiwi:80,orange:80,apple:80,cherry:80,grape:80,peach:80});
  Object.assign(f.bakery.pantry,{sugar:150,milk:90,eggs:90,butter:90,cream:90,chocolate:35});
  return f;
 }
@@ -67,4 +67,16 @@ test("retail shelf demand drives repeat batches while manual terms and saved out
  const cycle=B.tick(f,saved.dueAt-f.bakery.clock);
  assert.equal(P.stockBalance(f,"pantry","truffles").total,automatic.count);
  assert.ok(cycle.events.some(event=>event.type==="process-start"&&event.product==="truffles")||B.operatorWork(f,role).ready);
+});
+test("a trained operator can replenish each orchard product independently",()=>{
+ for(const family of C.COLLECTIONS[2].ids)for(const id of C.FAMILIES[family].products){
+  const f=farm([id]);
+  assert.equal(B.operatorWork(f,role).product,id);
+  B.tick(f,1);
+  const job=f.bakery.factories[site].jobs[0];
+  assert.equal(job.product,id);
+  B.tick(f,job.dueAt-f.bakery.clock);
+  assert.equal(P.stockBalance(f,"pantry",id).total,job.count);
+  assert.equal(P.stockBalance(f,"market",id).total,0);
+ }
 });

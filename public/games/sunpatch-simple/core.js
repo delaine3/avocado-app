@@ -130,7 +130,12 @@ const CULTIVATION=[
  {name:"Commercial cultivation",price:42000,beds:48,irrigation:3,yield:10,scale:1.4,doses:16,handling:.72,harvest:46,storage:192},
  {name:"High-density production",price:85000,beds:48,irrigation:3,yield:14,scale:1.95,doses:20,handling:.64,harvest:57,storage:320},
  {name:"Mechanized harvest",price:145000,beds:48,irrigation:3,yield:16,scale:2.45,doses:24,handling:.49,harvest:130,storage:520},
- {name:"Intensive estate production",price:245000,beds:48,irrigation:3,yield:20,scale:3.25,doses:28,handling:.42,harvest:190,storage:820}
+ {name:"Intensive estate production",price:245000,beds:48,irrigation:3,yield:20,scale:3.25,doses:28,handling:.42,harvest:190,storage:820},
+ {name:"High-density cultivation",price:650000,beds:48,irrigation:3,yield:46,scale:1.9,doses:32,handling:.58,harvest:140,storage:420},
+ {name:"Precision estate cultivation",price:1100000,beds:48,irrigation:3,yield:68,scale:2.1,doses:36,handling:.54,harvest:160,storage:520},
+ {name:"Protected crop systems",price:1800000,beds:48,irrigation:3,yield:92,scale:2.3,doses:40,handling:.50,harvest:180,storage:640},
+ {name:"Automated greenhouse complex",price:2900000,beds:48,irrigation:3,yield:118,scale:2.5,doses:44,handling:.46,harvest:200,storage:780},
+ {name:"Apex estate production",price:4500000,beds:48,irrigation:3,yield:149,scale:2.7,doses:48,handling:.42,harvest:240,storage:960}
 ];
 const SPECIALTIES={
  none:{name:"General planting",crops:[]},
@@ -147,8 +152,8 @@ function cultivation(s,field){return CULTIVATION[s?.cultivation?.[field]]||CULTI
 function nextCultivation(s,field){return CULTIVATION[s.cultivation[field]+1]||null;}
 function cultivationIrrigation(s,field){
  const next=nextCultivation(s,field);
- return next&&(next.storage||0)>crateCapacity(s,field)?`Collection space ${crateCapacity(s,field)} / ${next.storage}`:"",
-  s.irrigation[field]<next.irrigation?{type:"fieldIrrigation",field,amount:next.irrigation}:null;
+ if(!next)return null;
+ return s.irrigation[field]<next.irrigation?{type:"fieldIrrigation",field,amount:next.irrigation}:null;
 }
 function cultivationBlockers(s,field){
  const next=nextCultivation(s,field);
@@ -618,6 +623,7 @@ function normalize(raw,now=Date.now(),onStage){
    .filter(date=>date<currentDay).sort((a,b)=>a-b).slice(-3);
   for(const date of dates)production.sample(s,date);
  }
+ logistics.reconcileGrocery(s);
  groceryModule.create(api).reconcileDisplays(s);
  for(let i=0;i<s.unlocked;i++){
   const p=s.plots[i],saved=raw.plots?.[i];

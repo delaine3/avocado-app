@@ -1,556 +1,916 @@
-{
-    "version":  3,
-    "stageIndexBase":  0,
-    "scene":  {
-                  "background":  {
-                                     "file":  "scene/shop-background-matte.webp",
-                                     "width":  1448,
-                                     "height":  1086
-                                 },
-                  "table":  {
-                                "file":  "scene/playing-table.webp",
-                                "width":  1426,
-                                "height":  1086,
-                                "note":  "Trapezoidal perspective; derive play polygon from actual inner rim and use matching forward/inverse coordinate transforms."
-                            }
-              },
-    "families":  {
-                     "turkishDelight":  [
-                                            {
-                                                "stage":  0,
-                                                "label":  "ruby rose cube",
-                                                "file":  "sprites/turkishDelight/stage-00-ruby-rose-cube.webp",
-                                                "width":  292,
-                                                "height":  295,
-                                                "contentWidth":  276,
-                                                "contentHeight":  279,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.97288
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  1,
-                                                "label":  "powdered cube",
-                                                "file":  "sprites/turkishDelight/stage-01-powdered-cube.webp",
-                                                "width":  297,
-                                                "height":  299,
-                                                "contentWidth":  281,
-                                                "contentHeight":  283,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.97324
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  2,
-                                                "label":  "pistachio stack",
-                                                "file":  "sprites/turkishDelight/stage-02-pistachio-stack.webp",
-                                                "width":  453,
-                                                "height":  354,
-                                                "contentWidth":  437,
-                                                "contentHeight":  338,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.9774
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  3,
-                                                "label":  "assortment plate",
-                                                "file":  "sprites/turkishDelight/stage-03-assortment-plate.webp",
-                                                "width":  503,
-                                                "height":  414,
-                                                "contentWidth":  487,
-                                                "contentHeight":  398,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.98068
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  4,
-                                                "label":  "gift box",
-                                                "file":  "approved/turkish-delight-box.webp",
-                                                "width":  496,
-                                                "height":  474,
-                                                "contentWidth":  488,
-                                                "contentHeight":  466,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.99156
-                                                                  ]
-                                            }
-                                        ],
-                     "whiteChocolate":  [
-                                            {
-                                                "stage":  0,
-                                                "label":  "drop",
-                                                "file":  "sprites/whiteChocolate/stage-00-drop.webp",
-                                                "width":  261,
-                                                "height":  276,
-                                                "contentWidth":  245,
-                                                "contentHeight":  260,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.97101
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  1,
-                                                "label":  "square",
-                                                "file":  "sprites/whiteChocolate/stage-01-square.webp",
-                                                "width":  334,
-                                                "height":  281,
-                                                "contentWidth":  318,
-                                                "contentHeight":  265,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.97153
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  2,
-                                                "label":  "bar",
-                                                "file":  "sprites/whiteChocolate/stage-02-bar.webp",
-                                                "width":  454,
-                                                "height":  403,
-                                                "contentWidth":  438,
-                                                "contentHeight":  387,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.98015
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  3,
-                                                "label":  "decorated bar",
-                                                "file":  "sprites/whiteChocolate/stage-03-decorated-bar.webp",
-                                                "width":  519,
-                                                "height":  411,
-                                                "contentWidth":  503,
-                                                "contentHeight":  395,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.98054
-                                                                  ]
-                                            },
-                                            {
-                                                "stage":  4,
-                                                "label":  "premium white chocolate box",
-                                                "file":  "approved/white-chocolate-box.webp",
-                                                "width":  472,
-                                                "height":  496,
-                                                "contentWidth":  464,
-                                                "contentHeight":  488,
-                                                "contactAnchor":  [
-                                                                      0.5,
-                                                                      0.99194
-                                                                  ]
-                                            }
-                                        ],
-                     "caramel":  [
-                                     {
-                                         "stage":  0,
-                                         "label":  "drop",
-                                         "file":  "sprites/caramel/stage-00-drop.webp",
-                                         "width":  273,
-                                         "height":  313,
-                                         "contentWidth":  257,
-                                         "contentHeight":  297,
-                                         "contactAnchor":  [
-                                                               0.5,
-                                                               0.97444
-                                                           ]
-                                     },
-                                     {
-                                         "stage":  1,
-                                         "label":  "wrapped chew",
-                                         "file":  "sprites/caramel/stage-01-wrapped-chew.webp",
-                                         "width":  450,
-                                         "height":  271,
-                                         "contentWidth":  434,
-                                         "contentHeight":  255,
-                                         "contactAnchor":  [
-                                                               0.5,
-                                                               0.97048
-                                                           ]
-                                     },
-                                     {
-                                         "stage":  2,
-                                         "label":  "salted caramel pair",
-                                         "file":  "sprites/caramel/stage-02-salted-caramel-pair.webp",
-                                         "width":  390,
-                                         "height":  355,
-                                         "contentWidth":  374,
-                                         "contentHeight":  339,
-                                         "contactAnchor":  [
-                                                               0.5,
-                                                               0.97746
-                                                           ]
-                                     },
-                                     {
-                                         "stage":  3,
-                                         "label":  "rustic caramel box",
-                                         "file":  "approved/rustic-caramel-box.png",
-                                         "width":  2048,
-                                         "height":  2048,
-                                         "contentWidth":  2040,
-                                         "contentHeight":  2040,
-                                         "contactAnchor":  [
-                                                               0.5,
-                                                               0.97917
-                                                           ]
-                                     },
-                                     {
-                                         "stage":  4,
-                                         "label":  "caramel box",
-                                         "file":  "approved/caramel-box.webp",
-                                         "width":  496,
-                                         "height":  483,
-                                         "contentWidth":  488,
-                                         "contentHeight":  475,
-                                         "contactAnchor":  [
-                                                               0.5,
-                                                               0.99172
-                                                           ]
-                                     }
-                                 ],
-                     "strawberryJam":  [
-                                           {
-                                               "stage":  0,
-                                               "label":  "berry",
-                                               "file":  "sprites/strawberryJam/stage-00-berry-rustic.png",
-                                               "width":  195,
-                                               "height":  237,
-                                               "contentWidth":  183,
-                                               "contentHeight":  225,
-                                               "contactAnchor":  [
-                                                                     0.5,
-                                                                     0.9746835443037974
-                                                                 ]
-                                           },
-                                           {
-                                               "stage":  1,
-                                               "label":  "berry bowl",
-                                               "file":  "sprites/strawberryJam/stage-01-berry-bowl-rustic.png",
-                                               "width":  249,
-                                               "height":  222,
-                                               "contentWidth":  237,
-                                               "contentHeight":  210,
-                                               "contactAnchor":  [
-                                                                     0.5,
-                                                                     0.972972972972973
-                                                                 ]
-                                           },
-                                           {
-                                               "stage":  2,
-                                               "label":  "jar",
-                                               "file":  "sprites/strawberryJam/stage-02-jar-rustic.png",
-                                               "width":  186,
-                                               "height":  240,
-                                               "contentWidth":  174,
-                                               "contentHeight":  228,
-                                               "contactAnchor":  [
-                                                                     0.5,
-                                                                     0.975
-                                                                 ]
-                                           },
-                                           {
-                                               "stage":  3,
-                                               "label":  "farmhouse jar",
-                                               "file":  "sprites/strawberryJam/stage-03-farmhouse-jar-rustic.png",
-                                               "width":  296,
-                                               "height":  328,
-                                               "contentWidth":  284,
-                                               "contentHeight":  316,
-                                               "contactAnchor":  [
-                                                                     0.5,
-                                                                     0.9817073170731707
-                                                                 ]
-                                           },
-                                           {
-                                               "stage":  4,
-                                               "label":  "gift basket",
-                                               "file":  "sprites/strawberryJam/stage-04-gift-basket-rustic.png",
-                                               "width":  325,
-                                               "height":  316,
-                                               "contentWidth":  314,
-                                               "contentHeight":  304,
-                                               "contactAnchor":  [
-                                                                     0.5015384615384615,
-                                                                     0.9810126582278481
-                                                                 ]
-                                           }
-                                       ],
-                     "blueberryJam":  [
-                                          {
-                                              "stage":  0,
-                                              "label":  "berry",
-                                              "file":  "sprites/blueberryJam/stage-00-berry-rustic.png",
-                                              "width":  180,
-                                              "height":  188,
-                                              "contentWidth":  168,
-                                              "contentHeight":  176,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.9680851063829787
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  1,
-                                              "label":  "berry bowl",
-                                              "file":  "sprites/blueberryJam/stage-01-berry-bowl-rustic.png",
-                                              "width":  242,
-                                              "height":  203,
-                                              "contentWidth":  230,
-                                              "contentHeight":  191,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.9704433497536946
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  2,
-                                              "label":  "jar",
-                                              "file":  "sprites/blueberryJam/stage-02-jar-rustic.png",
-                                              "width":  182,
-                                              "height":  229,
-                                              "contentWidth":  170,
-                                              "contentHeight":  217,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.9737991266375546
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  3,
-                                              "label":  "farmhouse jar",
-                                              "file":  "sprites/blueberryJam/stage-03-farmhouse-jar-rustic.png",
-                                              "width":  277,
-                                              "height":  299,
-                                              "contentWidth":  265,
-                                              "contentHeight":  287,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.979933110367893
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  4,
-                                              "label":  "gift basket",
-                                              "file":  "sprites/blueberryJam/stage-04-gift-basket-rustic.png",
-                                              "width":  322,
-                                              "height":  306,
-                                              "contentWidth":  314,
-                                              "contentHeight":  294,
-                                              "contactAnchor":  [
-                                                                    0.5062111801242236,
-                                                                    0.9803921568627451
-                                                                ]
-                                          }
-                                      ],
-                     "marshmallow":  [
-                                         {
-                                             "stage":  0,
-                                             "label":  "mini marshmallow",
-                                             "file":  "sprites/marshmallow/stage-00-mini-marshmallow.webp",
-                                             "width":  263,
-                                             "height":  245,
-                                             "contentWidth":  247,
-                                             "contentHeight":  229,
-                                             "contactAnchor":  [
-                                                                   0.5,
-                                                                   0.96735
-                                                               ]
-                                         },
-                                         {
-                                             "stage":  1,
-                                             "label":  "fluffy cube",
-                                             "file":  "sprites/marshmallow/stage-01-fluffy-cube.webp",
-                                             "width":  325,
-                                             "height":  324,
-                                             "contentWidth":  309,
-                                             "contentHeight":  308,
-                                             "contactAnchor":  [
-                                                                   0.5,
-                                                                   0.97531
-                                                               ]
-                                         },
-                                         {
-                                             "stage":  2,
-                                             "label":  "twist",
-                                             "file":  "sprites/marshmallow/stage-02-twist.webp",
-                                             "width":  426,
-                                             "height":  258,
-                                             "contentWidth":  410,
-                                             "contentHeight":  242,
-                                             "contactAnchor":  [
-                                                                   0.5,
-                                                                   0.96899
-                                                               ]
-                                         },
-                                         {
-                                             "stage":  3,
-                                             "label":  "skewer",
-                                             "file":  "sprites/marshmallow/stage-03-skewer.webp",
-                                             "width":  507,
-                                             "height":  371,
-                                             "contentWidth":  491,
-                                             "contentHeight":  355,
-                                             "contactAnchor":  [
-                                                                   0.5,
-                                                                   0.97844
-                                                               ]
-                                         },
-                                         {
-                                             "stage":  4,
-                                             "label":  "gift bag",
-                                             "file":  "approved/marshmallow-bag.webp",
-                                             "width":  396,
-                                             "height":  496,
-                                             "contentWidth":  388,
-                                             "contentHeight":  488,
-                                             "contactAnchor":  [
-                                                                   0.5,
-                                                                   0.99194
-                                                               ]
-                                         }
-                                     ],
-                     "fruitGummies":  [
-                                          {
-                                              "stage":  0,
-                                              "label":  "jelly drop",
-                                              "file":  "sprites/fruitGummies/stage-00-jelly-drop.webp",
-                                              "width":  277,
-                                              "height":  261,
-                                              "contentWidth":  261,
-                                              "contentHeight":  245,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.96935
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  1,
-                                              "label":  "gummy bear",
-                                              "file":  "sprites/fruitGummies/stage-01-gummy-bear.webp",
-                                              "width":  288,
-                                              "height":  376,
-                                              "contentWidth":  272,
-                                              "contentHeight":  360,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.97872
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  2,
-                                              "label":  "fruit assortment",
-                                              "file":  "approved/fruit-gummy-assortment.webp",
-                                              "width":  496,
-                                              "height":  397,
-                                              "contentWidth":  488,
-                                              "contentHeight":  389,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.98992
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  3,
-                                              "label":  "rainbow bowl",
-                                              "file":  "sprites/fruitGummies/stage-03-rainbow-bowl.webp",
-                                              "width":  453,
-                                              "height":  440,
-                                              "contentWidth":  437,
-                                              "contentHeight":  424,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.98182
-                                                                ]
-                                          },
-                                          {
-                                              "stage":  4,
-                                              "label":  "candy jar",
-                                              "file":  "approved/candy-jar.webp",
-                                              "width":  374,
-                                              "height":  496,
-                                              "contentWidth":  366,
-                                              "contentHeight":  488,
-                                              "contactAnchor":  [
-                                                                    0.5,
-                                                                    0.99194
-                                                                ]
-                                          }
-                                      ],
-                     "truffles":  [
-                                      {
-                                          "stage":  0,
-                                          "label":  "plain truffle",
-                                          "file":  "sprites/truffles/stage-00-plain-truffle.webp",
-                                          "width":  300,
-                                          "height":  300,
-                                          "contentWidth":  284,
-                                          "contentHeight":  284,
-                                          "contactAnchor":  [
-                                                                0.5,
-                                                                0.97333
-                                                            ]
-                                      },
-                                      {
-                                          "stage":  1,
-                                          "label":  "cocoa dusted truffle",
-                                          "file":  "sprites/truffles/stage-01-cocoa-dusted-truffle.webp",
-                                          "width":  315,
-                                          "height":  323,
-                                          "contentWidth":  299,
-                                          "contentHeight":  307,
-                                          "contactAnchor":  [
-                                                                0.5,
-                                                                0.97523
-                                                            ]
-                                      },
-                                      {
-                                          "stage":  2,
-                                          "label":  "decorated truffle",
-                                          "file":  "sprites/truffles/stage-02-decorated-truffle.webp",
-                                          "width":  356,
-                                          "height":  345,
-                                          "contentWidth":  340,
-                                          "contentHeight":  329,
-                                          "contactAnchor":  [
-                                                                0.5,
-                                                                0.97681
-                                                            ]
-                                      },
-                                      {
-                                          "stage":  3,
-                                          "label":  "assortment box",
-                                          "file":  "sprites/truffles/stage-03-assortment-box.webp",
-                                          "width":  512,
-                                          "height":  403,
-                                          "contentWidth":  496,
-                                          "contentHeight":  387,
-                                          "contactAnchor":  [
-                                                                0.5,
-                                                                0.98015
-                                                            ]
-                                      },
-                                      {
-                                          "stage":  4,
-                                          "label":  "chocolate box",
-                                          "file":  "approved/chocolate-box.webp",
-                                          "width":  472,
-                                          "height":  496,
-                                          "contentWidth":  464,
-                                          "contentHeight":  488,
-                                          "contactAnchor":  [
-                                                                0.5,
-                                                                0.99194
-                                                            ]
-                                      }
-                                  ]
-                 },
-    "notes":  "Native-size alpha crops, not enlarged. Fit each sprite inside a radius-dependent draw box, preserving aspect ratio. Use bottom-center contact anchor."
+{
+  "version": 3,
+  "stageIndexBase": 0,
+  "scene": {
+    "background": {
+      "file": "scene/shop-background-matte.webp",
+      "width": 1448,
+      "height": 1086
+    },
+    "table": {
+      "file": "scene/playing-table.webp",
+      "width": 1426,
+      "height": 1086,
+      "note": "Trapezoidal perspective; derive play polygon from actual inner rim and use matching forward/inverse coordinate transforms."
+    }
+  },
+  "families": {
+    "turkishDelight": [
+      {
+        "stage": 0,
+        "label": "ruby rose cube",
+        "file": "sprites/turkishDelight/stage-00-ruby-rose-cube.webp",
+        "width": 292,
+        "height": 295,
+        "contentWidth": 276,
+        "contentHeight": 279,
+        "contactAnchor": [
+          0.5,
+          0.97288
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "powdered cube",
+        "file": "sprites/turkishDelight/stage-01-powdered-cube.webp",
+        "width": 297,
+        "height": 299,
+        "contentWidth": 281,
+        "contentHeight": 283,
+        "contactAnchor": [
+          0.5,
+          0.97324
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "pistachio stack",
+        "file": "sprites/turkishDelight/stage-02-pistachio-stack.webp",
+        "width": 453,
+        "height": 354,
+        "contentWidth": 437,
+        "contentHeight": 338,
+        "contactAnchor": [
+          0.5,
+          0.9774
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "assortment plate",
+        "file": "sprites/turkishDelight/stage-03-assortment-plate.webp",
+        "width": 503,
+        "height": 414,
+        "contentWidth": 487,
+        "contentHeight": 398,
+        "contactAnchor": [
+          0.5,
+          0.98068
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift box",
+        "file": "approved/turkish-delight-box.webp",
+        "width": 496,
+        "height": 474,
+        "contentWidth": 488,
+        "contentHeight": 466,
+        "contactAnchor": [
+          0.5,
+          0.99156
+        ]
+      }
+    ],
+    "whiteChocolate": [
+      {
+        "stage": 0,
+        "label": "drop",
+        "file": "sprites/whiteChocolate/stage-00-drop.webp",
+        "width": 261,
+        "height": 276,
+        "contentWidth": 245,
+        "contentHeight": 260,
+        "contactAnchor": [
+          0.5,
+          0.97101
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "square",
+        "file": "sprites/whiteChocolate/stage-01-square.webp",
+        "width": 334,
+        "height": 281,
+        "contentWidth": 318,
+        "contentHeight": 265,
+        "contactAnchor": [
+          0.5,
+          0.97153
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "bar",
+        "file": "sprites/whiteChocolate/stage-02-bar.webp",
+        "width": 454,
+        "height": 403,
+        "contentWidth": 438,
+        "contentHeight": 387,
+        "contactAnchor": [
+          0.5,
+          0.98015
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "decorated bar",
+        "file": "sprites/whiteChocolate/stage-03-decorated-bar.webp",
+        "width": 519,
+        "height": 411,
+        "contentWidth": 503,
+        "contentHeight": 395,
+        "contactAnchor": [
+          0.5,
+          0.98054
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "premium white chocolate box",
+        "file": "approved/white-chocolate-box.webp",
+        "width": 472,
+        "height": 496,
+        "contentWidth": 464,
+        "contentHeight": 488,
+        "contactAnchor": [
+          0.5,
+          0.99194
+        ]
+      }
+    ],
+    "caramel": [
+      {
+        "stage": 0,
+        "label": "drop",
+        "file": "sprites/caramel/stage-00-drop.webp",
+        "width": 273,
+        "height": 313,
+        "contentWidth": 257,
+        "contentHeight": 297,
+        "contactAnchor": [
+          0.5,
+          0.97444
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "wrapped chew",
+        "file": "sprites/caramel/stage-01-wrapped-chew.webp",
+        "width": 450,
+        "height": 271,
+        "contentWidth": 434,
+        "contentHeight": 255,
+        "contactAnchor": [
+          0.5,
+          0.97048
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "salted caramel pair",
+        "file": "sprites/caramel/stage-02-salted-caramel-pair.webp",
+        "width": 390,
+        "height": 355,
+        "contentWidth": 374,
+        "contentHeight": 339,
+        "contactAnchor": [
+          0.5,
+          0.97746
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "rustic caramel box",
+        "file": "approved/rustic-caramel-box.png",
+        "width": 2048,
+        "height": 2048,
+        "contentWidth": 2040,
+        "contentHeight": 2040,
+        "contactAnchor": [
+          0.5,
+          0.97917
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "caramel box",
+        "file": "approved/caramel-box.webp",
+        "width": 496,
+        "height": 483,
+        "contentWidth": 488,
+        "contentHeight": 475,
+        "contactAnchor": [
+          0.5,
+          0.99172
+        ]
+      }
+    ],
+    "strawberryJam": [
+      {
+        "stage": 0,
+        "label": "berry",
+        "file": "sprites/strawberryJam/stage-00-berry-rustic.png",
+        "width": 195,
+        "height": 237,
+        "contentWidth": 183,
+        "contentHeight": 225,
+        "contactAnchor": [
+          0.5,
+          0.9746835443037974
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "berry bowl",
+        "file": "sprites/strawberryJam/stage-01-berry-bowl-rustic.png",
+        "width": 249,
+        "height": 222,
+        "contentWidth": 237,
+        "contentHeight": 210,
+        "contactAnchor": [
+          0.5,
+          0.972972972972973
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "jar",
+        "file": "sprites/strawberryJam/stage-02-jar-rustic.png",
+        "width": 186,
+        "height": 240,
+        "contentWidth": 174,
+        "contentHeight": 228,
+        "contactAnchor": [
+          0.5,
+          0.975
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "farmhouse jar",
+        "file": "sprites/strawberryJam/stage-03-farmhouse-jar-rustic.png",
+        "width": 296,
+        "height": 328,
+        "contentWidth": 284,
+        "contentHeight": 316,
+        "contactAnchor": [
+          0.5,
+          0.9817073170731707
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift basket",
+        "file": "sprites/strawberryJam/stage-04-gift-basket-rustic.png",
+        "width": 325,
+        "height": 316,
+        "contentWidth": 314,
+        "contentHeight": 304,
+        "contactAnchor": [
+          0.5015384615384615,
+          0.9810126582278481
+        ]
+      }
+    ],
+    "blueberryJam": [
+      {
+        "stage": 0,
+        "label": "berry",
+        "file": "sprites/blueberryJam/stage-00-berry-rustic.png",
+        "width": 180,
+        "height": 188,
+        "contentWidth": 168,
+        "contentHeight": 176,
+        "contactAnchor": [
+          0.5,
+          0.9680851063829787
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "berry bowl",
+        "file": "sprites/blueberryJam/stage-01-berry-bowl-rustic.png",
+        "width": 242,
+        "height": 203,
+        "contentWidth": 230,
+        "contentHeight": 191,
+        "contactAnchor": [
+          0.5,
+          0.9704433497536946
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "jar",
+        "file": "sprites/blueberryJam/stage-02-jar-rustic.png",
+        "width": 182,
+        "height": 229,
+        "contentWidth": 170,
+        "contentHeight": 217,
+        "contactAnchor": [
+          0.5,
+          0.9737991266375546
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "farmhouse jar",
+        "file": "sprites/blueberryJam/stage-03-farmhouse-jar-rustic.png",
+        "width": 277,
+        "height": 299,
+        "contentWidth": 265,
+        "contentHeight": 287,
+        "contactAnchor": [
+          0.5,
+          0.979933110367893
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift basket",
+        "file": "sprites/blueberryJam/stage-04-gift-basket-rustic.png",
+        "width": 322,
+        "height": 306,
+        "contentWidth": 314,
+        "contentHeight": 294,
+        "contactAnchor": [
+          0.5062111801242236,
+          0.9803921568627451
+        ]
+      }
+    ],
+    "marshmallow": [
+      {
+        "stage": 0,
+        "label": "mini marshmallow",
+        "file": "sprites/marshmallow/stage-00-mini-marshmallow.webp",
+        "width": 263,
+        "height": 245,
+        "contentWidth": 247,
+        "contentHeight": 229,
+        "contactAnchor": [
+          0.5,
+          0.96735
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "fluffy cube",
+        "file": "sprites/marshmallow/stage-01-fluffy-cube.webp",
+        "width": 325,
+        "height": 324,
+        "contentWidth": 309,
+        "contentHeight": 308,
+        "contactAnchor": [
+          0.5,
+          0.97531
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "twist",
+        "file": "sprites/marshmallow/stage-02-twist.webp",
+        "width": 426,
+        "height": 258,
+        "contentWidth": 410,
+        "contentHeight": 242,
+        "contactAnchor": [
+          0.5,
+          0.96899
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "skewer",
+        "file": "sprites/marshmallow/stage-03-skewer.webp",
+        "width": 507,
+        "height": 371,
+        "contentWidth": 491,
+        "contentHeight": 355,
+        "contactAnchor": [
+          0.5,
+          0.97844
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "gift bag",
+        "file": "approved/marshmallow-bag.webp",
+        "width": 396,
+        "height": 496,
+        "contentWidth": 388,
+        "contentHeight": 488,
+        "contactAnchor": [
+          0.5,
+          0.99194
+        ]
+      }
+    ],
+    "fruitGummies": [
+      {
+        "stage": 0,
+        "label": "jelly drop",
+        "file": "sprites/fruitGummies/stage-00-jelly-drop.webp",
+        "width": 277,
+        "height": 261,
+        "contentWidth": 261,
+        "contentHeight": 245,
+        "contactAnchor": [
+          0.5,
+          0.96935
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "gummy bear",
+        "file": "sprites/fruitGummies/stage-01-gummy-bear.webp",
+        "width": 288,
+        "height": 376,
+        "contentWidth": 272,
+        "contentHeight": 360,
+        "contactAnchor": [
+          0.5,
+          0.97872
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "fruit assortment",
+        "file": "approved/fruit-gummy-assortment.webp",
+        "width": 496,
+        "height": 397,
+        "contentWidth": 488,
+        "contentHeight": 389,
+        "contactAnchor": [
+          0.5,
+          0.98992
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "rainbow bowl",
+        "file": "sprites/fruitGummies/stage-03-rainbow-bowl.webp",
+        "width": 453,
+        "height": 440,
+        "contentWidth": 437,
+        "contentHeight": 424,
+        "contactAnchor": [
+          0.5,
+          0.98182
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "candy jar",
+        "file": "approved/candy-jar.webp",
+        "width": 374,
+        "height": 496,
+        "contentWidth": 366,
+        "contentHeight": 488,
+        "contactAnchor": [
+          0.5,
+          0.99194
+        ]
+      }
+    ],
+    "truffles": [
+      {
+        "stage": 0,
+        "label": "plain truffle",
+        "file": "sprites/truffles/stage-00-plain-truffle.webp",
+        "width": 300,
+        "height": 300,
+        "contentWidth": 284,
+        "contentHeight": 284,
+        "contactAnchor": [
+          0.5,
+          0.97333
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "cocoa dusted truffle",
+        "file": "sprites/truffles/stage-01-cocoa-dusted-truffle.webp",
+        "width": 315,
+        "height": 323,
+        "contentWidth": 299,
+        "contentHeight": 307,
+        "contactAnchor": [
+          0.5,
+          0.97523
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "decorated truffle",
+        "file": "sprites/truffles/stage-02-decorated-truffle.webp",
+        "width": 356,
+        "height": 345,
+        "contentWidth": 340,
+        "contentHeight": 329,
+        "contactAnchor": [
+          0.5,
+          0.97681
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "assortment box",
+        "file": "sprites/truffles/stage-03-assortment-box.webp",
+        "width": 512,
+        "height": 403,
+        "contentWidth": 496,
+        "contentHeight": 387,
+        "contactAnchor": [
+          0.5,
+          0.98015
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "chocolate box",
+        "file": "approved/chocolate-box.webp",
+        "width": 472,
+        "height": 496,
+        "contentWidth": 464,
+        "contentHeight": 488,
+        "contactAnchor": [
+          0.5,
+          0.99194
+        ]
+      }
+    ],
+    "orangeSweets": [
+      {
+        "stage": 0,
+        "slug": "orange-slice",
+        "label": "Orange slice",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/orangeSweets/stage-01-orange-slice.png",
+        "contentWidth": 138,
+        "contentHeight": 124,
+        "contactAnchor": [
+          0.549,
+          0.77
+        ]
+      },
+      {
+        "stage": 1,
+        "slug": "candied-peel",
+        "label": "Candied orange peel",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/orangeSweets/stage-02-candied-peel.png",
+        "contentWidth": 156,
+        "contentHeight": 111,
+        "contactAnchor": [
+          0.494,
+          0.73
+        ]
+      },
+      {
+        "stage": 2,
+        "slug": "marmalade-jar",
+        "label": "Orange marmalade jar",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/orangeSweets/stage-03-marmalade-jar.png",
+        "contentWidth": 126,
+        "contentHeight": 144,
+        "contactAnchor": [
+          0.561,
+          0.797
+        ]
+      },
+      {
+        "stage": 3,
+        "slug": "chocolate-orange",
+        "label": "Chocolate-dipped orange",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/orangeSweets/stage-04-chocolate-orange.png",
+        "contentWidth": 151,
+        "contentHeight": 125,
+        "contactAnchor": [
+          0.465,
+          0.781
+        ]
+      },
+      {
+        "stage": 4,
+        "slug": "citrus-gift-box",
+        "label": "Citrus gift box",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/orangeSweets/stage-05-citrus-gift-box.png",
+        "contentWidth": 163,
+        "contentHeight": 139,
+        "contactAnchor": [
+          0.504,
+          0.766
+        ]
+      }
+    ],
+    "appleSweets": [
+      {
+        "stage": 0,
+        "slug": "apple-slice",
+        "label": "Apple slice",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/appleSweets/stage-01-apple-slice.png",
+        "contentWidth": 133,
+        "contentHeight": 133,
+        "contactAnchor": [
+          0.496,
+          0.75
+        ]
+      },
+      {
+        "stage": 1,
+        "slug": "apple-butter-jar",
+        "label": "Apple butter jar",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/appleSweets/stage-02-apple-butter-jar.png",
+        "contentWidth": 126,
+        "contentHeight": 144,
+        "contactAnchor": [
+          0.498,
+          0.781
+        ]
+      },
+      {
+        "stage": 2,
+        "slug": "caramel-apple",
+        "label": "Caramel apple",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/appleSweets/stage-03-caramel-apple.png",
+        "contentWidth": 119,
+        "contentHeight": 162,
+        "contactAnchor": [
+          0.5,
+          0.816
+        ]
+      },
+      {
+        "stage": 3,
+        "slug": "toffee-cluster",
+        "label": "Toffee apple cluster",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/appleSweets/stage-04-toffee-cluster.png",
+        "contentWidth": 156,
+        "contentHeight": 122,
+        "contactAnchor": [
+          0.49,
+          0.73
+        ]
+      },
+      {
+        "stage": 4,
+        "slug": "orchard-candy-box",
+        "label": "Orchard candy box",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/appleSweets/stage-05-orchard-candy-box.png",
+        "contentWidth": 157,
+        "contentHeight": 153,
+        "contactAnchor": [
+          0.457,
+          0.762
+        ]
+      }
+    ],
+    "cherrySweets": [
+      {
+        "stage": 0,
+        "slug": "fresh-cherry",
+        "label": "Fresh cherry",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/cherrySweets/stage-01-fresh-cherry.png",
+        "contentWidth": 128,
+        "contentHeight": 146,
+        "contactAnchor": [
+          0.494,
+          0.824
+        ]
+      },
+      {
+        "stage": 1,
+        "slug": "cherry-drop",
+        "label": "Cherry hard candy drop",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/cherrySweets/stage-02-cherry-drop.png",
+        "contentWidth": 115,
+        "contentHeight": 113,
+        "contactAnchor": [
+          0.488,
+          0.711
+        ]
+      },
+      {
+        "stage": 2,
+        "slug": "cherry-cordial",
+        "label": "Cherry cordial",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/cherrySweets/stage-03-cherry-cordial.png",
+        "contentWidth": 134,
+        "contentHeight": 119,
+        "contactAnchor": [
+          0.494,
+          0.727
+        ]
+      },
+      {
+        "stage": 3,
+        "slug": "chocolate-cherries",
+        "label": "Chocolate-covered cherries",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/cherrySweets/stage-04-chocolate-cherries.png",
+        "contentWidth": 160,
+        "contentHeight": 143,
+        "contactAnchor": [
+          0.49,
+          0.777
+        ]
+      },
+      {
+        "stage": 4,
+        "slug": "cherry-truffle-box",
+        "label": "Cherry truffle box",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/cherrySweets/stage-05-cherry-truffle-box.png",
+        "contentWidth": 160,
+        "contentHeight": 155,
+        "contactAnchor": [
+          0.475,
+          0.844
+        ]
+      }
+    ],
+    "grapeSweets": [
+      {
+        "stage": 0,
+        "slug": "grape-bunch",
+        "label": "Grape bunch",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/grapeSweets/stage-01-grape-bunch.png",
+        "contentWidth": 133,
+        "contentHeight": 152,
+        "contactAnchor": [
+          0.504,
+          0.789
+        ]
+      },
+      {
+        "stage": 1,
+        "slug": "grape-chew",
+        "label": "Grape chew candy",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/grapeSweets/stage-02-grape-chew.png",
+        "contentWidth": 162,
+        "contentHeight": 129,
+        "contactAnchor": [
+          0.479,
+          0.762
+        ]
+      },
+      {
+        "stage": 2,
+        "slug": "grape-jelly-square",
+        "label": "Grape jelly square",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/grapeSweets/stage-03-grape-jelly-square.png",
+        "contentWidth": 141,
+        "contentHeight": 117,
+        "contactAnchor": [
+          0.52,
+          0.73
+        ]
+      },
+      {
+        "stage": 3,
+        "slug": "sugared-jellies",
+        "label": "Sugared grape jellies",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/grapeSweets/stage-04-sugared-jellies.png",
+        "contentWidth": 157,
+        "contentHeight": 117,
+        "contactAnchor": [
+          0.516,
+          0.695
+        ]
+      },
+      {
+        "stage": 4,
+        "slug": "vineyard-jar",
+        "label": "Vineyard candy jar",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/grapeSweets/stage-05-vineyard-jar.png",
+        "contentWidth": 111,
+        "contentHeight": 157,
+        "contactAnchor": [
+          0.504,
+          0.805
+        ]
+      }
+    ],
+    "peachSweets": [
+      {
+        "stage": 0,
+        "slug": "peach-slice",
+        "label": "Peach slice",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/peachSweets/stage-01-peach-slice.png",
+        "contentWidth": 140,
+        "contentHeight": 127,
+        "contactAnchor": [
+          0.506,
+          0.734
+        ]
+      },
+      {
+        "stage": 1,
+        "slug": "peach-ring",
+        "label": "Peach ring",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/peachSweets/stage-02-peach-ring.png",
+        "contentWidth": 139,
+        "contentHeight": 116,
+        "contactAnchor": [
+          0.477,
+          0.645
+        ]
+      },
+      {
+        "stage": 2,
+        "slug": "fruit-leather-roll",
+        "label": "Peach fruit leather roll",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/peachSweets/stage-03-fruit-leather-roll.png",
+        "contentWidth": 137,
+        "contentHeight": 124,
+        "contactAnchor": [
+          0.543,
+          0.742
+        ]
+      },
+      {
+        "stage": 3,
+        "slug": "peach-nougat",
+        "label": "Peach nougat",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/peachSweets/stage-04-peach-nougat.png",
+        "contentWidth": 151,
+        "contentHeight": 116,
+        "contactAnchor": [
+          0.488,
+          0.727
+        ]
+      },
+      {
+        "stage": 4,
+        "slug": "peach-basket",
+        "label": "Peach sweet basket",
+        "width": 256,
+        "height": 256,
+        "file": "sprites/peachSweets/stage-05-peach-basket.png",
+        "contentWidth": 160,
+        "contentHeight": 158,
+        "contactAnchor": [
+          0.459,
+          0.766
+        ]
+      }
+    ]
+  },
+  "notes": "Native-size alpha crops, not enlarged. Fit each sprite inside a radius-dependent draw box, preserving aspect ratio. Use bottom-center contact anchor."
 }

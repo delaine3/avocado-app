@@ -35,7 +35,7 @@
  const orchardFruit=id=>Object.hasOwn(window.SunpatchJuicery.FRUIT,id);
  const orchardIcon=id=>path+"orchard-approved/"+id+"/harvest/fruit.png";
  let orchardTextures;
- const candy=id=>window.SunpatchConfectionery.IDS.includes(id);
+ const candy=id=>window.SunpatchConfectionery.PRODUCT_IDS.includes(id);
  const candyPath=window.SunpatchConfectioneryArt.stockIcon;
  const customArt=new Set(["cacao","chocolate","cornCustard","pineappleTart"]);
  function resourcePath(id){
@@ -87,7 +87,7 @@
 
  // Stock illustrations can arrive after the first farm frame.
  function loadConfectioneryGoods(scene){
-  for(const id of window.SunpatchConfectionery.IDS)scene.load.image("estate-resource-"+id,candyPath(id));
+  for(const id of window.SunpatchConfectionery.PRODUCT_IDS)scene.load.image("estate-resource-"+id,candyPath(id));
   scene.load.image("estate-resource-chocolate-box",candyPath("chocolate"));
   for(const id of Object.keys(window.SunpatchJuicery.FRUIT))scene.load.image("orchard-resource-"+id,orchardIcon(id));
   scene.load.start();

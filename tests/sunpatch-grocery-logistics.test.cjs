@@ -67,7 +67,7 @@ test("a missing dispatch office or unavailable stock never creates freight",()=>
 });
 test("all confectionery collections can be assigned and sold through the tractor and staff",()=>{
  const C=require("../public/games/sunpatch-simple/confectionery-core");
- for(const id of ["chocolate",...C.COLLECTIONS.flatMap(collection=>collection.ids)]){
+ for(const id of ["chocolate",...C.PRODUCT_IDS]){
   let f=farm();
   assert.ok(G.fits("ambient",id),id);
   assert.ok(G.assign(f,0,id).ok,id);
@@ -122,4 +122,44 @@ test("Bakery orders protect confectionery pantry stock and reserve top-ups",()=>
  assert.ok(G.dispatch(f,id,"reserve").ok);
  assert.equal(f.production.reserve[id],1);
  assert.equal(f.bakery.pantry[id],needed-1);
+});
+
+test("oversized saved reservations split into real loads, lost routes rebook without duplicating freight",()=>{
+ let f=farm();const id="orangeSweets_candied-peel";
+ f.bakery.level=3;f.bakery.pantry[id]=10;A.put(f,"pantry",id,"signature","premium",2,7);
+ assert.ok(G.assign(f,0,id).ok);
+ assert.ok(L.requestGrocery(f,id,"pantry",12).ok);
+ assert.ok(L.loadGrocery(f,7));
+ assert.equal(L.groceryPending(f).qty,5);
+ assert.equal(P.stockBalance(f,"grocery-freight",id).total,7);
+ f=restore(f);
+ assert.equal(P.stockBalance(f,"grocery-reserved",id).total,12);
+ assert.equal(G.allBoxes(f).length,0);
+ for(let i=0;i<8;i++)advance(f);
+ assert.equal(P.stockBalance(f,"grocery-transit",id).total,12);
+ assert.equal(A.total(f,"grocery-transit",id),2);
+ assert.equal(count(f,id),12);
+});
+test("an unbacked saved route cannot create freight or block the next delivery",()=>{
+ let f=farm();
+ Object.assign(f.operations.driver,{groceryRoute:true,phase:"hauling",field:0,arrival:1e11});
+ f.logistics.groceryOrders=[{id:1,product:"flour",qty:8,status:"in-transit",source:"market"}];
+ f=restore(f);
+ assert.ok(advance(f));assert.equal(f.operations.driver.phase,"");
+ assert.equal(G.allBoxes(f).length,0);
+ assert.equal(count(f,"flour"),0);
+});
+test("short service balances leave reservations intact until the contractor is extended",()=>{
+ let f=farm();
+ f.market.stock.flour=6;
+ assert.ok(L.requestGrocery(f,"flour","market",6).ok);
+ f.operations.driver.used=8*rules.WORKER_DAY_MS/24-100;
+ f=restore(f);
+ assert.ok(O.driverUsage(f).needsExtension);
+ assert.equal(advance(f),false);
+ assert.equal(P.stockBalance(f,"grocery-reserved","flour").total,6);
+ assert.ok(O.hireDriver(f,"local",2).ok);
+ for(let i=0;i<3;i++)advance(f);
+ assert.equal(G.boxCount(f),6);
+ assert.equal(count(f,"flour"),6);
 });

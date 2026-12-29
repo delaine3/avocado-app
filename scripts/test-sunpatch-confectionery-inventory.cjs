@@ -2,15 +2,16 @@ const assert=require("node:assert/strict"),path=require("node:path");
 const dir=path.resolve(__dirname,"../public/games/sunpatch-simple");
 const r=require(path.join(dir,"core.js"));require(path.join(dir,"market-core.js"));
 const b=require(path.join(dir,"bakery-core.js")),c=r.confectionery,p=r.production;
+const spec=require(path.join(dir,"confectionery-core.js"));
 function fresh(){
  const f=r.initial();f.unlocked=48;f.coins=1000000;f.bakery.level=3;
- f.bakery.factories.chocolateFactory.tier=1;f.confectionery.unlockedCount=8;return f;
+ f.bakery.factories.chocolateFactory.tier=1;f.confectionery.unlockedCount=spec.IDS.length;return f;
 }
 function add(f,loc,id,n,grade="standard"){
  const stock=p.stock(f,loc);stock[id]=(stock[id]||0)+n;p.add(f,loc,id,{[grade]:n});
 }
 const total=(f,loc,id)=>p.stockBalance(f,loc,id).total;
-for(const id of ["chocolate",...Object.keys(require(path.join(dir,"confectionery-core.js")).FAMILIES)]){
+for(const id of ["chocolate",...spec.PRODUCT_IDS]){
  // Actual manual and employee production, including legacy split destinations.
  for(const worker of ["","chocolateOperator"]){
  const f=fresh(),q=b.factoryQuote(f,id);
@@ -35,13 +36,14 @@ for(const id of ["chocolate",...Object.keys(require(path.join(dir,"confectionery
  const restored=r.normalize(JSON.parse(JSON.stringify(full)));
  assert.equal(total(restored,"pantry",id),total(full,"pantry",id),id);
 }
-for(const id of Object.keys(require(path.join(dir,"confectionery-core.js")).FAMILIES)){
+for(const id of spec.IDS){
  const f=fresh(),collection=require(path.join(dir,"confectionery-core.js")).COLLECTIONS.findIndex(x=>x.ids.includes(id));
  c.choose(f,collection);const board=c.board(f);
  board.pieces=[{id:1,family:id,level:0,x:150,y:480,vx:0,vy:0,handcrafted:true},{id:2,family:id,level:0,x:155,y:480,vx:0,vy:0,handcrafted:true}];
  const events=c.step(f,1/60);assert.ok(events.length,id+" manual merge");
- assert.equal(total(f,"pantry",id),1,id);assert.equal(r.artisan.total(f,"pantry",id),1,id);
- assert.equal(total(f,"market",id),0,id);
+ const result=spec.productAt(id,1);
+ assert.equal(total(f,"pantry",result),1,result);assert.equal(r.artisan.total(f,"pantry",result),1,result);
+ assert.equal(total(f,"market",result),0,result);
 }
 // Every bakery recipe consuming confectionery stock, with both ordinary and handcrafted lots.
 for(const [recipe] of Object.entries(b.RECIPES)){

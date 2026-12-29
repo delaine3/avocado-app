@@ -8,9 +8,9 @@ const PRODUCTS={...juice.PRODUCTS,milk:{name:"Milk",singular:"milk",plural:"milk
  eggs:{name:"Eggs",singular:"egg",plural:"eggs",icon:"🥚",unitValue:15}};
 const confectionery=root.SunpatchConfectionery||require("./confectionery-core.js");
 const dairyCatalog=root.SunpatchCreameryCatalog||require("./creamery-catalog.js");
- const INGREDIENT_VALUE={...Object.fromEntries(dairyCatalog.ids.map(id=>[id,dairyCatalog.products[id].value])),turkishDelight:65,whiteChocolate:95,caramel:55,strawberryJam:60,blueberryJam:75,marshmallow:48,fruitGummies:65,truffles:115,chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
+ const INGREDIENT_VALUE={...Object.fromEntries(dairyCatalog.ids.map(id=>[id,dairyCatalog.products[id].value])),...Object.fromEntries(Object.entries(confectionery.PRODUCTS).map(([id,r])=>[id,r.value])),chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
 const MARKET_INGREDIENTS=Object.fromEntries(Object.keys(INGREDIENT_VALUE).map(id=>
- [id,{name:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id[0].toUpperCase()+id.slice(1),singular:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id,plural:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id,icon:({turkishDelight:"🍬",whiteChocolate:"🍫",caramel:"🍬",strawberryJam:"🍓",blueberryJam:"🫐",marshmallow:"🍬",fruitGummies:"🍬",truffles:"🍫",chocolate:"🍫",flour:"🌾",sugar:"🧂",butter:"🧈",cream:"🥛",cornmeal:"🌽"})[id]||"📦",unitValue:INGREDIENT_VALUE[id]}]));
+ [id,{name:dairyCatalog.products[id]?.name||confectionery.PRODUCTS[id]?.name||id[0].toUpperCase()+id.slice(1),singular:dairyCatalog.products[id]?.name||confectionery.PRODUCTS[id]?.name||id,plural:dairyCatalog.products[id]?.name||confectionery.PRODUCTS[id]?.name||id,icon:({turkishDelight:"🍬",whiteChocolate:"🍫",caramel:"🍬",strawberryJam:"🍓",blueberryJam:"🫐",marshmallow:"🍬",fruitGummies:"🍬",truffles:"🍫",chocolate:"🍫",flour:"🌾",sugar:"🧂",butter:"🧈",cream:"🥛",cornmeal:"🌽"})[id]||"📦",unitValue:INGREDIENT_VALUE[id]}]));
 const STANDARDS={
  organic:{name:"Organic",fee:2950,term:12,grade:"organic",buyer:"Organic grocer",products:"Field crops, milk, eggs, flour, sugar or bakery goods"},
  range:{name:"Free-range eggs",fee:1700,term:12,grade:"certified",buyer:"Country hotel",products:"Eggs"},
@@ -255,7 +255,7 @@ function create(rules){
   return [...Object.values(bakery?.RECIPES||{}),...Object.values(bakery?.PROCESSING||{})].some(r=>Object.hasOwn(r.ingredients||{},id))||
    Object.values(confectionery.FAMILIES).some(r=>Object.hasOwn(r.inputs,id));
  }
- function isConfectionery(id){return Object.hasOwn(confectionery.FAMILIES,id)||id==="chocolate";}
+ function isConfectionery(id){return Object.hasOwn(confectionery.PRODUCTS,id)||id==="chocolate";}
  function confectioneryRoom(farm,id,queued=true){
   let storage=Math.max(0,(specs()?.pantryCapacity(farm)||0)-stockBalance(farm,"pantry",id).total-(specs()?.heldIngredient(farm,"pantry",id)||0));
   let reserve=Math.max(0,reserveCapacity(farm)-stockBalance(farm,"reserve",id).total-(specs()?.heldIngredient(farm,"reserve",id)||0));
