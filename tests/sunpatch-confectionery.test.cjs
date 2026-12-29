@@ -30,11 +30,16 @@ for(const id of spec.IDS)test(id+" can merge, produce stock, and reload",()=>{
  assert.equal(game.remaining(t,id),6);
  assert.equal(game.board(t).pieces.length,1);
  assert.equal(game.board(t).pieces[0].level,1);
- assert.equal((t.market.stock[id]||0)+(t.bakery.pantry[id]||0),0);
- assert.equal(rules.artisan.total(t,"market",id)+rules.artisan.total(t,"pantry",id),1);
+ const result=spec.productAt(id,1);
+ assert.equal((t.market.stock[result]||0)+(t.bakery.pantry[result]||0),0);
+ assert.equal(rules.artisan.total(t,"market",result),0);
+ assert.equal(rules.artisan.total(t,"pantry",result),1);
+ if(result!==id)assert.equal(rules.production.stockBalance(t,"pantry",id).total,0);
  assert.equal(t.artisan.xp,0,"a single intermediate merge is not a completed tasting order");
  assert.ok(market.goods.includes(id));
  assert.ok(bakery.factoryQuote(s,id).count>0);
+ assert.ok(market.goods.includes(result));
+ assert.ok(bakery.factoryQuote(s,result).count>0);
 });
 test("full storage prevents item loss; packing cannot duplicate inventory",()=>{
  const s=farm(),b=game.board(s);
@@ -239,3 +244,67 @@ test("legacy prepaid pieces and progress are grandfathered without deleting inve
  assert.equal(game.remaining(restored,"blueberryJam"),3);
 });
 
+
+test("orchard inventory matches all 25 assets, formulae and recipe demand",()=>{
+ const manifest=require("../public/games/sunpatch-simple/sprites/confectionery-v3/manifest.json");
+ const art=require("../public/games/sunpatch-simple/confectionery-art"),ids=new Set();
+ const f=farm();
+ for(const family of spec.COLLECTIONS[2].ids){
+  const recipe=family+"Tart";
+  f.bakery.licenses[recipe]=true;
+  f.bakery.orders=[{items:{[recipe]:6},dueAt:50000}];
+  for(const [level,sprite] of manifest.families[family].entries()){
+   const id=spec.productAt(family,level);
+   ids.add(id);
+   assert.equal(art.stockIcon(id),art.path+sprite.file);
+   assert.equal(rules.production.product(id).name,spec.FAMILIES[family].stages[level]);
+   assert.equal(rules.production.unit(id),spec.PRODUCTS[id].value);
+   assert.equal(bakery.PROCESSING[id].facility,"chocolateFactory");
+   assert.equal(bakery.confectioneryProtectedStock(f,id),2);
+   f.bakery.pantry[id]=3;
+   assert.equal(rules.grocery.available(f,id,"pantry"),1);
+   assert.equal(spec.unlocked(f,id),false);
+  }
+ }
+ assert.equal(ids.size,25);
+});
+test("orchard merges pay exactly the result, with the final sprite reused on clearing",()=>{
+ for(const family of spec.COLLECTIONS[2].ids)for(let level=0;level<5;level++){
+  const f=farm();f.confectionery.unlockedCount=13;game.choose(f,2);
+  const board=game.board(f);
+  board.pieces=[1,2].map(id=>({id,family,level,x:180+id,y:180,vx:0,vy:0}));
+  const events=game.step(f,1/60);
+  assert.equal(events.length,1);
+  assert.equal(board.pieces.length,level===4?0:1);
+  const result=spec.FAMILIES[family].products[Math.min(4,level+1)];
+  assert.equal(rules.production.grades(f,"pantry",result)[level>=2?"premium":"standard"],1);
+  if(board.pieces.length)assert.ok(game.pack(f,board.pieces[0].id));
+  assert.equal(spec.FAMILIES[family].products.reduce((n,id)=>n+(f.bakery.pantry[id]||0),0),1);
+ }
+});
+test("legacy orchard stock stays on its displayed product and boards retain family identity",()=>{
+ const f=farm(),id="orangeSweets";f.confectionery.unlockedCount=13;game.choose(f,2);
+ f.bakery.pantry[id]=7;rules.production.add(f,"pantry",id,{premium:4});
+ rules.artisan.put(f,"pantry",id,"signature","premium",2,7);
+ game.board(f).pieces=[{id:1,family:id,level:3,x:140,y:140,vx:0,vy:0}];
+ const saved=rules.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(spec.productAt(id,2),id);
+ assert.equal(rules.production.stockBalance(saved,"pantry",id).total,9);
+ assert.equal(rules.production.grades(saved,"pantry",id).premium,4);
+ assert.equal(game.board(saved).pieces[0].family,id);
+ assert.equal(game.board(saved).pieces[0].level,3);
+ assert.ok(game.pack(saved,1));
+ assert.equal(rules.artisan.total(saved,"pantry",id),2);
+});
+test("launching and packing orchard starters do not mint inventory",()=>{
+ const f=farm();f.confectionery.unlockedCount=13;game.choose(f,2);
+ const family="peachSweets";
+ assert.ok(game.prepare(f,family).ok);
+ game.selectNext(f,family);
+ assert.ok(game.launch(f,210,100,210).ok);
+ const starter=game.board(f).pieces[0];
+ assert.equal(starter.family,family);
+ assert.ok(game.pack(f,starter.id));
+ for(const id of spec.FAMILIES[family].products)
+  for(const loc of ["pantry","market","reserve"])assert.equal(rules.production.stockBalance(f,loc,id).total,0);
+});

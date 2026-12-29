@@ -50,12 +50,12 @@ function mount({host,getFarm,onChange}){
  const pantryLine=find(".confection-pantry");
  let pantryReadAt=-Infinity;
  function refreshPantry(farm,now=performance.now()){
-  const ids=COLLECTIONS[game.state(farm).selected].ids;
+  const ids=COLLECTIONS[game.state(farm).selected].ids.flatMap(id=>FAMILIES[id].products);
   // Match Bakery Supplies: ordinary stock plus handcrafted pantry lots, never reserve or session output.
   const stock=rules.production.stockTotals(farm,"pantry");
   const line="Bakery pantry · "+ids.map(id=>{
    const total=stock[id]||0,handcrafted=total-(farm.bakery.pantry[id]||0);
-   return FAMILIES[id].name+" "+total+(handcrafted?" ("+handcrafted+" handcrafted)":"");
+   return spec.PRODUCTS[id].name+" "+total+(handcrafted?" ("+handcrafted+" handcrafted)":"");
   }).join(" · ");
   if(pantryLine.textContent!==line)pantryLine.textContent=line;
   pantryReadAt=now;

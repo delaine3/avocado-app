@@ -48,7 +48,7 @@ const dairyCatalog=root.SunpatchCreameryCatalog||require("./creamery-catalog.js"
 const creameryDrop=root.SunpatchCreameryDrop||require("./creamery-drop-core.js");
 const INGREDIENTS={
  ...Object.fromEntries(dairyCatalog.ids.map(id=>[id,{name:dairyCatalog.products[id].name,icon:"🧀"}])),
- ...Object.fromEntries(Object.entries(confectionery.FAMILIES).map(([id,spec])=>[id,{name:spec.name,icon:"🍬"}])),
+ ...Object.fromEntries(Object.entries(confectionery.PRODUCTS).map(([id,spec])=>[id,{name:spec.name,icon:"🍬"}])),
  wheat:{name:"Wheat",icon:"🌾"},flour:{name:"Flour",icon:"🫙"},sugar:{name:"Sugar",icon:"🧂"},
  milk:{name:"Milk",icon:"🥛"},eggs:{name:"Eggs",icon:"🥚"},butter:{name:"Butter",icon:"🧈"},
  cornmeal:{name:"Cornmeal",icon:"🥣"},chocolate:{name:"Dark chocolate",icon:"🍫"},cream:{name:"Cream",icon:"🍶"}
@@ -56,7 +56,7 @@ const INGREDIENTS={
 const SUPPLIES={wheat:{quantity:8,price:72}};
 const PROCESSING={
  ...Object.fromEntries(dairyCatalog.ids.map(id=>[id,dairyCatalog.formula(dairyCatalog.products[id])])),
- ...Object.fromEntries(Object.entries(confectionery.FAMILIES).map(([id,spec])=>[id,{facility:"chocolateFactory",quantity:2,price:35,durationMs:24000,crops:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2])),ingredients:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>!Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2]))}])),
+ ...Object.fromEntries(Object.entries(confectionery.PRODUCTS).map(([id,spec])=>[id,{facility:"chocolateFactory",quantity:2,price:35,durationMs:24000,crops:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2])),ingredients:Object.fromEntries(Object.entries(spec.inputs).filter(([key])=>!Object.hasOwn(rules.CROPS,key)).map(([key,n])=>[key,n*2]))}])),
  chocolate:{facility:"chocolateFactory",quantity:4,price:48,durationMs:22000,crops:{cacao:4},ingredients:{sugar:2}},
  flour:{facility:"mill",quantity:4,price:18,durationMs:11500,crops:{},ingredients:{wheat:4}},
  sugar:{facility:"sugarworks",quantity:4,price:20,durationMs:14000,crops:{sugarcane:3},ingredients:{}},
@@ -74,7 +74,7 @@ function creameryAutomation(product){
 }
 const confectioneryRanks=new Map(confectionery.UNLOCK_ORDER.map((id,index)=>[id,index+1]));
 function confectioneryAutomation(id){
- const rank=confectioneryRanks.get(id)||0;
+ const rank=confectioneryRanks.get(confectionery.PRODUCTS[id]?.family)||0;
  if(rank>=7)return {bonus:6,rate:.50};
  if(rank>=4)return {bonus:4,rate:.65};
  if(rank>=2)return {bonus:2,rate:.80};
@@ -87,7 +87,7 @@ function factoryAutomation(facility,product){
 }
 const HAND_PROCESSING=["flour","sugar","butter"];
 const FACILITIES={
- chocolateFactory:{name:"Confectionery Works",icon:"🍬",products:["chocolate",...confectionery.IDS],tiers:[null,
+ chocolateFactory:{name:"Confectionery Works",icon:"🍬",products:["chocolate",...confectionery.PRODUCT_IDS],tiers:[null,
   {name:"Confectionery workshop",price:12500,beds:36,queue:1,rate:1,bonus:1},
   {name:"Confectionery Works",price:24000,beds:42,queue:2,rate:.73,bonus:2},
   {name:"Estate confectionery works",price:48000,beds:48,queue:4,rate:.48,bonus:3}]},
@@ -234,6 +234,16 @@ mixedBerryMuffin:{name:"Mixed berry muffin",icon:"🧁",level:5,licensePrice:350
    discoveries:[{facility:"chocolateFactory",product:"truffles"}],
    recipes:["chocolateCupcake","caramelAppleCupcake"]}}
 };
+// Each sampler uses one of each sweet from the corresponding board family.
+for(const [family,spec] of Object.entries(confectionery.FAMILIES)){
+ if(spec.products.length===1)continue;
+ RECIPES[family+"Tart"]={
+  name:spec.name.split(" ")[0]+" confectionery tart",icon:"🥧",level:3,licensePrice:8500,crops:{},
+  ingredients:{flour:3,butter:2,...Object.fromEntries(spec.products.map(id=>[id,1]))},
+  bakeFee:180,bakeMs:30000,yield:3,unitValue:400+spec.value,
+  progression:{discoveries:[{facility:"chocolateFactory",product:family}]}
+ };
+}
 const CUSTOMERS=[
  {name:"Eli",kind:"household",patience:112000,avatar:1},
  {name:"Tess",kind:"household",patience:87000,avatar:0},
@@ -270,7 +280,7 @@ function inventory(raw,ids,max){
  return values;
 }
 const CAFE_DAIRY=dairyCatalog.ids.filter(id=>id!=="ghee");
-const CAFE_SWEETS=[...new Set(["turkishDelight","chocolate",...confectionery.IDS])];
+const CAFE_SWEETS=FACILITIES.chocolateFactory.products;
 const CAFE_PRODUCTS=["milk",...CAFE_DAIRY,...CAFE_SWEETS];
 const isCafeOrder=order=>Boolean(order&&Object.keys(order.items).some(id=>!Object.hasOwn(RECIPES,id)));
 const orderItemName=id=>RECIPES[id]?.name||(id==="milk"?"Bottle of milk":dairyCatalog.products[id]?.name||production.product(id)?.name||INGREDIENTS[id]?.name||id);
@@ -657,7 +667,7 @@ function processInputs(farm,id,batches=1){
   for(const [key,n] of Object.entries(formula.crops)){const available=farm.market.stock[key]||0;const move=Math.min(Math.max(0,n-available),farm.production.reserve[key]||0);if(move){reserve[key]=move;crops[key]-=move;if(!crops[key])delete crops[key];}}
   return {...formula,crops,ingredients,reserve};
  }
- if(Object.hasOwn(confectionery.FAMILIES,id)&&!Object.keys(crops).length)return {...formula,crops,ingredients,reserve};
+ if(Object.hasOwn(confectionery.PRODUCTS,id)&&!Object.keys(crops).length)return {...formula,crops,ingredients,reserve};
  const input=Object.keys(crops)[0]||(id==="flour"?"wheat":"milk");
  const needed=crops[input]||ingredients[input],available=farm.market?.stock[input]||0;
  if(input==="milk"){
@@ -739,7 +749,7 @@ function trainingSuites(farm){
   products:Object.keys(RECIPES).filter(id=>farm.bakery.licenses[id])};
  const workshop=[
   {id:"mill:essentials",name:"Grain mill essentials",facility:"mill",products:["flour","cornmeal"]},
-  {id:"confectionery:collection",name:"Confectionery collection",facility:"chocolateFactory",products:Object.keys(confectionery.FAMILIES)}
+  {id:"confectionery:collection",name:"Confectionery collection",facility:"chocolateFactory",products:confectionery.PRODUCT_IDS}
  ];
  return [...creamery,bakeryMenu,...workshop].filter(suite=>suite.products.length>1);
 }
@@ -992,7 +1002,7 @@ function operatorWork(farm,id,activeDepartment){
 function processingBlock(farm,product,destination="split",automated=false,handmade=false,grainTable=false,quoteOverride=null){
  destination=production.retailRoute(product,destination);
  if(!dairyCatalog.unlocked(farm,product))return {reason:"Discover this recipe in Creamery Drop first"};
- if(Object.hasOwn(confectionery.FAMILIES,product)&&!confectionery.unlocked(farm,product))return {reason:"Unlock this recipe at the Confectionery merge table first"};
+ if(Object.hasOwn(confectionery.PRODUCTS,product)&&!confectionery.unlocked(farm,product))return {reason:"Unlock this recipe at the Confectionery merge table first"};
  const quote=quoteOverride||factoryQuote(farm,product);
  if(!quote)return {reason:"Not a factory product"};
  const {tier,building}=factoryInfo(farm,quote.facility);
@@ -1639,7 +1649,7 @@ function premiumRecipeRequirements(farm,spec){
   const creamery=facility==="creamery";
   const confection=facility==="chocolateFactory";
   const valid=creamery?Object.hasOwn(dairyCatalog.products,product):
-   confection&&confectionery.UNLOCK_ORDER.includes(product);
+   confection&&Object.hasOwn(confectionery.PRODUCTS,product);
   const name=INGREDIENTS[product]?.name||product;
   requirements.push({
    id:"discovery:"+facility+":"+product,

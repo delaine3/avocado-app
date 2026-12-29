@@ -2391,8 +2391,10 @@ class LittleFarm extends Phaser.Scene{
   const size=spot.height*(.67+Math.min(fill,1)*.33);
   sprites.forEach((item,i)=>{
    if(i>=count){item.setVisible(false);return;}
-   const crop=produce[i%produce.length],carrot=crop==="carrot";
-   const texture=cropTexture(crop),frame=produceFrame(crop);
+   const crop=produce[i%produce.length],packaged=sprites===this.contractCargo&&state.operations.driver.groceryRoute;
+   const resource="estate-resource-"+crop;
+   if(packaged&&!this.textures.exists(resource)){item.setVisible(false);return;}
+   const texture=packaged?resource:cropTexture(crop),frame=packaged?undefined:produceFrame(crop);
    if(item.texture.key!==texture||String(item.frame.name)!==String(frame))item.setTexture(texture,frame);
    const [offset,rise]=slots[i];
    item.setPosition(spot.x+offset*spot.width,spot.y+rise*spot.height)
@@ -2544,7 +2546,8 @@ class LittleFarm extends Phaser.Scene{
   this.contractCargo.forEach(item=>item.setVisible(false));
   const stationary=loading&&p>=.65,view=stationary?"park":rules.facing(dx,dy,"side");
   const capacity=driver.loadCapacity||ops.driverCapacity(state,driver.tier);
-  const cargo=Array.isArray(driver.loads)?ops.driverCargo(state):{};
+  const cargo=driver.groceryRoute&&driver.phase==="hauling"?rules.production.stockTotals(state,"grocery-freight"):
+   Array.isArray(driver.loads)?ops.driverCargo(state):{};
   let quantity=Object.values(cargo).reduce((n,count)=>n+count,0);
   if(!driver.groceryRoute&&!Array.isArray(driver.loads)&&!returning&&(!loading||stationary)){
    const allowance=loading?Math.floor(capacity*(p-.65)/.35):capacity;

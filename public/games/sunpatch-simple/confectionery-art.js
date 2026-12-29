@@ -10,14 +10,12 @@ const stockFiles={
  "marshmallow": "sprites/marshmallow/stage-02-twist.webp",
  "fruitGummies": "approved/fruit-gummy-assortment.webp",
  "truffles": "sprites/truffles/stage-02-decorated-truffle.webp",
- "orangeSweets": "sprites/orangeSweets/stage-03-marmalade-jar.png",
- "appleSweets": "sprites/appleSweets/stage-03-caramel-apple.png",
- "cherrySweets": "sprites/cherrySweets/stage-03-cherry-cordial.png",
- "grapeSweets": "sprites/grapeSweets/stage-03-grape-jelly-square.png",
- "peachSweets": "sprites/peachSweets/stage-03-fruit-leather-roll.png",
  "chocolate": "approved/chocolate-box.webp"
 };
-const stockIcon=id=>Object.hasOwn(stockFiles,id)?path+stockFiles[id]:"";
+const stockIcon=id=>{
+ const file=root.SunpatchConfectionery?.PRODUCTS[id]?.file;
+ return file?path+file:Object.hasOwn(stockFiles,id)?path+stockFiles[id]:"";
+};
 const stockFallback=id=>id==="fruitGummies"?path+"sprites/fruitGummies/stage-02-fruit-assortment.webp":stockIcon(id);
 let preparing,revision=0;
 function prepare(){

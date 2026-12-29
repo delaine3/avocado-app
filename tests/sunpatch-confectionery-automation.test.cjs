@@ -68,3 +68,15 @@ test("retail shelf demand drives repeat batches while manual terms and saved out
  assert.equal(P.stockBalance(f,"pantry","truffles").total,automatic.count);
  assert.ok(cycle.events.some(event=>event.type==="process-start"&&event.product==="truffles")||B.operatorWork(f,role).ready);
 });
+test("a trained operator can replenish each orchard product independently",()=>{
+ for(const family of C.COLLECTIONS[2].ids)for(const id of C.FAMILIES[family].products){
+  const f=farm([id]);
+  assert.equal(B.operatorWork(f,role).product,id);
+  B.tick(f,1);
+  const job=f.bakery.factories[site].jobs[0];
+  assert.equal(job.product,id);
+  B.tick(f,job.dueAt-f.bakery.clock);
+  assert.equal(P.stockBalance(f,"pantry",id).total,job.count);
+  assert.equal(P.stockBalance(f,"market",id).total,0);
+ }
+});

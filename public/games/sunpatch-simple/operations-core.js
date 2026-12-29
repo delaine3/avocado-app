@@ -1771,7 +1771,7 @@ function create(rules){
   const current=driver.phase?Math.max(0,Math.min(farm.dayClock,driver.arrival)-driver.started):0;
   const used=Math.min(total,(driver.used||0)+current),remaining=Math.max(0,total-used);
   const tier=driverTiming(farm,driver.tier),needsExtension=Boolean(!driver.phase&&remaining>0&&remaining<(tier?.travel+tier?.rest));
-  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
+  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.groceryRoute?"Hauling to Grocery Store":driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
    (clock(farm).index&&!rules.FIELDS.some((_,index)=>opening(farm,"field:"+index).open)?"Paused until field shift at 09:00":"Waiting for a deliverable load");
   return {purchased:driver.hours||0,used:used/gameHour,remaining:remaining/gameHour,status,needsExtension};
  }

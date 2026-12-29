@@ -536,7 +536,9 @@ test("all eight premium pastries have valid progression and saved production",()
   "caramelAppleCupcake","chocolateGanacheTart"
  ];
  const prices=[250000,350000,450000,550000,650000,800000,1100000,1500000];
- assert.equal(Object.keys(bakery.RECIPES).length,36);
+ const recipes=Object.keys(bakery.RECIPES);
+ assert.equal(recipes.filter(id=>!id.endsWith("SweetsTart")).length,36);
+ assert.equal(recipes.length,41);
  for(const [index,id] of ids.entries()){
   let state=open(farm({coins:10000000,unlocked:48,harvests:150}));
   state.bakery.level=5;

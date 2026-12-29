@@ -12,7 +12,7 @@ function mount({getFarm,onChange,onStaff}){
  function picture(id){
   const tile=root.SunpatchCreameryCatalog?.tile(id);
   if(tile)return `<span class="g-food g-tile" style="background-image:url('${esc(tile.sheet)}');background-position:${tile.index%3*50}% ${Math.floor(tile.index/3)*50}%"></span>`;
-  const confection=Object.hasOwn(root.SunpatchConfectionery?.FAMILIES||{},id)||id==="chocolate";
+  const confection=rules.production.isConfectionery(id);
   const src=root.SunpatchBakeryArt?.pastry(id)||(confection?root.SunpatchConfectioneryArt?.stockIcon?.(id):"");
   if(src)return `<img class="g-food" data-product-name="${esc(name(id))}" src="${esc(src)}" alt="" loading="lazy">`;
   const fallback=root.SunpatchBakeryArt?.fallback(id)||((["flour","sugar","cornmeal","chocolate","blueberryPie","celebrationCake","cornbread","pineappleCreamCake"].includes(id)||Object.hasOwn(root.SunpatchJuicery?.PRODUCTS||{},id))?"/games/sunpatch-simple/sprites/estate-icons/"+id+(id==="chocolate"?".svg":".webp"):"");
@@ -23,7 +23,7 @@ function mount({getFarm,onChange,onStaff}){
  function catalogue(f){
   return [...new Set([...Object.keys(f.market.stock),...Object.keys(f.bakery.pantry),...Object.keys(f.bakery.products),
    ...Object.keys(f.juicery.finished),...Object.keys(f.grocery.backroom),...f.grocery.shelves.flatMap((s,i)=>G.displaySlots(f,i).map(c=>c.id)),
-   ...Object.keys(root.SunpatchConfectionery?.FAMILIES||{}).filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
+   ...root.SunpatchConfectionery.PRODUCT_IDS.filter(id=>root.SunpatchConfectionery.unlocked(f,id)),
    ...Object.keys(root.SunpatchBakery.RECIPES).filter(id=>f.bakery.licenses[id]),
    ...Object.keys(root.SunpatchBakery.PROCESSING).filter(id=>root.SunpatchBakery.FACILITIES[root.SunpatchBakery.PROCESSING[id].facility]&&f.bakery.factories[root.SunpatchBakery.PROCESSING[id].facility]?.tier),
    ...Object.keys(root.SunpatchJuicery.PRODUCTS).filter(id=>f.juicery.tier)
@@ -78,43 +78,17 @@ function mount({getFarm,onChange,onStaff}){
  const entrance=()=>({x:plan.width-28,y:plan.height-29});
  const at=(x,y)=>"left:"+x+"px;top:"+y+"px";
  const boxArt=(f,box,extra="")=>box?'<span class="g-crate" '+extra+'>'+picture(box.id)+'<b>'+G.boxCount(f,box)+'</b></span>':"";
- function inbound(f){
-  return incoming(f)?f.logistics.groceryOrders.find(o=>o.status==="in-transit"):null;
+ // Animate only unloaded freight. Give the vehicle time to pull in before
+ // a waiting clerk can pick up the first box.
+ let unloadAt=0;
+ function deliveryStatus(f){
+  const ops=rules.operations,d=f.operations.driver;
+  if(d.groceryRoute&&d.phase==="hauling")return "Tractor en route";
+  if(!rules.logistics.groceryPending(f))return "";
+  if(!ops.driverActive(f))return "Delivery waiting · hire a tractor contractor";
+  if(ops.driverUsage(f).needsExtension)return "Delivery waiting · extend tractor hours";
+  return d.groceryRoute&&d.phase==="loading"?"Loading tractor":"Delivery queued";
  }
- function truckArt(f,boxes){
-  if(boxes.length)return boxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="walk-truck" data-value="'+i+'"')).join("");
-  const order=inbound(f);if(!order)return "";
-  return '<span class="g-crate">'+picture(order.product)+'<b>'+order.qty+'</b></span>';
- }
-
- const incoming=f=>f.operations.driver.groceryRoute&&f.operations.driver.phase==="hauling";
-
- root.SunpatchDeliveryStatus=()=>{
-  const f=getFarm(),O=rules.operations,P=rules.production;
-  return {
-   clock:O.clock?.(f),
-   dayClock:f.dayClock,
-   driverActive:O.driverActive?.(f),
-   driverUsage:O.driverUsage?.(f),
-   driver:{...f.operations.driver},
-   dispatchLevel:f.logistics.tier,
-   groceryLevel:f.grocery.level,
-   grocerySuspended:!!f.business?.suspended?.grocery,
-   clerk:root.SunpatchBakery.staffStatus(f,"groceryClerk"),
-   stocker:root.SunpatchBakery.staffStatus(f,"groceryStocker"),
-   manager:root.SunpatchBakery.staffStatus(f,"groceryManager"),
-   pending:rules.logistics.groceryPending(f),
-   orders:f.logistics.groceryOrders.slice(0,12),
-   availableDeliveries:G.deliveryChoices(f,true).slice(0,12),
-   reserved:P.stockTotals(f,"grocery-reserved"),
-   freight:P.stockTotals(f,"grocery-freight"),
-   transit:P.stockTotals(f,"grocery-transit"),
-   boxes:G.allBoxes(f),
-   truckClass:scene.querySelector(".g-truck")?.className,
-   sceneHidden:scene.hidden,
-   documentHidden:document.hidden
-  };
- };
 
  const carried=f=>f.grocery.box&&["unloaded","carried"].includes(f.grocery.box.stage)?f.grocery.box:null;
  const boxesAt=(f,stage)=>G.freeBoxes(f,stage);
@@ -124,7 +98,7 @@ function mount({getFarm,onChange,onStaff}){
   const set=(selector,v)=>{const n=scene.querySelector(selector);if(n.textContent!==v)n.textContent=v;};
   set(".g-hud-gold b",f.coins.toLocaleString());
   set(".g-hud-time",rules.operations.clock?.(f)?.text||"");
-  set(".g-hud-carry",box?name(box.id)+" × "+G.boxCount(f,box):"");
+  set(".g-hud-carry",box?name(box.id)+" × "+G.boxCount(f,box):deliveryStatus(f));
  }
  function visibleSlots(f,index){
   const slots=G.displaySlots(f,index),picked={};
@@ -176,7 +150,7 @@ function mount({getFarm,onChange,onStaff}){
   }
   if(G.staffCan(f,a.id,"unload")){
    const box=boxesAt(f,"truck").find(b=>!busy(b));
-   if(box&&boxTask("unload",box,truckPoint))return true;
+   if(box&&performance.now()>=unloadAt&&boxTask("unload",box,truckPoint))return true;
    const stored=boxesAt(f,"bay").find(b=>!busy(b)&&G.storageRoom(f,b.id)>=G.boxCount(f,b)&&(targetShelf(f,b.id)<0||!([...employees.values()].some(other=>!other.leaving&&G.staffCan(f,other.id,"stock")))));
    if(stored&&boxTask("store",stored,bayPoint,G.category(stored.id)==="cold"?"chill":"dry"))return true;
   }
@@ -275,11 +249,10 @@ function mount({getFarm,onChange,onStaff}){
    const qty=visibleQty(f,i),fill=shelfStock(f,i);
    return '<button type="button" class="g-world-shelf '+s.type+'" style="'+furnitureStyle(pt,furniture[s.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-shelf" data-value="'+i+'" aria-label="'+esc(label+" "+(i+1)+(s.qty?" "+Object.keys(G.productsOn(f,i)).map(name).join(", "):" empty"))+'">'+furnitureArt(furniture[s.type])+'<span class="g-shelf-stock">'+fill+'</span><span class="g-shelf-foot">'+qty+'/'+t.capacity+'</span></button>';
   }).join("");
-  const truckBoxes=boxesAt(f,"truck"),bayBoxes=boxesAt(f,"bay"),onTruck=!!truckBoxes.length||incoming(f),arriving=onTruck&&!lastTruck,leaving=!onTruck&&lastTruck;lastTruck=onTruck;
   return '<div class="g-store-floor" aria-hidden="true"></div><div class="g-road" aria-hidden="true"></div><div class="g-loading-roof" aria-hidden="true"><span>Goods receiving</span></div>'+
    '<div class="g-store-wall" aria-hidden="true"><i></i><strong class="g-shop-sign" aria-label="Sunpatch Grocery"></strong><i></i></div><div class="g-entry-mat" aria-hidden="true"></div><div class="g-planter" aria-hidden="true"></div>'+
-   '<button type="button" class="g-truck '+(onTruck?"arrived":"parked")+(arriving?" arriving":"")+(leaving?" leaving":"")+'" data-g-action="walk-truck" style="'+at(truck.x,truck.y)+'" aria-label="Delivery vehicle"><span class="g-tractor-art"></span><span class="g-truck-boxes">'+truckArt(f,truckBoxes)+'</span><span class="g-world-tag">'+(truckBoxes.length?truckBoxes.length+" boxes":incoming(f)?"Arriving":"Delivery")+'</span></button>'+
-   '<button type="button" class="g-receiving" style="'+at(bay.x,bay.y)+'" data-g-action="walk-bay" aria-label="Receiving bay"><span class="g-bay-boxes">'+bayBoxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="walk-bay" data-value="'+i+'"')).join("")+'</span><span class="g-world-tag">'+bayBoxes.length+' boxes</span></button>'+
+   '<button type="button" class="g-truck parked" data-g-action="walk-truck" style="'+at(truck.x,truck.y)+'" aria-label="Delivery vehicle"><span class="g-tractor-art"></span><span class="g-truck-boxes"></span><span class="g-world-tag"></span></button>'+
+   '<button type="button" class="g-receiving" style="'+at(bay.x,bay.y)+'" data-g-action="walk-bay" aria-label="Receiving bay"><span class="g-bay-boxes"></span><span class="g-world-tag"></span></button>'+
    shelves+tillPoints(f).map((pt,i)=>'<button type="button" class="g-till" style="'+furnitureStyle(pt,furniture.till)+'" data-fixture="'+pt.key+'" data-g-action="walk-till" data-value="'+i+'">'+furnitureArt(furniture.till)+'<span class="g-world-tag">Till '+(i+1)+'</span></button>').join("")+
    storePoints().map(pt=>'<button class="g-storage '+pt.type+'" type="button" style="'+furnitureStyle(pt,furniture[pt.type])+'" data-fixture="'+pt.key+'" data-g-action="walk-storage" data-value="'+pt.key+'">'+furnitureArt(furniture[pt.type])+'<span class="g-world-tag">'+G.BUILDS[pt.type].name+'</span></button>').join("")+
    '<button type="button" class="g-build-site" style="'+at(buildPoint(f).x,buildPoint(f).y)+'" data-g-action="walk-build">+ Build</button>'+
@@ -682,6 +655,7 @@ function mount({getFarm,onChange,onStaff}){
     route=[];intent=null;context=null;scene.querySelector(".g-context").hidden=true;
     if(blocked(f,position.x,position.y))position=entrance();
     world.innerHTML=worldMarkup(f);
+    lastTruck=false;
     // Newly built obstacles invalidate existing paths. Cargo remains in the ledger.
     for(const a of employees.values()){releaseJob(a);if(blocked(f,a.position.x,a.position.y))a.position=entrance(f);}
     actors.clear();drawPlayer(route.length>0);renderEditor();
@@ -691,15 +665,15 @@ function mount({getFarm,onChange,onStaff}){
     if(node&&node.dataset.stockKey!==key){node.dataset.stockKey=key;updateShelfDisplay(f,s.id,i);node.setAttribute("aria-label",(s.qty?Object.keys(G.productsOn(f,i)).map(name).join(", "):"Empty shelf")+" "+(i+1));}
    }
    for(const [stage,action,selector] of [["truck","walk-truck",".g-truck-boxes"],["bay","walk-bay",".g-bay-boxes"]]){
-    const boxes=boxesAt(f,stage),node=scene.querySelector('button[data-g-action="'+action+'"]'),key=JSON.stringify([boxes.map(b=>[b.id,G.boxCount(f,b)]),stage==="truck"?inbound(f)?.id:0]);
+    const boxes=boxesAt(f,stage),node=scene.querySelector('button[data-g-action="'+action+'"]'),key=JSON.stringify(boxes.map(b=>[b.id,G.boxCount(f,b)]));
     if(node&&node.dataset.boxKey!==key){
-     node.dataset.boxKey=key;node.querySelector(selector).innerHTML=stage==="truck"?truckArt(f,boxes):boxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="'+action+'" data-value="'+i+'"')).join("");
-     node.querySelector(".g-world-tag").textContent=boxes.length?boxes.length+" boxes":stage==="truck"?"Delivery":"0 boxes";
-     
+     node.dataset.boxKey=key;node.querySelector(selector).innerHTML=boxes.slice(0,4).map((box,i)=>boxArt(f,box,'data-g-action="'+action+'" data-value="'+i+'"')).join("");
+     node.querySelector(".g-world-tag").textContent=boxes.length?boxes.length+(boxes.length===1?" box":" boxes"):stage==="truck"?"Delivery":"0 boxes";
     }
    }
-   const truckNode=scene.querySelector(".g-truck"),truckHere=!!boxesAt(f,"truck").length||!!incoming(f);
+   const truckNode=scene.querySelector(".g-truck"),truckHere=!!boxesAt(f,"truck").length;
    if(truckNode&&truckHere!==lastTruck){
+    if(truckHere)unloadAt=performance.now()+1000;
     truckNode.classList.toggle("arrived",truckHere);truckNode.classList.toggle("parked",!truckHere);
     truckNode.classList.toggle("arriving",truckHere);truckNode.classList.toggle("leaving",!truckHere);lastTruck=truckHere;
    }
