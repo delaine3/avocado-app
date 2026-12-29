@@ -38,7 +38,7 @@ function mount({getFarm,onChange,onStaff}){
   const contract=s.contract;
   return `<div class="transit-office">
     <div class="transit-office-top"><div><h3>Dispatch office</h3><p>Employee dispatch · ${s.fleet.length} / ${T.fleetLimit(f)} garage spaces</p></div></div>
-    ${installed?`<div class="transit-metrics"><span><small>Passengers</small><strong>${stats.riders}</strong></span><span><small>Fares</small><strong>${stats.fares.toLocaleString()}</strong></span><span><small>Operating costs</small><strong>${(stats.fuel+stats.maintenance+stats.wages).toLocaleString()}</strong></span><span><small>Reputation</small><strong>${s.reputation}</strong></span></div>
+    ${installed?`<div class="transit-metrics"><span><small>Passengers</small><strong>${stats.riders}</strong></span><span><small>Public fares</small><strong>Free</strong></span><span><small>Operating costs</small><strong>${(stats.fuel+stats.maintenance+stats.wages).toLocaleString()}</strong></span><span><small>Reputation</small><strong>${s.reputation}</strong></span></div>
     <p>${pending} employees waiting · ${stats.late} fallback commutes · ${stats.walkers} local walkers · ${stats.shops} shop arrivals</p>
     ${!s.fleet.length?"<p>Buy a bus before starting service.</p>":""}
     ${!s.manual&&!T.drivers(f)?"<p>Employee service needs a paid driver on this shift.</p>":""}

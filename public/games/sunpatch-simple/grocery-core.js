@@ -607,7 +607,7 @@ function create(rules){
    for(let i=0;i<Math.min(t.counters,cashiers);i++){const q=g.queue.find(q=>q.ready);if(!q)break;pay(f,q.id,true);changed=true;}
   }
   if(g.queue.length<t.customers&&rules.transit?.takeAdmission(f,"grocery"))changed=arrive(f)||changed;
-  if(arrive(f))changed=true;
+  if(!f.neighborhood.open&&arrive(f))changed=true;
   return changed;
  }
  function upgradeAutomation(f){

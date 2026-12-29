@@ -362,7 +362,7 @@ function create(rules){
   let changed=false;
   if(open&&state.parties.filter(p=>!p.table).length<2){
    if(farm.transit?.admissions.some(p=>p.dest==="restaurant"&&p.until>farm.dayClock))changed=spawnGuests(farm,map,true)||changed;
-   if(state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
+   if(!farm.neighborhood.open&&state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
   }
   for(const party of [...state.parties]){
    const fixture=map.fixtures[party.table];
