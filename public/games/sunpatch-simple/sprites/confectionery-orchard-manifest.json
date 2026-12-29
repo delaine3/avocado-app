@@ -1,0 +1,162 @@
+{
+  "orangeSweets": [
+    {
+      "stage": 1,
+      "slug": "orange-slice",
+      "label": "Orange slice",
+      "file": "orangeSweets/stage-01-orange-slice.png"
+    },
+    {
+      "stage": 2,
+      "slug": "candied-peel",
+      "label": "Candied orange peel",
+      "file": "orangeSweets/stage-02-candied-peel.png"
+    },
+    {
+      "stage": 3,
+      "slug": "marmalade-jar",
+      "label": "Orange marmalade jar",
+      "file": "orangeSweets/stage-03-marmalade-jar.png"
+    },
+    {
+      "stage": 4,
+      "slug": "chocolate-orange",
+      "label": "Chocolate-dipped orange",
+      "file": "orangeSweets/stage-04-chocolate-orange.png"
+    },
+    {
+      "stage": 5,
+      "slug": "citrus-gift-box",
+      "label": "Citrus gift box",
+      "file": "orangeSweets/stage-05-citrus-gift-box.png"
+    }
+  ],
+  "appleSweets": [
+    {
+      "stage": 1,
+      "slug": "apple-slice",
+      "label": "Apple slice",
+      "file": "appleSweets/stage-01-apple-slice.png"
+    },
+    {
+      "stage": 2,
+      "slug": "apple-butter-jar",
+      "label": "Apple butter jar",
+      "file": "appleSweets/stage-02-apple-butter-jar.png"
+    },
+    {
+      "stage": 3,
+      "slug": "caramel-apple",
+      "label": "Caramel apple",
+      "file": "appleSweets/stage-03-caramel-apple.png"
+    },
+    {
+      "stage": 4,
+      "slug": "toffee-cluster",
+      "label": "Toffee apple cluster",
+      "file": "appleSweets/stage-04-toffee-cluster.png"
+    },
+    {
+      "stage": 5,
+      "slug": "orchard-candy-box",
+      "label": "Orchard candy box",
+      "file": "appleSweets/stage-05-orchard-candy-box.png"
+    }
+  ],
+  "cherrySweets": [
+    {
+      "stage": 1,
+      "slug": "fresh-cherry",
+      "label": "Fresh cherry",
+      "file": "cherrySweets/stage-01-fresh-cherry.png"
+    },
+    {
+      "stage": 2,
+      "slug": "cherry-drop",
+      "label": "Cherry hard candy drop",
+      "file": "cherrySweets/stage-02-cherry-drop.png"
+    },
+    {
+      "stage": 3,
+      "slug": "cherry-cordial",
+      "label": "Cherry cordial",
+      "file": "cherrySweets/stage-03-cherry-cordial.png"
+    },
+    {
+      "stage": 4,
+      "slug": "chocolate-cherries",
+      "label": "Chocolate-covered cherries",
+      "file": "cherrySweets/stage-04-chocolate-cherries.png"
+    },
+    {
+      "stage": 5,
+      "slug": "cherry-truffle-box",
+      "label": "Cherry truffle box",
+      "file": "cherrySweets/stage-05-cherry-truffle-box.png"
+    }
+  ],
+  "grapeSweets": [
+    {
+      "stage": 1,
+      "slug": "grape-bunch",
+      "label": "Grape bunch",
+      "file": "grapeSweets/stage-01-grape-bunch.png"
+    },
+    {
+      "stage": 2,
+      "slug": "grape-chew",
+      "label": "Grape chew candy",
+      "file": "grapeSweets/stage-02-grape-chew.png"
+    },
+    {
+      "stage": 3,
+      "slug": "grape-jelly-square",
+      "label": "Grape jelly square",
+      "file": "grapeSweets/stage-03-grape-jelly-square.png"
+    },
+    {
+      "stage": 4,
+      "slug": "sugared-jellies",
+      "label": "Sugared grape jellies",
+      "file": "grapeSweets/stage-04-sugared-jellies.png"
+    },
+    {
+      "stage": 5,
+      "slug": "vineyard-jar",
+      "label": "Vineyard candy jar",
+      "file": "grapeSweets/stage-05-vineyard-jar.png"
+    }
+  ],
+  "peachSweets": [
+    {
+      "stage": 1,
+      "slug": "peach-slice",
+      "label": "Peach slice",
+      "file": "peachSweets/stage-01-peach-slice.png"
+    },
+    {
+      "stage": 2,
+      "slug": "peach-ring",
+      "label": "Peach ring",
+      "file": "peachSweets/stage-02-peach-ring.png"
+    },
+    {
+      "stage": 3,
+      "slug": "fruit-leather-roll",
+      "label": "Peach fruit leather roll",
+      "file": "peachSweets/stage-03-fruit-leather-roll.png"
+    },
+    {
+      "stage": 4,
+      "slug": "peach-nougat",
+      "label": "Peach nougat",
+      "file": "peachSweets/stage-04-peach-nougat.png"
+    },
+    {
+      "stage": 5,
+      "slug": "peach-basket",
+      "label": "Peach sweet basket",
+      "file": "peachSweets/stage-05-peach-basket.png"
+    }
+  ]
+}

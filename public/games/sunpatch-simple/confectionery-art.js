@@ -1,19 +1,30 @@
 (function(root){
 "use strict";
 const path="/games/sunpatch-simple/sprites/confectionery-v3/";
-const stockStage={
- turkishDelight:"pistachio-stack",whiteChocolate:"bar",caramel:"salted-caramel-pair",
- strawberryJam:"jar",blueberryJam:"jar",marshmallow:"twist",fruitGummies:"fruit-assortment",truffles:"decorated-truffle"
+const stockFiles={
+ "turkishDelight": "sprites/turkishDelight/stage-02-pistachio-stack.webp",
+ "whiteChocolate": "sprites/whiteChocolate/stage-02-bar.webp",
+ "caramel": "sprites/caramel/stage-02-salted-caramel-pair.webp",
+ "strawberryJam": "sprites/strawberryJam/stage-02-jar-rustic.png",
+ "blueberryJam": "sprites/blueberryJam/stage-02-jar-rustic.png",
+ "marshmallow": "sprites/marshmallow/stage-02-twist.webp",
+ "fruitGummies": "approved/fruit-gummy-assortment.webp",
+ "truffles": "sprites/truffles/stage-02-decorated-truffle.webp",
+ "orangeSweets": "sprites/orangeSweets/stage-03-marmalade-jar.png",
+ "appleSweets": "sprites/appleSweets/stage-03-caramel-apple.png",
+ "cherrySweets": "sprites/cherrySweets/stage-03-cherry-cordial.png",
+ "grapeSweets": "sprites/grapeSweets/stage-03-grape-jelly-square.png",
+ "peachSweets": "sprites/peachSweets/stage-03-fruit-leather-roll.png",
+ "chocolate": "approved/chocolate-box.webp"
 };
-const approvedFiles={fruitGummies:"fruit-gummy-assortment",chocolate:"chocolate-box"};
-const stockFallback=id=>path+"sprites/"+id+"/stage-02-"+stockStage[id]+(id==="strawberryJam"||id==="blueberryJam"?"-rustic.png":".webp");
-const stockIcon=id=>Object.hasOwn(approvedFiles,id)?path+"approved/"+approvedFiles[id]+".webp":stockFallback(id);
+const stockIcon=id=>Object.hasOwn(stockFiles,id)?path+stockFiles[id]:"";
+const stockFallback=id=>id==="fruitGummies"?path+"sprites/fruitGummies/stage-02-fruit-assortment.webp":stockIcon(id);
 let preparing,revision=0;
 function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json?v=approved-pack-1",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=orchard-pack-2",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
    const record=item=>({...item,image:null,status:"idle",promise:null});
@@ -95,10 +106,20 @@ function spriteGeometry(data,x,y,r,width,height,pop=0,loaded=true,aspect=1){
   const radius=Math.max(3,diameter*.43);
   return {x:cx-radius,y:cy-2*radius,width:2*radius,height:2*radius,radius};
  }
- const scale=diameter/Math.max(data.contentWidth,data.contentHeight),w=data.width*scale,h=data.height*scale;
- const rect={x:cx-w*data.contactAnchor[0],y:cy-h*data.contactAnchor[1],width:w,height:h};
+ const contentW=data.contentWidth??data.width,contentH=data.contentHeight??data.height;
+ const anchor=Array.isArray(data.contactAnchor)&&data.contactAnchor.length>=2?data.contactAnchor:[.5,.88];
+ const nominalScale=diameter/Math.max(contentW,contentH);
+ const room=(space,extent)=>extent>0?Math.max(0,space)/extent:Infinity;
+ const fitScale=Math.min(
+  room(cx,data.width*anchor[0]),
+  room(width-cx,data.width*(1-anchor[0])),
+  room(cy,data.height*anchor[1]),
+  room(height-cy,data.height*(1-anchor[1]))
+ );
+ const scale=Math.min(nominalScale,fitScale*.9999),w=data.width*scale,h=data.height*scale;
+ const rect={x:cx-w*anchor[0],y:cy-h*anchor[1],width:w,height:h};
  // Exclude the approximate transparent margin from the primary tap target.
- const insetX=Math.max(0,(data.width-data.contentWidth)*scale/2),insetY=Math.max(0,(data.height-data.contentHeight)*scale/2);
+ const insetX=Math.max(0,(data.width-contentW)*scale/2),insetY=Math.max(0,(data.height-contentH)*scale/2);
  return {...rect,hit:{x:rect.x+insetX,y:rect.y+insetY,width:w-2*insetX,height:h-2*insetY}};
 }
 function pickSprite(hits,x,y,padding=8){

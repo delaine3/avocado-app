@@ -9,11 +9,17 @@ const FAMILIES={
  blueberryJam:{name:"Blueberry jam",value:75,inputs:{blueberry:1,sugar:1},color:"#783db2",stages:["Berry","Berry bowl","Jar","Farmhouse jar","Basket"]},
  marshmallow:{name:"Marshmallows",value:48,inputs:{sugar:1,eggs:1},color:"#f5b8d3",stages:["Fluffy cube","Pair","Twist","Stack","Gift bag"]},
  fruitGummies:{name:"Fruit gummies",value:65,inputs:{kiwi:1,sugar:1},color:"#91c83c",stages:["Jelly drop","Fruit pair","Gummy bear","Assortment","Candy jar"]},
- truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Cocoa truffle","Drizzled truffle","Decorated truffle","Truffle trio","Gift box"]}
+ truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Cocoa truffle","Drizzled truffle","Decorated truffle","Truffle trio","Gift box"]},
+ orangeSweets:{name:"Orange confections",value:80,inputs:{orange:1,sugar:1},color:"#f59e0b",stages:["Orange slice","Candied orange peel","Orange marmalade jar","Chocolate-dipped orange","Citrus gift box"]},
+ appleSweets:{name:"Apple confections",value:85,inputs:{apple:1,sugar:1,butter:1},color:"#dc2626",stages:["Apple slice","Apple butter jar","Caramel apple","Toffee apple cluster","Orchard candy box"]},
+ cherrySweets:{name:"Cherry confections",value:110,inputs:{cherry:1,chocolate:1},color:"#991b1b",stages:["Fresh cherry","Cherry hard candy drop","Cherry cordial","Chocolate-covered cherries","Cherry truffle box"]},
+ grapeSweets:{name:"Grape confections",value:75,inputs:{grape:1,sugar:1},color:"#7e22ce",stages:["Grape bunch","Grape chew candy","Grape jelly square","Sugared grape jellies","Vineyard candy jar"]},
+ peachSweets:{name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"]}
 };
 const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
- {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]}
+ {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]},
+ {name:"Orchard tasting",ids:["orangeSweets","appleSweets","cherrySweets","grapeSweets","peachSweets"]}
 ];
 const UNLOCK_ORDER=COLLECTIONS.flatMap(c=>c.ids),UNLOCK_MERGES=5;
 const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;

@@ -9,7 +9,7 @@ function farm(skills=["chocolate",...C.IDS]){
  f.unlocked=48;f.coins=200000;f.bakery.level=4;f.bakery.factories[site].tier=3;
  f.confectionery.unlockedCount=C.UNLOCK_ORDER.length;
  Object.assign(f.bakery.staff[role],{hired:true,paidUntil:rules.WORKER_DAY_MS*3,skills});
- Object.assign(f.market.stock,{cacao:150,strawberry:80,blueberry:80,kiwi:80});
+ Object.assign(f.market.stock,{cacao:150,strawberry:80,blueberry:80,kiwi:80,orange:80,apple:80,cherry:80,grape:80,peach:80});
  Object.assign(f.bakery.pantry,{sugar:150,milk:90,eggs:90,butter:90,cream:90,chocolate:35});
  return f;
 }

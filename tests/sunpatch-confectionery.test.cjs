@@ -11,7 +11,7 @@ function farm(){
  s.bakery.level=5;s.market.tier=2;s.bakery.pantryLevel=2;
  assert.ok(bakery.upgradeFactory(s,"chocolateFactory").ok);
  for(const k of ["sugar","milk","butter","eggs","chocolate","cream"])s.bakery.pantry[k]=100;
- for(const k of ["cacao","strawberry","blueberry","kiwi"])s.production.reserve[k]=100;
+ for(const k of ["cacao","strawberry","blueberry","kiwi","orange","apple","cherry","grape","peach"])s.production.reserve[k]=100;
  return s;
 }
 for(const id of spec.IDS)test(id+" can merge, produce stock, and reload",()=>{
@@ -191,7 +191,7 @@ test("HD manifest covers every saved order product and all five stages",()=>{
    seen.add(crypto.createHash("sha256").update(file).digest("hex"));
   }
  }
- assert.equal(seen.size,40);
+ assert.equal(seen.size,spec.IDS.length*5);
  for(const id of ["strawberryJam","blueberryJam"]){
   assert.deepEqual(manifest.families[id].map(a=>a.label),["berry","berry bowl","jar","farmhouse jar","gift basket"]);
   assert.ok(manifest.families[id].every(a=>a.file.endsWith("-rustic.png")));

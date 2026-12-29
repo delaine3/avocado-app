@@ -88,6 +88,34 @@ function mount({getFarm,onChange,onStaff}){
  }
 
  const incoming=f=>f.operations.driver.groceryRoute&&f.operations.driver.phase==="hauling";
+
+ root.SunpatchDeliveryStatus=()=>{
+  const f=getFarm(),O=rules.operations,P=rules.production;
+  return {
+   clock:O.clock?.(f),
+   dayClock:f.dayClock,
+   driverActive:O.driverActive?.(f),
+   driverUsage:O.driverUsage?.(f),
+   driver:{...f.operations.driver},
+   dispatchLevel:f.logistics.tier,
+   groceryLevel:f.grocery.level,
+   grocerySuspended:!!f.business?.suspended?.grocery,
+   clerk:root.SunpatchBakery.staffStatus(f,"groceryClerk"),
+   stocker:root.SunpatchBakery.staffStatus(f,"groceryStocker"),
+   manager:root.SunpatchBakery.staffStatus(f,"groceryManager"),
+   pending:rules.logistics.groceryPending(f),
+   orders:f.logistics.groceryOrders.slice(0,12),
+   availableDeliveries:G.deliveryChoices(f,true).slice(0,12),
+   reserved:P.stockTotals(f,"grocery-reserved"),
+   freight:P.stockTotals(f,"grocery-freight"),
+   transit:P.stockTotals(f,"grocery-transit"),
+   boxes:G.allBoxes(f),
+   truckClass:scene.querySelector(".g-truck")?.className,
+   sceneHidden:scene.hidden,
+   documentHidden:document.hidden
+  };
+ };
+
  const carried=f=>f.grocery.box&&["unloaded","carried"].includes(f.grocery.box.stage)?f.grocery.box:null;
  const boxesAt=(f,stage)=>G.freeBoxes(f,stage);
  function updateHUD(){
@@ -695,7 +723,7 @@ function mount({getFarm,onChange,onStaff}){
  function enter(){
   if(dialog.open)dialog.close();
   scene.hidden=false;document.body.classList.add("grocery-playing");signature="";context=null;
-  plan=G.floor(getFarm());position={x:plan.width-58,y:plan.height-78};camX=null;camY=null;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();
+  plan=G.floor(getFarm());const entry=typeof entrance==="function"?entrance(getFarm()):{x:plan.width-58,y:plan.height-78};position=blocked(getFarm(),entry.x,entry.y)?{x:plan.width-58,y:plan.height-78}:entry;camX=null;camY=null;lastTruck=false;lastStaffSync=-Infinity;render();syncEmployees();
  }
  function exit(){if(edit)setLayout(false);halt();closeContext();scene.hidden=true;document.body.classList.remove("grocery-playing");signature="";if(dialog.open)dialog.close();}
  function click(e){

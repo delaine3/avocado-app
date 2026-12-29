@@ -227,12 +227,12 @@ function mount({host,getFarm,onChange}){
     }
    }
    const location=s.deposit.pantry?"Pantry":"Reserve";
-   const label=s.deposit.artisan?"+ "+s.deposit.artisan.count+" "+rules.artisan.DESIGNATIONS[s.deposit.artisan.designation].name:s.bonus?`+1 ${location} · +${s.bonus} gold`:s.chain>1?`Chain ×${s.chain} · +1 ${location}`:`+1 ${location}`;
+   const label="";
    ctx.font="bold 16px system-ui";ctx.textAlign="center";
    const half=ctx.measureText(label).width/2+4,x=Math.min(width-half,Math.max(half,p.x));
    const y=Math.max(22,p.y-20-(motion.matches?0:age*44));
-   ctx.strokeStyle="#fff3dc";ctx.lineWidth=4;ctx.lineJoin="round";ctx.strokeText(label,x,y);
-   ctx.fillStyle="#603118";ctx.fillText(label,x,y);
+   ctx.strokeStyle="#fff3dc";ctx.lineWidth=4;ctx.lineJoin="round";if(label){ctx.strokeText(label,x,y);
+    ctx.fillStyle="#603118";ctx.fillText(label,x,y);}
    ctx.restore();
   }
  }
@@ -260,8 +260,6 @@ function mount({host,getFarm,onChange}){
     deposited=true;
     session.count+=pantry+reserve;session.pantry+=pantry;session.reserve+=reserve;
     showTotals();
-    say(`+${pantry+reserve} ${grade==="standard"?"":grade+" "}${FAMILIES[event.family].name} → ${where}`+
-     (event.deposit.artisan?" · "+event.deposit.artisan.message:"")+(event.bonus?` · +${event.bonus} gold`:chain>1?` · Chain ×${chain}`:"")+(event.discovered?" · UNLOCKED: "+FAMILIES[event.discovered].name+"!":""));
     dirty=true;
    }
    acc-=1/60;

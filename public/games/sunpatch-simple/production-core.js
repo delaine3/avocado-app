@@ -8,7 +8,7 @@ const PRODUCTS={...juice.PRODUCTS,milk:{name:"Milk",singular:"milk",plural:"milk
  eggs:{name:"Eggs",singular:"egg",plural:"eggs",icon:"🥚",unitValue:15}};
 const confectionery=root.SunpatchConfectionery||require("./confectionery-core.js");
 const dairyCatalog=root.SunpatchCreameryCatalog||require("./creamery-catalog.js");
- const INGREDIENT_VALUE={...Object.fromEntries(dairyCatalog.ids.map(id=>[id,dairyCatalog.products[id].value])),turkishDelight:65,whiteChocolate:95,caramel:55,strawberryJam:60,blueberryJam:75,marshmallow:48,fruitGummies:65,truffles:115,chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
+ const INGREDIENT_VALUE={...Object.fromEntries(dairyCatalog.ids.map(id=>[id,dairyCatalog.products[id].value])),...Object.fromEntries(Object.entries(confectionery.FAMILIES).map(([id,r])=>[id,r.value])),chocolate:95,flour:19,sugar:19,butter:45,cream:38,cornmeal:24};
 const MARKET_INGREDIENTS=Object.fromEntries(Object.keys(INGREDIENT_VALUE).map(id=>
  [id,{name:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id[0].toUpperCase()+id.slice(1),singular:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id,plural:dairyCatalog.products[id]?.name||confectionery.FAMILIES[id]?.name||id,icon:({turkishDelight:"🍬",whiteChocolate:"🍫",caramel:"🍬",strawberryJam:"🍓",blueberryJam:"🫐",marshmallow:"🍬",fruitGummies:"🍬",truffles:"🍫",chocolate:"🍫",flour:"🌾",sugar:"🧂",butter:"🧈",cream:"🥛",cornmeal:"🌽"})[id]||"📦",unitValue:INGREDIENT_VALUE[id]}]));
 const STANDARDS={
