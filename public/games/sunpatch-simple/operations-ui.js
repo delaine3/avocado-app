@@ -574,7 +574,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    const quantity=homeQuantities.get(nextId)??"1";
    const quote=lane.constructionQuote(farm,nextId,Number(quantity));
    if(!quote.unitPrice)return "";
-   return card(safe(spec.name),`<small>${spec.type} · ${bedrooms(spec.beds)} / unit · ${spec.units} ${spec.units===1?"unit":"units"} · ${homes.length} built · ${quote.available} free lots</small>
+   return card(safe(spec.name),`<small>${spec.type} · ${bedrooms(spec.beds)} / unit · ${spec.units} ${spec.units===1?"unit":"units"} · ${homes.length} built · streets expand as needed</small>
     <small>Quality 1 · Estate upkeep <span data-home-upkeep="${safe(nextId)}">${coin(quote.upkeep*(quote.price?Number(quantity):1))} / day</span></small>`,
     `<div class="home-build-controls"><label>Qty <input type="number" min="1" max="100" step="1" value="${safe(quantity)}" data-home-build-qty="${safe(nextId)}" style="width:4.2rem"></label>
     <button type="button" data-home-build-max="${safe(nextId)}" ${quote.max?"":"disabled"}>Max (${quote.max})</button></div>
@@ -633,7 +633,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
    `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
    admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
-  return summary+(onVisitTransit?button("visit-transit","","Bus puzzle"):"")+(onTransitOffice?button("transit-office","","Transit office"):"")+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  const prosperity=rules.neighborhood.withSnapshot(farm,()=>{
+   const local=rules.neighborhood.residents(farm).filter(group=>group.household.home!=="bunk");
+   if(!local.length)return "";
+   const homes=local.map(group=>rules.prosperity.household(farm,group));
+   return `<details><summary>Household prosperity</summary>
+    <div class="operations-summary"><div>Affordable homes ${homes.filter(home=>home.affordable).length}/${homes.length}</div>
+    <div>Daily household income ${coin(homes.reduce((n,home)=>n+home.income,0))}</div>
+    <div>Household savings ${coin(homes.reduce((n,home)=>n+home.savings,0))}</div>
+    <div>Food access ${homes.filter(home=>home.food).length}/${homes.length}</div>
+    <div>Public transport access ${homes.filter(home=>home.transport).length}/${homes.length}</div>
+    <div>Average available services ${(homes.reduce((n,home)=>n+home.services,0)/homes.length).toFixed(1)}/5</div></div></details>`;
+  });
+  return summary+prosperity+(onVisitTransit?button("visit-transit","","Bus puzzle"):"")+(onTransitOffice?button("transit-office","","Transit office"):"")+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }
@@ -1402,20 +1414,22 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   breakdown.wages=ledger.wages;
   breakdown.otherRevenue=(by.otherRevenue||0)+Math.max(0,ledger.revenue-revenueKeys.reduce((sum,key)=>sum+(by[key]||0),0));
   breakdown.otherExpense=(by.otherExpense||0)+Math.max(0,ledger.expenses-expenseKeys.filter(key=>key!=="wages").reduce((sum,key)=>sum+(by[key]||0),0));
-  const summary={Cash:farm.coins,"Today’s revenue":ledger.revenue,"Today’s expenses":ledger.expenses+ledger.wages,
+  const summary={Cash:farm.coins,"Wallet limit":rules.WALLET_LIMIT,"Distributions today":ledger.distributions||0,"Today’s revenue":ledger.revenue,"Today’s expenses":ledger.expenses+ledger.wages,
    "Operating net":net,"Cash change":cashChange,"Inventory estimate":value,Debt:debt,"Bills by tomorrow":bills,"Daily payroll":wages};
   const panel=(label,keys)=>`<details><summary>${label}</summary><div class="operations-summary">${keys.map(key=>
    `<div>${production.CASH[key]} ${coin(breakdown[key]||0)}</div>`).join("")}</div></details>`;
   return `<h3>Day ${rules.dayNumber(farm.dayClock)} · Reputation ${business.score(farm)}/100</h3>
    <div class="operations-summary business-finance">${Object.entries(summary).map(([label,amount])=>`<div>${label} ${coin(amount)}</div>`).join("")}</div>
-   ${panel("Revenue by source",revenueKeys)}${panel("Expenses by source",expenseKeys)}${panel("Financing and other cash",["finance","assetSales","claims"])}
+   ${panel("Revenue by source",revenueKeys)}
+   ${panel("Public dividends and distributions",["wealthDistribution","employeeDividend","residentDividend"])}
+   <details><summary>How dividends are funded</summary><p>Earned payroll supplement ${Math.round(rules.prosperity.supplement(farm)*100)}%. Recent daily operating surplus ${coin(farm.prosperity.average)}. Eligible profit supports a 12% employee share and a 6% resident share after payroll and essential reserves.</p><p>Gold above the wallet limit goes to employees and residents. Pending community allocation ${coin(farm.prosperity.held)}.</p></details>${panel("Expenses by source",expenseKeys)}${panel("Financing and other cash",["finance","assetSales","claims","seedAssistance"])}
    <h3>Recent transactions</h3><ul class="production-feed">${farm.production.cash.recent.slice(0,12).map(entry=>
     `<li><span>${resource(entry.product)}${safe(entry.label)} <small>· Day ${entry.day}</small></span>
     <strong>${entry.delta>0?"+":"−"} ${coin(Math.abs(entry.delta))}</strong></li>`).join("")||"<li>New transactions will appear here.</li>"}</ul>
    ${farm.production.cash.recent.length>12?`<details><summary>More transactions</summary><ul class="production-feed">${farm.production.cash.recent.slice(12).map(entry=>
     `<li><span>${resource(entry.product)}${safe(entry.label)} · Day ${entry.day}</span><strong>${entry.delta>0?"+":"−"} ${coin(Math.abs(entry.delta))}</strong></li>`).join("")}</ul></details>`:""}
    <details><summary>Daily history</summary>${Object.entries(farm.ledger).sort(([a],[b])=>rules.ledgerOrder(b)-rules.ledgerOrder(a)).map(([date,entry])=>
-    `<small>${date.replace("day-","Day ")} · Sales ${coin(entry.revenue)} · Payroll ${coin(entry.wages)} · Expenses ${coin(entry.expenses)}</small>`).join("")}</details>
+    `<small>${date.replace("day-","Day ")} · Sales ${coin(entry.revenue)} · Payroll ${coin(entry.wages)} · Expenses ${coin(entry.expenses)} · Distributions ${coin(entry.distributions||0)}</small>`).join("")}</details>
    <h3>Accounts</h3>${farm.business.loans.map(loan=>{
     const posted=loan.id==="supplier"?"Supplier account":business.collateral(farm).find(asset=>asset.id===loan.id)?.name;
     return card(posted,`<small>Balance ${coin(loan.balance)} · Next payment ${coin(Math.min(loan.balance,loan.payment))} · Day ${loan.due}</small>

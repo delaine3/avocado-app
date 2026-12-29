@@ -17,7 +17,7 @@ const STANDARDS={
  dairy:{name:"Specialty dairy",fee:2350,term:12,grade:"certified",buyer:"Northside cafés",products:"Milk"}
 };
 const ROUTES={pantry:"Bakery",market:"Market",split:"Split",manual:"Manual"};
-const CASH={transitFare:"Transit passenger fares",transitFuel:"Transit fuel",grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
+const CASH={seedAssistance:"Emergency seed allowance",wealthDistribution:"Wallet ceiling distributions",employeeDividend:"Employee dividends",residentDividend:"Resident dividends",transitFare:"Transit passenger fares",transitFuel:"Transit fuel",grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
  commercial:"Commercial revenue",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
  supplies:"Ingredients and supplies",training:"Training",premiums:"Insurance",repayments:"Financing repayments",supplier:"Supplier payments",
  incidents:"Incident losses",housing:"Housing",infrastructure:"Neighborhood services",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};
@@ -140,7 +140,7 @@ function create(rules){
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
    net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
-   cashChange:ledger.revenue-ledger.wages-ledger.expenses+(by.finance||0)+(by.claims||0)+(by.assetSales||0)};
+   cashChange:ledger.revenue-ledger.wages-ledger.expenses-(ledger.distributions||0)+(by.finance||0)+(by.claims||0)+(by.assetSales||0)+(by.seedAssistance||0)};
  }
  function requirements(farm,id){
   const bakery=farm.bakery;

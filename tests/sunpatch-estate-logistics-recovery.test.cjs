@@ -7,7 +7,7 @@ const sand=require("../public/games/sunpatch-simple/sugarworks-sand/session.js")
 const ops=rules.operations,prod=rules.production,log=rules.logistics;
 function estate(){
  const s=rules.initial();
- Object.assign(s,{unlocked:48,coins:10000000,harvests:10000,farmhouse:6,carrier:4,ownedCarriers:[0,1,2,3,4],market:market.initial(),bakery:bakery.initial()});
+ Object.assign(s,{unlocked:48,coins:rules.WALLET_LIMIT,harvests:10000,farmhouse:6,carrier:4,ownedCarriers:[0,1,2,3,4],market:market.initial(),bakery:bakery.initial()});
  s.bakery.level=5;s.bakery.factories.sugarworks.tier=1;s.bakery.clock=1000;s.market.tier=2;s.market.stock.sugarcane=200;s.logistics.tier=3;return s;
 }
 const reload=s=>rules.normalize(JSON.parse(JSON.stringify(s)));
