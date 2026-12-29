@@ -2,7 +2,8 @@
 (function(root){
 "use strict";
 const START=5200,END=6600;
-const end=farm=>Object.keys(farm.neighborhood.homePlots||{}).length?7660:END;
+const streetsBuilt=farm=>Object.values(farm.neighborhood.homePlots||{}).reduce((count,slot)=>Math.max(count,1+Math.floor(slot/24)),0);
+const end=farm=>{const streets=streetsBuilt(farm);return streets?6550+1110*streets:END;};
 const entrance={x:5305,y:550},depot={id:"transit",name:"Transit depot",frame:"market-awning",color:0xc1d0a5,x:5322,y:765};
 const catalog=[
  ["flats","Garden apartments","bakery",0xd5e4e5],["terrace","Willow apartments","bakery-grand",0xe8dcf5],
@@ -23,19 +24,25 @@ function create(scene){
  ground.fillStyle(0x94b760,.48).fillRoundedRect(5240,185,1320,990,55);
  const streets=[[[5380,250],[5380,1160]],...[451,677,903,1129].map(y=>[[5380,y],[6485,y]])];
  const entry=[[[START-35,550],[5380,550]]];
- const extensionGround=scene.add.graphics().setDepth(-9910).setVisible(false);
- extensionGround.fillStyle(0xb7d484).fillRoundedRect(6470,165,1170,1050,62);
- extensionGround.fillStyle(0x94b760,.48).fillRoundedRect(6490,185,1130,990,55);
- const extensionStreets=[451,677,903,1129].map(y=>[[6485,y],[7555,y]]);
  const streetLayer=roads=>{
   const color=roads>=3?"#e6d5ba":roads===2?"#e1ceb1":roads===1?"#dcc6a7":undefined;
   return [{type:"willow",paths:entry,color,blend:{type:"estate",from:[5282,550],to:[5350,550]}},
    {type:"willow",paths:streets,color}];
  };
  const road=window.SunpatchRoadSurfaces.create(scene,streetLayer(0),-6899);
- const extensionLayer=tier=>[{...streetLayer(tier)[1],paths:extensionStreets}];
- const extensionRoad=window.SunpatchRoadSurfaces.create(scene,extensionLayer(0),-6899);
- extensionRoad.image.setVisible(false);
+ const extensions=new Map();
+ const extensionLayer=(tier,offset)=>[{...streetLayer(tier)[1],paths:[451,677,903,1129].map(y=>[[6485+offset,y],[7595+offset,y]])}];
+ function extension(index){
+  if(extensions.has(index))return extensions.get(index);
+  const offset=index*1110;
+  const land=scene.add.graphics().setDepth(-9910);
+  land.fillStyle(0xb7d484).fillRoundedRect(6470+offset,165,1170,1050,62);
+  land.fillStyle(0x94b760,.48).fillRoundedRect(6490+offset,185,1130,990,55);
+  const surface=window.SunpatchRoadSurfaces.create(scene,extensionLayer(roadTier,offset),-6899);
+  const block={land,surface,offset};
+  extensions.set(index,block);
+  return block;
+ }
  const paths=scene.add.graphics().setDepth(-6898).setVisible(false);
  road.image.setVisible(false);
  let roadTier=0;
@@ -77,18 +84,19 @@ function create(scene){
    const key=JSON.stringify([opened,roads,lights,tier(farm,"transit"),farm.neighborhood.homes,farm.neighborhood.services,placements,householdRecords.map(([id,h])=>[id,h.home,h.children,h.dependents])]);
    if(key===layout)return;
    layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);road.image.setVisible(opened);
-   const extended=opened&&end(farm)>END;
-   extensionGround.setVisible(extended);extensionRoad.image.setVisible(extended);
    for(const [id,slot] of Object.entries(placements)){
-    if(extra.has(id)||!lane.HOME_PLOTS[slot])continue;
-    const home=lane.homeInfo(farm,id),base=lots.find(lot=>lot.id===home?.typeId);
+    if(extra.has(id))continue;
+    const home=lane.homeInfo(farm,id),base=lots.find(lot=>lot.id===(home?.typeId==="townhouse"?"cottage":home?.typeId));
     if(base){
-     const lot={...base,...lane.HOME_PLOTS[slot],id,name:home.name};
-     extra.set(id,makeLot(lot,extensionGround));sites.push(lot);
+     const lot={...base,...lane.homePlot(slot),id,name:home.name};
+     extra.set(id,makeLot(lot,extension(Math.floor(slot/lane.LOTS_PER_STREET)).land));sites.push(lot);
     }
    }
+   for(const block of extensions.values()){
+    block.land.setVisible(opened);block.surface.image.setVisible(opened);
+   }
    if(opened){
-    if(roadTier!==roads){road.repaint(streetLayer(roads));extensionRoad.repaint(extensionLayer(roads));roadTier=roads;}
+    if(roadTier!==roads){road.repaint(streetLayer(roads));for(const block of extensions.values())block.surface.repaint(extensionLayer(roads,block.offset));roadTier=roads;}
     if(lights)for(const y of [451,677,903,1129])for(let x=5410;x<6485;x+=290){
      paths.fillStyle(0xddac63,.65).fillCircle(x,y+14,lights*4+7);
      paths.fillStyle(0x785c43).fillRect(x-2,y+5,4,15);
