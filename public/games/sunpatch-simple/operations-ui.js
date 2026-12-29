@@ -20,7 +20,7 @@ const safe=value=>String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;
 function button(action,value,label,disabled=false,style=""){
  return `<button type="button" class="${style}" data-op="${action}" data-value="${safe(value)}" ${disabled?"disabled":""}>${label}</button>`;
 }
-function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onVisitTransit,onArtisan,onClose,onRequirement,resetInput}){
+function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange,onWorkplace,onPlanter,onStation,onLocalOpen,onVisitLane,onVisitTransit,onTransitOffice,onArtisan,onClose,onRequirement,resetInput}){
  const dialog=document.createElement("dialog");
  dialog.className="farm-dialog operations-dialog";
  dialog.setAttribute("aria-labelledby","operationsTitle");
@@ -633,7 +633,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${admin?`<small>Handles daily bills, qualified leave cover and routine service. You approve capital upgrades.</small>`:
    `<small>Automatically funds essential services first and uses available farm cash. Wage ${coin(lane.ADMIN.wage)} per day.</small>`}`,
    admin?"":priced(farm,"lane-admin","","Hire administrator "+coin(lane.ADMIN.price),lane.ADMIN.price),"administrator");
-  return summary+(onVisitTransit?button("visit-transit","","Willow Lane Transit"):"")+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  return summary+(onVisitTransit?button("visit-transit","","Bus puzzle"):"")+(onTransitOffice?button("transit-office","","Transit office"):"")+bulkHousingCard(farm)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New buildings start at quality 1 and can be upgraded individually.</p>${construction}<h3>Built homes</h3>${homes||"<p>No private homes built yet.</p>"}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }
@@ -2113,6 +2113,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    dialog.close();onStation(value,action,origin);return;
   }
   if(op==="visit-transit"){dialog.close();onVisitTransit?.();return;}
+  if(op==="transit-office"){dialog.close();onTransitOffice?.();return;}
   if(op==="visit-lane"){dialog.close();onVisitLane();return;}
   if(op==="department-staff"){select("workplace",value);return;}
   if(op==="workplace-link"){

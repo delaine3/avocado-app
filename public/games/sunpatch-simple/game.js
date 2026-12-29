@@ -300,6 +300,7 @@ const operationsUI=window.SunpatchOperationsUI.mount({
  getTransport:()=>({field:scene?.fieldPage,parkedField:scene?.vehicleField,driving:scene?.vehicleActive}),
  onVisitLane:()=>scene?.visitNeighborhood(),
  onVisitTransit:()=>{resetInput();transitUI.open();},
+ onTransitOffice:()=>{resetInput();transitOffice.open();},
  onPlanter(field){
   expansionUI.openPlanter(field,()=>navigateWorkplace("field:"+field,"manage"));
  },
@@ -474,15 +475,16 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-const transitUI=window.SunpatchTransitUI.mount({
+const transitUI=window.SunpatchTransitUI.mount({getFarm:()=>state});
+const transitOffice=window.SunpatchTransitOfficeUI.mount({
  getFarm:()=>state,onChange:()=>{save();renderHUD();},
  onStaff:()=>operationsUI.open("workforce","transit")
 });
 function savePayload(){
  return {...state,resetId,transit:rules.transit.snapshot(state)};
 }
-function mapCovered(){return transitUI.active()||groceryUI.active()||restaurantUI.isOpen()||productionRoom.grainPlaying();}
-function modalOpen(){return transitUI.active()||groceryUI.isOpen()||restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
+function mapCovered(){return transitUI.active()||transitOffice.active()||groceryUI.active()||restaurantUI.isOpen()||productionRoom.grainPlaying();}
+function modalOpen(){return transitUI.active()||transitOffice.active()||groceryUI.isOpen()||restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
 marketUI.dialog.addEventListener("close",()=>scene?.fitCamera());
 function readSaved(savedKey){
  try{return JSON.parse(storage.get(savedKey));}catch{return null;}
@@ -537,7 +539,7 @@ function save(){
 function openSaved(next){
  const raw=readSaved(next);
  const restart=next!==key||raw?.resetId!==resetId;
- if(restart)transitUI.close(false);
+ if(restart){transitUI.close();transitOffice.close();}
  key=next;
  resetId=raw?.resetId;
  state=rules.normalize(raw,Date.now(),stage);
@@ -1167,7 +1169,6 @@ class LittleFarm extends Phaser.Scene{
   this.game.events.once(Phaser.Core.Events.POST_RENDER,()=>{
    if(gameFailed)return;
    gameReady=true;
-   if(state.transit?.manual&&state.neighborhood.open)transitUI.open();
    stage("Run farm simulation");
    $("loading").style.display="none";
    reportRender("AVO_FARM_RENDER_READY");
@@ -2638,8 +2639,11 @@ class LittleFarm extends Phaser.Scene{
    const plantersPaid=rules.payPlanters(state);
    const reliefPaid=rules.payRelief(state);
    const marketPaid=marketRules.payWorker(state),bakeryPaid=bakeryRules.tickPayroll(state),restaurantPaid=rules.restaurant.payroll(state);
-   const transitChanged=rules.transit.tick(state);
-   if(state.transit.infrastructure.depot)transitUI.render();
+   // Legacy manual yards no longer control the ledger. Keep their live trip manifests.
+   const legacyYard=state.transit.manual;
+   if(legacyYard)rules.transit.handOver(state);
+   const transitChanged=rules.transit.tick(state)||legacyYard;
+   if(transitOffice.active())transitOffice.render();
    const laneChanged=state.neighborhood.open&&rules.neighborhood.tick(state);
    if(dawn||accountsChanged||laneChanged||transitChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
     if(dawn&&!accountsChanged&&(state.ledger[rules.ledgerDay(state)]?.wages||0)>0)feedback("Wages · "+state.ledger[rules.ledgerDay(state)].wages+" gold");
