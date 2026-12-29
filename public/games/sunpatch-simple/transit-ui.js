@@ -33,7 +33,7 @@ function move(node,points,angle,duration,done,easing="ease-in-out",followPath=fa
  animation.onfinish=done;
  return animation;
 }
-function mount({getFarm}){
+function mount({getFarm,onDispatch=()=>{},onClose=()=>{}}){
  const scene=document.createElement("section");
  scene.className="transit-scene";scene.hidden=true;
  scene.setAttribute("aria-label","Willow Lane bus puzzle");
@@ -149,7 +149,7 @@ function mount({getFarm}){
  function departure(bus){
   const node=byBus(bus),[x,y]=A.bay(layout,bus.bay,game.bayCount),road=layout.roadY;
  animate(node,[[x,y],[x,road],[layout.w+90,road]],90,610,()=>{
-   setLamp(bus,false);P.depart(game,bus);node.remove();
+   setLamp(bus,false);if(P.depart(game,bus))onDispatch(bus.loaded);node.remove();
    progress.value=game.sent;check();pump();
   });
  }
@@ -209,7 +209,7 @@ function mount({getFarm}){
   if(!scene.hidden)return true;
   scene.hidden=false;start(storage());return true;
  }
- function close(){if(scene.hidden)return;stop();scene.hidden=true;map.replaceChildren();result.hidden=true;}
+ function close(){if(scene.hidden)return;stop();scene.hidden=true;map.replaceChildren();result.hidden=true;onClose();}
  scene.addEventListener("click",event=>{
   const action=event.target.closest("[data-action]")?.dataset.action;
   if(action==="back")close();

@@ -1,6 +1,7 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const prosperityModule=root.SunpatchProsperity||(typeof module==="object"?require("./prosperity-core.js"):null);
 const transitModule=root.SunpatchTransit||(typeof module==="object"?require("./transit-core.js"):null);
 const groceryModule=root.SunpatchGroceryModule||require("./grocery-core.js");
 const restaurantModule=root.SunpatchRestaurant||require("./restaurant-core.js");
@@ -194,7 +195,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   grocery:groceryModule.initial(),hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, prosperity:prosperityModule.initial(), transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -212,10 +213,14 @@ function advanceDay(s,elapsed,active){
 function ledgerOrder(day){return day.startsWith("day-")?1e8+Number(day.slice(4)):Number(day.replaceAll("-",""));}
 function recordCoins(s,delta,kind="expenses",details){
  const day=ledgerDay(s);
- const entry=s.ledger[day]??={revenue:0,wages:0,expenses:0};
  s.coins+=delta;
  production.recent(s,delta,kind,typeof details==="object"?details:undefined);
- entry[kind]+=Math.abs(delta);
+ if(kind!=="finance"){
+  const entry=s.ledger[day]??={revenue:0,wages:0,expenses:0};
+  entry[kind]=(entry[kind]||0)+Math.abs(delta);
+ }
+ if(kind==="wages"&&details?.employee)prosperity.wage(s,details.employee,-delta);
+ if(delta>0)prosperity.enforce(s);
  const days=Object.keys(s.ledger).sort((a,b)=>ledgerOrder(a)-ledgerOrder(b));
  if(days.length>14)delete s.ledger[days[0]];
 }
@@ -430,7 +435,7 @@ function migrateGrainEstate(raw){
  const investment=(prices,n)=>prices.slice(0,n).reduce((sum,v)=>sum+v,0);
  if(level(first)&&level(old)){
   const refund=Math.min(investment([2600,5300,9300],level(first)),investment([3400,6200,11200],level(old)));
-  copy.coins=Math.min(1e8,(Number.isFinite(copy.coins)?copy.coins:0)+refund);
+  copy.coins=Math.min(Number.MAX_SAFE_INTEGER,(Number.isFinite(copy.coins)?copy.coins:0)+refund);
  }
  copy.bakery=root.SunpatchBakery?.migrateGrainBakery(copy.bakery)||copy.bakery;
  const merge=(map,pick)=>{if(!map||!Object.hasOwn(map,"gristmill"))return;map.mill=pick(map.mill,map.gristmill);delete map.gristmill;};
@@ -461,11 +466,11 @@ function normalize(raw,now=Date.now(),onStage){
  }
  // Version 5 shipped with separate eggplant counts on master and crop inventories on the expansion branch.
  const eggplantPatch=previousVersion===CROP_SAVE_VERSION&&Object.hasOwn(raw,"carriedEggplants");
- s.coins=finite(raw.coins,0,1e8,START_COINS);
+ s.coins=finite(raw.coins,0,Number.MAX_SAFE_INTEGER,START_COINS);
  // Legacy free seeds become their coin equivalent.
  const legacySeeds=finite(raw.seeds,0,1e6,0);
  s.seeds=previousVersion>=2?legacySeeds:0;
- if(previousVersion<2)s.coins=Math.min(1e8,s.coins+legacySeeds*SEED_COST);
+ if(previousVersion<2)s.coins=Math.min(Number.MAX_SAFE_INTEGER,s.coins+legacySeeds*SEED_COST);
  s.rescueUsed=previousVersion>=2&&raw.rescueUsed===true;
  const plotLimit=eggplantPatch?EGGPLANT_PATCH_TOTAL:previousVersion<CROP_SAVE_VERSION?STARTER_TOTAL:
   previousVersion<CREW_SAVE_VERSION?FIELDS[2].start:
@@ -583,6 +588,8 @@ function normalize(raw,now=Date.now(),onStage){
   for(const [day,entry] of Object.entries(raw.ledger||{}).sort(([a],[b])=>ledgerOrder(b)-ledgerOrder(a)).slice(0,14)){
    if(!/^(?:\d{4}-\d{2}-\d{2}|day-[1-9]\d*)$/.test(day))continue;
    s.ledger[day]=Object.fromEntries(["revenue","wages","expenses"].map(key=>[key,finite(entry?.[key],0,Number.MAX_SAFE_INTEGER,0)]));
+   const distributions=finite(entry?.distributions,0,Number.MAX_SAFE_INTEGER,0);
+   if(distributions)s.ledger[day].distributions=distributions;
   }
  }
  if(previousVersion<13){
@@ -627,6 +634,8 @@ function normalize(raw,now=Date.now(),onStage){
   if(p.phase==="ready"&&!p.remaining)p.remaining=p.cycle?.yield||cropCycle(s,p,plotField(i)).yield;
   if(production.GRADES.includes(saved?.harvestGrade))p.harvestGrade=saved.harvestGrade;
  }
+ s.prosperity=prosperity.normalize(raw.prosperity,dayNumber(s.dayClock));
+ prosperity.enforce(s);
  syncCarrier(s);
  rescue(s);
  return s;
@@ -638,7 +647,7 @@ function canRescue(s){
 }
 function rescue(s){
  if(!canRescue(s))return false;
- s.coins=START_COINS;s.rescueUsed=true;return true;
+ recordCoins(s,START_COINS-s.coins,"finance",{category:"seedAssistance",label:"Emergency seed allowance"});s.rescueUsed=true;return true;
 }
 function update(s,now=Date.now()){
  let changed=syncCarrier(s);
@@ -1391,6 +1400,8 @@ const api={CULTIVATION,SPECIALTIES,SPECIALTY_PRICE,cultivation,nextCultivation,c
  CARRIERS,ownsCarrier,carrierUsable,selectCarrier,syncCarrier,nextCarrier,capacity,hasVehicle,carryCapacity,carriedCount,loadedCount,totalProduce,harvestSpace,tractorLoadingBlocked,canLoad,loadVehicle,unloadTractor,saleValue,sellableCount,
  sellableValue,transferCrate,canUpgrade,canUnlock,canExpand,expand,sell,upgrade,initial,normalize,rescue,update,growthDuration,
  plotAction,nextCost,unlock,guide,facing,searchPath,canonicalCrop,normalizeInventory,seedReserve,recordCoins,advanceDay,dayNumber,dayEnd,ledgerDay,ledgerOrder,HOUSE_TIERS,housingCapacity,housingUsed,RELIEF,upgradeHouse,hireRelief,dismissRelief,payRelief,reliefStatus};
+const prosperity=api.prosperity=prosperityModule.create(api);
+api.WALLET_LIMIT=prosperityModule.LIMIT;
 const operations=api.operations=operationsModule.create(api);
 const business=api.business=businessModule.create(api);
 const production=api.production=productionModule.create(api);
