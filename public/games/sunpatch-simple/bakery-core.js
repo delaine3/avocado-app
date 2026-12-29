@@ -2548,7 +2548,7 @@ function bakeryWalkIn(farm,staff){
   const advanceNeed=advance?.reserve?Math.max(0,(advance.items[id]||0)-trade.line(farm,advance,id)):0;
   return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed),handmade};
  }).filter(row=>row.available>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
- const row=candidates[0];if(!row)return null;
+ const row=candidates[0];if(!row||rules.transit&&!rules.transit.customerAccess(farm,"bakery"))return null;
  const qty=Math.min(3,row.available),picks=rules.artisan.orderStock(farm,row.id,qty,"standard","baked"),crafted=picks.reduce((n,p)=>n+p.count,0);
  const ordinary=trade.pick(farm,row.id,qty-crafted),count=crafted+trade.count(ordinary);
  if(!count)return null;
@@ -2711,7 +2711,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   return false;
  });
  if(trade.accepting(farm)&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const ordinary=state.clock>=state.nextOrderAt;
+  const ordinary=!farm.neighborhood.open&&state.clock>=state.nextOrderAt;
   const waiting=farm.transit?.admissions.some(p=>p.dest==="bakery"&&p.until>farm.dayClock);
   const licensed=ordinary||waiting?menuRecipes(farm).filter(id=>recipeSupplyReady(farm,id)):[];
   const delivered=licensed.length&&waiting&&rules.transit.takeAdmission(farm,"bakery");

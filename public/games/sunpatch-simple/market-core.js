@@ -445,7 +445,7 @@ function stageFinishedRetail(farm,limit){
 }
 function retailSale(farm,staff){
  if(!openForTrade(farm))return null;
- const row=retailPlan(farm);if(!row)return null;
+ const row=retailPlan(farm);if(!row||rules.transit&&!rules.transit.customerAccess(farm,"market"))return null;
  const n=Math.min(row.free,Math.max(3,Math.floor(MARKET_TIERS[farm.market.tier].bulk/3))),artisan=saleableArtisan(farm,row.id,Math.min(row.handmade,n),"standard");
  const crafted=artisan.reduce((sum,lot)=>sum+lot.count,0);
  const normal=production.allocate(production.availableMarket(farm,row.id),n-crafted),count=crafted+production.sum(normal);
@@ -533,7 +533,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
 
  const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
  const delivered=open&&market.orders.length<queueSize&&rules.transit?.takeAdmission(farm,"market");
- if(open&&(delivered||market.clock>=market.nextArrivalAt)&&market.orders.length<queueSize){
+ if(open&&(delivered||!farm.neighborhood.open&&market.clock>=market.nextArrivalAt)&&market.orders.length<queueSize){
   const order=nextOrder(farm,market);
   market.orders.push(order);
   if(!delivered)market.nextArrivalAt=market.clock+Math.round(ARRIVAL_MS*MARKET_TIERS[market.tier].arrival);

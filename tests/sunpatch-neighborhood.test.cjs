@@ -668,7 +668,7 @@ test("bulk percentages filter a large mixed neighborhood before rounding and res
  const farm=estate();
  farm.neighborhood.open=true;
  farm.coins=4000000;
- for(const spec of lane.HOMES)for(let n=1;n<=41;n++){
+ for(const spec of lane.HOMES.filter(home=>home.type!=="Townhouse"))for(let n=1;n<=41;n++){
   farm.neighborhood.homes[n===1?spec.id:spec.id+":"+n]=(n-1)%3+1;
  }
  const request=bulkRequest({type:"House",beds:2,quality:1,occupancy:"vacant",amount:12.5});

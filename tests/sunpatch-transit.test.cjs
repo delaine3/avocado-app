@@ -54,7 +54,7 @@ test("residents and licensed businesses generate bounded demand, while bunks and
  household.home="cottage";
  f.business.suspended.market=true;f.business.suspended.bakery=true;
  f.bakery.staff.transitDriver.paidUntil=0;
- f.dayClock=1;assert.ok(T.refresh(f));
+ f.dayClock=2*hour+1;assert.ok(T.refresh(f));
  assert.ok(f.transit.queue.some(p=>p.kind==="customer"&&p.person===driver.identity&&p.dest==="grocery"));
  const before=f.transit.queue.map(p=>p.id);
  assert.equal(T.refresh(f),false);assert.deepEqual(f.transit.queue.map(p=>p.id),before);
@@ -112,14 +112,15 @@ test("finite seats, boarding bay limits, recovery and operator handover share on
  T.handOver(f);assert.equal(T.send(f,next.id).ok,false);
  assert.equal(f.transit.queue.length,count);
 });
-test("qualified employees run service without a puzzle, charging fuel and recording fares once",()=>{
+test("qualified employees run service without a puzzle, charging fuel and settling free trips once",()=>{
  const f=estate();loadedGrocery(f);assert.ok(T.purchase(f,"mini").ok);hire(f,"transitDriver");
  T.refresh(f);f.transit.queue=[];passenger(f);
  const gold=f.coins;T.tick(f);
  assert.equal(f.transit.trips.length,1);assert.ok(f.coins<gold);assert.ok(f.transit.stats.fuel>0);
  const trip=f.transit.trips[0];
  tickAt(f,trip.due);const received=f.coins;
- assert.ok(f.transit.stats.fares>0);assert.ok(f.transit.stats.wages>0);
+ assert.equal(f.transit.stats.fares,0);assert.ok(f.transit.stats.wages>0);
+ assert.equal(f.ledger[rules.ledgerDay(f)].revenue,0);
  T.tick(f);assert.equal(f.coins,received);assert.equal(f.transit.stats.riders,1);
 });
 test("building, buying and vehicle service validate funds and space before charging",()=>{
@@ -249,7 +250,7 @@ test("an expanded depot reloads and settles all five lawful in-flight trips exac
  tickAt(copy,1000);
  assert.equal(copy.transit.stats.riders,5);
  const fares=copy.transit.stats.fares;
- assert.ok(fares>0);
+ assert.equal(fares,0);
  tickAt(copy,1000);
  assert.equal(copy.transit.stats.fares,fares);
 });

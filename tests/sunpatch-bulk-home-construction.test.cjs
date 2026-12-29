@@ -36,20 +36,20 @@ for(const qty of [1,5,20])test("construct "+qty+" distinct homes for the exact c
  assert.deepEqual(lane.builtHomes(saved),lane.builtHomes(farm));
 });
 
-test("insufficient funds, space, and invalid quantities leave gold, properties and lots untouched",()=>{
+test("insufficient funds and invalid quantities leave gold, properties and lots untouched",()=>{
  const poor=estate();poor.coins=unit*20-1;
  const before=snapshot(poor);
  assert.match(lane.constructHomes(poor,"cottage",20).message,/more gold/);
  assert.equal(snapshot(poor),before);
  const farm=estate();assert.ok(lane.constructHomes(farm,"cottage",20).ok);
  const full=snapshot(farm);
- assert.match(lane.constructHomes(farm,"cottage:21",6).message,/Only 5 free housing lots/);
+ assert.match(lane.constructHomes(farm,"cottage:21",101).message,/whole construction quantity/);
  assert.match(lane.constructHomes(farm,"cottage:21",2.5).message,/whole construction quantity/);
  assert.equal(snapshot(farm),full);
 });
 
 test("legacy numbered properties receive separate map lots and remain selectable after reload",()=>{
- const farm=estate();assert.ok(lane.constructHomes(farm,"cottage",20).ok);
+ const farm=estate();assert.ok(lane.constructHomes(farm,"cottage",32).ok);
  delete farm.neighborhood.homePlots;
  const saved=reload(farm);
  const build=()=>{
@@ -61,9 +61,9 @@ test("legacy numbered properties receive separate map lots and remain selectable
  vm.runInNewContext(source,{window});
  const map=window.SunpatchNeighborhoodScene.create(scene);
  map.update(saved);
- assert.equal(lane.builtHomes(saved).length,20);
+ assert.equal(lane.builtHomes(saved).length,32);
  for(const [id,slot] of Object.entries(saved.neighborhood.homePlots)){
-  const {x,y}=lane.HOME_PLOTS[slot];
+  const {x,y}=lane.homePlot(slot);
   assert.equal(map.hit(x,y).id,id);
   assert.equal(map.blocked(saved,x,y-5),true);
   assert.equal(map.blocked(saved,x,y+58),false);

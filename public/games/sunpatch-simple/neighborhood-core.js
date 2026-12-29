@@ -8,9 +8,13 @@ const HOMES=[
  {id:"cottage",name:"Pear cottage",type:"House",beds:1,units:1,price:6700},
  {id:"orchard",name:"Orchard house",type:"House",beds:2,units:1,price:9800},
  {id:"maple",name:"Maple house",type:"House",beds:3,units:1,price:14200},
+ {id:"townhouse",name:"Willow townhouse",type:"Townhouse",beds:2,units:1,price:8300},
  {id:"meadow",name:"Meadow house",type:"House",beds:4,units:1,price:19000}
 ];
-const HOME_PLOTS=Array.from({length:24},(_,i)=>({x:6590+(i%6)*185,y:389+Math.floor(i/6)*226}));
+const LOTS_PER_STREET=24,STREET_WIDTH=1110;
+const homePlot=i=>({x:6590+Math.floor(i/LOTS_PER_STREET)*STREET_WIDTH+i%6*185,y:389+Math.floor(i%LOTS_PER_STREET/6)*226});
+const HOME_PLOTS=Array.from({length:LOTS_PER_STREET},(_,i)=>homePlot(i));
+const usesPlot=id=>id.includes(":")||id==="townhouse";
 const SERVICES={
  utilities:{name:"Utilities station",label:"Water, power & sanitation",demand:"people",capacity:16,price:5200,upkeep:90},
  roads:{name:"Road depot",label:"Roads & transport",demand:"people",capacity:18,price:4200,upkeep:70},
@@ -174,28 +178,29 @@ function create(rules){
  // The first property of each type has its original lot; numbered properties
  // share the residential extension. Repair legacy or invalid coordinates deterministically.
  function homePlacements(farm,saved=state(farm).homePlots){
-  const ids=Object.keys(state(farm).homes).filter(id=>id.includes(":")&&homeSpec(id)&&state(farm).homes[id]);
+  const ids=Object.keys(state(farm).homes).filter(id=>usesPlot(id)&&homeSpec(id)&&state(farm).homes[id]);
   const used=new Set(),plots={};
   for(const id of ids){
    const slot=saved?.[id];
-   if(Number.isInteger(slot)&&HOME_PLOTS[slot]&&!used.has(slot)){plots[id]=slot;used.add(slot);}
+   if(Number.isSafeInteger(slot)&&slot>=0&&slot<ids.length+LOTS_PER_STREET&&!used.has(slot)){plots[id]=slot;used.add(slot);}
   }
-  const free=HOME_PLOTS.map((_,i)=>i).filter(i=>!used.has(i));
-  for(const id of ids)if(!Object.hasOwn(plots,id)&&free.length)plots[id]=free.shift();
+  let next=0;
+  for(const id of ids)if(!Object.hasOwn(plots,id)){
+   while(used.has(next))next++;
+   plots[id]=next++;
+  }
   return plots;
  }
  function constructionQuote(farm,id,qty){
   const district=state(farm),type=housingTypes(farm).find(type=>type.nextId===id);
   if(!type)return {ok:false,message:"This construction quote changed. Review the current lots before building."};
   const plots=homePlacements(farm),used=new Set(Object.values(plots));
-  const free=HOME_PLOTS.map((_,i)=>i).filter(i=>!used.has(i));
-  const first=id===type.spec.id,available=free.length+Number(first);
-  const unitPrice=type.spec.price;
+  let next=0;
+  const unitPrice=type.spec.price,available=100;
   const max=Math.min(available,Math.floor(Math.max(0,farm.coins-rules.affordability(farm,unitPrice).reserve)/unitPrice));
-  const valid=Number.isSafeInteger(qty)&&qty>=1&&qty<=100;
+  const valid=Number.isSafeInteger(qty)&&qty>=1&&qty<=available;
   const price=valid?unitPrice*qty:0,shortfall=valid?rules.affordability(farm,price).shortfall:0;
   const message=!district.open?"Open Willow Lane first.":!valid?"Enter a whole construction quantity from 1 to 100.":
-   qty>available?"Only "+available+" free housing "+(available===1?"lot is":"lots are")+" available for "+type.spec.name+".":
    shortfall?"Need "+shortfall.toLocaleString()+" more gold for this construction.":"";
   const ids=[];
   if(!message){
@@ -204,7 +209,7 @@ function create(rules){
     const number=start+n,key=number===1?type.spec.id:type.spec.id+":"+number;
     if(!homeSpec(key)||district.homes[key])return {ok:false,message:"The requested property IDs are unavailable."};
     ids.push(key);
-    if(number>1)plots[key]=free.shift();
+    if(usesPlot(key)){while(used.has(next))next++;plots[key]=next++;}
    }
   }
   return {ok:!message,message,ids,plots,price,unitPrice,upkeep:housingUpkeepFor(type.spec.beds,type.spec.units,1),available,max};
@@ -218,6 +223,7 @@ function create(rules){
   const blocked=spend(farm,quote.price,[],"Built "+qty+" Willow Lane "+(qty===1?"property":"properties"),"housing");
   if(blocked)return blocked;
   district.homes=homes;district.homePlots=quote.plots;
+  reconcile(farm);
   return {...pass("Built "+qty+" "+(qty===1?"property":"properties")+" for "+quote.price.toLocaleString()+" gold."),count:qty,cost:quote.price};
  }
  function buildHome(farm,id){
@@ -1026,7 +1032,7 @@ function create(rules){
   }
   reconcile(farm,rows);
  }
- return {DISTRICT,HOMES,HOME_PLOTS,homePlacements,constructionQuote,constructHomes,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
+ return {DISTRICT,HOMES,HOME_PLOTS,homePlot,LOTS_PER_STREET,STREET_WIDTH,homePlacements,constructionQuote,constructHomes,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
   withSnapshot,demand,applicant,applicantHomes,retention,move,bulkMovePlan,bulkMove,rightSizePlan,rightSizeHousing,moveBlockers,housingBudget,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};

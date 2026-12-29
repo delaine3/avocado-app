@@ -128,8 +128,7 @@ function create(rules){
   return true;
  }
  function cashIn(farm,amount,kind){
-  farm.coins+=amount;
-  rules.production.recent(farm,amount,"finance",{category:kind});
+  rules.recordCoins(farm,amount,"finance",{category:kind});
   entry(farm,kind,amount);
  }
  function score(farm){

@@ -475,7 +475,11 @@ const guided=window.SunpatchGuidance.mount({
   }
  }
 });
-const transitUI=window.SunpatchTransitUI.mount({getFarm:()=>state});
+const transitUI=window.SunpatchTransitUI.mount({
+ getFarm:()=>state,
+ onDispatch:capacity=>{if(rules.transit.puzzleDispatch(state,capacity)){save();renderHUD();}},
+ onClose:()=>rules.transit.releasePuzzleDispatch(state)
+});
 const transitOffice=window.SunpatchTransitOfficeUI.mount({
  getFarm:()=>state,onChange:()=>{save();renderHUD();},
  onStaff:()=>operationsUI.open("workforce","transit")
@@ -2648,7 +2652,8 @@ class LittleFarm extends Phaser.Scene{
    const transitChanged=rules.transit.tick(state)||legacyYard;
    if(transitOffice.active())transitOffice.render();
    const laneChanged=state.neighborhood.open&&rules.neighborhood.tick(state);
-   if(dawn||accountsChanged||laneChanged||transitChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
+   const prosperityChanged=rules.prosperity.tick(state);
+   if(dawn||accountsChanged||laneChanged||prosperityChanged||transitChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
     if(dawn&&!accountsChanged&&(state.ledger[rules.ledgerDay(state)]?.wages||0)>0)feedback("Wages · "+state.ledger[rules.ledgerDay(state)].wages+" gold");
     save();renderHUD();
    }else if(state.dayClock-this.daySavedAt>=5000)save();

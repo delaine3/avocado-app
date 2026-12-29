@@ -34,7 +34,7 @@ const DEST=["market","bakery","grocery","restaurant"],CAP=96;
 const success=message=>({ok:true,message}),fail=message=>({ok:false,message});
 const number=(n,max=1e12)=>Number.isSafeInteger(n)&&n>=0?Math.min(n,max):0;
 const initial=()=>({infrastructure:{},fleet:[],vehicleSerial:0,window:-1,shift:-1,queue:[],trips:[],admissions:[],
- attendance:{},stats:{fares:0,fuel:0,maintenance:0,wages:0,riders:0,visitors:0,late:0,missed:0,shops:0,walkers:0},reputation:0,
+ attendance:{},stats:{fares:0,fuel:0,maintenance:0,wages:0,riders:0,visitors:0,late:0,missed:0,shops:0,walkers:0,returned:0,community:0},reputation:0,
  puzzle:null,sessions:0,commuterVisits:{},serial:0,nextAuto:0,manual:false,contract:null,contractDay:0});
 const grid={width:9,height:7};
 const offsets={east:[1,0],west:[-1,0],south:[0,1],north:[0,-1]};
@@ -156,6 +156,7 @@ function create(rules){
   if(index<0)return false;
   admissions.splice(index,1);return true;
  }
+ function customerAccess(f,dest){return !f.neighborhood.open||takeAdmission(f,dest);}
  const shiftKey=(f,now)=>rules.dayNumber(now)*3+ops().clock(f,now).index;
  function attendance(f,key,record,now){
   const entry=S(f)?.attendance[key];
@@ -201,12 +202,22 @@ function create(rules){
  }
  function shopping(f,stamp,until){
   const destinations=DEST.filter(id=>available(f,id)&&room(f,id)>0);
-  const counts=Object.fromEntries(destinations.map(id=>[id,room(f,id)]));
+  const s=S(f);
+  const counts=Object.fromEntries(destinations.map(id=>[id,Math.max(0,room(f,id)-
+   s.queue.filter(p=>p.dest===id).length-s.trips.reduce((n,t)=>n+t.passengers.filter(p=>p.dest===id).length,0)-
+   s.admissions.filter(p=>p.dest===id&&p.until>f.dayClock).length)]));
   const offers=()=>destinations.filter(id=>counts[id]>0);
+  const committed=new Set([...s.queue,...s.trips.flatMap(trip=>trip.passengers),...s.admissions]
+   .filter(p=>p.person&&p.until>f.dayClock&&(p.dest||p.facility)).map(p=>p.person));
   const visit=(kind,route,person,options)=>{
+   if(committed.has(person))return true;
    if(!options.length)return false;
+   committed.add(person);
    const dest=options[(stamp+sCount++)%options.length];counts[dest]--;
-   add(f,{kind,route,person,dest,until});return true;
+   if(kind==="walk"){
+    if(s.admissions.length<CAP){s.admissions.push({id:++s.serial,dest,person,until});s.stats.walkers++;}
+   }else add(f,{kind,route,person,dest,until});
+   return true;
   };
   let sCount=0;
   const dayShift=ops().clock(f).index===0;
@@ -214,11 +225,17 @@ function create(rules){
   const residents=population.filter(row=>row.household.home!=="commute");
   const travelling=new Set(S(f).queue.filter(p=>p.kind==="worker").map(p=>p.person));
   for(const {household,members} of residents){
-   if(household.home==="commute"||household.home==="bunk")continue;
+   if(household.home==="commute")continue;
    const visitors=[...members.filter(member=>!travelling.has(member.id)&&member.row.status!=="working").map(member=>member.id),...household.dependents||[]];
    for(const id of visitors){
     if((sCount+stamp)%4===0&&dayShift&&(f.neighborhood.services.park||f.neighborhood.services.shops)){
      S(f).stats.walkers++;sCount++;continue;
+    }
+    // Farmhouse residents walk the estate. Willow Lane residents can walk to
+    // nearby retail when the street connection is available.
+    const walk=household.home==="bunk"?offers():offers().filter(id=>id==="grocery"||id==="market");
+    if(dayShift&&walk.length&&(household.home==="bunk"||f.neighborhood.services.roads||(sCount+stamp)%3===0)){
+     visit("walk","shops",id,walk);continue;
     }
     if(!visit("customer","shops",id,offers()))break;
    }
@@ -228,7 +245,7 @@ function create(rules){
   // External families visiting a live service use the town route. Local
   // families are already on foot and are never added to this queue.
   if(civic)for(const {household,members} of population.filter(entry=>entry.household.home==="commute").slice(0,event?6:3)){
-   if(civic==="school"&&!household.children)continue;
+   if(civic==="school"&&!household.children||committed.has(members[0].id))continue;
    add(f,{kind:"community",route:"town",person:members[0].id,facility:civic,until});
   }
   if(!level(f,"terminal"))return;
@@ -248,16 +265,18 @@ function create(rules){
   return Boolean(ops().person(f,p.job).identity===p.person);
  }
  function refresh(f){
-  if(!level(f,"depot")||!f.neighborhood.open)return false;
+  if(!f.neighborhood.open)return false;
   const s=S(f),stamp=Math.floor(f.dayClock/(hour*2)),shift=shiftKey(f,f.dayClock);
   if(stamp===s.window&&shift===s.shift)return false;
   const next=(stamp+1)*hour*2;
-  if(shift!==s.shift){s.shift=shift;workers(f,shift,next);}
-  if(stamp!==s.window){
+  if(stamp!==s.window||shift!==s.shift){
    const old=s.queue.length;
    s.queue=s.queue.filter(p=>p.until>f.dayClock&&isLive(f,p));
    s.stats.missed+=old-s.queue.length;
    s.admissions=s.admissions.filter(p=>p.until>f.dayClock);
+  }
+  if(shift!==s.shift){s.shift=shift;workers(f,shift,next);}
+  if(stamp!==s.window){
    s.window=stamp;
    shopping(f,stamp,Math.ceil(next+level(f,"shelters")*hour*.25));
   }
@@ -266,7 +285,6 @@ function create(rules){
  const ready=(f,v)=>v&&v.condition>=18&&v.readyAt<=f.dayClock&&!S(f).trips.some(t=>t.bus===v.id);
  function seats(v){return VEHICLES[v.type].seats;}
  function riders(f,route){return S(f).queue.filter(p=>p.route===route&&isLive(f,p));}
- function fare(p){return p.kind==="visitor"?19:p.kind==="worker"||p.kind==="return"?15:13;}
  function boarded(f,id){
   const used=new Set();
   for(const slot of S(f).puzzle?.boarding||[]){
@@ -336,16 +354,16 @@ function create(rules){
   if(!remains)return false;
   scheduleWave(f,s.puzzle.session);return true;
  }
- function depart(f,bus,route,manual,ticket){
+ function depart(f,bus,route,manual,ticket,limit){
   const s=S(f),spec=VEHICLES[bus?.type];
   if(!spec||!ready(f,bus)||!Object.hasOwn(ROUTES,route))return fail("This bus is not ready for service.");
-  const passengers=manual?boarded(f,ticket?.id??bus.id):riders(f,route).slice(0,seats(bus));
+  const passengers=manual&&limit===undefined?boarded(f,ticket?.id??bus.id):riders(f,route).slice(0,Math.min(seats(bus),limit??Infinity));
   if(!passengers.length)return fail("No passengers are waiting for this route.");
   if(s.trips.length>=bays(f)+level(f,"dispatch"))return fail("Wait for a route to finish before dispatching another bus.");
   const full=passengers.length===seats(bus),trained=crew(f,"transitMechanic")?1:0;
   const skill=Math.max(0,...["transitDriver","transitDriver2","transitDriver3"].filter(id=>crew(f,id))
    .map(id=>ops().proficiency(f,"bakery:"+id,"logistics")));
-  const cost=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual&&full?12:0))/100));
+  const cost=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual?(full?12:limit!==undefined?6:0):0))/100));
   const blocked=buyable(f,cost);if(blocked)return blocked;
   const ids=new Set(passengers.map(p=>p.id)),due=Math.floor(f.dayClock+hour*(route==="regional"?.12:.065));
   const trip={bus:bus.id,route,passengers,due,manual,full,...(ticket&&{ticket:ticket.id})};
@@ -353,7 +371,7 @@ function create(rules){
   bus.condition=Math.max(0,bus.condition-Math.max(1,spec.wear-trained-level(f,"workshop")));
   bus.readyAt=Math.ceil(due+hour*(.04+(.02*(3-spec.turn))));
   const session=s.puzzle?.session;
-  if(manual&&session){
+  if(manual&&limit===undefined&&session){
    session.sent+=passengers.length;
    if(session.sent===session.goal){s.sessions++;s.reputation=Math.min(100,s.reputation+3);}
   }
@@ -366,9 +384,8 @@ function create(rules){
   if(!due.length)return false;
   s.trips=s.trips.filter(trip=>trip.due>f.dayClock);
   for(const trip of due){
-   let earned=0;
    for(const p of trip.passengers){
-    earned+=fare(p);s.stats.riders++;
+    s.stats.riders++;
     if(p.kind==="worker"&&isLive(f,p)){
      s.attendance[p.job].arrived=true;
      for(const entry of Object.values(s.attendance))if(entry.person===p.person)entry.arrived=true;
@@ -380,9 +397,11 @@ function create(rules){
      }
     }
     if(p.dest&&available(f,p.dest)&&s.admissions.length<CAP){
-     s.admissions.push({id:p.id,dest:p.dest,until:Math.ceil(f.dayClock+hour*.5)});
+     s.admissions.push({id:p.id,dest:p.dest,person:p.person,until:Math.ceil(f.dayClock+hour*.5)});
      s.stats.shops++;
     }
+    if(p.kind==="return")s.stats.returned++;
+    if(p.kind==="community"&&isLive(f,p))s.stats.community++;
     if(p.kind==="visitor")s.stats.visitors++;
     if(s.contract&&!s.contract.done&&p.kind==="visitor"&&trip.manual)s.contract.delivered++;
    }
@@ -390,8 +409,6 @@ function create(rules){
    if(s.contract&&!s.contract.done&&s.contract.delivered>=s.contract.target){
     s.contract.done=true;s.reputation=Math.min(100,s.reputation+8);
    }
-   s.stats.fares+=earned;
-   rules.recordCoins(f,earned,"revenue",{category:"transitFare",label:ROUTES[trip.route].label+" · passenger fares"});
   }
   return true;
  }
@@ -402,7 +419,7 @@ function create(rules){
   for(const id of DEST.filter(id=>available(f,id)&&room(f,id)>0)){
    add(f,{kind:"visitor",route:"regional",person:"booking:"+today+":"+id,dest:id,until:Math.ceil(f.dayClock+hour*2)});
   }
-  return success("Regional booking accepted. Passengers pay normal fares.");
+  return success("Regional booking accepted. Public transportation is free.");
  }
  function resetPuzzle(f){
   const s=S(f);
@@ -452,7 +469,7 @@ function create(rules){
  function handOver(f){S(f).manual=false;S(f).puzzle=null;return success("Employees now control the depot.");}
  function resumeManual(f){return S(f).manual&&S(f).puzzle?success("Resumed depot dispatch."):resetPuzzle(f);}
  function tick(f){
-  if(!level(f,"depot")||!f.neighborhood.open)return false;
+  if(!f.neighborhood.open)return false;
   const s=S(f);
   let changed=refresh(f);
   changed=settle(f)||changed;
@@ -482,13 +499,31 @@ function create(rules){
   }
   return changed;
  }
+ // Puzzle colours are abstract. A successful bus release can operate one
+ // real vehicle against the same waiting roster and trip ledger as staff.
+ function puzzleDispatch(f,capacity){
+  if(!level(f,"depot")||!f.neighborhood.open||!Number.isSafeInteger(capacity)||capacity<1)return false;
+  const s=S(f);
+  if(s.manual)handOver(f);
+  refresh(f);settle(f);
+  const waiting=Object.keys(ROUTES).map(route=>({route,people:riders(f,route)})).filter(row=>row.people.length);
+  waiting.sort((a,b)=>Number(b.people.some(p=>p.kind==="worker"))-Number(a.people.some(p=>p.kind==="worker"))||
+   a.people[0].until-b.people[0].until);
+  if(!waiting.length)return false;
+  const {route,people}=waiting[0],target=Math.min(capacity,people.length);
+  const fleet=s.fleet.filter(bus=>ready(f,bus)).sort((a,b)=>
+   Math.min(seats(b),target)-Math.min(seats(a),target)||VEHICLES[a.type].fuel-VEHICLES[b.type].fuel);
+  if(!fleet.length||!depart(f,fleet[0],route,true,null,capacity).ok)return false;
+  s.nextAuto=Math.max(s.nextAuto,Math.ceil(f.dayClock+hour*.08));
+  return true;
+ }
+ function releasePuzzleDispatch(f){if(S(f))S(f).nextAuto=Math.min(S(f).nextAuto,f.dayClock);}
  function snapshot(f,now=Date.now()){return S(f)?{...S(f),savedAt:Math.floor(now)}:null;}
  function normalize(raw,f,now){
   const s=initial();if(!raw||!f.neighborhood.open)return s;
   for(const [id,spec] of Object.entries(BUILDS)){
    const n=number(raw.infrastructure?.[id],spec.prices.length);if(n)s.infrastructure[id]=n;
   }
-  if(!s.infrastructure.depot)return initial();
   const owned=new Set(),seen=new Set(),travelling=new Set(),sites=new Set(DEST);
   for(const v of (Array.isArray(raw.fleet)?raw.fleet:[]).slice(0,3+s.infrastructure.depot*2)){
    if(!number(v?.id)||owned.has(v.id)||!Object.hasOwn(VEHICLES,v.type))continue;
@@ -513,7 +548,7 @@ function create(rules){
   s.queue=passengers(raw.queue).filter(p=>p.until>f.dayClock);
   for(const item of (Array.isArray(raw.admissions)?raw.admissions:[]).slice(0,CAP)){
    if(!number(item?.id)||seen.has(item.id)||!sites.has(item.dest)||number(item.until)<=f.dayClock)continue;
-   seen.add(item.id);s.admissions.push({id:item.id,dest:item.dest,until:item.until});
+   seen.add(item.id);s.admissions.push({id:item.id,dest:item.dest,until:item.until,...(typeof item.person==="string"&&{person:item.person.slice(0,100)})});
   }
   for(const [job,a] of Object.entries(raw.attendance||{}).slice(0,CAP))if(typeof a?.person==="string"&&number(a.shift)&&number(a.until))
    s.attendance[job]={person:a.person,shift:a.shift,until:a.until,arrived:a.arrived===true,onsite:a.onsite===true,external:a.external===true};
@@ -547,7 +582,7 @@ function create(rules){
   }
   return s;
  }
- return {normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,attendance,
+ return {normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,customerAccess,attendance,puzzleDispatch,releasePuzzleDispatch,
   refresh,tick,openContract,boarded,sessionInfo,sessionRiders,startSession,resetPuzzle,resumeManual,release,send,park,handOver,riders,snapshot};
 }
 const api={ROUTES,VEHICLES,BUILDS,STAFF,grid,cells,clearExit,generate,initial,create};

@@ -853,7 +853,7 @@ function create(rules){
   return id&&opening(farm,id,now).open&&slot&&!slot.until&&(!slot.fromDay||slot.fromDay<=rules.dayNumber(now))?slot:null;
  }
  function workforceWage(farm,key,base,shift=0){
-  return Math.round(base*SHIFTS[shift].premium*(1+(person(farm,key).promotion||0)*.12));
+  return Math.round(base*SHIFTS[shift].premium*(1+(person(farm,key).promotion||0)*.12)*(1+rules.prosperity.supplement(farm)));
  }
  function housingCompensation(farm,key,base){
   if(/^(shift|manager):/.test(key))return base;
@@ -1187,9 +1187,10 @@ function create(rules){
     (manager.levels??={}).supervision=Math.min(3,(manager.levels.supervision||1)+1);
     manager.trainingUntil=0;changed=true;
    }
-   if(manager&&!shift&&manager.paidUntil<=now&&(!manager.worker||supervisor?.status==="working")&&farm.coins>=manager.wage+rules.seedReserve(farm)){
+   const managerWage=manager&&Math.round(manager.wage*(1+rules.prosperity.supplement(farm)));
+   if(manager&&!shift&&manager.paidUntil<=now&&(!manager.worker||supervisor?.status==="working")&&farm.coins>=managerWage+rules.seedReserve(farm)){
     const profile=managerProfile(farm,id);
-    rules.recordCoins(farm,-manager.wage,"wages",{label:profile.name+" · "+BUSINESS[id]+" supervision"});
+    rules.recordCoins(farm,-managerWage,"wages",{employee:profile.identity,label:profile.name+" · "+BUSINESS[id]+" supervision"});
     manager.paidUntil=rules.dayEnd(now);manager.shifts=(manager.shifts||0)+1;changed=true;
    }
    const profile=!shift&&managers[id]?.paidUntil>now&&!(manager.trainingUntil>now)&&(!manager.worker||supervisor?.status==="working")?managerProfile(farm,id):null;
@@ -3093,11 +3094,11 @@ function create(rules){
   return success(decision==="approve"?feedback.trim()||"Request approved.":decision==="decline"?"Request declined."+feedback:"Request deferred for two days.");
  }
  function payrollForecast(farm){
-  const managers=Object.values(farm.operations.workforce.managers).reduce((sum,manager)=>sum+manager.wage,0);
+  const managers=Object.values(farm.operations.workforce.managers).reduce((sum,manager)=>sum+Math.round(manager.wage*(1+rules.prosperity.supplement(farm))),0);
   return roster(farm).reduce((total,{key,spec,worker})=>{
    const primary=worker.hired?workforceWage(farm,key,payInfo(farm,key,spec.dailyWage).wage):0;
    const coverage=Object.entries(farm.operations.workforce.extra[key]||{}).reduce((sum,[index,cover])=>
-    sum+(!cover.until&&(Number(index)||onLeave(farm,key))?Math.round(spec.dailyWage*SHIFTS[index].premium):0),0);
+    sum+(!cover.until&&(Number(index)||onLeave(farm,key))?Math.round(spec.dailyWage*SHIFTS[index].premium*(1+rules.prosperity.supplement(farm))):0),0);
    return total+primary+coverage;
   },managers);
  }
@@ -3149,7 +3150,7 @@ function create(rules){
   const wage=workforceWage(farm,key,payInfo(farm,key,base).wage);
   const reserve=key.startsWith("civic:")&&farm.neighborhood.administrator?0:rules.seedReserve(farm);
   if(!shiftIndex&&worker.hired&&!(person(farm,key).fromDay>rules.dayNumber(now))&&worker.paidUntil<=now&&farm.coins>=wage+reserve){
-   rules.recordCoins(farm,-wage,"wages",{category:"wages",label:"Payroll · "+(person(farm,key).name||roster(farm).find(row=>row.key===key)?.spec.name||"Staff")});
+   rules.recordCoins(farm,-wage,"wages",{category:"wages",employee:person(farm,key).identity,label:"Payroll · "+(person(farm,key).name||roster(farm).find(row=>row.key===key)?.spec.name||"Staff")});
    if(key.startsWith("bakery:grocery"))rules.grocery.expense(farm,wage);
    worker.paidUntil=rules.dayEnd(now);paid+=wage;
    const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};
@@ -3172,9 +3173,9 @@ function create(rules){
    }
   }
   if(cover&&!cover.until&&!coverIdentity(farm,key,now)){
-   const coverWage=Math.round(base*SHIFTS[shiftIndex].premium);
+   const coverWage=Math.round(base*SHIFTS[shiftIndex].premium*(1+rules.prosperity.supplement(farm)));
    if(cover.paidUntil<=now&&farm.coins>=coverWage+rules.seedReserve(farm)){
-    rules.recordCoins(farm,-coverWage,"wages",{category:"wages",label:"Payroll · "+SHIFTS[shiftIndex].name+" cover"});
+    rules.recordCoins(farm,-coverWage,"wages",{category:"wages",employee:cover.identity,label:"Payroll · "+SHIFTS[shiftIndex].name+" cover"});
     cover.paidUntil=rules.dayEnd(now);paid+=coverWage;
    }
   }
