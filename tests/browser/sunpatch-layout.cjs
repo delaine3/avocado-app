@@ -306,6 +306,9 @@ async function routeAssets(context) {
        bakeryRules.tick(state,elapsed,state.dayClock,true,"bakery");
        kitchen.render();
       },
+      featureRecipes(recipes){
+       state.bakery.dailyMenu={day:rules.dayNumber(state.dayClock),discoveryRevision:1,theme:"Baker's Selection",recipes};
+      },
       willowBakeryFixture(){
        const lane=rules.neighborhood,active=lane.active(state);
        const entry=active.find(({household})=>household.home==="cottage")||active[0];
@@ -313,8 +316,8 @@ async function routeAssets(context) {
        state.neighborhood.homes["cottage:2"]=1;
        entry.household.home="cottage";
        const ids=["peachSweetsTart","watermelonCreamCake","watermelonStrawberryGalette",
-        "kiwiCustardDanish","kiwiMascarponeTart","orchardCreamSponge"];
-       state.bakery.dailyMenu={day:rules.dayNumber(state.dayClock),discoveryRevision:1,theme:"Baker's Selection",recipes:ids};
+        "kiwiCustardDanish","kiwiMascarponeTart","orchardCreamSponge","mascarponeBerryTart","greekYoghurtCake"];
+       window.layoutAudit.featureRecipes(ids);
        state.bakery.products=Object.fromEntries(ids.map(id=>[id,2]));
        return {resident:ops.displayName(member.row.spec.name,member.id,state),ids};
       },
@@ -2090,6 +2093,7 @@ async function managementResponseJourney(page,name){
   mascarponeBerryTart:"mascarpone",pineappleCreamCake:"cream",greekYoghurtCake:"greekYoghurt",
   cheddarScones:"cheddar",culturedButterShortbread:"culturedButter"
  };
+ await page.evaluate(ids=>window.layoutAudit.featureRecipes(ids),Object.keys(meals));
  for(const [recipe,ingredient] of Object.entries(meals)){
   await page.evaluate(recipe=>window.layoutAudit.open("kitchen",recipe),recipe);
   const chip=page.locator('#kitchenRoom img[data-resource="'+ingredient+'"]');
@@ -2122,7 +2126,7 @@ async function willowBakeryJourney(page,name,width,height) {
 
  await page.evaluate(()=>window.layoutAudit.open("kitchen","peachSweetsTart"));
  const kitchen=page.locator("#kitchenRoom[open]");
- assert.equal(await kitchen.locator(".kitchen-recipe-choice").count(),ids.length);
+ assert.equal(await kitchen.locator(".kitchen-recipe-choice").count(),8);
  for(const id of ids){
   const images=kitchen.locator(`[data-kitchen="recipe"][data-value="${id}"] img,[data-kitchen="stock"][data-value="${id}"] img`);
   assert.equal(await images.count(),2,id);
@@ -2132,10 +2136,16 @@ async function willowBakeryJourney(page,name,width,height) {
  }
  for(const id of ["peach","butter","peachSweets_peach-ring"]){
   const ingredient=kitchen.locator(`.kitchen-ingredients img[data-resource="${id}"]`);
-  assert.ok(await ingredient.evaluate(async node=>{await node.decode();return node.naturalWidth>0;}),id);
+  const size=await ingredient.evaluate(async node=>{await node.decode();return node.getBoundingClientRect().height;});
+  assert.ok(size>=(width>=1000&&height>=700?28:12),id);
  }
  await screenshot(page,`${name}-orchard-bakery-${width}x${height}`);
- console.log(name,width+"x"+height,"housing counts, resident lookup, recipe art, ingredient art and cooling rack passed");
+ for(const [recipe,ingredient] of [["mascarponeBerryTart","mascarpone"],["greekYoghurtCake","greekYoghurt"]]){
+  await kitchen.locator(`[data-kitchen="recipe"][data-value="${recipe}"]`).click();
+  const image=kitchen.locator(`.kitchen-ingredients img[data-resource="${ingredient}"]`);
+  assert.equal(await image.evaluate(async node=>{await node.decode();return new URL(node.src).pathname.split("/").at(-1);}),ingredient+".webp");
+ }
+ console.log(name,width+"x"+height,"housing counts, resident lookup, recipe art, Creamery ingredients and cooling rack passed");
 }
 
 async function estateCafeJourney(page, name) {

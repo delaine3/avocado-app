@@ -511,7 +511,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  function bulkHousingCard(farm,rows,plan=lane.bulkMovePlan(farm,rows)){
   if(!farm.neighborhood.open)return "";
   const count=plan.moves.length,unmatched=plan.unmatched.length,repair=lane.rightSizePlan(farm);
-  return card("Auto-assign suitable housing",`<small>${count} households ready to move · ${unmatched} unmatched</small>
+  return card("Auto-assign suitable housing",`<small>${count} household${count===1?"":"s"} ready to move · ${unmatched} unmatched</small>
    <small>Automatic assignments use the household’s required bedroom count.</small>
    <small>Housing assistance paid over the last 7 game days · ${coin(lane.recentAssistance(farm))}</small>
    ${farm.neighborhood.administrator?"<small>The administrator reviews housing daily after essential bills and can approve one-time grants.</small>":""}`,
@@ -582,13 +582,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     (!service.funded&&!farm.neighborhood.administrator?priced(farm,"service-fund",id,"Fund today "+coin(service.operating),service.operating):""),id);
   }).join("");
   const reviews=active.map(entry=>({entry,issues:lane.retention(farm,entry,rows)}));
-  const looking=reviews.filter(({entry,issues})=>issues.privacy||!entry.household.commute&&entry.household.home==="commute"||
-   entry.household.home!=="commute"&&lane.moveBlockers(farm,entry.household,entry.household.home,entry.id,rows).length);
   const bulkPlan=lane.bulkMovePlan(farm,rows);
-  const needEntries=bulkPlan.unmatched.length?active.filter(entry=>bulkPlan.unmatched.some(u=>u.id===entry.id)):looking.map(({entry})=>entry);
-  const bedroom=[1,2,3,4].map(size=>needEntries.filter(entry=>entry.household.beds===size).length);
-  const fitHouseholds=looking.filter(({entry})=>lane.housingOptions(farm,entry,rows).suitable.some(home=>home.vacant>0)).length;
-  const vacancies=lane.builtHomes(farm).reduce((total,home)=>total+lane.vacancies(farm,home.id,rows),0);
+  const bedroom=[1,2,3,4].map(size=>bulkPlan.needs.filter(entry=>entry.beds===size).length);
+  const readyIds=new Set(bulkPlan.moves.map(item=>item.id));
+  const fitHouseholds=bulkPlan.needs.filter(entry=>readyIds.has(entry.id)).length;
+  const vacancies=bulkPlan.availability.reduce((total,home)=>total+home.vacant,0);
   const bunk=resident.filter(entry=>entry.household.home==="bunk").length;
   const recommended=Object.keys(lane.SERVICES).map(id=>({id,service:lane.serviceInfo(farm,id,rows),quote:lane.serviceQuote(farm,id)}))
    .filter(({service,quote})=>quote&&!quote.blockers.length&&service.used>service.capacity);
@@ -628,7 +626,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     <div>Public transport access ${homes.filter(home=>home.transport).length}/${homes.length}</div>
     <div>Average available services ${(homes.reduce((n,home)=>n+home.services,0)/homes.length).toFixed(1)}/5</div></div></details>`;
   });
-  return summary+prosperity+(onVisitTransit?button("visit-transit","","Bus puzzle"):"")+(onTransitOffice?button("transit-office","","Transit office"):"")+bulkHousingCard(farm,rows,bulkPlan)+(view==="laneBuildings"?`<h3>Build housing</h3><p>Build homes on available residential lots. New homes start at quality 1. Select a home on the Willow Lane map for individual upgrades.</p>${construction}<h3>Built homes</h3>${homes?`<div class="operations-summary">${homes}</div>`:"<p>No private homes built yet.</p>"}${selectedUpgrade}<h3>Neighborhood services</h3>${adminCard}${services}`:
+  return summary+prosperity+(onVisitTransit?button("visit-transit","","Bus puzzle"):"")+(onTransitOffice?button("transit-office","","Transit office"):"")+bulkHousingCard(farm,rows,bulkPlan)+(view==="laneBuildings"?`<h3>Built homes</h3>${homes?`<div class="operations-summary">${homes}</div>`:"<p>No private homes built yet.</p>"}${selectedUpgrade}<h3>Build housing</h3><p>Build homes on available residential lots. New homes start at quality 1. Select a home on the Willow Lane map for individual upgrades.</p>${construction}<h3>Neighborhood services</h3>${adminCard}${services}`:
    "<h3>Households needing attention</h3>"+(actions()||"<p>No households need an assignment or essential support.</p>"));
 
  }

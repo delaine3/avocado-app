@@ -523,7 +523,7 @@ function create(rules){
  }
  // Plan against virtual vacancies and demand so a batch cannot overbook a home or service.
  function bulkMovePlan(farm,rows=rules.operations.roster(farm),administrative=false){
-  if(!state(farm).open)return {moves:[],unmatched:[],signature:""};
+  if(!state(farm).open)return {moves:[],unmatched:[],needs:[],signature:""};
   const entries=active(farm,rows),homes=builtHomes(farm),district=state(farm);
   let grantFunds=administrative?Math.max(0,farm.coins-rules.seedReserve(farm)):0;
   const rooms=new Map(homes.map(home=>[home.id,vacancies(farm,home.id,rows)]));
@@ -531,11 +531,13 @@ function create(rules){
   const used={...demand(farm,rows)};
   const localRequests=new Set(Object.values(district.community.pending)
    .filter(request=>request.kind==="local"&&request.expires>=day(farm)).map(request=>request.first));
-  const candidates=entries.filter(entry=>{
+  const needs=entries.filter(entry=>{
    const h=entry.household;
-   if(h.home==="commute")return !administrative||!h.commute||entry.members.some(member=>localRequests.has(member.id));
+   if(h.home==="commute")return !h.commute||entry.members.some(member=>localRequests.has(member.id));
    return h.home==="bunk"||retention(farm,entry,rows).housing.length;
   });
+  const neededIds=new Set(needs.map(entry=>entry.id));
+  const candidates=administrative?needs:entries.filter(entry=>entry.household.home==="commute"||neededIds.has(entry.id));
   const choices=(entry,budget)=>{
    const h=entry.household;
    const eligible=homes.flatMap(home=>{
@@ -590,7 +592,8 @@ function create(rules){
     needs:{beds:h.beds,quality:h.minQuality,budget,essentials:{...h.essentials}},assigned:{beds:home.beds,quality:home.quality}});
   }
   const availability=homes.map(home=>({id:home.id,name:home.name,beds:home.beds,quality:home.quality,vacant:vacancies(farm,home.id,rows),rent:home.rent}));
-  return {moves,unmatched,availability,signature:JSON.stringify(moves.map(({id,from,to,rent})=>[id,from,to,rent]))};
+  return {moves,unmatched,availability,needs:needs.map(({id,household})=>({id,beds:household.beds})),
+   signature:JSON.stringify(moves.map(({id,from,to,rent})=>[id,from,to,rent]))};
  }
  function rightSizePlan(farm){
   if(!state(farm).open)return {moves:[],signature:""};
