@@ -6,7 +6,6 @@ const farm = { coins: 50000, unlocked: 24, grocery: SunpatchGroceryModule.initia
 window.SunpatchBakery = { RECIPES: {}, PROCESSING: {}, FACILITIES: {}, STAFF: Object.fromEntries(["groceryCashier","groceryStocker","groceryClerk","groceryManager"].map(id=>[id,{role:id}])) ,
   staffStatus: () => "off" };
 window.SunpatchJuicery = { PRODUCTS: {} };
-window.SunpatchBakeryArt = { customers: [], fallback: () => "" };
 const rules = window.SunpatchSimple = {
   CROPS: {}, production: { product: () => null, unit: () => 10, MARKET_INGREDIENTS: {},
     isConfectionery: () => false, stockTotals: (f, from) => from==="market"?f.market.stock:from==="pantry"?f.bakery.pantry:f.grocery.backroom, stockBalance: () => ({ total: 0 }) },

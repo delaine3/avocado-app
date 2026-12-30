@@ -173,6 +173,21 @@ const RECIPES={
   ingredients:{chocolate:4,flour:3,sugar:3,butter:2,eggs:2},bakeFee:220,bakeMs:32000,yield:4,unitValue:480},
  pineappleCreamCake:{name:"Pineapple cream cake",icon:"🍥",level:5,licensePrice:18900,crops:{pineapple:10},
   ingredients:{flour:4,cream:4,butter:2,eggs:3,sugar:4},bakeFee:310,bakeMs:44000,yield:3,unitValue:950},
+ watermelonStrawberryGalette:{name:"Watermelon and strawberry galette",icon:"🥧",level:2,licensePrice:3650,
+  crops:{watermelon:4,strawberry:3},ingredients:{flour:3,butter:2,sugar:1},
+  bakeFee:108,bakeMs:25000,yield:3,unitValue:390,requiresCropSupply:true},
+ watermelonCreamCake:{name:"Watermelon cream cake",icon:"🍰",level:3,licensePrice:6400,
+  crops:{watermelon:6},ingredients:{flour:4,sugar:3,cream:3,eggs:3},
+  bakeFee:166,bakeMs:34000,yield:3,unitValue:550,requiresCropSupply:true},
+ kiwiCustardDanish:{name:"Kiwi custard Danish",icon:"🥐",level:3,licensePrice:6600,
+  crops:{kiwi:5},ingredients:{flour:4,milk:2,butter:2,eggs:2,sugar:2},
+  bakeFee:178,bakeMs:30000,yield:4,unitValue:455,requiresCropSupply:true},
+ kiwiMascarponeTart:{name:"Kiwi mascarpone tart",icon:"🥧",level:4,licensePrice:10000,
+  crops:{kiwi:7},ingredients:{flour:3,sugar:2,mascarpone:3,eggs:2},
+  bakeFee:242,bakeMs:36000,yield:3,unitValue:820,requiresDairy:"mascarpone",requiresCropSupply:true},
+ orchardCreamSponge:{name:"Orchard cream sponge cake",icon:"🍰",level:4,licensePrice:10200,
+  crops:{apple:3,cherry:3,peach:3},ingredients:{flour:4,sugar:3,butter:2,eggs:3,cream:3},
+  bakeFee:245,bakeMs:37500,yield:3,unitValue:825,requiresCropSupply:true},
  strawberryJamSwirlBuns:{name:"Strawberry jam swirl buns",icon:"🍥",level:2,licensePrice:3300,crops:{},
   ingredients:{flour:3,sugar:1,milk:2,eggs:1,strawberryJam:2},bakeFee:100,bakeMs:24000,yield:3,unitValue:390},
  blueberryJamThumbprints:{name:"Blueberry jam thumbprint biscuits",icon:"🍪",level:2,licensePrice:3800,crops:{},
@@ -2083,13 +2098,17 @@ function recipeSupplyReady(farm,id){
  if((farm.bakery.products[id]||0)>0||farm.bakery.jobs.some(job=>job.recipe===id))return true;
  if(id==="cornCustard")return rules.hasCrop(farm,"kiwi")||["market","reserve","logistics-warehouse"].some(from=>(production.stock(farm,from)?.kiwi||0)>=5);
  if(id==="pineappleTart")return (farm.bakery.factories.chocolateFactory.tier>0&&rules.hasCrop(farm,"cacao"))||(farm.bakery.pantry.chocolate||0)>=4;
+ const recipe=RECIPES[id];
+ if(recipe?.requiresCropSupply)return Object.entries(recipe.crops).every(([crop,qty])=>
+  rules.hasCrop(farm,crop)||["market","reserve","logistics-warehouse"].reduce((count,from)=>
+   count+(production.stock(farm,from)?.[crop]||0),0)>=qty);
  return true;
 }
 const DAILY_MENU_LIMIT=8;
 const DAILY_THEMES=[
  {name:"Chocolate Day",match:/chocolate|brownie|ganache|cacao/i},
  {name:"Berry Day",match:/berry|strawberry|blueberry|raspberry/i},
- {name:"Orchard Day",match:/apple|cherry|peach|orange|pear|apricot/i},
+ {name:"Orchard Day",match:/apple|cherry|peach|orange|pear|apricot|orchard/i},
  {name:"Caramel Day",match:/caramel|toffee/i},
  {name:"Creamery Day",match:/cream|cheese|mascarpone|yoghurt|yogurt/i},
  {name:"Traditional Bakery Day",match:/shortbread|scone|muffin|doughnut|cookie/i}

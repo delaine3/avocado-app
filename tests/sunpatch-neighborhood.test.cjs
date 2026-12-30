@@ -807,3 +807,70 @@ test("bulk housing never auto-assigns more bedrooms than the household needs",()
  const eligible=lane.bulkMovePlan(farm);
  assert.ok(eligible.moves.some(move=>move.id===resident.id&&move.to==="cottage"),JSON.stringify(eligible));
 });
+
+test("a funded administrator assigns suitable homes and pays only the grants needed",()=>{
+ let farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ assert.ok(lane.constructHomes(farm,"flats",1).ok);
+ assert.ok(lane.hireAdministrator(farm).ok);
+ assert.ok(rules.hireFieldWorker(farm,0).ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+
+ const field=ops.person(farm,"field:0").identity,baker=ops.person(farm,"bakery:baker").identity;
+ for(const id of [field,baker]){
+  Object.assign(lane.householdFor(farm,id),{home:"commute",commute:false,essentials:{},minQuality:1});
+ }
+ assert.ok(lane.housingBudget(farm,lane.householdFor(farm,field),lane.active(farm).find(entry=>entry.id===field))<34);
+ assert.ok(lane.tick(farm));
+ assert.equal(lane.householdFor(farm,field).home,"flats");
+ assert.equal(lane.householdFor(farm,baker).home,"flats");
+ assert.equal(lane.householdFor(farm,field).allowance,30);
+ assert.equal(lane.householdFor(farm,baker).allowance,0);
+ assert.equal(lane.recentAssistance(farm),600);
+ assert.deepEqual(lane.housingSummary(farm),[
+  {name:"Garden apartments",buildings:1,capacity:2,occupied:2,vacancies:0}
+ ]);
+
+ farm=reload(farm);
+ const balance=farm.coins;
+ assert.equal(lane.tick(farm),false);
+ assert.equal(lane.allowance(farm,field).ok,false);
+ assert.equal(farm.coins,balance);
+ farm.dayClock=DAY;
+ lane.tick(farm);
+ assert.equal(lane.recentAssistance(farm),600);
+ assert.equal(lane.householdFor(farm,field).home,"flats");
+ assert.equal(lane.householdFor(farm,field).allowance,30);
+});
+
+test("administrator grants wait for a suitable vacancy, operating services and funds",()=>{
+ const farm=estate();
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.buildHome(farm,"orchard").ok);
+ assert.ok(lane.hireAdministrator(farm).ok);
+ assert.ok(rules.hireFieldWorker(farm,0).ok);
+ const id=ops.person(farm,"field:0").identity;
+ const household=lane.householdFor(farm,id);
+ Object.assign(household,{home:"commute",commute:false,essentials:{},minQuality:1});
+ lane.tick(farm);
+ assert.equal(household.home,"commute");
+ assert.equal(lane.recentAssistance(farm),0);
+ assert.ok(lane.buildHome(farm,"cottage").ok);
+ farm.dayClock=DAY;
+ lane.tick(farm);
+ assert.equal(household.home,"commute");
+ assert.equal(lane.recentAssistance(farm),0);
+ assert.ok(lane.buildService(farm,"utilities").ok);
+ farm.dayClock=2*DAY;
+ farm.coins=650; // Covers the bills but leaves too little for a grant.
+ lane.tick(farm);
+ assert.equal(household.home,"commute");
+ assert.equal(household.allowance,0);
+ assert.equal(lane.recentAssistance(farm),0);
+ farm.coins=10000;
+ farm.dayClock=3*DAY;
+ lane.tick(farm);
+ assert.equal(household.home,"cottage");
+ assert.equal(lane.recentAssistance(farm),600);
+});

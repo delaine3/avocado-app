@@ -3,7 +3,7 @@
 "use strict";
 const rules=window.SunpatchSimple,bakery=window.SunpatchBakery,production=rules.production;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
-const art=window.SunpatchEstateArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
+const art=window.SunpatchBakeryArt,coin=n=>window.SunpatchPolish.gold(n).outerHTML;
 const icon=(id,size=46)=>art.icon(id,size)?.outerHTML||"";
 const livestock=["coop","dairy"],workshops={chocolateFactory:"chocolate",mill:"flour",sugarworks:"sugar",creamery:"cream"};
 const names={chocolateFactory:"Confectionery Works",coop:"Chicken coop",dairy:"Dairy",mill:"Grain Mill",sugarworks:"Sugarworks",creamery:"Creamery"};

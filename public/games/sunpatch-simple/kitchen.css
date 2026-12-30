@@ -225,7 +225,10 @@
 }
 .kitchen-ingredient .kitchen-quantity {display:grid;grid-template-rows:minmax(0,1fr) auto;place-items:center;width:100%;height:100%;min-height:0;min-width:0;}
 .kitchen-ingredient img {height:100%;width:77%;min-height:0;}
-.kitchen-ingredient[data-sheet=true] img {width:82%;}
+@container bakery (min-width:740px) and (min-height:600px) {
+ .kitchen-ingredient .kitchen-quantity {display:flex;justify-content:center;gap:7px;}
+ .kitchen-ingredient img {width:38px;height:min(100%,38px);}
+}
 .kitchen-ingredients:has([data-ingredient=sugar]:nth-child(3) + [data-ingredient=butter]:last-child) [data-ingredient=butter] {grid-column:1;grid-row:2;}
 .kitchen-ingredient[data-ingredient=sugar]:nth-child(3):has(+ [data-ingredient=butter]:last-child) {grid-column:3;grid-row:2;}
 .kitchen-ingredient b {font-size:clamp(.67rem,2cqw,1.25rem);line-height:1.05;white-space:nowrap;}

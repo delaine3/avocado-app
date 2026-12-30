@@ -1,11 +1,10 @@
 /* The playable bakery interior. The bakery rules still own ingredients, ovens and sales. */
 (function(){
 "use strict";
-const bakery=window.SunpatchBakery,rules=window.SunpatchSimple,art=window.SunpatchEstateArt,polish=window.SunpatchPolish;
+const bakery=window.SunpatchBakery,rules=window.SunpatchSimple,polish=window.SunpatchPolish;
 const bakeryArt=window.SunpatchBakeryArt;
 const motion=matchMedia("(prefers-reduced-motion: reduce)");
 const MIX_FRAME_MS=120;
-const sheetIngredients=new Set(["blueberry","flour","butter","sugar"]);
 const sheet="/games/sunpatch-simple/sprites/bakery/";
 const make=(tag,name="",text="")=>Object.assign(document.createElement(tag),{className:name,textContent:text});
 function touch(action,value,label,style=""){
@@ -21,9 +20,8 @@ function sprite(name,size){
  return Object.assign(make("img"),{src:sheet+name+".webp",alt:"",width:size,height:size,draggable:false});
 }
 function picture(id,size=38,aged=false){
- if(bakeryArt.needsArt(id)){const node=make("span");node.hidden=true;return node;}
- if(id==="blueberryPie")return sprite(aged?"pie-aging":"pie",size);
- return sheetIngredients.has(id)?sprite(id,size):art.icon(id,size)||make("span","kitchen-fallback-icon",bakery.RECIPES[id]?.icon||bakery.INGREDIENTS[id]?.icon||"•");
+ if(id==="blueberryPie"&&aged)return sprite("pie-aging",size);
+ return bakeryArt.icon(id,size)||make("span","kitchen-fallback-icon",bakery.RECIPES[id]?.icon||bakery.INGREDIENTS[id]?.icon||rules.CROPS[id]?.icon||"•");
 }
 function mount({getFarm,onChange,onManage,onRequirement}){
  const dialog=make("dialog","kitchen-room");
@@ -270,7 +268,6 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    const button=touch("pour",i,`Add ${qty} ${name}`,"kitchen-ingredient");
    button.dataset.ingredient=id;
-   if(sheetIngredients.has(id))button.dataset.sheet="true";
    const chip=make("span","kitchen-quantity");
    chip.append(picture(id,34),make("b"));button.append(chip);
    return button;

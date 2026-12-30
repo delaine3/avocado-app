@@ -21,6 +21,7 @@ const needsArt=id=>pendingIds.has(id)&&!Object.hasOwn(pastryFiles,id);
 const spriteFallbacks={};
 const fallback=id=>spriteFallbacks[id]?"/games/sunpatch-simple/sprites/bakery/"+spriteFallbacks[id]+".webp":"";
 const shades={carrotCake:"carrot",strawberryShortcake:"strawberry",blueberryPie:"berry",blueberryCrumbleMuffin:"berry",mixedBerryMuffin:"berry",caramelDoughnut:"caramel",caramelCupcake:"caramel",chocolateChipMuffin:"chocolate-chip",chocolateCupcake:"chocolate",caramelAppleCupcake:"caramel",chocolateGanacheTart:"chocolate",cornCustard:"kiwi",
+ watermelonCreamCake:"watermelon",watermelonStrawberryGalette:"watermelon",kiwiMascarponeTart:"kiwi",kiwiCustardDanish:"kiwi",
  celebrationCake:"berry",cornbread:"golden",pineappleTart:"chocolate",pineappleCreamCake:"golden",mascarponeBerryTart:"berry",
  applePie:"apple",appleRoseTart:"apple",cherryLatticePie:"cherry",
  culturedButterShortbread:"butter",cheddarScones:"butter",
@@ -30,6 +31,23 @@ const customers=["elder-cardigan","elder-glasses","farmer","floral-blouse","youn
  .map(name=>path+"customers/"+name+".webp");
 const rack=path+"equipment/cooling-rack.webp";
 const pastry=id=>Object.hasOwn(pastryFiles,id)?path+"pastries/"+pastryFiles[id]+".webp":"";
+const retail=id=>"/games/sunpatch-simple/sprites/grocery/retail/"+encodeURIComponent(id)+".webp"+
+ (root.SunpatchConfectionery?.PRODUCTS[id]?.family==="peachSweets"?"?v=2":"");
+function product(id){
+ const bakery=root.SunpatchBakery;
+ if(id==="milk"||Object.hasOwn(bakery?.RECIPES||{},id)||Object.hasOwn(bakery?.PROCESSING||{},id)||
+  Object.hasOwn(root.SunpatchJuicery?.PRODUCTS||{},id))return retail(id);
+ return "";
+}
+function icon(id,size=24){
+ const source=product(id);
+ if(!source)return root.SunpatchEstateArt?.icon(id,size);
+ const image=document.createElement("img");
+ Object.assign(image,{src:source,alt:"",width:size,height:size,draggable:false,decoding:"async",className:"estate-icon"});
+ image.dataset.resource=id;
+ image.style.objectFit="contain";
+ return image;
+}
 const bowl=shade=>path+"bowls/"+shade+".webp";
 const frames=shade=>[...["01","02","03"].map(frame=>path+"mixing/"+shade+"-"+frame+".webp"),bowl(shade)];
 const shade=id=>shades[id]||"vanilla";
@@ -49,7 +67,7 @@ function use(image,source,fallback){
  image.src=source;
  return image;
 }
-const api={path,pastry,needsArt,fallback,bowl,frames,shade,customers,rack,preload,use};
+const api={path,pastry,retail,product,icon,needsArt,fallback,bowl,frames,shade,customers,rack,preload,use};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchBakeryArt=api;
 })(typeof window==="undefined"?globalThis:window);
