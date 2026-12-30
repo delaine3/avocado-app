@@ -199,3 +199,17 @@ test("all supplied jam pastries have distinct registered transparent WebP assets
 });
 
 
+
+test("each Grocery product and storage fixture has distinct retail artwork",()=>{
+ const bakery=globalThis.SunpatchBakery;
+ const products=new Set([...Object.keys(bakery.PROCESSING),...Object.keys(bakery.RECIPES),
+  ...Object.keys(globalThis.SunpatchJuicery.PRODUCTS),...Object.keys(rules.production.MARKET_INGREDIENTS)]);
+ const files=new Set();
+ for(const id of [...Array.from(products).filter(rules.grocery.processed),"milk","dryStore","coldStore"]){
+  const data=fs.readFileSync(path.join(game,"sprites/grocery/retail",id+".webp"));
+  assert.equal(data.toString("ascii",8,12),"WEBP",id);
+  const digest=require("node:crypto").createHash("sha256").update(data).digest("hex");
+  assert.ok(!files.has(digest),"Duplicate retail art for "+id);
+  files.add(digest);
+ }
+});

@@ -161,8 +161,15 @@ window.addEventListener("load", async () => {
    const art=shelf.querySelector(".g-furniture-art"),bounds=art.getBoundingClientRect();
    const stock=shelf.querySelector(".g-shelf-stock"),slots=[...stock.querySelectorAll(".g-stock-slot")];
    check(getComputedStyle(stock).backgroundImage==="none","Placeholder art covers the furniture");
-   const expected=Math.min(12,farm.grocery.shelves[Number(shelf.dataset.value)].qty);
-   check(slots.length===expected,"Shelf art does not reflect inventory quantity");
+   const index=Number(shelf.dataset.value),record=farm.grocery.shelves[index];
+   const limit=record.type==="cold"?2:3;
+   const expected=G.displaySlots(farm,index).flatMap(c=>Array(Math.min(limit,c.qty)).fill(c.id));
+   check(slots.length===expected.length,"Wrong merchandise count per compartment");
+   check(shelf.querySelector(".g-shelf-foot").textContent===record.qty+"/"+G.tier(farm).capacity,"Shelf label must show actual units");
+   await until(()=>slots.every((slot,i)=>{
+    const img=slot.querySelector("img.g-food");
+    return img?.naturalWidth>0&&img.src.endsWith("/grocery/retail/"+expected[i]+".webp");
+   }),"Missing or mismatched retail artwork");
    check(slots.every(slot=>{
     const item=slot.getBoundingClientRect();
     return item.left>=bounds.left&&item.right<=bounds.right&&item.top>=bounds.top&&item.bottom<=bounds.bottom;
