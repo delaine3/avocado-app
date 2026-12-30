@@ -25,10 +25,9 @@ function setText(node,value){
  if(node.textContent!==value)node.textContent=value;
 }
 function icon(id,size){
- if(window.SunpatchBakeryArt?.needsArt(id)){const node=make("span");node.hidden=true;return node;}
- const image=window.SunpatchEstateArt?.icon(id,size);
+ const image=window.SunpatchBakeryArt.icon(id,size);
  if(image)return image;
- return make("span","bakery-resource-fallback",id.slice(0,2));
+ return make("span","bakery-resource-fallback",bakery.RECIPES[id]?.icon||bakery.INGREDIENTS[id]?.icon||farmRules.CROPS[id]?.icon||"");
 }
 function resourceLabel(node,id,label,size=24){
  node.append(icon(id,size),make("span","",label));

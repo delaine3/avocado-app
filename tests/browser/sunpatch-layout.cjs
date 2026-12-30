@@ -306,6 +306,18 @@ async function routeAssets(context) {
        bakeryRules.tick(state,elapsed,state.dayClock,true,"bakery");
        kitchen.render();
       },
+      willowBakeryFixture(){
+       const lane=rules.neighborhood,active=lane.active(state);
+       const entry=active.find(({household})=>household.home==="cottage")||active[0];
+       const member=entry.members[0];
+       state.neighborhood.homes["cottage:2"]=1;
+       entry.household.home="cottage";
+       const ids=["peachSweetsTart","watermelonCreamCake","watermelonStrawberryGalette",
+        "kiwiCustardDanish","kiwiMascarponeTart","orchardCreamSponge"];
+       state.bakery.dailyMenu={day:rules.dayNumber(state.dayClock),discoveryRevision:1,theme:"Baker's Selection",recipes:ids};
+       state.bakery.products=Object.fromEntries(ids.map(id=>[id,2]));
+       return {resident:ops.displayName(member.row.spec.name,member.id,state),ids};
+      },
       mixingFixture(id,resetShop=false){
        const shop=state.bakery;
        if(resetShop){
@@ -2075,27 +2087,55 @@ async function managementResponseJourney(page,name){
  assert.equal(after.coins,before.coins-Number(listedPrice.replaceAll(",","")));
  assert.equal(after.studying,before.studying+Number(places));
  const meals={
-  mascarponeBerryTart:["mascarpone","traditional",7],
-  pineappleCreamCake:["cream","traditional",1],
-  greekYoghurtCake:["greekYoghurt","cultured",4],
-  cheddarScones:["cheddar","cheese",7],
-  culturedButterShortbread:["culturedButter","traditional",3]
+  mascarponeBerryTart:"mascarpone",pineappleCreamCake:"cream",greekYoghurtCake:"greekYoghurt",
+  cheddarScones:"cheddar",culturedButterShortbread:"culturedButter"
  };
- for(const [recipe,[ingredient,collection,index]] of Object.entries(meals)){
+ for(const [recipe,ingredient] of Object.entries(meals)){
   await page.evaluate(recipe=>window.layoutAudit.open("kitchen",recipe),recipe);
-  const chip=page.locator('#kitchenRoom .creamery-ingredient-icon[data-resource="'+ingredient+'"]');
+  const chip=page.locator('#kitchenRoom img[data-resource="'+ingredient+'"]');
   await chip.waitFor();
   const drawn=await chip.evaluate(async node=>{
-   const style=getComputedStyle(node),box=node.getBoundingClientRect(),img=new Image();
-   img.src=style.backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1];
-   await img.decode();
-   return {asset:new URL(img.src).pathname,square:box.width===box.height&&box.width>0,
-    position:style.backgroundPosition,scale:style.backgroundSize};
+   await node.decode();
+   const box=node.getBoundingClientRect();
+   return {asset:new URL(node.src).pathname,square:box.width===box.height&&box.width>0,fit:getComputedStyle(node).objectFit};
   });
-  assert.deepEqual(drawn,{asset:"/games/sunpatch-simple/sprites/creamery/"+collection+".webp",square:true,
-   position:((index%3)*50)+"% "+(Math.floor(index/3)*50)+"%",scale:"300% 300%"});
+  assert.deepEqual(drawn,{asset:"/games/sunpatch-simple/sprites/grocery/retail/"+ingredient+".webp",square:true,fit:"contain"});
  }
- console.log(name,"single-click approval and persisted promotion, lazy leave coverage, single-charge bulk training, and five Creamery-backed Bakery icons passed");
+ console.log(name,"single-click approval and persisted promotion, lazy leave coverage, single-charge bulk training, and five retail Creamery icons passed");
+}
+
+async function willowBakeryJourney(page,name,width,height) {
+ const {resident,ids}=await page.evaluate(()=>window.layoutAudit.willowBakeryFixture());
+ const office=page.locator(".operations-dialog[open]");
+ await page.evaluate(()=>window.layoutAudit.open("operations","laneBuildings"));
+ const summary=office.locator(".operations-summary > div").filter({hasText:"Pear cottage"});
+ assert.match(await summary.innerText(),/2 built · 2 total homes\s*1 occupied · 1 vacant/);
+ assert.equal(await office.locator('[data-op="home-build"]').count(),0);
+ assert.ok(await office.locator('[data-op="home-construct"]').count()>0);
+ await screenshot(page,`${name}-willow-housing-${width}x${height}`);
+ await page.evaluate(()=>window.layoutAudit.open("operations","residents"));
+ assert.equal(await office.locator(".lane-household").count(),0);
+ await office.getByLabel("Resident name").fill(resident);
+ const household=office.locator(".lane-household");
+ assert.equal(await household.count(),1);
+ assert.match(await household.innerText(),/Lives · Pear cottage/);
+
+ await page.evaluate(()=>window.layoutAudit.open("kitchen","peachSweetsTart"));
+ const kitchen=page.locator("#kitchenRoom[open]");
+ assert.equal(await kitchen.locator(".kitchen-recipe-choice").count(),ids.length);
+ for(const id of ids){
+  const images=kitchen.locator(`[data-kitchen="recipe"][data-value="${id}"] img,[data-kitchen="stock"][data-value="${id}"] img`);
+  assert.equal(await images.count(),2,id);
+  for(const image of await images.all()){
+   assert.equal(await image.evaluate(async node=>{await node.decode();return new URL(node.src).pathname.split("/").at(-1);}),id+".webp");
+  }
+ }
+ for(const id of ["peach","butter","peachSweets_peach-ring"]){
+  const ingredient=kitchen.locator(`.kitchen-ingredients img[data-resource="${id}"]`);
+  assert.ok(await ingredient.evaluate(async node=>{await node.decode();return node.naturalWidth>0;}),id);
+ }
+ await screenshot(page,`${name}-orchard-bakery-${width}x${height}`);
+ console.log(name,width+"x"+height,"housing counts, resident lookup, recipe art, ingredient art and cooling rack passed");
 }
 
 async function estateCafeJourney(page, name) {
@@ -2170,6 +2210,7 @@ async function run(browser, name) {
       if(process.env.SUNPATCH_RESTAURANT){await restaurantJourney(page,name,width,height);break;}
       await page.evaluate(()=>window.layoutAudit.pause());
       if(process.env.SUNPATCH_ESTATE_CAFE){await estateCafeJourney(page,name);break;}
+      if(process.env.SUNPATCH_WILLOW_BAKERY){await willowBakeryJourney(page,name,width,height);break;}
       if(process.env.SUNPATCH_MANAGEMENT_RESPONSE){await managementResponseJourney(page,name);break;}
       if(bakeryFault){
         assert.deepEqual(earlyBakery,[]);
