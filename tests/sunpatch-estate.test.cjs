@@ -20,7 +20,8 @@ test("livestock taps and fence collisions are confined to the Golden Acre yard",
  assert.equal(rules.FIELDS[livestockField].name,"Golden Acre");
  const scenery=Object.create(ExpansionScenery.prototype);
  const sprite=(visible=false)=>({visible,getBounds:()=>({contains:()=>false})});
- scenery.yard={visible:true};
+ scenery.yard={visible:false};
+ scenery.livestockOpen=true;
  scenery.dairy={sprite:sprite()};scenery.coop={sprite:sprite()};
  scenery.indicators={dairy:sprite(),coop:sprite()};
  scenery.cows=[];scenery.hens=[];
@@ -39,7 +40,7 @@ test("livestock taps and fence collisions are confined to the Golden Acre yard",
   assert.equal(scenery.hit(x,y),null);
   assert.equal(scenery.blocked(farm,x,y),false);
  }
- scenery.yard.visible=false;
+ scenery.livestockOpen=false;
  farm.unlocked=rules.FIELDS[livestockField].start;
  assert.equal(scenery.hit(anchors.dairy.x,anchors.dairy.y+70),null);
  assert.equal(scenery.blocked(farm,anchors.dairy.x+45,445),false);
