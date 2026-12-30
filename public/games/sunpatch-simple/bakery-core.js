@@ -234,11 +234,11 @@ mixedBerryMuffin:{name:"Mixed berry muffin",icon:"🧁",level:5,licensePrice:350
    discoveries:[{facility:"chocolateFactory",product:"truffles"}],
    recipes:["chocolateCupcake","caramelAppleCupcake"]}}
 };
-// Each sampler uses one of each sweet from the corresponding board family.
+// Tarts procure raw fruit through the Market and finished sweets from the pantry.
 for(const [family,spec] of Object.entries(confectionery.FAMILIES)){
- if(spec.products.length===1)continue;
+ if(!spec.crop)continue;
  RECIPES[family+"Tart"]={
-  name:spec.name.split(" ")[0]+" confectionery tart",icon:"🥧",level:3,licensePrice:8500,crops:{},
+  name:spec.name.split(" ")[0]+" confectionery tart",icon:"🥧",level:3,licensePrice:8500,crops:{[spec.crop]:1},
   ingredients:{flour:3,butter:2,...Object.fromEntries(spec.products.map(id=>[id,1]))},
   bakeFee:180,bakeMs:30000,yield:3,unitValue:400+spec.value,
   progression:{discoveries:[{facility:"chocolateFactory",product:family}]}
@@ -263,7 +263,7 @@ const emptyStaff=()=>({hired:false,paidUntil:0,assignment:"",rotation:0,nextAt:0
 const emptyFactory=()=>({tier:0,jobs:[]});
 
 function initial(){
- return {recipeRevision:2,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,milkRunRecovered:null,dairyPrepared:null,creameryDiscoveries:[],creameryRound:null,
+ return {recipeRevision:3,level:0,clock:0,pantry:{},pantryLevel:0,livestock:{dairy:emptyPen(),coop:emptyPen()},dairyLevel:0,dairyExpansions:0,dairyUpkeepDay:0,coopLevel:0,coopRuns:0,coopUpkeepDay:0,nextMilkAt:0,nextEggAt:0,milkRunBonus:0,milkRunRecovered:null,dairyPrepared:null,creameryDiscoveries:[],creameryRound:null,
   factories:Object.fromEntries(Object.keys(FACILITIES).map(id=>[id,emptyFactory()])),nextProcessId:1, grainGallery:[], sandProgress:{completed:0,destination:"split"},
   staff:Object.fromEntries(Object.keys(STAFF).map(id=>[id,emptyStaff()])),
   prep:null,dailyMenu:null,trade:trade.define(),licenses:{},jobs:[],products:{},orders:[],nextJobId:1,nextOrderId:1,nextOrderAt:0,sold:0,missed:0};

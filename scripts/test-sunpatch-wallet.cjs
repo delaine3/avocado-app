@@ -62,6 +62,7 @@ test("real browser preserves wallet through repeated facility renders", {
   try {
     const url = p => pathToFileURL(p).href;
     const scripts = [path.join(game, "grocery-core.js"),
+      path.join(game, "confectionery-core.js"), path.join(game, "logistics-core.js"),
       path.join(__dirname, "sunpatch-wallet-browser-fixture.js"),
       path.join(game, "polish.js"), path.join(game, "grocery-ui.js")];
     const html = '<!doctype html><html><body><div id="farmDay"><span>Day 1</span></div>' +

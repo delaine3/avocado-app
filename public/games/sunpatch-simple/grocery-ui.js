@@ -11,7 +11,7 @@ function mount({getFarm,onChange,onStaff}){
  const btn=(action,label,value="",disabled=false)=>`<button type="button" data-g-action="${action}" data-value="${esc(value)}" ${disabled?"disabled":""}>${esc(label)}</button>`;
  function picture(id){
   if(G.processed(id)||id==="milk"){
-   const src="/games/sunpatch-simple/sprites/grocery/retail/"+encodeURIComponent(id)+".webp";
+   const src="/games/sunpatch-simple/sprites/grocery/retail/"+encodeURIComponent(id)+".webp"+(root.SunpatchConfectionery.PRODUCTS[id]?.family==="peachSweets"?"?v=2":"");
    return `<img class="g-food" data-product-name="${esc(name(id))}" src="${src}" alt="" loading="lazy">`;
   }
   const icon=rules.production.product(id)?.icon||root.SunpatchBakery?.RECIPES[id]?.icon;

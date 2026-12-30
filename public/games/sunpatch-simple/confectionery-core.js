@@ -10,11 +10,11 @@ const FAMILIES={
  marshmallow:{name:"Marshmallows",value:48,inputs:{sugar:1,eggs:1},color:"#f5b8d3",stages:["Fluffy cube","Pair","Twist","Stack","Gift bag"]},
  fruitGummies:{name:"Fruit gummies",value:65,inputs:{kiwi:1,sugar:1},color:"#91c83c",stages:["Jelly drop","Fruit pair","Gummy bear","Assortment","Candy jar"]},
  truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Cocoa truffle","Drizzled truffle","Decorated truffle","Truffle trio","Gift box"]},
- orangeSweets:{name:"Orange confections",value:80,inputs:{orange:1,sugar:1},color:"#f59e0b",stages:["Orange slice","Candied orange peel","Orange marmalade jar","Chocolate-dipped orange","Citrus gift box"],slugs:["orange-slice", "candied-peel", "marmalade-jar", "chocolate-orange", "citrus-gift-box"]},
- appleSweets:{name:"Apple confections",value:85,inputs:{apple:1,sugar:1,butter:1},color:"#dc2626",stages:["Apple slice","Apple butter jar","Caramel apple","Toffee apple cluster","Orchard candy box"],slugs:["apple-slice", "apple-butter-jar", "caramel-apple", "toffee-cluster", "orchard-candy-box"]},
- cherrySweets:{name:"Cherry confections",value:110,inputs:{cherry:1,chocolate:1},color:"#991b1b",stages:["Fresh cherry","Cherry hard candy","Cherry cordial","Chocolate-covered cherries","Cherry truffle box"],slugs:["fresh-cherry", "cherry-drop", "cherry-cordial", "chocolate-cherries", "cherry-truffle-box"]},
- grapeSweets:{name:"Grape confections",value:75,inputs:{grape:1,sugar:1},color:"#7e22ce",stages:["Grape bunch","Grape chew candy","Grape jelly square","Sugared grape jellies","Vineyard candy jar"],slugs:["grape-bunch", "grape-chew", "grape-jelly-square", "sugared-jellies", "vineyard-jar"]},
- peachSweets:{name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"],slugs:["peach-slice", "peach-ring", "fruit-leather-roll", "peach-nougat", "peach-basket"]}
+ orangeSweets:{crop:"orange",name:"Orange confections",value:80,inputs:{orange:1,sugar:1},color:"#f59e0b",stages:["Orange slice","Candied orange peel","Orange marmalade jar","Chocolate-dipped orange","Citrus gift box"],slugs:["orange-slice", "candied-peel", "marmalade-jar", "chocolate-orange", "citrus-gift-box"]},
+ appleSweets:{crop:"apple",name:"Apple confections",value:85,inputs:{apple:1,sugar:1,butter:1},color:"#dc2626",stages:["Apple slice","Apple butter jar","Caramel apple","Toffee apple cluster","Orchard candy box"],slugs:["apple-slice", "apple-butter-jar", "caramel-apple", "toffee-cluster", "orchard-candy-box"]},
+ cherrySweets:{crop:"cherry",name:"Cherry confections",value:110,inputs:{cherry:1,chocolate:1},color:"#991b1b",stages:["Fresh cherry","Cherry hard candy","Cherry cordial","Chocolate-covered cherries","Cherry truffle box"],slugs:["fresh-cherry", "cherry-drop", "cherry-cordial", "chocolate-cherries", "cherry-truffle-box"]},
+ grapeSweets:{crop:"grape",name:"Grape confections",value:75,inputs:{grape:1,sugar:1},color:"#7e22ce",stages:["Grape bunch","Grape chew candy","Grape jelly square","Sugared grape jellies","Vineyard candy jar"],slugs:["grape-bunch", "grape-chew", "grape-jelly-square", "sugared-jellies", "vineyard-jar"]},
+ peachSweets:{crop:"peach",name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"],slugs:["peach-slice", "peach-ring", "fruit-leather-roll", "peach-nougat", "peach-basket"]}
 };
 const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
@@ -29,18 +29,25 @@ const blank=()=>({pieces:[],next:0,goals:{},orders:{},prepared:{},earned:0,shots
 const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,boards:COLLECTIONS.map(blank)});
 // Board levels are zero-based. Keep the old stock key for the exact icon
 // shown in legacy inventories, so lots, orders and employee skills stay linked.
-const PRODUCTS={};
+const PRODUCTS={},retiredStarters={};
 for(const [family,spec] of Object.entries(FAMILIES)){
- spec.products=spec.slugs?spec.slugs.map((slug,level)=>{
+ if(spec.crop)retiredStarters[family+"_"+spec.slugs[0]]=family;
+ spec.products=spec.crop?spec.slugs.slice(1).map((slug,index)=>{
+  const level=index+1;
   const id=level===2?family:family+"_"+slug;
   PRODUCTS[id]={family,level,name:spec.stages[level],inputs:spec.inputs,value:spec.value+10*(level-2),
    file:"sprites/"+family+"/stage-0"+(level+1)+"-"+slug+".png"};
   return id;
  }):[family];
- if(!spec.slugs)PRODUCTS[family]={family,name:spec.name,inputs:spec.inputs,value:spec.value};
+ if(!spec.crop)PRODUCTS[family]={family,name:spec.name,inputs:spec.inputs,value:spec.value};
 }
 const PRODUCT_IDS=Object.keys(PRODUCTS);
-const productAt=(family,level)=>FAMILIES[family].products[Math.min(level,FAMILIES[family].products.length-1)];
+function productAt(family,level){
+ const {crop,products}=FAMILIES[family];
+ if(!crop)return family;
+ // A terminal merge clears the board and still pays the last real sweet.
+ return level===0?crop:products[Math.min(level,products.length)-1];
+}
 function unlocked(farm,id){
  const index=UNLOCK_ORDER.indexOf(PRODUCTS[id]?.family);
  return id==="chocolate"||index>=0&&index<(farm.confectionery?.unlockedCount||1);
@@ -316,7 +323,7 @@ function create(rules){
  }
  return {state,board,family,progression,unlocked,available,missing,ready,choose,selectNext,launch,step,pack,prepare,batchBlock,remaining,order:(farm,id)=>order(board(farm),id),guide};
 }
-const api={PRODUCTS,PRODUCT_IDS,productAt,FAMILIES,IDS,COLLECTIONS,UNLOCK_ORDER,UNLOCK_MERGES,unlocked,W,H,LAUNCH,RADII,BATCH_SIZE,initial,normalize,create};
+const api={retiredStarters,PRODUCTS,PRODUCT_IDS,productAt,FAMILIES,IDS,COLLECTIONS,UNLOCK_ORDER,UNLOCK_MERGES,unlocked,W,H,LAUNCH,RADII,BATCH_SIZE,initial,normalize,create};
 if(typeof module==="object"&&module.exports)module.exports=api;
 root.SunpatchConfectionery=api;
 })(typeof window==="undefined"?globalThis:window);
