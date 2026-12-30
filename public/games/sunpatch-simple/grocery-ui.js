@@ -272,10 +272,10 @@ function mount({getFarm,onChange,onStaff}){
   const viewport=scene.querySelector(".g-camera"),world=scene.querySelector(".g-walk-world");
   const vw=viewport.clientWidth,vh=viewport.clientHeight,{width,height:h}=plan;
   if(!vw||!vh)return;
-  const zoom=edit?Math.min(1.26,(vw-24)/width,(vh-100)/h):Math.min(1.34,vw/(width+28),Math.max(.94,(vh-18)/h));
+  const zoom=edit?Math.min(1.26,(vw-24)/width,(vh-100)/h):Math.min(1.45,Math.max(1.25,vw/696));
   const axis=(center,size,view,old)=>{
    if(size*zoom<=view)return (view-size*zoom)/2;
-   const pos=center*zoom,dead=view*.22;
+   const pos=center*zoom,dead=view*(edit?.22:.12);
    let target=old===null||reset?view/2-pos:old;
    const screen=target+pos;
    if(screen<view/2-dead)target+=view/2-dead-screen;
