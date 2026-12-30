@@ -874,3 +874,27 @@ test("administrator grants wait for a suitable vacancy, operating services and f
  assert.equal(household.home,"cottage");
  assert.equal(lane.recentAssistance(farm),600);
 });
+
+test("housing reads share occupancy and refresh after an assignment",()=>{
+ const farm=estate();
+ farm.coins=2000000;
+ assert.ok(lane.buyDistrict(farm).ok);
+ assert.ok(lane.constructHomes(farm,"cottage",70).ok);
+ assert.ok(bakery.hireStaff(farm,"baker").ok);
+ const id=ops.person(farm,"bakery:baker").identity;
+ const original=ops.roster;
+ let rosterReads=0;
+ ops.roster=(...args)=>{rosterReads++;return original(...args);};
+ try{
+  const entry=lane.active(farm).find(entry=>entry.id===id);
+  rosterReads=0;
+  assert.equal(lane.housingOptions(farm,entry).suitable.length,70);
+  assert.ok(rosterReads<=1,"one roster read for seventy vacancy checks");
+  assert.ok(lane.move(farm,id,"cottage").ok);
+  assert.equal(lane.vacancies(farm,"cottage"),0);
+  assert.equal(lane.housingOptions(farm,entry).suitable.length,69);
+  const restored=reload(farm);
+  assert.equal(lane.vacancies(restored,"cottage"),0);
+  assert.equal(lane.housingSummary(restored)[0].vacancies,69);
+ }finally{ops.roster=original;}
+});

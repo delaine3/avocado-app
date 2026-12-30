@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {create,intersects,cameraStamp,cameraChanged}=require("../public/games/sunpatch-simple/visual-lifecycle.js");
+const {create,intersects,worldBounds,inWorldBounds,cameraStamp,cameraChanged}=require("../public/games/sunpatch-simple/visual-lifecycle.js");
 
 test("overlapping location covers suspend map updates without starting a second clock",()=>{
  const life=create();
@@ -38,4 +38,14 @@ test("camera refresh is bounded and responds to zoom and layout",()=>{
  cam.scrollX=0;cam.zoom=2;assert.equal(cameraChanged(before,cam),true);
  const life=create();life.headlessStep();life.count("workerDraw");life.count("workerSuppressed");life.count("unknown");
  assert.equal(life.snapshot().headlessSteps,1);assert.equal(life.snapshot().workerDraw,1);assert.equal(life.snapshot().workerSuppressed,1);assert.equal(life.snapshot().unknown,undefined);
+});
+
+test("renderer culls offscreen sprites by displayed size while retaining special geometry",()=>{
+ const camera={scrollX:0,scrollY:0,width:100,height:100,zoom:1};
+ const bounds=worldBounds(camera);
+ const sprite={x:125,y:55,displayWidth:60,displayHeight:14,originX:.5,originY:.5,scrollFactorX:1,scrollFactorY:1};
+ assert.ok(inWorldBounds(sprite,bounds),"a scaled sprite overlaps the viewport");
+ assert.equal(inWorldBounds({...sprite,x:131},bounds),false);
+ assert.ok(inWorldBounds({...sprite,x:131,rotation:.2},bounds));
+ assert.ok(inWorldBounds({x:131,y:60,displayWidth:0,scrollFactorX:1,scrollFactorY:1},bounds));
 });

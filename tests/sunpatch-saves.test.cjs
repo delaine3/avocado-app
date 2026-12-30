@@ -608,3 +608,16 @@ test("managed grocery checkpoint preserves multiple delivery boxes, grades, gold
   assert.equal(client.view.status,"Farm saved");assert.equal(client.view.needsBackup,undefined);
   assert.equal(rules.normalize(JSON.parse(gateway.record.save_data)).grocery.shelves[0].qty,12);
 });
+
+test("opening the same save connection repeatedly starts one sync session",async t=>{
+ const gateway=server(estate());
+ const read=gateway.read;
+ let reads=0;
+ gateway.read=()=>{reads++;return read();};
+ const {sync,launched}=session(t,gateway);
+ sync.connect();
+ sync.connect();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(reads,1);
+ assert.equal(launched.length,1);
+});

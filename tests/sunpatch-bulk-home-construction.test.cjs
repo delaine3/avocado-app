@@ -55,7 +55,8 @@ test("legacy numbered properties receive separate map lots and remain selectable
  const build=()=>{
   const node=new Proxy({},{get:()=>()=>node});return node;
  };
- const scene={add:{graphics:build,image:build,rectangle:build,text:build}};
+ const scene={add:{graphics:build,image:build,rectangle:build,text:build},
+  stampScenery(depth,left,top,width,height,paint){paint(build());return build();}};
  const window={SunpatchSimple:rules,SunpatchRoadSurfaces:{create:()=>({image:build(),repaint(){}})}};
  const source=fs.readFileSync(path.join(__dirname,"../public/games/sunpatch-simple/neighborhood-scene.js"),"utf8");
  vm.runInNewContext(source,{window});

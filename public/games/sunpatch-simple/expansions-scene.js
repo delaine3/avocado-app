@@ -244,6 +244,11 @@
     this.key=current;
     this.drawBuildings(farm,marketTier);
    }
+   const yardVisible=districtVisible&&this.scene.visualAt((dairy.x+coop.x)/2,420,380);
+   if(this.yard.visible!==yardVisible){
+    this.yard.setVisible(yardVisible);
+    for(const pen of Object.values(this.pens))for(const shape of pen)shape.setVisible(yardVisible);
+   }
    for(const [id,view] of Object.entries(this.indicators)){
     if(id==="house"||!this.scene.visualAt(this.anchor(id).x,this.anchor(id).y,320))continue;
     const {pen,tier,due}=window.SunpatchBakery.livestockInfo(farm,id);
@@ -273,9 +278,15 @@
    const animate=time-this.lastMist>=90;
    this.irrigation.forEach((view,field)=>{
     const area=farmRules.FIELDS[field];
-    if(!this.scene.visualAt(area.offsetX+820,area.offsetY+780,600))return;
+    if(!this.scene.visualAt(area.offsetX+820,area.offsetY+780,440)){
+     if(view.water.visible){view.water.setVisible(false);view.splashes.setVisible(false);view.supply.setVisible(false);}
+     return;
+    }
     const level=farmRules.fieldOpened(farm,field)?(farmRules.operations.condition(farm,"irrigation:"+field).broken?0:farm.irrigation[field]):-1;
     if(level!==view.tier)drawIrrigation(view,level);
+    else if(level>=0&&!view.water.visible){
+     view.water.setVisible(true);view.splashes.setVisible(level>=3);view.supply.setVisible(level>=2);
+    }
     if(level>=3&&animate)drawSprinklers(view,time);
    });
    if(animate){
@@ -286,6 +297,7 @@
   drawBuildings(farm,marketTier){
    const {level=0,dairyLevel=0,coopLevel=0}=farm.bakery||{};
    const districtVisible=farmRules.fieldOpened(farm,livestockField);
+   this.livestockOpen=districtVisible;
    const siteVisible=!level&&farm.unlocked>=6;
    this.bakerySite.clear();
    if(siteVisible){
@@ -421,7 +433,7 @@
   hit(x,y){
    for(const [id,actors] of [["dairy",this.cows],["coop",this.hens]]){
     const rect=pens[id],building=this[id].sprite;
-    if(this.yard.visible&&((building.visible&&building.getBounds().contains(x,y))||actors.some(({sprite})=>sprite.visible&&sprite.getBounds().contains(x,y))||
+    if(this.livestockOpen&&((building.visible&&building.getBounds().contains(x,y))||actors.some(({sprite})=>sprite.visible&&sprite.getBounds().contains(x,y))||
      x>=rect.left-8&&x<=rect.right+8&&y>=rect.top-10&&y<=rect.bottom+8||
      this.indicators[id].getBounds().contains(x,y)))return id;
    }

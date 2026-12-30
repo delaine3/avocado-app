@@ -27,7 +27,12 @@ function create(rules){
   return "";
  }
  const processed=id=>["bakery","cold","ambient"].includes(category(id));
- const fits=(type,id)=>category(id)==="cold"?(root.SunpatchCreameryCatalog?.tile(id)?.collection==="frozen"?type==="freezer":type==="cold"):category(id)==="bakery"?type==="bakery":category(id)==="ambient"&&type==="ambient";
+ function shelfType(id){
+  const group=category(id);
+  if(group==="cold")return root.SunpatchCreameryCatalog?.tile(id)?.collection==="frozen"?"freezer":"cold";
+  return group==="bakery"||group==="ambient"?group:"";
+ }
+ const fits=(type,id)=>Boolean(type)&&shelfType(id)===type;
  const tier=f=>{
   const g=f.grocery,t=UPGRADES[g.level-1];if(!t)return null;
   return {...t,shelves:Math.max(t.shelves,g.shelves.length),counters:g.equipment?.counters||t.counters,
@@ -57,7 +62,10 @@ function create(rules){
   if(keep||ids.size>1||Array.isArray(s.compartments))s.compartments=slots.map(({id,qty,expires})=>({id,qty,expires:expires||0}));
   else delete s.compartments;
  }
- function displaySlots(f,index){const s=f.grocery.shelves[index];return s?slotsFor(s,tier(f).capacity):[];}
+ function displaySlots(f,index){
+  const shelf=f.grocery.shelves[index],storage=UPGRADES[f.grocery.level-1];
+  return shelf&&storage?slotsFor(shelf,storage.capacity):[];
+ }
  function productsOn(f,index){const result={};for(const c of displaySlots(f,index))if(c.qty&&c.id)result[c.id]=(result[c.id]||0)+c.qty;return result;}
  function displayCount(f,id,index){
   if(index!==undefined)return displaySlots(f,index).filter(c=>c.id===id).reduce((n,c)=>n+c.qty,0);
@@ -67,6 +75,19 @@ function create(rules){
   if(index===undefined)return f.grocery.shelves.reduce((n,s,i)=>n+displayRoom(f,id,i),0);
   const s=f.grocery.shelves[index];if(!s||!fits(s.type,id))return 0;
   return displaySlots(f,index).reduce((n,c,i)=>n+((compartment===undefined||i===compartment)&&(!c.qty||c.id===id)?c.capacity-c.qty:0),0);
+ }
+ // One batched read for catalogue and dispatch tables. The caller takes a
+ // new snapshot after a stock movement or layout change.
+ function displayTotals(f){
+  const stock=new Map(),open=new Map(),remaining=new Map();
+  const capacity=UPGRADES[f.grocery.level-1]?.capacity||0;
+  for(const shelf of f.grocery.shelves)for(const slot of slotsFor(shelf,capacity)){
+   if(slot.qty){
+    stock.set(slot.id,(stock.get(slot.id)||0)+slot.qty);
+    if(fits(shelf.type,slot.id))remaining.set(slot.id,(remaining.get(slot.id)||0)+slot.capacity-slot.qty);
+   }else open.set(shelf.type,(open.get(shelf.type)||0)+slot.capacity);
+  }
+  return {count:id=>stock.get(id)||0,room:id=>(remaining.get(id)||0)+(open.get(shelfType(id))||0)};
  }
  function putDisplay(f,index,id,qty,expires=0,compartment){
   const s=f.grocery.shelves[index],slots=displaySlots(f,index);let left=qty;
@@ -340,12 +361,6 @@ function create(rules){
  }
  function available(f,id,from){
   const total=p().stockBalance(f,from,id).total;
-  const creameryFloor=from==="pantry"&&p().reusable(id)?(b()?.creameryPantryTarget(f,id)||0):0;
-  const bakeryFloor=p().isConfectionery(id)?(b()?.confectioneryProtectedStock(f,id)||0):0;
-  const pantryUse=b()?.heldIngredient(f,"pantry",id)||0;
-  const protectedStock=Math.max(bakeryFloor,pantryUse);
-  const held=from==="pantry"?Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(p().reusable(id)&&!p().isConfectionery(id)?12:0)):
-   from==="reserve"&&bakeryFloor?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0;
   if(from==="baked"){const waiting=f.bakery.orders.reduce((sum,o)=>sum+(o.dueAt>f.bakery.clock?(o.items[id]||0):0),0);return Math.max(0,b().trade.count(b().trade.pick(f,id,total))+a().total(f,"baked",id)-waiting);}
   if(from==="grocery-backroom"||from==="grocery-transit"||from==="juice-finished")return total;
   if(from==="market"){
@@ -353,6 +368,14 @@ function create(rules){
    const contract=f.production.commercial.order;
    return Math.max(0,total-orders-(contract?.accepted&&contract.due>rules.dayNumber(f.dayClock)?contract.items[id]||0:0));
   }
+  if(from!=="pantry"&&from!=="reserve")return total;
+  const confectionery=p().isConfectionery(id);
+  if(from==="reserve"&&!confectionery)return total;
+  const bakeryFloor=confectionery?(b()?.confectioneryProtectedStock(f,id)||0):0;
+  const protectedStock=Math.max(bakeryFloor,b()?.heldIngredient(f,"pantry",id)||0);
+  if(from==="reserve")return Math.max(0,total-(bakeryFloor?Math.max(0,protectedStock-p().stockBalance(f,"pantry",id).total):0));
+  const reusable=p().reusable(id),creameryFloor=reusable?(b()?.creameryPantryTarget(f,id)||0):0;
+  const held=Math.max(protectedStock,creameryFloor,f.grocery.reserves[id]??(reusable&&!confectionery?12:0));
   return Math.max(0,total-held);
  }
  function restock(f,index,from="market",requested=Infinity,boxTransfer=false,id=f.grocery.shelves[index]?.id,compartment,expires=0){
@@ -379,12 +402,17 @@ function create(rules){
  }
  function deliveryChoices(f,automatic=false){
   const g=f.grocery,t=tier(f);if(!t)return [];
-  const rows=[];
+  const rows=[],blocked=new Set();
+  if(automatic){
+   for(const order of f.logistics.groceryOrders||[])if(order.status!=="delivered")blocked.add(order.product);
+   for(const box of allBoxes(f))blocked.add(box.id);
+  }
   for(const from of ["market","pantry","baked","juice-finished","reserve","logistics-warehouse"]){
    const stock=p().stockTotals(f,from);
    for(const id of Object.keys(stock)){
-    if(!processed(id))continue;
-    const n=available(f,id,from);if(n>0&&(!automatic||!f.logistics.groceryOrders?.some(o=>o.product===id&&o.status!=="delivered")&&!allBoxes(f).some(b=>b.id===id)))rows.push({id,from,count:n});
+    if(blocked.has(id)||!processed(id))continue;
+    const n=available(f,id,from);
+    if(n>0)rows.push({id,from,count:n});
    }
   }
   return rows;
@@ -595,11 +623,21 @@ function create(rules){
   // Automation never draws from external inventory or bypasses receiving.
   if(!player){
    const stocker=["groceryStocker","groceryManager"].find(id=>staffCan(f,id,"stock"));
-   if(stocker||g.auto&&g.automation)for(let i=0;i<g.shelves.length;i++){
-    const candidates=Object.keys(p().stockTotals(f,"grocery-backroom")).filter(id=>displayRoom(f,id,i)>0&&displayCount(f,id)<=g.threshold).sort((a,b)=>(g.stats.demand[b]||0)-(g.stats.demand[a]||0)||displayCount(f,a)-displayCount(f,b));
-    const id=candidates[0];if(!id)continue;
-    const box=stocker?workerPack(f,stocker,id,i):packBox(f,id,i);
-    if(box){if(stocker)workerFinish(f,stocker,box,"stock",i);else placeBox(f,box,"stock",i);changed=true;}
+   if(stocker||g.auto&&g.automation){
+    const backroom=p().stockTotals(f,"grocery-backroom");
+    let displayed=displayTotals(f);
+    for(let i=0;i<g.shelves.length;i++){
+     const candidates=Object.keys(backroom).filter(id=>backroom[id]>0&&displayRoom(f,id,i)>0&&displayed.count(id)<=g.threshold)
+      .sort((a,b)=>(g.stats.demand[b]||0)-(g.stats.demand[a]||0)||displayed.count(a)-displayed.count(b));
+     const id=candidates[0];if(!id)continue;
+     const box=stocker?workerPack(f,stocker,id,i):packBox(f,id,i);
+     if(!box)continue;
+     backroom[id]-=box.qty;
+     if(stocker)workerFinish(f,stocker,box,"stock",i);
+     else placeBox(f,box,"stock",i);
+     displayed=displayTotals(f);
+     changed=true;
+    }
    }
   }
   if(!player){
@@ -646,7 +684,7 @@ function create(rules){
   rules.recordCoins(f,earned,"revenue",{category:"wholesale",label:"Processed wholesale",product:id});
   return {...ok("Sold wholesale."),earned};
  }
- return {UPGRADES,BUILDS,build,reconcileDisplays,displaySlots,productsOn,displayCount,displayRoom,floor,moveEquipment,removalQuote,removeEquipment,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox,staffCan,freeBoxes,storageRoom,workerPickup,workerPack,workerRelease,workerFinish,workerCheckout};
+ return {UPGRADES,BUILDS,build,reconcileDisplays,displaySlots,productsOn,displayCount,displayRoom,displayTotals,floor,moveEquipment,removalQuote,removeEquipment,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox,staffCan,freeBoxes,storageRoom,workerPickup,workerPack,workerRelease,workerFinish,workerCheckout};
 }
 const api={UPGRADES,roles,initial,create};if(typeof module==="object"&&module.exports)module.exports=api;root.SunpatchGroceryModule=api;
 })(typeof window==="undefined"?globalThis:window);
