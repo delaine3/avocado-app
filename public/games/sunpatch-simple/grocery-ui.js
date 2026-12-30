@@ -10,13 +10,10 @@ function mount({getFarm,onChange,onStaff}){
  const unit=id=>rules.production.unit(id);
  const btn=(action,label,value="",disabled=false)=>`<button type="button" data-g-action="${action}" data-value="${esc(value)}" ${disabled?"disabled":""}>${esc(label)}</button>`;
  function picture(id){
-  const tile=root.SunpatchCreameryCatalog?.tile(id);
-  if(tile)return `<span class="g-food g-tile" style="background-image:url('${esc(tile.sheet)}');background-position:${tile.index%3*50}% ${Math.floor(tile.index/3)*50}%"></span>`;
-  const confection=rules.production.isConfectionery(id);
-  const src=root.SunpatchBakeryArt?.pastry(id)||(confection?root.SunpatchConfectioneryArt?.stockIcon?.(id):"");
-  if(src)return `<img class="g-food" data-product-name="${esc(name(id))}" src="${esc(src)}" alt="" loading="lazy">`;
-  const fallback=root.SunpatchBakeryArt?.fallback(id)||((["flour","sugar","cornmeal","chocolate","blueberryPie","celebrationCake","cornbread","pineappleCreamCake"].includes(id)||Object.hasOwn(root.SunpatchJuicery?.PRODUCTS||{},id))?"/games/sunpatch-simple/sprites/estate-icons/"+id+(id==="chocolate"?".svg":".webp"):"");
-  if(fallback)return `<img class="g-food" data-product-name="${esc(name(id))}" src="${esc(fallback)}" alt="" loading="lazy">`;
+  if(G.processed(id)||id==="milk"){
+   const src="/games/sunpatch-simple/sprites/grocery/retail/"+encodeURIComponent(id)+".webp";
+   return `<img class="g-food" data-product-name="${esc(name(id))}" src="${src}" alt="" loading="lazy">`;
+  }
   const icon=rules.production.product(id)?.icon||root.SunpatchBakery?.RECIPES[id]?.icon;
   return `<span class="g-food g-emoji" title="${esc(name(id))}" aria-label="${esc(name(id))}">${esc(icon||name(id).split(/\s+/).map(w=>w[0]).join("").slice(0,4))}</span>`;
  }
@@ -47,23 +44,24 @@ function mount({getFarm,onChange,onStaff}){
  const employees=new Map(),actors=new Map(),truck={x:111,y:111},bay={x:243,y:157};
  let plan;
  const furniture={
-  ambient:{sprite:"shelf",width:112,height:141,half:58,back:20,rows:[[33,35,53,12,3],[33,51,53,12,3],[33,67,53,12,3],[33,84,53,12,3]]},
-  cold:{sprite:"refrigerator",width:85,height:129,half:47,back:18,rows:[[36,39,48,6,4],[36,53,48,6,4],[36,67,48,6,4]]},
-  freezer:{sprite:"freezer",width:142,height:108,half:72,back:31,rows:[[26,23,53,-13,6],[13,33,62,-18,6]]},
-  bakery:{sprite:"display",width:144,height:116,half:73,back:24,rows:[[16,24,54,-11,6],[14,38,54,-11,6]]},
+  ambient:{sprite:"shelf",width:112,height:141,half:58,back:20,rows:[[34,38,49,11,3],[34,53,49,11,3],[34,69,49,12,3],[34,85,49,13,3]]},
+  cold:{sprite:"refrigerator",width:85,height:129,half:47,back:18,rows:[[41,39,32,4,2],[41,54,32,5,2],[41,68,32,5,2]]},
+  freezer:{sprite:"freezer",width:142,height:108,half:72,back:31,rows:[[29,24,52,-15,3],[16,38,52,-17,3]]},
+  bakery:{sprite:"display",width:144,height:116,half:73,back:24,rows:[[22,30,47,-10,3],[17,48,48,-12,3]]},
   till:{sprite:"checkout",width:122,height:78,half:63,back:28},
-  dry:{sprite:"shelf",width:82,height:102,half:44,back:21},
-  chill:{sprite:"env_door_cooler",width:62,height:92,half:36,back:17}
+  dry:{sprite:"retail/dryStore",width:82,height:102,half:44,back:21},
+  chill:{sprite:"retail/coldStore",width:62,height:92,half:36,back:17}
  };
  const footing=pt=>pt.y+34;
  const furnitureStyle=(pt,item)=>at(pt.x,footing(pt))+";width:"+item.width+"px;height:"+item.height+"px;z-index:"+(3+footing(pt));
  const furnitureArt=item=>'<img class="g-furniture-art" src="/games/sunpatch-simple/sprites/grocery/'+item.sprite+'.webp" alt="" draggable="false">';
  function shelfStock(f,index){
+  // Row coordinates follow the painted shelf lips. Only the facing count is capped.
   const s=f.grocery.shelves[index],rows=furniture[s.type].rows.slice().reverse(),slots=visibleSlots(f,index);
   return rows.map(([x,y,spread,rise,places],compartment)=>{
    const c=slots[compartment],count=Math.min(places,c.qty);
    const fill=Array.from({length:count},(_,i)=>{
-    const offset=i/Math.max(1,places-1);
+    const offset=count===1 ? .5 : i/(count-1);
     return '<span class="g-stock-slot" style="left:'+(x+spread*offset)+'%;top:'+(y-rise*offset)+'%">'+picture(c.id)+'</span>';
    }).join("");
    const top=Math.min(y,y-rise)-12,height=Math.max(15,Math.abs(rise)+12);
