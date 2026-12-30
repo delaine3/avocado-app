@@ -117,7 +117,7 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  const bounds=new ResizeObserver(fitCamera);bounds.observe(viewport);bounds.observe($(".restaurant-kitchen-idle"));
  const scenery=new Map(),guests=new Map(),staffNodes=new Map(),markers=new Map();
 
- let map,definition,seasonal,loading,loadFailed=false,managerCheck=-Infinity,managerState,managerOnDuty=false,view="",previousState,taskKey="",staffKey="",lastGameClock=-1,lastPanelClock=-1;
+ let map,paintedMap,definition,seasonal,loading,loadFailed=false,managerCheck=-Infinity,managerState,managerOnDuty=false,view="",previousState,taskKey="",staffKey="",lastGameClock=-1,lastPanelClock=-1;
  function load(){
   loadFailed=false;
   return loading??=fetch("/games/sunpatch-simple/restaurant-starter-layout.json").then(response=>{
@@ -175,9 +175,9 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
  }
  function syncMap(farm){
   if(!definition)return;
-  const next=simulation.activeMap(farm,definition);
-  if(next===map)return;
-  map=next;taskKey="";
+  map=simulation.activeMap(farm,definition);
+  if(!dialog.open||paintedMap===map)return;
+  paintedMap=map;taskKey="";
   for(const collection of [scenery,guests,staffNodes,markers])collection.clear();
   board.replaceChildren();
   const [hostX,hostY]=project([1,10]),[benchX,benchY]=project([14.5,8]);

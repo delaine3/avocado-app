@@ -139,3 +139,22 @@ for(const [id,yieldCount] of [
   assert.equal(totals[id+"|grocery|grocery-retail|checkout sale"],2);
  });
 }
+
+test("batched display totals match individual shelf reads across compartments and fixtures",()=>{
+ const f=farm();
+ for(const type of ["bakery","cold","freezer"])assert.ok(G.build(f,type).ok);
+ for(const [index,product] of ["flour","carrotCake","mascarpone","vanillaIceCream"].entries()){
+  carry(f,product,3);
+  assert.ok(G.handleBox(f,"stock",{index,compartment:0}).ok);
+ }
+ carry(f,"sugar",4);
+ assert.ok(G.handleBox(f,"stock",{index:0,compartment:1}).ok);
+ const totals=G.displayTotals(f);
+ for(const product of ["flour","sugar","carrotCake","mascarpone","vanillaIceCream","truffles","egg"]){
+  assert.equal(totals.count(product),G.displayCount(f,product),product);
+  assert.equal(totals.room(product),G.displayRoom(f,product),product);
+ }
+ assert.ok(G.build(f,"dry").ok);
+ assert.ok(G.returnShelf(f,0).ok);
+ assert.equal(G.displayTotals(f).count("flour"),0);
+});

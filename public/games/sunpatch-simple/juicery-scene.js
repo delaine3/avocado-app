@@ -122,7 +122,7 @@ function create(scene){
  const annex=scene.add.image(SITE.x+ANNEX_OFFSET,SITE.y-11,"juicery-annex").setOrigin(.5,1).setDepth(SITE.y-1).setVisible(false);
  const title=scene.add.text(SITE.x,SITE.y+4,"",{
   fontFamily:"Trebuchet MS, sans-serif",fontStyle:"bold",fontSize:"14px",color:"#fff6d8",stroke:"#30412d",strokeThickness:4
- }).setOrigin(.5,0).setDepth(SITE.y+2);
+ }).setOrigin(.5,0).setDepth(SITE.y+2).setVisible(false);
  let lastTier=-1,lastActive=null,lastFrame=0;
  function paint(level){
   const {x,y}=SITE,width=WIDTHS[level]||208;
@@ -154,10 +154,17 @@ function create(scene){
   if(level>=3){const scale=(level>=4?180:148)/annex.width;annex.setScale(scale,scale);}
   title.setText(level?["","Juice Shed","Sunpatch Juicery","Bottling Hall","Cold Press Works"][level]:"Juicery site");
  }
+ let visible=false;
  return {
+  hide(){
+   if(!visible)return;
+   visible=false;
+   for(const node of [yard,building,annex,title,status])node.setVisible(false);
+  },
   update(farm,time){
    const available=farm.unlocked>12,level=farm.juicery.tier,active=Boolean(farm.juicery.job||farm.juicery.run);
-   if(!available){yard.setVisible(false);building.setVisible(false);annex.setVisible(false);title.setVisible(false);status.setVisible(false);return;}
+   if(!available){this.hide();return;}
+   visible=true;
    yard.setVisible(true);building.setVisible(Boolean(level));annex.setVisible(annexArt&&level>=3);title.setVisible(true);status.setVisible(true);
    if(lastTier!==level){lastTier=level;paint(level);}
    if(active!==lastActive||active&&!motion.matches&&time>=lastFrame){

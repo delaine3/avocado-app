@@ -62,12 +62,13 @@ function create(rules){
   return pass(DISTRICT.name+" is open.");
  }
  function employees(farm,rows){
+  const byKey=new Map(rows.map(row=>[row.key,row]));
   return [...rows.filter(row=>row.worker.hired).map(row=>({row,who:rules.operations.person(farm,row.key)})),
    ...Object.entries(farm.operations.workforce.managers).filter(([,manager])=>!manager.worker).map(([site,who])=>({
     row:{key:"manager:"+site,workplace:rules.operations.BUSINESS[site],spec:{name:who.name,dailyWage:who.wage}},who})),
    ...Object.entries(farm.operations.workforce.extra).flatMap(([key,slots])=>Object.entries(slots).filter(([,cover])=>cover.hired&&!cover.until)
     .map(([index,who])=>{
-     const position=rows.find(row=>row.key===key);
+     const position=byKey.get(key);
      return {row:{key:"shift:"+key+":"+index,workplace:position?.workplace||key,
       spec:{name:who.name,dailyWage:Math.round((position?.spec.dailyWage||100)*rules.operations.SHIFTS[index].premium)}},who};
     }))];
@@ -82,11 +83,13 @@ function create(rules){
   try{return read();}finally{neighborhoodView=previous;}
  }
  function currentView(farm,rows){
-  return neighborhoodView?.farm===farm&&(!rows||rows===neighborhoodView.rows)?neighborhoodView:null;
+  if(neighborhoodView?.farm!==farm||rows&&neighborhoodView.rows&&rows!==neighborhoodView.rows)return null;
+  neighborhoodView.rows??=rows;
+  return neighborhoodView;
  }
  function active(farm,rows){
   const view=currentView(farm,rows);
-  if(view)return view.groups??=buildHouseholds(farm,view.rows??rules.operations.roster(farm));
+  if(view)return view.groups??=buildHouseholds(farm,view.rows??=rules.operations.roster(farm));
   return buildHouseholds(farm,rows??rules.operations.roster(farm));
  }
  function buildHouseholds(farm,rows){
@@ -101,7 +104,9 @@ function create(rules){
   return [...groups.values()].map(entry=>({...entry,id:entry.members.length===1?entry.members[0].id:entry.id,householdId:entry.id}));
  }
  function residents(farm,rows){
-  return active(farm,rows).filter(entry=>entry.household.home!=="commute");
+  const groups=active(farm,rows),view=currentView(farm,rows);
+  if(view)return view.residents??=groups.filter(entry=>entry.household.home!=="commute");
+  return groups.filter(entry=>entry.household.home!=="commute");
  }
  function profile(farm,key,index,wage,legacy=false){
   const bunk=/^(bakery|relief|shift):/.test(key);
@@ -145,17 +150,35 @@ function create(rules){
   for(const [id,profile] of Object.entries(household.partners||{}))
    if(id!==identity&&district.membership[id]===key)attachHousehold(farm,id,profile,household.home);
  }
+ const homesById=new Map(HOMES.map(home=>[home.id,home]));
  function homeSpec(id){
-  return typeof id==="string"?HOMES.find(home=>id===home.id||id.startsWith(home.id+":")&&/^[1-9]\d{0,8}$/.test(id.slice(home.id.length+1))&&Number(id.slice(home.id.length+1))>=2):undefined;
+  if(typeof id!=="string")return;
+  const colon=id.indexOf(":");
+  if(colon<0)return homesById.get(id);
+  const number=id.slice(colon+1);
+  if(/^[1-9]\d{0,8}$/.test(number)&&Number(number)>=2)return homesById.get(id.slice(0,colon));
+ }
+ function buildHousingTypes(farm){
+  const groups=new Map(HOMES.map(spec=>[spec.id,{spec,homes:[],last:0}]));
+  for(const [id,level] of Object.entries(state(farm).homes)){
+   if(!level)continue;
+   const home=homeInfo(farm,id),group=groups.get(home?.typeId);
+   if(!group)continue;
+   group.last=Math.max(group.last,home.number);
+   group.homes.push(home);
+  }
+  return Array.from(groups.values(),({spec,homes,last})=>({spec,homes,nextId:last?spec.id+":"+(last+1):spec.id}));
  }
  function housingTypes(farm){
-  return HOMES.map(spec=>{
-   const homes=Object.keys(state(farm).homes).filter(id=>homeSpec(id)===spec&&state(farm).homes[id]>0).map(id=>homeInfo(farm,id));
-   const number=homes.length?Math.max(...homes.map(home=>home.number))+1:1;
-   return {spec,homes,nextId:number===1?spec.id:spec.id+":"+number};
-  });
+  const view=currentView(farm);
+  if(view)return view.types??=buildHousingTypes(farm);
+  return buildHousingTypes(farm);
  }
- function builtHomes(farm){return housingTypes(farm).flatMap(type=>type.homes);}
+ function builtHomes(farm){
+  const view=currentView(farm);
+  if(view)return view.homes??=housingTypes(farm).flatMap(type=>type.homes);
+  return housingTypes(farm).flatMap(type=>type.homes);
+ }
  function housingSummary(farm,rows){
   const occupied=new Map();
   for(const {household} of residents(farm,rows)){
@@ -168,6 +191,13 @@ function create(rules){
   });
  }
  function homeInfo(farm,id){
+  const view=currentView(farm);
+  if(!view)return readHome(farm,id);
+  const homes=view.homeInfo??=new Map();
+  if(!homes.has(id))homes.set(id,readHome(farm,id));
+  return homes.get(id);
+ }
+ function readHome(farm,id){
   const spec=homeSpec(id);
   if(!spec)return null;
   const tier=state(farm).homes[id]||0;
@@ -455,25 +485,43 @@ function create(rules){
   });
  }
  function housingBudget(farm,household,entry){
+  const view=entry&&currentView(farm);
+  if(view){
+   const budgets=view.budgets??=new Map();
+   if(!budgets.has(household))budgets.set(household,calculateHousingBudget(farm,household,entry));
+   return budgets.get(household);
+  }
+  return calculateHousingBudget(farm,household,entry);
+ }
+ function calculateHousingBudget(farm,household,entry){
   const base=entry?(entry.members||[entry]).reduce((sum,member)=>sum+Math.round(
    rules.operations.housingCompensation(farm,member.row.key,member.row.spec.dailyWage)*(household.minQuality>=2?.52:.43)),0):household.budget||0;
   return base+(household.allowance||0);
  }
+ function occupancy(farm,rows){
+  const view=currentView(farm,rows);
+  if(view?.occupancy)return view.occupancy;
+  const occupied=new Map();
+  for(const entry of residents(farm,rows)){
+   const home=entry.household.home;
+   if(!occupied.has(home))occupied.set(home,new Set());
+   occupied.get(home).add(entry.householdId);
+  }
+  if(view)view.occupancy=occupied;
+  return occupied;
+ }
+ function vacantUnits(farm,unit,rows,except=""){
+  const occupants=occupancy(farm,rows).get(unit.id);
+  let used=occupants?.size||0;
+  if(used&&except){
+   const excluded=Array.isArray(except)?new Set(except.map(id=>householdId(farm,id))):[householdId(farm,except)];
+   for(const id of excluded)if(occupants.has(id))used--;
+  }
+  return Math.max(0,unit.units-used);
+ }
  function vacancies(farm,home,rows,except=""){
   const unit=homeInfo(farm,home);
-  if(!unit?.tier)return 0;
-  const excluded=new Set((Array.isArray(except)?except:[except]).map(id=>householdId(farm,id)));
-  const view=currentView(farm,rows);
-  if(!view)return Math.max(0,unit.units-residents(farm,rows).filter(entry=>!excluded.has(entry.householdId)&&entry.household.home===home).length);
-  if(!view.occupancy){
-   view.occupancy=new Map();
-   for(const entry of residents(farm,rows)){
-    const occupants=view.occupancy.get(entry.household.home)||[];
-    occupants.push(entry.householdId);
-    view.occupancy.set(entry.household.home,occupants);
-   }
-  }
-  return Math.max(0,unit.units-(view.occupancy.get(home)||[]).filter(id=>!excluded.has(id)).length);
+  return unit?.tier?vacantUnits(farm,unit,rows,except):0;
  }
  function moveBlockers(farm,household,home,identity="",rows,budget){
   if(home==="commute")return household.commute?[]:["This household needs estate housing"];
@@ -496,16 +544,49 @@ function create(rules){
    .sort((a,b)=>a.spareBedrooms-b.spareBedrooms||a.rent-b.rent||a.name.localeCompare(b.name));
  }
  function housingOptions(farm,entry,rows){
-  const {household,id}=entry,budget=housingBudget(farm,household,entry);
-  const built=builtHomes(farm).filter(home=>home.id!==household.home)
-   .map(home=>({...home,vacant:vacancies(farm,home.id,rows),blockers:moveBlockers(farm,household,home.id,id,rows,budget)}));
-  const suitable=rankHomes(household,built.filter(home=>!home.blockers.length));
-  const future=housingTypes(farm).flatMap(type=>[...type.homes,homeInfo(farm,type.nextId)]).filter(unit=>
-   unit&&unit.beds>=household.beds&&housingCost(unit.beds)<=budget&&
-   (!unit.tier||unit.quality<household.minQuality&&(unit.id===household.home||vacancies(farm,unit.id,rows))));
-  const totalPrice=unit=>Math.round(unit.price*[0,1,.64,.92].slice(unit.tier+1,household.minQuality+1).reduce((sum,rate)=>sum+rate,0));
-  future.sort((a,b)=>totalPrice(a)-totalPrice(b)||a.beds-b.beds);
-  return {budget,built,suitable,capacityBlocks:capacityBlockers(farm,household,rows),construction:future[0]?.id||""};
+  return withSnapshot(farm,()=>{
+   const {household,id}=entry,budget=housingBudget(farm,household,entry);
+   const capacityBlocks=capacityBlockers(farm,household,rows);
+   const serviceBlocks=capacityBlocks.map(id=>SERVICES[id].name+" needs more places");
+   const built=builtHomes(farm).filter(home=>home.id!==household.home).map(home=>{
+    const vacant=vacantUnits(farm,home,rows);
+    const blockers=[home.beds<household.beds?"Needs "+household.beds+" bedrooms":"",
+     home.quality<household.minQuality?"Needs housing quality "+household.minQuality:"",
+     home.rent>budget?"Housing cost exceeds this household’s affordability limit":"",
+     !vacant?"No vacant unit":"",...serviceBlocks].filter(Boolean);
+    return {...home,vacant,blockers};
+   });
+   const suitable=rankHomes(household,built.filter(home=>!home.blockers.length));
+   return {budget,built,suitable,capacityBlocks,construction:housingConstruction(farm,household,budget,rows)};
+  },rows);
+ }
+ function housingConstruction(farm,household,budget,rows){
+  const quality=household.minQuality;
+  let best,price=Infinity;
+  for(const type of housingTypes(farm)){
+   for(const unit of [...type.homes,homeInfo(farm,type.nextId)]){
+    if(unit.beds<household.beds||housingCost(unit.beds)>budget||unit.tier&&
+     (unit.quality>=quality||unit.id!==household.home&&!vacantUnits(farm,unit,rows)))continue;
+    const cost=Math.round(unit.price*[0,1,.64,.92].slice(unit.tier+1,quality+1).reduce((sum,rate)=>sum+rate,0));
+    if(cost<price||cost===price&&unit.beds<best.beds){best=unit;price=cost;}
+   }
+  }
+  return best?.id||"";
+ }
+ // Notifications only need the best vacancy or construction quote. Leave full options
+ // and their per-property explanations to the household's housing panel.
+ function housingAdvice(farm,entry,rows){
+  const h=entry.household,budget=housingBudget(farm,h,entry);
+  let home;
+  if(!capacityBlockers(farm,h,rows).length){
+   for(const unit of builtHomes(farm)){
+    if(unit.id===h.home||unit.beds<h.beds||unit.quality<h.minQuality||unit.rent>budget||
+     !vacantUnits(farm,unit,rows))continue;
+    if(!home||unit.beds<home.beds||unit.beds===home.beds&&
+     (unit.rent<home.rent||unit.rent===home.rent&&unit.name.localeCompare(home.name)<0))home=unit;
+   }
+  }
+  return {home,construction:home?"":housingConstruction(farm,h,budget,rows)};
  }
  function move(farm,identity,home){
   const household=householdFor(farm,identity);
@@ -522,12 +603,43 @@ function create(rules){
   return pass(home==="commute"?"Household will commute.":home==="bunk"?"Farmhouse bunk assigned.":"Household moved to "+homeInfo(farm,home).name+".");
  }
  // Plan against virtual vacancies and demand so a batch cannot overbook a home or service.
- function bulkMovePlan(farm,rows=rules.operations.roster(farm),administrative=false){
+ function bulkMovePlan(farm,rows,administrative=false){
   if(!state(farm).open)return {moves:[],unmatched:[],needs:[],signature:""};
+  const ops=rules.operations;
+  return ops.withRoster(farm,()=>{
+   const roster=rows??ops.roster(farm);
+   return withSnapshot(farm,()=>planHousing(farm,roster,administrative),roster);
+  });
+ }
+ function planHousing(farm,rows,administrative){
   const entries=active(farm,rows),homes=builtHomes(farm),district=state(farm);
   let grantFunds=administrative?Math.max(0,farm.coins-rules.seedReserve(farm)):0;
-  const rooms=new Map(homes.map(home=>[home.id,vacancies(farm,home.id,rows)]));
-  const services=Object.fromEntries(Object.keys(SERVICES).map(id=>[id,serviceInfo(farm,id,rows)]));
+  const availability=homes.map(home=>({id:home.id,name:home.name,beds:home.beds,quality:home.quality,
+   vacant:vacantUnits(farm,home,rows),rent:home.rent}));
+  const rooms=new Map(availability.map(home=>[home.id,home.vacant]));
+  const groups=new Map(),groupFor=new Map();
+  for(const home of homes){
+   const key=home.beds+":"+home.quality+":"+home.rent;
+   if(!groups.has(key))groups.set(key,{homes:[],open:0,beds:home.beds,quality:home.quality,rent:home.rent});
+   const group=groups.get(key);
+   group.homes.push(home);
+   if(rooms.get(home.id))group.open++;
+   groupFor.set(home.id,group);
+  }
+  const byName=(a,b)=>a.name.localeCompare(b.name);
+  for(const group of groups.values()){
+   group.homes.sort(byName);
+   group.first=group.homes.find(home=>rooms.get(home.id));
+  }
+  const changeRooms=(id,delta)=>{
+   if(!rooms.has(id))return;
+   const before=rooms.get(id),after=before+delta,group=groupFor.get(id);
+   rooms.set(id,after);
+   if(Boolean(before)===Boolean(after))return;
+   group.open+=after?1:-1;
+   group.first=group.homes.find(home=>rooms.get(home.id));
+  };
+  const services=Object.entries(SERVICES).map(([id])=>[id,serviceInfo(farm,id,rows)]);
   const used={...demand(farm,rows)};
   const localRequests=new Set(Object.values(district.community.pending)
    .filter(request=>request.kind==="local"&&request.expires>=day(farm)).map(request=>request.first));
@@ -538,60 +650,67 @@ function create(rules){
   });
   const neededIds=new Set(needs.map(entry=>entry.id));
   const candidates=administrative?needs:entries.filter(entry=>entry.household.home==="commute"||neededIds.has(entry.id));
-  const choices=(entry,budget)=>{
-   const h=entry.household;
-   const eligible=homes.flatMap(home=>{
-    const staying=home.id===h.home;
-    if(home.quality<h.minQuality||home.beds<h.beds||!staying&&home.beds!==h.beds)return [];
-    const grant=home.rent>budget;
-    if(staying&&(!administrative||!grant))return [];
-    if(grant&&(!administrative||h.allowance||home.rent>budget+GRANT_INCREASE))return [];
-    return [{...home,grant,staying}];
-   });
-   return rankHomes(h,eligible).sort((a,b)=>Number(a.grant)-Number(b.grant)||Number(b.staying)-Number(a.staying));
-  };
   const serviceBlockers=entry=>{
    const h=entry.household,added=h.home==="commute"?{people:h.adults+h.children,young:h.young,children:h.children}:{people:0,young:0,children:0};
    const requirements={utilities:1,...h.essentials};
-   return Object.entries(services).filter(([id,service])=>{
+   return services.filter(([id,service])=>{
     const count=used[service.demand]+(added[service.demand]||0);
     return (requirements[id]&&(service.tier<requirements[id]||!service.available||count>service.available))||
      (added[service.demand]>0&&service.tier&&count>service.capacity);
    }).map(([id])=>SERVICES[id].name+" needs capacity or service");
   };
+  const originRank=home=>home==="bunk"?0:home==="commute"?1:2;
   const pending=candidates.map(entry=>{
-   const budget=housingBudget(farm,entry.household,entry);
-   return {entry,budget,homes:choices(entry,budget)};
+   const h=entry.household,budget=housingBudget(farm,h,entry),current=homeInfo(farm,h.home);
+   const grantLimit=administrative&&!h.allowance?budget+GRANT_INCREASE:budget;
+   const choices=[...groups.values()].filter(group=>group.beds===h.beds&&group.quality>=h.minQuality&&
+    group.rent<=grantLimit&&(group.homes.length>1||group.homes[0].id!==h.home));
+   const stay=administrative&&current?.tier&&current.beds>=h.beds&&current.quality>=h.minQuality&&
+    current.rent>budget&&current.rent<=grantLimit?current:null;
+   return {entry,budget,choices,stay,origin:originRank(h.home),blockers:serviceBlockers(entry)};
   });
-  const moves=[],unmatched=[],totalVacancies=[...rooms.values()].reduce((sum,n)=>sum+Math.max(0,n),0);
+  const compare=(a,b)=>Number(a.grant)-Number(b.grant)||a.item.origin-b.item.origin||
+   a.count-b.count||b.item.entry.household.beds-a.item.entry.household.beds||a.item.entry.id.localeCompare(b.item.entry.id);
+  function proposal(item,index){
+   if(item.blockers.length)return;
+   const {entry,budget,choices,stay}=item,current=entry.household.home,canGrant=grantFunds>=GRANT_COST;
+   let home=canGrant?stay:null,count=Number(Boolean(home));
+   for(const group of choices){
+    if(!group.open||group.rent>budget&&!canGrant)continue;
+    const first=group.first?.id===current?group.homes.find(unit=>unit.id!==current&&rooms.get(unit.id)):group.first;
+    if(!first)continue;
+    count+=group.open-Number(groupFor.get(current)===group&&rooms.get(current)>0);
+    if(!home||home===stay&&first.rent<=budget||home!==stay&&
+     (first.rent<home.rent||first.rent===home.rent&&byName(first,home)<0))home=first;
+   }
+   if(home)return {item,index,home,count,grant:home.rent>budget};
+  }
+  const nameOf=entry=>entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & ");
+  const moves=[],unmatched=[],totalVacancies=availability.reduce((sum,home)=>sum+home.vacant,0);
   while(pending.length){
-   // Re-evaluate vacancies after each move; a former home may become available.
-   const ranked=pending.map((item,index)=>({...item,index,available:item.homes.filter(home=>
-    (home.staying||rooms.get(home.id)>0)&&(!home.grant||grantFunds>=GRANT_COST)),blockers:serviceBlockers(item.entry)}));
-   const originRank=home=>home==="bunk"?0:home==="commute"?1:2;
-
-   const viable=ranked.filter(item=>item.available.length&&!item.blockers.length).sort((a,b)=>
-    Number(a.available[0].grant)-Number(b.available[0].grant)||
-    originRank(a.entry.household.home)-originRank(b.entry.household.home)||
-    a.available.length-b.available.length||b.entry.household.beds-a.entry.household.beds||a.entry.id.localeCompare(b.entry.id));
-   if(!viable.length){
-    for(const {entry,homes:eligible,blockers} of ranked)unmatched.push({id:entry.id,name:entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & "),
-     reason:[...blockers,totalVacancies===0?"0 vacant units":!eligible.length?"No home matches the required bedroom count, budget, and quality":"No vacant home matches the required bedroom count",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+housingBudget(farm,entry.household,entry)+"/d"].join(" · ")});
+   let best;
+   for(let index=0;index<pending.length;index++){
+    const candidate=proposal(pending[index],index);
+    if(candidate&&(!best||compare(candidate,best)<0))best=candidate;
+   }
+   if(!best){
+    for(const {entry,budget,choices,stay} of pending)unmatched.push({id:entry.id,name:nameOf(entry),
+     reason:[...serviceBlockers(entry),totalVacancies===0?"0 vacant units":!choices.length&&!stay?"No home matches the required bedroom count, budget, and quality":
+      "No vacant home matches the required bedroom count",entry.household.home+" · "+entry.household.beds+"BR · max "+entry.household.minQuality+"Q · budget "+budget+"/d"].join(" · ")});
     break;
    }
-   const {entry,budget,available,index}=viable[0],h=entry.household,home=available[0];
+   const {item:{entry,budget},index,home,grant}=best,h=entry.household;
    pending.splice(index,1);
-   const name=entry.members.map(member=>rules.operations.displayName(member.row.spec.name,member.id,farm)).join(" & ");
-   if(home.grant)grantFunds-=GRANT_COST;
-   if(!home.staying){
-    rooms.set(home.id,rooms.get(home.id)-1);
-    if(rooms.has(h.home))rooms.set(h.home,rooms.get(h.home)+1);
+   if(grant)grantFunds-=GRANT_COST;
+   if(home.id!==h.home){changeRooms(home.id,-1);changeRooms(h.home,1);}
+   if(h.home==="commute"){
+    used.people+=h.adults+h.children;used.young+=h.young;used.children+=h.children;
+    // Service use only increases, so already blocked households stay blocked.
+    for(const item of pending)if(!item.blockers.length)item.blockers=serviceBlockers(item.entry);
    }
-   if(h.home==="commute"){used.people+=h.adults+h.children;used.young+=h.young;used.children+=h.children;}
-   moves.push({id:entry.id,name,from:h.home,to:home.id,home:home.name,rent:home.rent,grant:home.grant,
+   moves.push({id:entry.id,name:nameOf(entry),from:h.home,to:home.id,home:home.name,rent:home.rent,grant,
     needs:{beds:h.beds,quality:h.minQuality,budget,essentials:{...h.essentials}},assigned:{beds:home.beds,quality:home.quality}});
   }
-  const availability=homes.map(home=>({id:home.id,name:home.name,beds:home.beds,quality:home.quality,vacant:vacancies(farm,home.id,rows),rent:home.rent}));
   return {moves,unmatched,availability,needs:needs.map(({id,household})=>({id,beds:household.beds})),
    signature:JSON.stringify(moves.map(({id,from,to,rent})=>[id,from,to,rent]))};
  }
@@ -800,6 +919,13 @@ function create(rules){
   return rankHomes(household,homes);
  }
  function retention(farm,entry,rows){
+  const view=currentView(farm,rows);
+  if(!view)return householdRetention(farm,entry,rows);
+  const assessments=view.retention??=new Map();
+  if(!assessments.has(entry.household))assessments.set(entry.household,householdRetention(farm,entry,rows));
+  return assessments.get(entry.household);
+ }
+ function householdRetention(farm,entry,rows){
   const {household,id}=entry;
   if(household.home==="commute"&&household.commute){
    const wishes=Object.values(state(farm).community.pending).some(request=>request.expires>=day(farm)&&entry.members?.some(member=>request.first===member.id));
@@ -862,8 +988,12 @@ function create(rules){
   reconcile(farm);
   return pass((housing?"Housing upkeep":service.name)+" funded for today.");
  }
- function reconcile(farm,rows=rules.operations.roster(farm)){
+ function reconcile(farm,rows){
   if(!state(farm).open)return;
+  const ops=rules.operations;
+  return ops.withRoster(farm,()=>withSnapshot(farm,()=>reconcileHouseholds(farm,rows),rows));
+ }
+ function reconcileHouseholds(farm,rows){
   const today=day(farm);
   for(const entry of active(farm,rows)){
    const issue=retention(farm,entry,rows);
@@ -1004,7 +1134,7 @@ function create(rules){
    district.housingReviewDay=today;
    changed=true;
   }
-  if(recordOutages(farm,rows))changed=true;
+  if(withSnapshot(farm,()=>recordOutages(farm,rows),rows))changed=true;
   if(progressCommunity(farm))changed=true;
   if(changed)reconcile(farm,rows);
   return changed;
@@ -1061,10 +1191,14 @@ function create(rules){
    if(!groups.has(from))groups.set(from,{saved,members:[]});
    groups.get(from).members.push(who.identity);
   }
+  // Restored profiles start in bunks or commuting. Claim private units once,
+  // in save order, while restoring households and shared leases.
+  const rooms=new Map(builtHomes(farm).map(home=>[home.id,home.units]));
   for(const [old,{saved,members}] of groups){
    if(!saved)continue;
+   const home=saved.home,unit=homeInfo(farm,home);
    const [first,second]=members;
-   if(members.length===2&&saved.partners&&homeInfo(farm,saved.home)?.beds>=2&&vacancies(farm,saved.home,rows)){
+   if(members.length===2&&saved.partners&&unit?.beds>=2&&rooms.get(home)>0){
     const partners=Object.fromEntries(members.map(id=>[id,householdFor(farm,id)]));
     if(Object.values(partners).every(h=>h.adults===1&&!h.children)){
      const key=typeof old==="string"&&/^shared:[a-zA-Z0-9:_-]{1,160}$/.test(old)?old:"shared:"+first+":"+second;
@@ -1074,14 +1208,17 @@ function create(rules){
       notice:Math.min(today,integer(saved.notice)),essentialSince:Math.min(today,integer(saved.essentialSince)),
       strain:[-.04,0,.08].includes(saved.strain)?saved.strain:0,review:integer(saved.review)};
      for(const id of members){delete district.households[district.membership[id]];district.membership[id]=key;}
+     rooms.set(home,rooms.get(home)-1);
      continue;
     }
    }
-   const home=saved.home;
    for(const id of members){
     const household=householdFor(farm,id);
     if(home==="bunk"&&household.adults+household.children===1)household.home=home;
-    else if(homeInfo(farm,home)?.tier&&vacancies(farm,home,rows)&&household.beds<=homeInfo(farm,home).beds)household.home=home;
+    else if(rooms.get(home)>0&&household.beds<=unit.beds){
+     household.home=home;
+     rooms.set(home,rooms.get(home)-1);
+    }
    }
   }
   const community=raw?.community;
@@ -1098,7 +1235,7 @@ function create(rules){
   reconcile(farm,rows);
  }
  return {DISTRICT,HOMES,HOME_PLOTS,homePlot,LOTS_PER_STREET,STREET_WIDTH,homePlacements,constructionQuote,constructHomes,SERVICES,active,residents,householdId,householdFor,profile,enroll,unenroll,districtQuote,buyDistrict,restoreLayout,homeInfo,homeQuote,buildHome,housingTypes,builtHomes,bulkHomeQuote,upgradeHomes,serviceInfo,serviceQuote,buildService,expansionQuote,expandService,ADMIN,fundingPlan,hireAdministrator,administratorReports,serviceOutage,capacityBlockers,
-  withSnapshot,demand,applicant,applicantHomes,retention,move,bulkMovePlan,bulkMove,rightSizePlan,rightSizeHousing,moveBlockers,housingBudget,housingSummary,vacancies,housingOptions,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,recentAssistance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
+  withSnapshot,demand,applicant,applicantHomes,retention,move,bulkMovePlan,bulkMove,rightSizePlan,rightSizeHousing,moveBlockers,housingBudget,housingSummary,vacancies,housingOptions,housingAdvice,sharedQuote,share,splitQuote,split,communityRequests,progressCommunity,decideCommunity,grantQuote,allowance,recentAssistance,tick,normalize,workRate,fundService,reconcile,housingUpkeep};
 }
 const api={create,initial,SERVICES};
 if(typeof module==="object"&&module.exports)module.exports=api;

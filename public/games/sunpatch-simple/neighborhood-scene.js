@@ -46,54 +46,84 @@ function create(scene){
  const paths=scene.add.graphics().setDepth(-6898).setVisible(false);
  road.image.setVisible(false);
  let roadTier=0;
- function makeLot(lot,land){
-  const {x,y,id}=lot;
-  land.fillStyle(0xd3df9f).fillRoundedRect(x-105,y-132,210,174,17);
-  land.fillStyle(0x698649,.32).fillEllipse(x,y-3,177,38);
-  const bed=scene.add.graphics().setDepth(y-145).setVisible(false);
+ // All lots use the same soil and planting art. Keep just two small textures,
+ // instead of tessellating separate gardens for every constructed property.
+ const soil=scene.stampScenery(-9909,0,0,212,178,land=>{
+  land.fillStyle(0xd3df9f).fillRoundedRect(1,1,210,174,17);
+  land.fillStyle(0x698649,.32).fillEllipse(106,130,177,38);
+ });
+ const flowers=scene.stampScenery(0,0,0,230,55,bed=>{
   for(const side of [-1,1]){
-   bed.fillStyle(0x588554).fillCircle(x+side*94,y-80,19);
-   bed.fillStyle(0x9bc178).fillCircle(x+side*94-5,y-88,15);
-   bed.fillStyle(0xe6ad6c).fillCircle(x+side*95,y-86,3);
+   bed.fillStyle(0x588554).fillCircle(115+side*94,26,19);
+   bed.fillStyle(0x9bc178).fillCircle(110+side*94,18,15);
+   bed.fillStyle(0xe6ad6c).fillCircle(116+side*94,20,3);
   }
+ });
+ const soilKey=soil.texture.key,flowersKey=flowers.texture.key;
+ soil.destroy();flowers.destroy();
+ function makeLot(lot){
+  const {x,y,id}=lot;
+  const plot=scene.add.image(x-106,y-133,soilKey).setOrigin(0).setDepth(-9909).setVisible(false);
+  const bed=scene.add.image(x-115,y-106,flowersKey).setOrigin(0).setDepth(y-145).setVisible(false);
   const sprite=scene.add.image(x,y,"expansionArt",lot.frame).setOrigin(.5,298/320).setDepth(y).setVisible(false);
   const plaque=scene.add.rectangle(x,y+23,186,25,0xf8e4af,.95).setStrokeStyle(2,0x987044).setDepth(y+24).setVisible(false);
   const label=scene.add.text(x,y+23,lot.name,{fontFamily:"Trebuchet MS,system-ui,sans-serif",fontSize:"17px",fontStyle:"bold",color:"#543a27"})
    .setOrigin(.5).setDepth(y+25).setVisible(false);
   const marker=scene.add.text(x,y-34,"+",{fontFamily:"system-ui",fontSize:"34px",fontStyle:"bold",color:"#61472c"})
    .setOrigin(.5).setDepth(y+2).setVisible(false);
-  const neighbor=scene.add.image(x-62,y+8,"workerArt",["maya","mateo","amina","hana"][lots.indexOf(lot)%4]+"-front-idle")
+  const neighbor=scene.add.image(x-62,y+8,"workerArt",["maya","mateo","amina","hana"][Math.max(0,lots.indexOf(lot))%4]+"-front-idle")
    .setOrigin(.5,.96).setDisplaySize(64,64).setDepth(y+7).setVisible(false);
   const child=scene.add.image(x-35,y+10,"workerArt","maya-front-idle")
    .setOrigin(.5,.96).setDisplaySize(42,42).setDepth(y+8).setTint(0xffe6cb).setVisible(false);
-  return {lot,id,sprite,label,plaque,bed,marker,neighbor,child};
+  return {lot,id,plot,sprite,label,plaque,bed,marker,neighbor,child,
+   destroy:()=>[plot,sprite,label,plaque,bed,marker,neighbor,child].forEach(node=>node.destroy())};
  }
- const view=lots.map(lot=>makeLot(lot,ground));
- const extra=new Map();
- const transitLot=makeLot(depot,ground);
- const sites=[...lots,depot];
+ const view=lots.map(makeLot),extra=new Map(),transitLot=makeLot(depot);
+ let sites=[...lots,depot],columns=new Map(),worldEnd=END;
+ const indexSites=()=>{
+  columns=new Map();
+  for(const lot of sites){
+   const key=Math.floor(lot.x/185);
+   if(!columns.has(key))columns.set(key,[]);
+   columns.get(key).push(lot);
+  }
+ };
+ indexSites();
  let layout="";
  const tier=(farm,id)=>id==="directory"?1:id==="transit"?farm.transit?.infrastructure.depot||0:farm.neighborhood.homes[id]||farm.neighborhood.services[id]||0;
  return {
   update(farm){
    const opened=farm.neighborhood.open,roads=farm.neighborhood.services.roads||0,lights=farm.neighborhood.services.safety||0;
    const householdRecords=opened?Object.entries(farm.neighborhood.households):[];
-   const households=householdRecords.map(([,household])=>household);
    const lane=window.SunpatchSimple.neighborhood;
    const placements=opened?farm.neighborhood.homePlots||{}:{};
    const key=JSON.stringify([opened,roads,lights,tier(farm,"transit"),farm.neighborhood.homes,farm.neighborhood.services,placements,householdRecords.map(([id,h])=>[id,h.home,h.children,h.dependents])]);
    if(key===layout)return;
    layout=key;ground.setVisible(opened);paths.clear().setVisible(opened);road.image.setVisible(opened);
+   const streets=new Set();
+   for(const [id,entry] of extra){
+    if(placements[id]===entry.slot)continue;
+    entry.destroy();extra.delete(id);
+   }
    for(const [id,slot] of Object.entries(placements)){
+    const street=Math.floor(slot/lane.LOTS_PER_STREET);
+    streets.add(street);
+    extension(street);
     if(extra.has(id))continue;
     const home=lane.homeInfo(farm,id),base=lots.find(lot=>lot.id===(home?.typeId==="townhouse"?"cottage":home?.typeId));
     if(base){
      const lot={...base,...lane.homePlot(slot),id,name:home.name};
-     extra.set(id,makeLot(lot,extension(Math.floor(slot/lane.LOTS_PER_STREET)).land));sites.push(lot);
+     extra.set(id,{...makeLot(lot),slot});
     }
    }
-   for(const block of extensions.values()){
-    block.land.setVisible(opened);block.surface.image.setVisible(opened);
+   sites=[...lots,depot,...Array.from(extra.values(),entry=>entry.lot)];
+   indexSites();worldEnd=end(farm);
+   for(const [street,block] of extensions){
+    if(!streets.has(street)){
+     block.land.destroy();block.surface.image.destroy();extensions.delete(street);
+    }else{
+     block.land.setVisible(opened);block.surface.image.setVisible(opened);
+    }
    }
    if(opened){
     if(roadTier!==roads){road.repaint(streetLayer(roads));for(const block of extensions.values())block.surface.repaint(extensionLayer(roads,block.offset));roadTier=roads;}
@@ -105,20 +135,26 @@ function create(scene){
    }
    const rules=window.SunpatchSimple;
    const residents=opened?rules.neighborhood.residents(farm):[];
+   const byHome=new Map(),children=new Map();
+   for(const resident of residents){
+    const {home,children:count,dependents}=resident.household;
+    if(!byHome.has(home))byHome.set(home,resident);
+    if(count&&!children.has(home))children.set(home,dependents?.at(-1));
+   }
    for(const entry of [...view,transitLot,...extra.values()]){
     const level=tier(farm,entry.id);
     const size=extra.has(entry.id)?124+level*12:144+level*15;
     entry.sprite.setVisible(opened&&level>0).setDisplaySize(size,size).setTint(entry.lot.color);
-    entry.label.setVisible(opened&&(!extra.has(entry.id)||level>0));entry.plaque.setVisible(opened);entry.bed.setVisible(opened);
+    entry.label.setVisible(opened&&(!extra.has(entry.id)||level>0));entry.plaque.setVisible(opened);
+    entry.plot.setVisible(opened);entry.bed.setVisible(opened);
     entry.marker.setVisible(opened&&!level);
-    const resident=residents.find(person=>person.household.home===entry.id);
+    const resident=byHome.get(entry.id);
     if(resident){
      const visual=rules.operations.employeeVisual(resident.row.spec.name,resident.members[0].id,farm);
      entry.neighbor.setTexture(visual.worldTexture,visual.worldArt+"-front-idle").setTint(visual.color);
     }
     entry.neighbor.setVisible(Boolean(resident));
-    const child=residents.find(person=>person.household.children&&person.household.home===entry.id)
-     ?.household.dependents?.at(-1);
+    const child=children.get(entry.id);
     if(child){
      const visual=rules.operations.employeeVisual("",child,farm);
      entry.child.setTexture(visual.worldTexture,visual.worldArt+"-front-idle");
@@ -127,8 +163,12 @@ function create(scene){
    }
   },
   blocked(farm,x,y){
-   return !farm.neighborhood.open||x>end(farm)-15||y<195||y>1180||
-    sites.some(lot=>tier(farm,lot.id)&&Math.abs(x-lot.x)<68&&y>lot.y-46&&y<lot.y+5);
+   if(!farm.neighborhood.open||x>worldEnd-15||y<195||y>1180)return true;
+   const column=Math.floor(x/185);
+   for(let i=column-1;i<=column+1;i++){
+    if(columns.get(i)?.some(lot=>tier(farm,lot.id)&&Math.abs(x-lot.x)<68&&y>lot.y-46&&y<lot.y+5))return true;
+   }
+   return false;
   },
   hit(x,y){return sites.find(lot=>Math.abs(x-lot.x)<88&&y>lot.y-136&&y<lot.y+38);},
   near(x,y){return sites.find(lot=>Math.hypot(x-lot.x,y-(lot.y+58))<90);}

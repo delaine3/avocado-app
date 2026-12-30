@@ -85,8 +85,11 @@ function sameSave(first: string, second: string) {
       return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string, unknown>)[key])]));
     return value;
   };
-  try { return JSON.stringify(canonical(object(first))) === JSON.stringify(canonical(object(second))); }
-  catch { return false; }
+  try {
+    const left = object(first), right = object(second);
+    if (left?.version !== right?.version || left?.dayClock !== right?.dayClock || left?.coins !== right?.coins) return false;
+    return JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
+  } catch { return false; }
 }
 
 async function matchesAttempt(copy: CacheEntry, record: CloudSave) {
@@ -154,6 +157,9 @@ export class SunpatchSaves {
   private view?: SaveView;
   private timer?: ReturnType<typeof setTimeout>;
   private pulse?: ReturnType<typeof setInterval>;
+  // Only retain the three frequently read slots. Compare storage bytes every
+  // time so another tab's journal or replacement is still detected immediately.
+  private readonly recentCopies = new Map<string, Copy>();
 
   constructor(
     account: string,
@@ -201,11 +207,23 @@ export class SunpatchSaves {
 
   private readCopy(key: string): Copy | undefined {
     const raw = this.get(key);
-    if (raw === null) return;
+    if (raw === null) {
+      this.recentCopies.delete(key);
+      return;
+    }
     if (key === this.legacy) return { key, raw, text: raw, at: 0 };
+    const previous = this.recentCopies.get(key);
+    if (previous?.raw === raw) return previous;
     const data = object(raw) as CacheEntry | null;
-    if (typeof data?.text !== "string") return;
-    return { ...data, key, raw };
+    if (typeof data?.text !== "string") {
+      this.recentCopies.delete(key);
+      return;
+    }
+    const copy = { ...data, key, raw };
+    if (key === this.prefix + "mirror" || key === this.prefix + "work:0" || key === this.prefix + "work:1") {
+      this.recentCopies.set(key, copy);
+    }
+    return copy;
   }
 
   private copies(type: string) {
@@ -280,9 +298,12 @@ export class SunpatchSaves {
       operation: this.proposal?.text === this.pending ? this.proposal.operation : undefined,
       continuesOperation: this.proposal && this.proposal.text !== this.pending ? this.proposal.operation : undefined,
     };
-    if (!this.put(key, JSON.stringify(copy))) return false;
+    const raw = JSON.stringify(copy);
+    if (!this.put(key, raw)) return false;
     this.journal = key;
-    return this.readCopy(key)?.owner === this.instance;
+    if (this.get(key) !== raw) return false;
+    this.recentCopies.set(key, { ...copy, key, raw });
+    return true;
   }
 
   private preserve(text: string, historical = false) {
@@ -745,6 +766,7 @@ export class SunpatchSaves {
   }
 
   connect() {
+    if (this.disposed || this.pulse !== undefined) return;
     this.pulse = setInterval(() => {
       if (this.live) void this.flush(!this.verified);
       else if (this.online()) void this.load();
@@ -768,5 +790,6 @@ export class SunpatchSaves {
     this.replacementRequest?.abort();
     clearTimeout(this.timer);
     clearInterval(this.pulse);
+    this.recentCopies.clear();
   }
 }

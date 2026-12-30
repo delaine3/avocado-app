@@ -240,6 +240,9 @@ function upgradeHouse(s){
 }
 function housingCapacity(s){return HOUSE_TIERS[s.farmhouse]?.slots??0;}
 function housingUsed(s){
+ return operations.cachedBunkCount(s,()=>countUsedBunks(s));
+}
+function countUsedBunks(s){
  const bunk=(key,worker)=>{
   if(!worker?.hired)return false;
   const resident=neighborhood.householdFor(s,s.operations.workforce.people[key]?.identity);

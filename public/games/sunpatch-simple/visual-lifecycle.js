@@ -9,6 +9,19 @@
   const halfW=camera.width/(2*camera.zoom)+padding,halfH=camera.height/(2*camera.zoom)+padding;
   return Math.abs(x-cx)<=halfW&&Math.abs(y-cy)<=halfH;
  }
+ function worldBounds(camera,padding=0){
+  const cx=camera.scrollX+camera.width/2,cy=camera.scrollY+camera.height/2;
+  const x=camera.width/(2*camera.zoom)+padding,y=camera.height/(2*camera.zoom)+padding;
+  return {left:cx-x,right:cx+x,top:cy-y,bottom:cy+y};
+ }
+ // Phaser's visible-child list checks visibility flags, not world bounds.
+ // Leave unbounded geometry and special transforms to the renderer.
+ function inWorldBounds(object,bounds){
+  if(object.parentContainer||object.rotation||object.mask||object.scrollFactorX!==1||object.scrollFactorY!==1||
+   !(object.displayWidth>0&&object.displayHeight>0))return true;
+  const left=object.x-object.displayWidth*object.originX,top=object.y-object.displayHeight*object.originY;
+  return left+object.displayWidth>=bounds.left&&left<=bounds.right&&top+object.displayHeight>=bounds.top&&top<=bounds.bottom;
+ }
  function create(){
   let state={drawMap:true,renderMap:true},drawn=0,suppressed=0,hiddenSteps=0,headlessSteps=0,transitions=0;
   const counters={workerDraw:0,workerSuppressed:0,customerDraw:0,customerSuppressed:0};
@@ -31,7 +44,7 @@
   const now=cameraStamp(camera);
   return Math.abs(now.x-before.x)>threshold||Math.abs(now.y-before.y)>threshold||now.z!==before.z||now.w!==before.w||now.h!==before.h;
  }
- const api={create,intersects,cameraStamp,cameraChanged};
+ const api={create,intersects,worldBounds,inWorldBounds,cameraStamp,cameraChanged};
  if(typeof module==="object"&&module.exports)module.exports=api;
  else root.SunpatchVisualLifecycle=api;
 })(typeof window!=="undefined"?window:globalThis);
