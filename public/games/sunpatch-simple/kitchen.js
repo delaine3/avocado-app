@@ -268,7 +268,6 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    const name=rules.CROPS[id]?.name||bakery.INGREDIENTS[id].name;
    const button=touch("pour",i,`Add ${qty} ${name}`,"kitchen-ingredient");
    button.dataset.ingredient=id;
-   if(sheetIngredients.has(id))button.dataset.sheet="true";
    const chip=make("span","kitchen-quantity");
    chip.append(picture(id,34),make("b"));button.append(chip);
    return button;
