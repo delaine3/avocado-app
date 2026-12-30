@@ -53,13 +53,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  const developmentRequest=()=>({...development,amount:developmentAmounts[development.mode]});
  const expandedDetails=new Map(),pressedPointers=new Set();
  const pageSize=24;
- let peopleLimit=pageSize,peopleSearch="";
+ let peopleLimit=pageSize,peopleSearch="",candidateLimit=pageSize;
  const batchObserver=new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting&&entry.target.isConnected){
    batchObserver.unobserve(entry.target);
-   if(dialog.open&&tab==="workforce"){peopleLimit+=pageSize;render(true);}
+   if(dialog.open)expandList(entry.target.dataset.officeBatch);
   }
  },{root:content});
+ function expandList(list){
+  if(list==="people"&&tab==="workforce")peopleLimit+=pageSize;
+  else if(list==="candidates"&&(tab==="gap"||tab==="coverage"))candidateLimit+=pageSize;
+  else return;
+  render(true);
+ }
  let decisionPending=false;
  const decisionActions=new Set(["workforce-request","leave-approve","transfer-request","estate-request","community",
   "academy-enroll","gap-train-all","replace-cover","coverage-agency","temp-hire","cover",
@@ -270,7 +276,8 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const agency=slot.state==="uncovered"&&!available.length?ops.tempQuote(farm,key,index,row,slot):null;
   const primaryAgency=Boolean(agency);
   const candidateList=()=>`<h4>Available for this shift · ${available.length}</h4>
-   ${available.length?`<ul class="shift-candidates">${available.map(o=>shiftCandidate(farm,o,slot,value,permanent)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
+   ${available.length?`<ul class="shift-candidates">${available.slice(0,candidateLimit).map(o=>shiftCandidate(farm,o,slot,value,permanent)).join("")}</ul>`:"<small>No qualified staff available for this shift.</small>"}
+   ${available.length>candidateLimit?`<div data-office-batch="candidates" data-item="candidate-more">${button("show-more","candidates","Show more replacements")}</div>`:""}
    ${needsTraining.length?lazyDetails("gap-training:"+value,"Needs training · "+needsTraining.length,training):"<small>No missing qualifications.</small>"}
    ${unavailable.length?lazyDetails("unavailable:"+value,"Qualified but unavailable · "+unavailable.length,()=>
     `<ul class="shift-candidates">${unavailable.map(o=>shiftCandidate(farm,o,slot,value,permanent)).join("")}</ul>`):""}`;
@@ -1232,7 +1239,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(view==="recruitment")return (targetedRecruitment?button("alert","recruitment","All vacancies"):"")+(vacancies||"<p>No open positions to recruit for.</p>");
   if(view==="shifts")return heading+hours+laterStaff+bookings;
   if(view==="field")return "<h3>Field staff</h3>"+(people+laterStaff||"<p>No employees hired.</p>")+vacancies;
-  const more=paginate&&rows.length>peopleLimit?`<div data-item="people-more">${button("people-more","","Show more employees")}<small>${peopleRows.length} of ${rows.length} employees</small></div>`:"";
+  const more=paginate&&rows.length>peopleLimit?`<div data-office-batch="people" data-item="people-more">${button("show-more","people","Show more employees")}<small>${peopleRows.length} of ${rows.length} employees</small></div>`:"";
   const searchControl=paginate?`<label class="people-workplace-filter" data-item="people-search">Employee search
    <input type="search" data-people-search data-input="people-search" value="${safe(peopleSearch)}" placeholder="Name, job or workplace"></label>`:"";
   if(view==="workforce")return heading+teamButton+searchControl+(!local&&workplaces.length>1?`<label class="people-workplace-filter">Workplace <select data-people-filter>
@@ -1753,8 +1760,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    if(top!==content.scrollTop)content.scrollTop=top;
   }else content.replaceChildren(template.content);
   content.dataset.view=tab;
-  const more=tab==="workforce"&&content.querySelector('[data-item="people-more"]');
-  if(more)batchObserver.observe(more);
+  for(const more of content.querySelectorAll("[data-office-batch]"))batchObserver.observe(more);
   if(tab==="laneDevelopment")for(const input of content.querySelectorAll("[data-development]")){
    if(input.value!==development[input.dataset.development])input.value=development[input.dataset.development];
   }
@@ -1776,6 +1782,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(remember&&(tab!==next||target!==id)){history.push({tab,id:target,scroll:content.scrollTop});if(history.length>20)history.shift();}
   if(next==="staff")next="workforce";
   if(next==="workforce"&&(tab!==next||target!==id))peopleLimit=pageSize;
+  if(next!==tab||id!==target)candidateLimit=pageSize;
   if(id&&next==="workforce"){peopleFilter="";peopleSearch="";}
   if(next==="neighborhood"&&id&&id!=="district"){
    if(lane.homeInfo(getFarm(),id)||Object.hasOwn(lane.SERVICES,id))next="laneBuildings";
@@ -1803,13 +1810,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    subnav.innerHTML=Object.entries(views).map(([view,name])=>button("tab",view,name)).join("");
   }
   confirmDismiss="";confirmSale="";previous="";
+  if(target||remember)content.scrollTop=0;
   render(true);
   const card=target&&next!=="workplace"?content.querySelector('[data-item="'+CSS.escape(target)+'"]'):null;
   if(card){
    for(let parent=card.parentElement;parent&&parent!==content;parent=parent.parentElement)if(parent.tagName==="DETAILS")parent.open=true;
    card.scrollIntoView({block:"nearest"});
   }
-  else if(target||remember)content.scrollTop=0;
   if(tab==="overview"){ops.readBriefing(getFarm(),ops.briefing(getFarm()));onChange();}
  }
  function open(next,id,hasOrigin=false){
@@ -2106,7 +2113,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const {op,value}=el.dataset,farm=getFarm();
   if(decisionActions.has(op)){queueDecision(el);return;}
   if(op==="close"){dialog.close();return;}
-  if(op==="people-more"){peopleLimit+=pageSize;render(true);return;}
+  if(op==="show-more"){expandList(value);return;}
   if(op==="artisan"){const origin=[tab,target];dialog.close();onArtisan(value,...origin);return;}
   if(op==="academy-view"){academyView=value;academyCourse="";render(true);return;}
    if(op==="academy-department"){academyDepartment=value;academyView="people";academyCourse="";render(true);return;}
@@ -2123,7 +2130,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   }
   if(op==="shift-open"||op==="shift-jump"){
    if(tab!=="coverage")select("coverage");
-   scheduleScroll=content.scrollTop;selectedShift=value;render(true);
+   scheduleScroll=content.scrollTop;selectedShift=value;candidateLimit=pageSize;render(true);
    content.querySelector("#staffingShiftTitle")?.focus({preventScroll:true});
    content.querySelector(".shift-resolution")?.scrollIntoView({block:"start"});
    return;
