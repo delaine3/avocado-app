@@ -1008,10 +1008,16 @@ function create(rules){
  }
  function serviceOutage(farm,household){
   if(!household||household.home==="commute"||household.home==="bunk")return null;
-  const district=state(farm),ids=new Set(["utilities",...Object.keys(household.essentials),
-   ...["health","safety","fire"].filter(id=>district.services[id])]);
-  const id=[...ids].filter(id=>district.outages[id]).sort((a,b)=>district.outages[a]-district.outages[b])[0];
-  return id?{id,days:day(farm)-district.outages[id]+1,label:SERVICES[id].name+" unavailable for "+(day(farm)-district.outages[id]+1)+" game days"}:null;
+  const {outages,services}=state(farm);
+  let id="",since=Infinity;
+  for(const service of ["utilities",...Object.keys(household.essentials),"health","safety","fire"]){
+   if(!outages[service]||outages[service]>=since)continue;
+   if(service!=="utilities"&&!Object.hasOwn(household.essentials,service)&&!services[service])continue;
+   id=service;since=outages[service];
+  }
+  if(!id)return null;
+  const days=day(farm)-since+1;
+  return {id,days,label:SERVICES[id].name+" unavailable for "+days+" game days"};
  }
  function recordOutages(farm,rows){
   const district=state(farm),today=day(farm),ops=rules.operations;
