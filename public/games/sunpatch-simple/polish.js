@@ -40,7 +40,7 @@ function gold(value,source){
  span.append(spoken,img);return span;
 }
 let balance,deltaTimer,delta=0,blockerID=0,coverage=0,gaps=0,reports=0,pending=0;
-const modalStack=[];
+const modalStack=[],dialogBars=new WeakMap();
 let feedbackTimer=0;
 const shiftStrip=document.createElement("div");
 shiftStrip.className="sunpatch-shift-strip";
@@ -88,6 +88,8 @@ function actionFeedback(result, action){
 
 // Legacy dialogs and purpose-built rooms share the same fixed chrome and scroll contract.
 function dialogBar(dialog){
+ const prepared=dialogBars.get(dialog);
+ if(prepared&&dialog.contains(prepared))return prepared;
  let bar=dialog.querySelector(":scope > .sunpatch-dialog-bar, :scope > [data-dialog-chrome] > .sunpatch-dialog-bar");
  if(!bar){
   const current=document.activeElement,restore=dialog.contains(current);
@@ -125,6 +127,7 @@ function dialogBar(dialog){
  if(dialog.scrollTop||dialog.scrollLeft){dialog.scrollTop=0;dialog.scrollLeft=0;}
  const scroll=dialog.querySelector(":scope > :is(.dialog-scroll,.operations-content,.inventory-scroll,.bakery-panels,.juice-content)");
  if(scroll)scroll.classList.add("sunpatch-scroll");
+ dialogBars.set(dialog,bar);
  return bar;
 }
 function updateViewport(){
@@ -287,7 +290,7 @@ new MutationObserver(records=>{
   if(target.tagName!=="DIALOG")continue;
   const index=modalStack.indexOf(target);
   if(index!==-1)modalStack.splice(index,1);
-  if(target.open){dialogBar(target);modalStack.push(target);}
+  if(target.open){dialogBars.delete(target);dialogBar(target);modalStack.push(target);}
   changed=true;
  }
  if(changed){if(balance!==undefined)wallet(balance);staffing(coverage,gaps);}
@@ -313,6 +316,7 @@ new MutationObserver(records=>{
     if(existing.nodeValue!==child.nodeValue)existing.nodeValue=child.nodeValue;
     continue;
    }
+   if(existing.isEqualNode(child))continue;
    for(const {name} of [...existing.attributes])if(name!=="open"&&!child.hasAttribute(name))existing.removeAttribute(name);
    for(const {name,value} of [...child.attributes])if(name!=="open"&&existing.getAttribute(name)!==value)existing.setAttribute(name,value);
    syncControls(existing,child);

@@ -317,7 +317,12 @@ const operationsUI=window.SunpatchOperationsUI.mount({
   if(back)returnFromStaff=back;
   operationsUI.open(view,id,Boolean(back));
  },
- onChange(_result,{decision=false}={}){
+ onChange(_result,{decision=false,staffing=false}={}){
+  if(staffing){
+   if(scene)scene.nextManagementCounts=0;
+   save({duringInput:true});
+   return;
+  }
   save();
   if(decision)requestAnimationFrame(()=>{scene?.drawBeds();renderHUD();});
   else{scene?.drawBeds();renderHUD();}
@@ -551,7 +556,7 @@ if(managed){
   if(paused){clearTimeout(checkpointTimer);checkpointTimer=undefined;}
  };
 }
-function save(){
+function save({duringInput=false}={}){
  if(checkpointsPaused||gameFailed)return;
  if(!gameReady){
   // Migrations requested during boot are captured once the renderer is ready.
@@ -559,8 +564,8 @@ function save(){
   return;
  }
  const remaining=nextCheckpoint-performance.now();
- if(remaining<=0)captureCheckpoint();
- else checkpointTimer??=setTimeout(captureCheckpoint,remaining);
+ if(remaining<=0&&!duringInput)captureCheckpoint();
+ else checkpointTimer??=setTimeout(captureCheckpoint,Math.max(duringInput?100:0,remaining));
 }
 function openSaved(next){
  clearTimeout(checkpointTimer);checkpointTimer=undefined;nextCheckpoint=0;
@@ -2398,7 +2403,7 @@ class LittleFarm extends Phaser.Scene{
  updateMarket(t,dt,now,active){
   if(active){
    this.marketElapsed+=dt;
-   if(this.marketElapsed>=250){
+   if(this.marketElapsed>=250)ops.withRoster(state,()=>{
     const changes=marketRules.tick(state,this.marketElapsed,now,marketUI.atCounter());
     const baking=bakeryRules.tick(state,this.marketElapsed,now,kitchen.isOpen(),productionRoom.active()||homestead.department(),kitchen.isManaging()||modalOpen()&&!kitchen.isOpen()&&!bakeryUI.isServing());
     const groceryChanged=rules.grocery.tick(state,this.marketElapsed,groceryUI.active());
@@ -2438,7 +2443,7 @@ class LittleFarm extends Phaser.Scene{
      save();this.marketSavedAt=state.market.clock;
     }
     if(changes.events.length&&marketUI.isOpen())marketUI.render(changes.events);
-   }
+   });
   }
   this.customers.update(state.market,t,dt,active);
   this.bakeryCustomers.update(state.bakery,t,dt,active);
@@ -2696,7 +2701,7 @@ class LittleFarm extends Phaser.Scene{
   if(focused){
    this.restaurantElapsed=(this.restaurantElapsed||0)+elapsed;
    if(this.restaurantElapsed>=100){
-    restaurantUI.tick(this.restaurantElapsed);
+    ops.withRoster(state,()=>restaurantUI.tick(this.restaurantElapsed));
     this.restaurantElapsed=0;
    }
   }
@@ -2718,7 +2723,7 @@ class LittleFarm extends Phaser.Scene{
   }
   if(focused&&(dawn||t>=(this.nextBriefing||0))){
    this.nextBriefing=t+5000;
-   this.briefingItems=ops.briefing(state);
+   this.briefingItems=ops.briefing(state,{detailed:false});
    if(ops.trackBriefing(state,this.briefingItems))save();
   }
   if(dawn)production.tickDay(state);

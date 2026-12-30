@@ -379,8 +379,8 @@ function create(rules){
   const subject=courseSubject(key),earned=course?(coursePortfolio(farm,identity)[subject]||0):0;
    const level=Math.min(2,earned+extra),trained=Math.min(2,(staff?.trained||0)+practice),experienced=(staff?.shifts||0)+(relief?0:person.experience||0)>=12;
   const promotion=ownPromotion??(relief?0:person.promotion||0);
-  const wellbeing=relief?{speed:1,risk:0}:ops().wellbeing(farm,identity);
-  const prof=topic=>(own?person.levels?.[topic]||0:ops().proficiency(farm,key,topic))+Number(preview?.topic===topic);
+  const wellbeing=relief?{speed:1,risk:0}:ops().performanceMorale(farm,identity);
+  const prof=topic=>((own||borrowed?person:cover||person).levels?.[topic]||0)+Number(preview?.topic===topic);
   const timingLevels=["equipment","customers","animals","crops","logistics"].map(prof);
   const timing=Math.max(...timingLevels),secondary=timingLevels.reduce((a,b)=>a+b,0)-timing;
   const bakeryExperience=(type==="baker"||type==="counter")?
@@ -434,7 +434,7 @@ function create(rules){
   if(accident)return accident;
   const exposure=farm.business.exposure[key]??={routine:0,food:0};
   const performance=metrics(farm,key),staffKey=ops().coverIdentity(farm,key)||key;
-  const outage=ops().extraStaff(farm,key)&&staffKey===key?null:ops().wellbeing(farm,staffKey).outage;
+  const outage=ops().extraStaff(farm,key)&&staffKey===key?null:ops().employeeOutage(farm,staffKey);
   const safetyExposure=outage?.days>=3&&["health","fire","safety","utilities"].includes(outage.id)&&
    ["dairy","coop","baker","processor","field","planter","hauler"].includes(type);
   exposure.routine=Math.min(INCIDENT_THRESHOLD,exposure.routine+Math.max(1,performance.risk+Number(safetyExposure)+Number(understaffed||Boolean(asset&&ops().condition(farm,asset).condition<=35))-Number(farm.production.pressure==="struggling")));
