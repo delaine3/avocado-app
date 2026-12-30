@@ -176,7 +176,7 @@ test("HD manifest covers every saved order product and all five stages",()=>{
  assert.equal(manifest.stageIndexBase,0);
  assert.deepEqual(Object.keys(manifest.families).sort(),[...spec.IDS].sort());
  for(const id of spec.IDS){
-  assert.equal(art.stockIcon(id),art.path+manifest.families[id][2].file);
+  assert.equal(art.stockIcon(id),art.path+manifest.families[id][2].file+(id==="peachSweets"?"?v=2":""));
   assert.deepEqual(manifest.families[id].map(entry=>entry.stage),[0,1,2,3,4]);
   for(const asset of manifest.families[id]){
    assert.ok(asset.width>150&&asset.height>150);
@@ -245,7 +245,7 @@ test("legacy prepaid pieces and progress are grandfathered without deleting inve
 });
 
 
-test("orchard inventory matches all 25 assets, formulae and recipe demand",()=>{
+test("orchard boards use five crops and exactly 20 finished recipes",()=>{
  const manifest=require("../public/games/sunpatch-simple/sprites/confectionery-v3/manifest.json");
  const art=require("../public/games/sunpatch-simple/confectionery-art"),ids=new Set();
  const f=farm();
@@ -255,8 +255,17 @@ test("orchard inventory matches all 25 assets, formulae and recipe demand",()=>{
   f.bakery.orders=[{items:{[recipe]:6},dueAt:50000}];
   for(const [level,sprite] of manifest.families[family].entries()){
    const id=spec.productAt(family,level);
+   if(level===0){
+    assert.equal(id,family.replace("Sweets",""));
+    assert.deepEqual(bakery.RECIPES[recipe].crops,{[id]:1});
+    assert.ok(rules.CROPS[id]);
+    assert.equal(bakery.PROCESSING[id],undefined);
+    assert.equal(bakery.PROCESSING[family+"_"+sprite.slug],undefined);
+    assert.equal(rules.production.isConfectionery(id),false);
+    continue;
+   }
    ids.add(id);
-   assert.equal(art.stockIcon(id),art.path+sprite.file);
+   assert.equal(art.stockIcon(id).split("?")[0],art.path+sprite.file);
    assert.equal(rules.production.product(id).name,spec.FAMILIES[family].stages[level]);
    assert.equal(rules.production.unit(id),spec.PRODUCTS[id].value);
    assert.equal(bakery.PROCESSING[id].facility,"chocolateFactory");
@@ -266,7 +275,7 @@ test("orchard inventory matches all 25 assets, formulae and recipe demand",()=>{
    assert.equal(spec.unlocked(f,id),false);
   }
  }
- assert.equal(ids.size,25);
+ assert.equal(ids.size,20);
 });
 test("orchard merges pay exactly the result, with the final sprite reused on clearing",()=>{
  for(const family of spec.COLLECTIONS[2].ids)for(let level=0;level<5;level++){
@@ -276,7 +285,7 @@ test("orchard merges pay exactly the result, with the final sprite reused on cle
   const events=game.step(f,1/60);
   assert.equal(events.length,1);
   assert.equal(board.pieces.length,level===4?0:1);
-  const result=spec.FAMILIES[family].products[Math.min(4,level+1)];
+  const result=spec.FAMILIES[family].products[Math.min(3,level)];
   assert.equal(rules.production.grades(f,"pantry",result)[level>=2?"premium":"standard"],1);
   if(board.pieces.length)assert.ok(game.pack(f,board.pieces[0].id));
   assert.equal(spec.FAMILIES[family].products.reduce((n,id)=>n+(f.bakery.pantry[id]||0),0),1);

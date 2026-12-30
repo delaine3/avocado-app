@@ -80,3 +80,46 @@ test("a trained operator can replenish each orchard product independently",()=>{
   assert.equal(P.stockBalance(f,"market",id).total,0);
  }
 });
+
+test("each orchard tart uses one Market crop and four pantry sweets for both bakers",()=>{
+ for(const family of C.COLLECTIONS[2].ids)for(const manual of [true,false]){
+  const {crop,products}=C.FAMILIES[family],recipe=family+"Tart",f=farm();
+  f.bakery.licenses[recipe]=true;
+  const inputs=B.recipeInputs(recipe);
+  assert.deepEqual(inputs.filter(x=>x.from==="market"),[{id:crop,qty:1,from:"market"}]);
+  assert.deepEqual(inputs.filter(x=>P.isConfectionery(x.id)).map(x=>x.id),products);
+  assert.equal(products.length,4);
+  f.market.orders=[];f.market.stock[crop]=1;f.bakery.pantry.flour=3;
+  for(const id of products)f.bakery.pantry[id]=1;
+  if(manual){
+   inputs.forEach((_,i)=>assert.ok(B.prepareIngredient(f,recipe,i).ok));
+   assert.ok(B.mixPrep(f).ok);
+   assert.ok(B.placePreparedBake(f,0).ok);
+  }else assert.ok(B.bake(f,recipe,0,undefined,false,"bakery:baker").ok);
+  assert.equal(f.bakery.jobs[0].recipe,recipe);
+  assert.equal(f.market.stock[crop]||0,0);
+  for(const id of products)assert.equal(P.stockBalance(f,"pantry",id).total,0);
+ }
+});
+
+test("retiring fruit preserves paid work, skills, reserved ingredients and prep across reloads",()=>{
+ const old="peachSweets_peach-slice",first="peachSweets_peach-ring",recipe="peachSweetsTart";
+ const f=farm([old,"truffles"]),b=f.bakery;
+ b.recipeRevision=2;b.licenses[recipe]=true;
+ b.factories[site].jobs=[{product:old,id:1,count:2,startedAt:0,dueAt:24000}];
+ b.prep={recipe,added:[0,2],lots:{0:{standard:3},2:{premium:1}},
+  materials:{2:[{id:old,from:"pantry",lot:{premium:1}}]}};
+ b.trade.advance={key:"bakery-1",name:"Tart",due:60000,reward:200,accepted:true,
+  items:{[recipe]:3},ingredients:{[recipe]:{pantry:{[old]:{premium:1}}}}};
+ const saved=rules.normalize(f),again=rules.normalize(JSON.parse(JSON.stringify(saved)));
+ for(const state of [saved,again]){
+  const restored=state.bakery;
+  assert.ok(restored.licenses[recipe]);
+  assert.equal(restored.factories[site].jobs[0].product,first);
+  assert.deepEqual(restored.staff[role].skills,[first,"truffles"]);
+  assert.deepEqual(restored.prep.added,[1,0]);
+  assert.deepEqual(restored.prep.materials[0],[{id:"peach",from:"market",lot:{premium:1}}]);
+  assert.deepEqual(restored.trade.advance.ingredients[recipe].market.peach,{premium:1});
+  assert.equal(state.market.stock.peach,80);
+ }
+});

@@ -1,6 +1,6 @@
 // Minimal facility data for exercising the real dialog and wallet in a browser.
 const farm = { coins: 50000, unlocked: 24, grocery: SunpatchGroceryModule.initial(),
-  operations: { driver: { groceryRoute: false } }, logistics: { groceryOrders: [] },
+  operations: { driver: { groceryRoute: false } }, logistics: SunpatchLogistics.initial(),
   market: { stock: {} }, bakery: { pantry: {}, products: {}, licenses: {}, factories: {} },
   juicery: { finished: {}, tier: 0 } };
 window.SunpatchBakery = { RECIPES: {}, PROCESSING: {}, FACILITIES: {}, STAFF: Object.fromEntries(["groceryCashier","groceryStocker","groceryClerk","groceryManager"].map(id=>[id,{role:id}])) ,
@@ -16,6 +16,7 @@ const rules = window.SunpatchSimple = {
   recordCoins: (f, amount) => { f.coins += amount; }
 };
 rules.grocery = SunpatchGroceryModule.create(rules);
+rules.logistics = SunpatchLogistics.create(rules);
 window.addEventListener("load", async () => {
   const check = (condition, message) => { if (!condition) throw Error(message); };
   const tick = () => new Promise(resolve => setTimeout(resolve, 0));

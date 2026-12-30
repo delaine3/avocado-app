@@ -460,10 +460,97 @@ function migrateGrainEstate(raw){
  merge(copy.production?.delegated,(a,b)=>a||b);
  return copy;
 }
+// Old orchard starters were sold as sweets. Only stock ledgers contain units:
+// boxes, orders, shelf slots and overflow counters refer to those same units.
+function migrateOrchardStarters(raw){
+ const {retiredStarters,FAMILIES}=confectioneryModule;
+ const oldPrep=raw.bakery?.prep&&!(raw.bakery.recipeRevision>=3);
+ const locations=["pantry","market","reserve","holding","logistics-warehouse","grocery-reserved","grocery-freight","grocery-transit","grocery-backroom","grocery"];
+ const starters=Object.entries(retiredStarters);
+ // Check only ledgers and records that can need a rewrite. Normal saves need no deep copy.
+ const farm=raw.production?raw:{...raw,production:{}};
+ const stock=locations.map(from=>production.stock(farm,from));
+ const lotKeys=Object.values(raw.artisan?.lots||{}).flatMap(pool=>Object.keys(pool||{}));
+ const records=[raw.bakery?.staff,raw.bakery?.factories?.chocolateFactory?.jobs,raw.bakery?.trade?.advance,
+  raw.market?.orders,raw.production?.commercial?.order,raw.operations?.workforce?.people,raw.operations?.workforce?.extra];
+ const references=JSON.stringify(records);
+ const affected=starters.filter(([id,family])=>oldPrep&&raw.bakery.prep.recipe===family+"Tart"||
+  stock.some(pool=>pool?.[id])||lotKeys.some(code=>code.startsWith(id+":"))||references.includes(id));
+ if(!affected.length)return raw;
+ const copy=JSON.parse(JSON.stringify(raw)),bakery=copy.bakery;
+ copy.production??={};copy.production.lots??={};
+ (copy.market??={}).stock??={};
+ const count=n=>finite(n,1,1e9,0);
+ const add=(map,key,n)=>{map[key]=count(map[key])+n;};
+ const array=value=>Array.isArray(value)?value:[];
+ for(const [id,family] of affected){
+  const {crop,products}=FAMILIES[family],recipe=family+"Tart";
+  for(const from of locations){
+   const ledger=production.stock(copy,from);
+   const to=["reserve","holding","logistics-warehouse"].includes(from)?from:"market";
+   const n=count(ledger?.[id]);
+   if(n){
+    const target=production.stock(copy,to);
+    add(target,crop,n);
+    delete ledger[id];
+    const grades=production.grades(copy,from,id,n);
+    production.add(copy,to,crop,grades);
+    delete copy.production.lots?.[from]?.[id];
+   }
+   const lots=copy.artisan?.lots;
+   for(const [key,qty] of Object.entries(lots?.[from]||{})){
+    if(!key.startsWith(id+":"))continue;
+    add(lots[to]??={},crop+key.slice(id.length),count(qty));
+    delete lots[from][key];
+   }
+  }
+  // Grocery cannot sell raw crops. Its normalizer drops invalid lines and
+  // releases the driver. Market and commercial orders can still use the crop.
+  for(const order of [...array(copy.market?.orders),copy.production?.commercial?.order]){
+   if(!count(order?.items?.[id]))continue;
+   add(order.items,crop,order.items[id]);
+   delete order.items[id];
+   if(order.grades?.[id]){order.grades[crop]??=order.grades[id];delete order.grades[id];}
+  }
+  const held=bakery?.trade?.advance?.ingredients?.[recipe];
+  if(held?.pantry?.[id]){
+   const lot=((held.market??={})[crop]??={});
+   for(const grade of production.GRADES)add(lot,grade,count(held.pantry[id][grade]));
+   delete held.pantry[id];
+  }
+  // The old prep order was flour, butter, starter, sweets. Crops come first.
+  const prep=bakery?.prep;
+  if(oldPrep&&prep.recipe===recipe){
+   const index=i=>[1,2,0][i]??i;
+   prep.added=array(prep.added).map(index);
+   for(const field of ["lots","materials","handcrafted"])if(prep[field])
+    prep[field]=Object.fromEntries(Object.entries(prep[field]).map(([i,v])=>[index(i),v]));
+   for(const piece of array(prep.materials?.[0]))if(piece?.id===id){piece.id=crop;piece.from="market";}
+   if(prep.handcrafted?.[0])prep.handcrafted[0].location="market";
+  }
+  // Already paid batches and training continue on the first real sweet.
+  // It uses the identical formula, production time and family unlock.
+  const next=products[0];
+  for(const job of array(bakery?.factories?.chocolateFactory?.jobs))if(job?.product===id)job.product=next;
+  function updateTraining(worker){
+   if(!worker||typeof worker!=="object")return;
+   for(const key of ["assignment","skill","crossProduct"])if(worker[key]===id)worker[key]=next;
+   for(const key of ["skills","products","trainingProducts"])if(array(worker[key]).includes(id))
+    worker[key]=[...new Set(worker[key].map(value=>value===id?next:value))];
+   if(worker.levels?.[id]){worker.levels[next]=Math.max(worker.levels[next]||0,worker.levels[id]);delete worker.levels[id];}
+   updateTraining(worker.suite);updateTraining(worker.agency);
+  }
+  for(const worker of Object.values(bakery?.staff||{}))updateTraining(worker);
+  const workforce=copy.operations?.workforce;
+  for(const worker of Object.values(workforce?.people||{}))updateTraining(worker);
+  for(const team of Object.values(workforce?.extra||{}))for(const worker of Object.values(team||{}))updateTraining(worker);
+ }
+ return copy;
+}
 function normalize(raw,now=Date.now(),onStage){
  const s=initial();
  if(!raw||typeof raw!=="object")return s;
- raw=migrateGrainEstate(migrateDessertIngredients(raw));
+ raw=migrateOrchardStarters(migrateGrainEstate(migrateDessertIngredients(raw)));
  const previousVersion=finite(raw.version,1,SAVE_VERSION,1);
  if(previousVersion>=13&&Number.isFinite(raw.dayClock)&&raw.dayClock>=0&&raw.dayClock<=1e12){
   if(previousVersion<19)raw=migrateDayClock(raw);

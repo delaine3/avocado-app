@@ -163,3 +163,31 @@ test("short service balances leave reservations intact until the contractor is e
  assert.equal(G.boxCount(f),6);
  assert.equal(count(f,"flour"),6);
 });
+test("retired starters return from stock ledgers exactly once without counting orders, boxes or shelf slots",()=>{
+ for(const [old,crop] of Object.entries({"orangeSweets_orange-slice":"orange","appleSweets_apple-slice":"apple",
+  "cherrySweets_fresh-cherry":"cherry","grapeSweets_grape-bunch":"grape","peachSweets_peach-slice":"peach"})){
+  const f=farm();f.bakery.level=3;f.market.stock[crop]=4;
+  const locations=["market","pantry","reserve","holding","logistics-warehouse","grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight"];
+  for(const loc of locations){
+   P.stock(f,loc)[old]=2;P.add(f,loc,old,{premium:1});
+  }
+  A.put(f,"grocery-freight",old,"signature","certified",1,9);
+  f.grocery.shelves[0]={type:"ambient",id:old,qty:2};
+  f.grocery.box={id:old,qty:2,stage:"truck"};
+  f.grocery.queue=[{id:1,basket:{[old]:1}}];
+  f.logistics.groceryOrders=["in-transit","reserved"].map((status,i)=>({id:i+1,product:old,qty:2,source:"pantry",status}));
+  Object.assign(f.operations.driver,{groceryRoute:true,phase:"hauling",field:0,arrival:1000});
+  f.market.orders[0].items={[old]:2,[crop]:1};
+  const restored=restore(f);
+  for(const saved of [restored,restore(restored)]){
+   assert.equal(locations.reduce((n,loc)=>n+P.stockBalance(saved,loc,crop).total,0),25);
+   assert.equal(locations.reduce((n,loc)=>n+(P.grades(saved,loc,crop).premium||0),0),10);
+   assert.equal(A.lots(saved,"market",crop)[0].bonus,9);
+   assert.deepEqual(saved.market.orders[0].items,{[crop]:3});
+   assert.equal(saved.grocery.queue.length+G.allBoxes(saved).length+saved.logistics.groceryOrders.length,0);
+   assert.equal(saved.grocery.shelves[0].qty,0);
+   assert.equal(saved.operations.driver.phase,"returning");
+  }
+  assert.ok(advance(restored));assert.equal(restored.operations.driver.phase,"");
+ }
+});

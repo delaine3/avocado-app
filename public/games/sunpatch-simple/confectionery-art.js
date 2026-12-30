@@ -12,9 +12,10 @@ const stockFiles={
  "truffles": "sprites/truffles/stage-02-decorated-truffle.webp",
  "chocolate": "approved/chocolate-box.webp"
 };
+const spriteFile=file=>file+(file.startsWith("sprites/peachSweets/")?"?v=2":"");
 const stockIcon=id=>{
  const file=root.SunpatchConfectionery?.PRODUCTS[id]?.file;
- return file?path+file:Object.hasOwn(stockFiles,id)?path+stockFiles[id]:"";
+ return file?path+spriteFile(file):Object.hasOwn(stockFiles,id)?path+stockFiles[id]:"";
 };
 const stockFallback=id=>id==="fruitGummies"?path+"sprites/fruitGummies/stage-02-fruit-assortment.webp":stockIcon(id);
 let preparing,revision=0;
@@ -22,10 +23,10 @@ function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json?v=orchard-pack-2",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=orchard-crops-1",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
-   const record=item=>({...item,image:null,status:"idle",promise:null});
+   const record=item=>({...item,file:spriteFile(item.file),image:null,status:"idle",promise:null});
    const sprites={},scene={};
    for(const id of IDS){
     const stages=manifest.families[id];
