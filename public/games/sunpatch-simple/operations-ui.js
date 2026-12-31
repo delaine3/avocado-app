@@ -1442,11 +1442,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const preferences=Object.entries(journal.modes).map(([mode,label])=>button("notification-setting",mode,label,farm.notifications.mode===mode)).join("");
   const filters=Object.entries(journal.categories).map(([id,label])=>
    button("notification-setting",id,safe(label)+(farm.notifications.muted[id]?" · Muted":" · Included"))).join("");
-  return card("Briefing preferences","<small>Set how often routine updates appear. Urgent alerts and all recorded updates stay available in the Farm Office.</small>",
-   preferences+filters,"notification-settings")+
-   `<label>Search notification history <input type="search" data-notification-search value="${safe(notificationSearch)}" placeholder="Department, issue or day"></label>`+
+  return `<label>Search notification history <input type="search" data-notification-search value="${safe(notificationSearch)}" placeholder="Department, issue or day"></label>`+
+   lazyDetails("notification-settings","Briefing preferences",()=>
+    `<p>Urgent alerts stay enabled. Muted categories remain in the history.</p>
+     <div class="operations-summary" aria-label="Briefing frequency">${preferences}</div>
+     <div class="operations-summary" aria-label="Routine categories">${filters}</div>`)+
    (Object.entries(days).sort(([a],[b])=>Number(b)-Number(a)).map(([day,entries],index)=>lazyDetails((notificationSearch?"notice-search:":"notice-day:")+day,
-    "Day "+day+" · "+entries.length+" summaries",()=>{
+    "Day "+day+" · "+entries.length+(entries.length===1?" summary":" summaries"),()=>{
      const departments=new Map();
      for(const row of entries){
       const heading=journal.categories[row.category]+(row.department===journal.categories[row.category]?"":" · "+row.department);
@@ -1471,16 +1473,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    `<div>${production.CASH[key]} ${coin(breakdown[key]||0)}</div>`).join("")}</div></details>`;
   const forecast=rules.economy?.forecast(farm,wages);
   const overview=forecast?card("Daily operating forecast",
-   `<div class="operations-summary"><div>Expected revenue ${coin(forecast.revenue)}</div>
-    <div>Fixed costs ${coin(forecast.fixed)}</div><div>Variable costs ${coin(forecast.variable)}</div>
-    <div>Operating surplus ${coin(forecast.surplus)}</div><div>Unpaid operating bills ${coin(forecast.arrears)}</div>
+   `<div class="operations-summary"><div>Expected revenue ${forecast.revenueDays?coin(forecast.revenue):"—"}</div>
+    <div>Fixed costs ${coin(forecast.fixed)}</div><div>Variable costs ${forecast.variableDays?coin(forecast.variable):"—"}</div>
+    <div>Operating surplus ${forecast.revenueDays&&forecast.variableDays?coin(forecast.surplus):"—"}</div><div>Unpaid operating bills ${coin(forecast.arrears)}</div>
     <div>Capital spent today ${coin(ledger.capital||0)}</div></div>
     <small>Approved paid leave in the latest payroll ${coin(farm.economy.lastLeave)}. Revenue and variable costs use up to seven completed days.</small>
     <small>Estimated daily allowance for equipment replacement ${coin(forecast.provision)}. Actual replacements are charged when authorized.</small>`+
    lazyDetails("major-outgoings","Upcoming service, replacement and repayments",()=>forecast.capital.map(item=>
     `<small>Day ${item.day} · ${safe(item.name)} · ${safe(item.action)} ${coin(item.cost)}</small>`).join("")||"<small>No major expense is estimated within the listed period.</small>"),
-   button("economy-auto","",farm.economy.auto?"Pause automatic servicing":"Resume automatic servicing"),
-   "operating-forecast"):"";
+   `<div class="operations-summary">${button("economy-auto","",farm.economy.auto?"Pause automatic servicing":"Resume automatic servicing")}</div>`,
+   "","operating-forecast"):"";
   return overview+`<h3>Day ${rules.dayNumber(farm.dayClock)} · Reputation ${business.score(farm)}/100</h3>
    <div class="operations-summary business-finance">${Object.entries(summary).map(([label,amount])=>`<div>${label} ${coin(amount)}</div>`).join("")}</div>
    ${panel("Revenue by source",revenueKeys)}

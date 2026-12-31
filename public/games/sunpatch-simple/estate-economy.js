@@ -157,14 +157,21 @@ function create(rules){
  function forecast(f,payrollForecast){
   const now=f.dayClock,cached=forecastCache.get(f);
   if(cached&&now-cached.at<rules.WORKER_DAY_MS/96)return cached.info;
-  const today=date(f),prior=Object.entries(f.ledger).filter(([day])=>rules.ledgerOrder(day)<today)
-   .sort(([a],[b])=>rules.ledgerOrder(b)-rules.ledgerOrder(a)).slice(0,7).map(([,row])=>row);
-  const mean=measure=>prior.length?Math.round(prior.reduce((sum,row)=>sum+measure(row),0)/prior.length):0;
-  const publicCosts=f.neighborhood.open?N.fundingPlan(f).items.filter(row=>!row.payroll).reduce((sum,row)=>sum+row.cost-(row.variable||0),0):0;
+  const today=date(f),prior=[];
+  for(let day=Math.max(1,today-7);day<today;day++){
+   const row=f.ledger["day-"+day];
+   if(row)prior.push(row);
+  }
+  const mean=(rows,measure)=>rows.length?Math.round(rows.reduce((sum,row)=>sum+measure(row),0)/rows.length):0;
+  const civic=f.neighborhood.open?N.fundingPlan(f).items.filter(row=>!row.payroll):[];
+  const localBill=row=>row.cost-(rules.regional?.civicContribution(f,row.id,row.cost)||0);
+  const publicCosts=civic.reduce((sum,row)=>sum+Math.max(0,localBill(row)-(row.variable||0)),0);
+  const civicArrears=civic.filter(row=>f.neighborhood.unfunded[row.id]).reduce((sum,row)=>sum+localBill(row),0);
   const premiums=Object.entries(f.business.policies).reduce((sum,[id,row])=>sum+(row.renew?rules.business.POLICIES[id].premium:0),0);
   const fixedCost=payrollForecast+fixed(f)+publicCosts+premiums+(f.unlocked>=18?Math.round(payrollForecast*.047):0);
-  const variable=mean(row=>row.variable||0);
-  const revenue=mean(row=>row.revenue);
+  const measured=prior.filter(row=>row.variable!==undefined||row.expenses===0);
+  const variable=mean(measured,row=>row.variable||0);
+  const revenue=mean(prior,row=>row.revenue);
   const capital=[];let provision=0;
   for(const [id,asset] of Object.entries(O.assets(f))){
    const state=O.condition(f,id),usage=f.economy.rates[id]||0,terms=assetTerms(f,id);
@@ -178,7 +185,8 @@ function create(rules){
   }
   for(const loan of f.business.loans)capital.push({id:loan.id,name:loan.id==="supplier"?"Supplier account":loan.id,day:loan.due,cost:Math.min(loan.balance,loan.payment),action:"Installment"});
   for(const item of rules.transit?.maintenancePlan?.(f)||[])capital.push(item);
-  const info={fixed:fixedCost,variable,revenue,surplus:revenue-fixedCost-variable,arrears:arrears(f),
+  const info={fixed:fixedCost,variable,revenue,surplus:revenue-fixedCost-variable,arrears:arrears(f)+civicArrears,
+   revenueDays:prior.length,variableDays:measured.length,
    provision:Math.round(provision),capital:capital.sort((a,b)=>a.day-b.day||b.cost-a.cost).slice(0,8)};
   forecastCache.set(f,{at:now,info});
   return info;

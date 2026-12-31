@@ -128,3 +128,18 @@ test("hundreds of estate staffing observations do not flood out yesterday’s st
  assert.ok(O.trackBriefing(f,[]));
  assert.ok(P.history(f,"resolved")[0].amount===420);
 });
+
+test("the forecast separates measured operating results from estimates and shows unpaid civic bills",()=>{
+ const f=farm();
+ assert.equal(E.forecast(f,100).revenueDays,0);
+ assert.equal(E.forecast(f,100).variableDays,0);
+ R.recordCoins(f,1500,"revenue",{category:"market"});
+ R.recordCoins(f,-300,"expenses",{category:"supplies"});
+ R.recordCoins(f,-500,"expenses",{category:"capital"});
+ day(f,2);f.neighborhood.open=true;f.neighborhood.services.utilities=2;
+ f.neighborhood.unfunded.utilities=true;
+ const forecast=E.forecast(f,100);
+ assert.equal(forecast.revenue,1500);assert.equal(forecast.variable,300);
+ assert.equal(forecast.surplus,1500-300-forecast.fixed);
+ assert.ok(forecast.arrears>=N.SERVICES.utilities.upkeep*2);
+});
