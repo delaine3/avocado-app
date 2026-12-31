@@ -90,9 +90,9 @@ test("contracted field freight bills one loaded journey even when unloading is d
 test("routine observations are deduplicated and archived in searchable daily and weekly briefings",()=>{
  let f=farm();
  const row={key:"manager:bakery:shortage",title:"Bakery · Manager",detail:"Need flour",tab:"reports",id:"bakery",rank:1};
- assert.ok(P.observe(f,[row]));assert.equal(P.observe(f,[row]),false);
+ assert.ok(O.trackBriefing(f,[row]));assert.equal(O.trackBriefing(f,[row]),false);
  assert.equal(P.alert(f,[row]),null);assert.equal(P.digest(f),null);
- assert.ok(P.observe(f,[]));
+ assert.ok(O.trackBriefing(f,[]));
  day(f,2);f=reload(f);
  const messages=P.history(f,"bakery");assert.equal(messages.length,2);
  assert.ok(messages.some(entry=>entry.label.includes("Resolved")));
@@ -113,4 +113,18 @@ test("repeated incidents combine quantities and locations, while urgent alerts a
  assert.ok(P.configure(f,"quiet").ok);
  assert.match(P.alert(f,[]).label,/2 urgent/);assert.equal(P.alert(f,[]),null);assert.equal(P.digest(f),null);
  f=reload(f);assert.equal(P.alert(f,[]),null);assert.equal(P.history(f,"sugarworks").length,1);
+});
+
+test("hundreds of estate staffing observations do not flood out yesterday’s stock or transport history",()=>{
+ const f=farm();
+ P.record(f,"deliveries","Dispatch","box","Delivered flour",12);
+ const rota=Array.from({length:420},(_,index)=>({key:"rota:reserve:"+index,title:"Relief pool · Tomorrow’s day shift",
+  tab:"gap",rank:2,detail:"Approved leave"}));
+ assert.ok(O.trackBriefing(f,rota));
+ assert.equal(f.notifications.rows.length,2);
+ assert.equal(P.history(f,"upcoming shifts")[0].amount,420);
+ assert.equal(P.history(f,"flour")[0].amount,12);
+ assert.equal(O.trackBriefing(f,rota),false);
+ assert.ok(O.trackBriefing(f,[]));
+ assert.ok(P.history(f,"resolved")[0].amount===420);
 });

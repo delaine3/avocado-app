@@ -1266,7 +1266,7 @@ function create(rules){
   for(const id of Object.keys(observations))if(!findings[id]){
    const workplace=id.replace(/-conflict$/,""),entry=observations[id];
    if(workplace===manual&&entry.kind!=="equipment"){delete observations[id];changed=true;continue;}
-   if(entry.elapsed>=entry.threshold)rules.notifications?.record(farm,entry.kind==="equipment"?"maintenance":"production",
+   if(entry.elapsed>=entry.threshold&&!Object.hasOwn(farm.operations.workforce.daily.open,"manager:"+id+":"+entry.key))rules.notifications?.record(farm,entry.kind==="equipment"?"maintenance":"production",
     BUSINESS[workplace]||workplace,"resolved:manager:"+id+":"+entry.key,"Resolved · "+entry.message,1,{once:true});
    delete observations[id];changed=true;
   }
@@ -1457,8 +1457,8 @@ function create(rules){
   if(newDay){journal.day=day;journal.resolved=[];}
   const resolved=Object.entries(journal.open).filter(([key])=>!Object.hasOwn(open,key));
   const changed=newDay||resolved.length>0||Object.entries(open).some(([key,title])=>journal.open[key]!==title);
-  const recorded=rules.notifications?.observe(farm,items);
-  if(!changed)return Boolean(recorded);
+  if(!changed)return false;
+  rules.notifications?.observe(farm,items,journal.open);
   journal.resolved.push(...resolved.map(([,title])=>title));
   journal.resolved=journal.resolved.slice(-40);
   for(const [key] of resolved)delete journal.seen[key];

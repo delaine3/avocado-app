@@ -4,54 +4,62 @@
 const categories={maintenance:"Maintenance",staffing:"Staffing",production:"Production",deliveries:"Deliveries",finance:"Finances",willow:"Willow Lane"};
 const modes={daily:"Daily briefing",weekly:"Weekly briefing",quiet:"Urgent alerts only"};
 const limit=240;
-const initial=()=>({rows:[],open:{},urgent:{},lastDigest:0,mode:"daily",muted:{}});
+const initial=()=>({rows:[],urgent:{},lastDigest:0,mode:"daily",muted:{}});
 const safeText=(text,max)=>typeof text==="string"?text.slice(0,max):"";
 const positive=n=>Number.isSafeInteger(n)&&n>0?n:0;
 function create(rules){
  const date=f=>rules.dayNumber(f.dayClock);
- function record(f,category,department,key,label,amount=1,{urgent=false,tab="",target="",once=false,location="",onDay=date(f)}={}){
+ function record(f,category,department,key,label,amount=1,{urgent=false,tab="",target="",once=false,location="",locations=[],onDay=date(f)}={}){
   const s=f.notifications;
   if(!s||!Object.hasOwn(categories,category)||!positive(amount))return false;
+  const places=[...new Set([location,...locations].filter(Boolean))].slice(0,12);
   const day=onDay,row=s.rows.find(item=>item.day===day&&item.key===key&&item.category===category&&item.department===department);
   if(row){
    if(!once)row.amount+=amount;
    row.urgent||=urgent;
-   if(location&&!(row.locations??=[]).includes(location)&&row.locations.length<12)row.locations.push(location);
+   if(places.length)row.locations=[...new Set([...(row.locations||[]),...places])].slice(0,12);
    return !once;
   }
-  s.rows.unshift({day,category,department,key,label,amount,urgent,tab,target,...(location?{locations:[location]}:{})});
+  s.rows.unshift({day,category,department,key,label,amount,urgent,tab,target,...(places.length?{locations:places}:{})});
   s.rows.length=Math.min(s.rows.length,limit);
   return true;
  }
- function classify(item){
-  const prefix=item.key.split(":")[0];
-  if(prefix==="service"||item.tab==="service")return "maintenance";
-  if(prefix==="loan"||item.tab==="finance"||prefix==="incident")return "finance";
-  if(["contracts","regional","transport","logistics"].includes(item.tab))return "deliveries";
-  if(["requests","gaps","personal","staff","coverage"].includes(item.tab)&&!item.key.startsWith("housing-"))return "staffing";
-  return /^(services|housing|community)/.test(item.key)||item.tab==="neighborhood"?"willow":"production";
+ function group(item){
+  const [prefix,site,detail]=item.key.split(":");
+  const location=item.title.split(" · ")[0];
+  if(prefix==="rota"||prefix==="gap")return {category:"staffing",department:location,key:prefix,
+   label:prefix==="rota"?"Upcoming shifts needing review":"Shifts needing cover",tab:"gaps"};
+  if(prefix==="retention"||prefix==="request"||prefix==="resident")return {category:"staffing",department:"People",
+   key:prefix,label:"Employee requests and staffing concerns",tab:"requests"};
+  if(["services","move","housing-request","willow","community"].includes(prefix)||["neighborhood","laneBuildings"].includes(item.tab))
+   return {category:"willow",department:"Willow Lane",key:prefix,
+    label:prefix==="move"||prefix==="housing-request"?"Households needing housing review":"Community services needing review",tab:"neighborhood",
+    location:prefix==="willow"?location:""};
+  if(prefix==="service")return {category:"maintenance",department:"Equipment",key:"condition",label:"Equipment needing service",tab:"service",target:item.id,location};
+  if(prefix==="loan")return {category:"finance",department:"Accounts",key:"payment",label:"Account payments needing review",tab:"finance",location};
+  if(prefix==="manager")return {category:"production",department:location,key:"manager:"+site+":"+(detail||"").split("|")[0],
+   label:item.detail||"Manager report",tab:"reports",target:item.id};
+  if(item.tab==="contracts"||item.tab==="regional"||item.tab==="logistics"||item.tab==="transport"||/^(contract|dispatch|freight)/.test(prefix))
+   return {category:"deliveries",department:"Dispatch",key:prefix,label:item.detail||"Dispatch updates",tab:item.tab||"logistics"};
+  return {category:"production",department:location,key:prefix,label:item.detail||item.title,tab:item.tab,target:item.id};
  }
- function observe(f,items){
-  const s=f.notifications;
-  if(!s)return false;
-  const open={};
-  let changed=false;
-  for(const item of items){
-   // Incidents are recorded with their actual type and location when they occur.
-   if(item.key.startsWith("incident:"))continue;
-   const category=classify(item);
-   const department=item.tab==="reports"?item.title.split(" · ")[0]:categories[category];
-   open[item.key]=[category,department,safeText(item.title,100)];
-   if(!Object.hasOwn(s.open,item.key)){
-    changed=record(f,category,department,item.key,safeText(item.title+" · "+item.detail,200),1,
-     {tab:item.tab,target:item.id,once:true})||changed;
-   }
+ function observe(f,items,previous=f.operations.workforce.daily.open){
+  if(!f.notifications)return false;
+  const active=new Set(items.map(item=>item.key)),batches=new Map();
+  function add(item,resolved){
+   const row=group(item);
+   if(resolved)row.key="resolved:"+row.key;
+   const key=[row.category,row.department,row.key].join("|");
+   if(!batches.has(key))batches.set(key,{...row,resolved,amount:0,locations:new Set()});
+   const bucket=batches.get(key);
+   bucket.amount++;
+   if(row.location)bucket.locations.add(row.location);
   }
-  for(const [key,[category,department,label]] of Object.entries(s.open))if(!Object.hasOwn(open,key)){
-   changed=record(f,category,department,"resolved:"+key,"Resolved · "+label)||changed;
-  }
-  if(changed)s.open=open;
-  return changed;
+  for(const item of items)if(!Object.hasOwn(previous,item.key)&&!item.key.startsWith("incident:"))add(item,false);
+  for(const [key,title] of Object.entries(previous))if(!active.has(key)&&!key.startsWith("incident:"))add({key,title},true);
+  for(const row of batches.values())record(f,row.category,row.department,row.key,
+   row.resolved?"Resolved · "+row.label:row.label,row.amount,{tab:row.tab,target:row.target,locations:[...row.locations]});
+  return batches.size>0;
  }
  function incident(f,report,department,issue){
   return record(f,"finance",department,report.type+":"+Number(report.serious||report.estate),issue,1,
@@ -127,8 +135,6 @@ function create(rules){
     amount:row.amount,urgent:row.urgent===true,tab:safeText(row.tab,30),target:safeText(row.target,160),
     ...(Array.isArray(row.locations)?{locations:row.locations.slice(0,12).map(value=>safeText(value,100)).filter(Boolean)}:{})});
   }
-  for(const [key,value] of Object.entries(raw.open||{}).slice(0,1500))if(validKey(key)&&Array.isArray(value)&&Object.hasOwn(categories,value[0]))
-   s.open[key]=[value[0],safeText(value[1],100),safeText(value[2],100)];
   for(const [key,value] of Object.entries(raw.urgent||{}).slice(0,limit))if(validKey(key)&&value===true)s.urgent[key]=true;
  }
  return {categories,modes,record,observe,incident,alert,digest,configure,history,normalize};
