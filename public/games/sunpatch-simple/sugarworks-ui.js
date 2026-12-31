@@ -106,7 +106,6 @@ function mount({host,getFarm,onChange,onProgress,onRequirement,onResolve,onImmer
      const changed=bakery.stepSandBatch(getFarm(),job);
      if(job.sandBonus>before){
       counter.textContent="+"+job.sandBonus+" sugar";
-      onProgress();
      }
      return changed;
     },

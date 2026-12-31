@@ -33,10 +33,12 @@ function mount(host, puzzle, {
       <div class="label">
         <h2>${puzzle.columns?"Container queue":"Available containers"}</h2>
         <div class="queue-meta">
+          <button id="sand-colours" aria-pressed="false" disabled>Sand colours</button>
           <span id="slots"></span>
           <progress id="total" max="100" value="0" aria-label="Sugar collected" hidden></progress>
         </div>
       </div>
+      <p class="sand-instructions">Choose an exposed container. It collects matching grains as they reach the outlet. Use Sand colours to see the exact matches.</p>
       <p id="status" role="status" hidden></p>
       <div id="queue" class="queue" aria-label="${puzzle.columns?"Choose the front container in a column":"Choose a container"}"></div>
       <div id="sand-result" hidden></div>
@@ -56,7 +58,7 @@ function mount(host, puzzle, {
   const raster = document.createElement("canvas");
   raster.width = width;
   raster.height = rows;
-  const source = raster.getContext("2d", { alpha: false, willReadFrequently: true });
+  const source = raster.getContext("2d");
   const display = canvas.getContext("2d", { alpha: false });
   if (!source || !display) throw new Error("This browser could not start Canvas.");
   display.imageSmoothingEnabled = false;
@@ -85,6 +87,21 @@ function mount(host, puzzle, {
   const restart = byId("restart");
   const events = new AbortController();
   const listen = { signal: events.signal };
+  const colourToggle = byId("sand-colours");
+  const artwork = new Image();
+  let artworkReady = false;
+  let showColours = false;
+  colourToggle.addEventListener("click", () => {
+    showColours = !showColours;
+    colourToggle.setAttribute("aria-pressed", String(showColours));
+    draw(true);
+  }, listen);
+  artwork.addEventListener("load", () => {
+    artworkReady = true;
+    colourToggle.disabled = false;
+    draw(true);
+  }, listen);
+  if (level.id) artwork.src = "/games/sunpatch-simple/sprites/sugarworks/artwork/" + level.id + ".webp";
   belt.style.setProperty("--slots", puzzle.slots);
   if (puzzle.columns) {
     queue.dataset.columns = "";
@@ -95,8 +112,9 @@ function mount(host, puzzle, {
   }
   restart.disabled = false;
   total.hidden = false;
-  function makeContainer(element, swatch) {
+  function makeContainer(element, swatch, name) {
     element.className = "bin";
+    element.dataset.colour = name.toLowerCase();
     element.style.setProperty("--sand", swatch);
     const sprite = new Image();
     sprite.alt = "";
@@ -123,7 +141,7 @@ function mount(host, puzzle, {
     button.type = "button";
     button.dataset.bin = id;
     button.setAttribute("aria-label", name + " container");
-    makeContainer(button, swatch).src = spritePath(name, 0);
+    makeContainer(button, swatch, name).src = spritePath(name, 0);
     queue.append(button);
     button.addEventListener("click", () => {
       if (decide("activate", id)) wake();
@@ -135,7 +153,7 @@ function mount(host, puzzle, {
     active.setAttribute("role", "progressbar");
     active.setAttribute("aria-label", name + " container fill");
     active.setAttribute("aria-valuemax", "7");
-    const sprite = makeContainer(active, swatch);
+    const sprite = makeContainer(active, swatch, name);
     belt.append(active);
     return { button, active, sprite, name, capacity, position: -1, stage: -1 };
   });
@@ -220,15 +238,18 @@ function mount(host, puzzle, {
   function present(top = 0, bottom = rows) {
     // Use the same pixel grid on every draw, including updates to only part of the board.
     const scale = canvas.height / rows;
-    if (top === 0 && bottom === rows) {
-      display.drawImage(raster, 0, 0, canvas.width, canvas.height);
-      return;
-    }
-    const first = Math.floor(top * scale), last = Math.ceil(bottom * scale);
     display.save();
-    display.beginPath();
-    display.rect(0, first, canvas.width, last - first);
-    display.clip();
+    if (top > 0 || bottom < rows) {
+      const first = Math.floor(top * scale), last = Math.ceil(bottom * scale);
+      display.beginPath();
+      display.rect(0, first, canvas.width, last - first);
+      display.clip();
+    }
+    if (artworkReady && !showColours && top < height) {
+      display.imageSmoothingEnabled = true;
+      display.drawImage(artwork, 0, 0, canvas.width, height * scale);
+      display.imageSmoothingEnabled = false;
+    }
     display.drawImage(raster, 0, 0, canvas.width, canvas.height);
     display.restore();
   }
@@ -257,8 +278,11 @@ function mount(host, puzzle, {
     const top = reset ? 0 : puzzle.dirtyTop;
     const bottom = reset ? height - 1 : puzzle.dirtyBottom;
     const paintChute = reset || puzzle.inFlight || previousFlight;
+    const textured = artworkReady && !showColours;
     for (let i = top * width; i < (bottom + 1) * width; i++) {
-      pixels[i] = colors[board[i] * 8 + grainShade[i]];
+      const color = board[i];
+      // At its source position a grain reveals the approved artwork. Moving grains retain their playable colour.
+      pixels[i] = textured && color && color === level.cells[i] ? 0 : colors[color * 8 + grainShade[i]];
     }
     puzzle.dirtyTop = height;
     puzzle.dirtyBottom = -1;
@@ -292,7 +316,7 @@ function mount(host, puzzle, {
   let accumulator = 0;
   let paused = true;
   let reportedTick = puzzle.tick;
-  let nextCheckpoint = 0;
+  let nextCheckpoint = performance.now() + 5000;
   const interval = 1000 / 72;
   function canPlay() {
     return !paused && !document.hidden && isVisible() && !blocked() && puzzle.status === "running";
@@ -305,7 +329,7 @@ function mount(host, puzzle, {
   function checkpoint(now = performance.now(), force = false) {
     if (reportedTick === puzzle.tick || !force && now < nextCheckpoint) return;
     reportedTick = puzzle.tick;
-    nextCheckpoint = now + 1000;
+    nextCheckpoint = now + 5000;
     onProgress();
   }
   function update(now) {
@@ -371,6 +395,7 @@ function mount(host, puzzle, {
       stop();
       canvasSize.disconnect();
       events.abort();
+      artwork.removeAttribute("src");
       view.remove();
     },
     result: byId("sand-result"),
@@ -379,7 +404,9 @@ function mount(host, puzzle, {
 }
 
 function spritePath(name, stage) {
-  return "/games/sunpatch-simple/sprites/sugarworks/containers/" + name.toLowerCase() + "/0" + stage + ".webp";
+  const colour = name.toLowerCase();
+  const art = {rose: "pink", charcoal: "purple"}[colour] || colour;
+  return "/games/sunpatch-simple/sprites/sugarworks/containers/" + art + "/0" + stage + ".webp";
 }
 
 function clamp(value) {

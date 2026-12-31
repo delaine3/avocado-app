@@ -1,4 +1,5 @@
 .sugar-sand {
+  box-sizing: border-box;
   color-scheme: light;
   font: 15px system-ui, sans-serif;
   --paper: #f7ebd4;
@@ -23,6 +24,7 @@
     max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   display: grid;
   gap: clamp(4px, 1dvh, 10px);
+  grid-template-columns: minmax(0, 1fr);
 }
 .sugar-sand header, .sugar-sand .label, .sugar-sand .actions {
   display: flex;
@@ -47,7 +49,7 @@
 .sugar-sand .actions button { padding: 0 11px; }
 .sugar-sand button:disabled { opacity: .6; }
 .sugar-sand .stage {
-  --room-width: min(147vw, 1330px, calc((100dvh - 307px - var(--sand-chrome, 0px) - var(--queue-extra, 0px)) * 2.02));
+  --room-width: min(147vw, 1330px, calc((100dvh - 324px - var(--sand-chrome, 0px) - var(--queue-extra, 0px)) * 2.02));
   position: relative;
   block-size: calc(var(--room-width) / 2.02);
   overflow: clip;
@@ -150,6 +152,8 @@
   background: var(--sand);
   pointer-events: none;
 }
+.sugar-sand .sand-instructions { font-size: .78rem; }
+.sugar-sand #sand-colours { padding-inline: 7px; font-size: .78rem; }
 .sugar-sand .controls {
   display: grid;
   gap: 4px;
@@ -182,8 +186,10 @@
 }
 .sugar-sand .queue button { padding: 1px 3px; display: block; }
 .sugar-sand .queue img { margin: auto; }
+.sugar-sand .bin[data-colour="rose"] img { filter: saturate(1.22) brightness(.9); }
+.sugar-sand .bin[data-colour="charcoal"] img { filter: grayscale(.85) brightness(.76); }
 @media (max-width: 700px) {
-  .sugar-sand .stage { --room-width: min(164vw, calc((100dvh - 330px - var(--sand-chrome, 0px) - var(--queue-extra, 0px)) * 2.02)); }
+  .sugar-sand .stage { --room-width: min(164vw, calc((100dvh - 347px - var(--sand-chrome, 0px) - var(--queue-extra, 0px)) * 2.02)); }
   .sugar-sand .queue { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(3, clamp(44px, 8dvh, 65px)); }
 }
 @media (orientation: landscape) and (max-height: 550px) {
