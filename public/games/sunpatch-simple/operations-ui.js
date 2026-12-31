@@ -67,8 +67,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   render(true);
  }
  let decisionPending=false;
+ const agencySelection=new Set();
+ let agencyConfirmation=null,agencyFarm;
  const decisionActions=new Set(["workforce-request","leave-approve","transfer-request","estate-request","community",
-  "academy-enroll","gap-train-all","replace-cover","coverage-agency","temp-hire","cover",
+  "academy-enroll","agency-quick","agency-confirm","gap-train-all","replace-cover","coverage-agency","temp-hire","cover",
   "bulk-housing","right-size-housing","development-confirm","home-move","workforce-hire"]);
  const contextualRead=(farm,read)=>ops.withRoster(farm,()=>lane.withSnapshot(farm,read));
  const detailKey=(key,type)=>key+":"+type;
@@ -200,12 +202,23 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    ${!service?button("go-station",entry.place,"Go to station"):""}${quick?"":"</details>"}`;
  }
  function renderGaps(farm){
+  if(agencyFarm!==farm){agencyFarm=farm;agencySelection.clear();agencyConfirmation=null;}
   const rows=ops.roster(farm);
   const activeReport=staffingReport&&target==="report:"+staffingReport.id;
   const local=activeReport?staffingReport.workplace:target;
   const scope=local?rows.filter(row=>row.key===local||ops.staffingSite(row.key)===local):rows;
   const keys=new Set(scope.map(row=>row.key)),gaps=ops.uncovered(farm,true).filter(entry=>keys.has(entry.key));
   const visible=activeReport?gaps.filter(entry=>entry.index===staffingReport.shift):gaps;
+  const funds=farm.coins-rules.affordability(farm,1).reserve;
+  const renderCard=entry=>quickGap(entry,farm,funds);
+  const shown=new Set(visible.map(entry=>entry.key+"|"+entry.day+"|"+entry.index));
+  const selected=[...agencySelection].filter(id=>shown.has(id));
+  const plan=selected.length?ops.agencyPlan(farm,selected):null;
+  const bulk=plan?`<p role="status">${selected.length} selected · ${plan.message?safe(plan.message):coin(plan.total)}
+   ${agencyConfirmation===selected.join(",")+"#"+plan.total
+    ?priced(farm,"agency-confirm",agencyConfirmation,"Confirm agency cover · "+coin(plan.total),plan.total)
+    :button("agency-review",selected.join(",")+"#"+plan.total,"Review selected cover",!plan.bookings.length)}
+   ${button("agency-clear","","Clear selection")}</p>`:"";
   if(local){
    const live=activeReport&&ops.managerReports(farm,"",true).find(report=>report.id===staffingReport.id&&report.key===staffingReport.key);
    const title=scope[0]?.workplace||ops.BUSINESS[local]||local;
@@ -228,13 +241,13 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
      ${live?.requirement?button("manager-requirement",live.id,live.requirement.type==="resource"?"Find missing resources":"Open equipment service"):""}`:""}
     ${serviceStatus}
     ${!visible.length&&!activeReport&&!recruitment?"<p>No open positions or coverage gaps here.</p>":""}
-    ${visible.map(quickGap).join("")}${recruitment}${details}`;
+    ${bulk}${visible.map(renderCard).join("")}${recruitment}${details}`;
   }
   const reports=Object.keys(farm.operations.workforce.observations).length;
   const current=visible.filter(entry=>entry.current),upcoming=visible.filter(entry=>!entry.current);
-  return `<p role="status"><strong>${visible.filter(entry=>entry.state==="uncovered").length} shifts need coverage</strong> · Choose a shift to find a replacement.</p>`+
-   "<h3>Current staffing gaps</h3>"+(staffingGroups(current,quickGap)||"<p>No current gaps.</p>")+
-   "<h3>Upcoming shifts</h3>"+(staffingGroups(upcoming,quickGap)||"<p>No upcoming gaps.</p>")+
+  return `<p role="status"><strong>${visible.filter(entry=>entry.state==="uncovered").length} shifts need coverage</strong> · Choose a shift to find a replacement.</p>`+bulk+
+   "<h3>Current staffing gaps</h3>"+(staffingGroups(current,renderCard)||"<p>No current gaps.</p>")+
+   "<h3>Upcoming shifts</h3>"+(staffingGroups(upcoming,renderCard)||"<p>No upcoming gaps.</p>")+
    (reports?lazyDetails("gap-operational-reports","Operational alerts",()=>ops.managerReports(farm,"",true).map(entry=>managerReport(farm,entry)).join("")||"<p>No open operational reports.</p>"):"");
  }
  function permanentPlacement(farm,slot,from,label){
@@ -242,12 +255,16 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const quote=ops.permanentReliefQuote(farm,from,slot.key);
   return quote&&!quote.blockers.length?button("place-relief",from+"|"+slot.key,label+" · "+coin(quote.newWage)+"/day"):"";
  }
- function quickGap(entry){
+ function quickGap(entry,farm,funds){
   const {key,day,index,row}=entry,value=key+"|"+day+"|"+index;
+  const agency=ops.agencyOnly(farm,entry),price=agency?.price;
+  const direct=agency&&!agency.blockers.length?
+   button("agency-quick",value+"#"+price,"Book agency cover · "+coin(price),price>funds)+
+   button("agency-select",value,agencySelection.has(value)?"Remove from bulk booking":"Select for bulk booking"):"";
   const recruit=index===0&&!row.worker.hired?button("alert","recruitment|"+key,"Recruit with housing"):"";
   return `<article class="operations-card" data-item="quick-gap:${safe(value)}">
    <div><strong>${safe(entry.role)} · ${safe(entry.workplace)}</strong><small>Day ${day} · ${safe(entry.shift.name)} · ${safe(entry.shift.label)} · ${safe(entry.reason)}</small></div>
-   <div class="operations-actions">${button("alert","gap|"+value,entry.state==="uncovered"?"Find replacement":"Review coverage")}${recruit}</div></article>`;
+   <div class="operations-actions">${direct}${button("alert","gap|"+value,entry.state==="uncovered"?(direct?"Review options":"Find replacement"):"Review coverage")}${recruit}</div></article>`;
  }
  function renderGap(farm){
   return renderShiftPanel(farm,target);
@@ -1983,6 +2000,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  });
  function workforceAction(farm,op,value){
   let result;
+  if(op==="agency-quick"||op==="agency-confirm"){
+   const [ids,price]=value.split("#");
+   result=ops.bookAgencyPlan(farm,ids.split(","),Number(price));
+   if(result.ok){for(const id of ids.split(","))agencySelection.delete(id);agencyConfirmation=null;}
+  }
   if(op==="development-confirm"&&!developmentComplete){
    result=lane.upgradeHomes(farm,developmentRequest(),developmentPreview);
    developmentComplete=result.ok;
@@ -2226,6 +2248,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const el=event.target.closest("[data-op]");
   if(!el||el.disabled)return;
   const {op,value}=el.dataset,farm=getFarm();
+  if(op==="agency-select"||op==="agency-clear"||op==="agency-review"){
+   if(op==="agency-select"){if(agencySelection.has(value))agencySelection.delete(value);else agencySelection.add(value);}
+   if(op==="agency-clear")agencySelection.clear();
+   agencyConfirmation=op==="agency-review"?value:null;
+   render(true);return;
+  }
   if(decisionActions.has(op)){queueDecision(el);return;}
   if(op==="close"){dialog.close();return;}
   if(op==="show-more"){expandList(value);return;}

@@ -254,7 +254,7 @@ function mount({getFarm,onChange,onStaff}){
     else if(!G.workerPickup(f,a.id,job.box,job.duty).ok){releaseJob(a);continue;}
     if(!job.box){releaseJob(a);continue;}
     changed=true;job.phase="deliver";
-    const point=job.duty==="unload"?bayPoint:job.duty==="store"?storagePoint(f,job.index):shelfPoint(f,job.index);
+    const point=job.duty==="unload"?bayPoint:job.duty==="store"?(storagePoint(f,job.index)||bayPoint):shelfPoint(f,job.index);
     if(!go(f,a,point))releaseJob(a);
    }else{
     G.workerFinish(f,a.id,job.box,job.duty,job.index);releaseJob(a);changed=true;
@@ -595,8 +595,18 @@ function mount({getFarm,onChange,onStaff}){
    if(active?.id&&active.qty)html+='<form data-g-form="pricing"><input type="hidden" name="id" value="'+esc(active.id)+'"><label>Price <input name="price" type="number" min="1" max="1000000" value="'+(g.prices[active.id]||unit(active.id))+'" required></label><label>Discount % <input name="discount" type="number" min="0" max="80" value="'+(g.discounts[active.id]||0)+'"></label><button>Save price</button></form>';
    if((selected?!selected.qty:!s.qty)&&options.length)html+=`<form data-g-form="assignment" data-index="${index}" data-compartment="${context.compartment??""}"><label>Product <select name="id">${options.map(id=>`<option value="${esc(id)}">${esc(name(id))}</option>`).join("")}</select></label><button>Assign ${selected?"compartment":"display"}</button></form>`;
   }
-  if(context.kind==="bay"||context.kind==="truck"||context.kind==="storage"){
-   title=context.kind==="storage"?"Storage":"Receiving";
+  if(context.kind==="storage"){
+   const info=G.storageInfo(f,context.type),n=value=>value.toLocaleString();
+   title=G.BUILDS[context.type].name;
+   const stock=list=>list.map(([id,qty])=>'<div class="g-row">'+picture(id)+'<span>'+esc(name(id))+' × '+n(qty)+'</span></div>').join("")||"<p>Empty.</p>";
+   html='<p>Level '+info.level+' · '+n(info.used)+' / '+n(info.capacity)+' units</p>'+
+    '<p>Shared backroom '+n(info.shared)+' / '+n(info.base)+(info.overflow?' · '+n(info.overflow)+' compatible units in backroom':'')+'</p>'+
+    (info.next?btn("storage-upgrade","Upgrade to level "+info.next.level+" · "+n(info.next.capacity)+" places · "+n(info.next.price)+" gold",context.type,!rules.affordability(f,info.next.price).ok):'<p>Maximum capacity.</p>')+
+    (context.type==="chill"?'<h3>Refrigerated</h3>'+stock(info.contents.filter(([id])=>!G.fits("freezer",id)))+
+     '<h3>Frozen</h3>'+stock(info.contents.filter(([id])=>G.fits("freezer",id))):'<h3>Dry goods and Bakery stock</h3>'+stock(info.contents));
+  }
+  if(context.kind==="bay"||context.kind==="truck"){
+   title="Receiving";
    const choices=G.deliveryChoices(f);
    const sources={"baked":"Bakery","reserve":"Farm Reserve","juice-finished":"Juicery","market":"Market","pantry":"Pantry","logistics-warehouse":"Warehouse"};
    const groupedChoices=Object.entries(sources).map(([source,label])=>{
@@ -604,11 +614,10 @@ function mount({getFarm,onChange,onStaff}){
     return rows.length?'<optgroup label="'+esc(label)+'">'+rows.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count)+'</option>').join("")+'</optgroup>':"";
    }).join("");
    const deliveries=(f.logistics.groceryOrders||[]) .map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
-   const stored=context.kind==="storage"?Object.entries(rules.production.stockTotals(f,"grocery-backroom")).map(([id,n])=>'<div class="g-row">'+picture(id)+'<span>'+esc(name(id))+' × '+n+'</span></div>').join("")||"<p>Storage is empty.</p>":"";
-   html=stored+(choices.length?'<label>Product <select id="g-delivery">'+groupedChoices+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
+   html=(choices.length?'<label>Product <select id="g-delivery">'+groupedChoices+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
   }
   if(context.kind==="build"){
-   title="Build equipment";html=Object.entries(G.BUILDS).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
+   title="Build equipment";html=Object.entries(G.BUILDS).filter(([id])=>!["dry","chill"].includes(id)||!g.equipment[id]).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
   }
   if(context.kind==="desk"){title="Staff desk";html=btn("staff","Manage staff & training");}
   if(context.kind==="help"){
@@ -775,6 +784,7 @@ function mount({getFarm,onChange,onStaff}){
   if(action==="buy"){r=G.buy(f);if(r.ok){enter();onChange({});return;}}
   if(action==="dispatch"){const [from,id]=(scene.querySelector("#g-delivery")?.value||"").split("|");r=G.dispatch(f,id,from,true);if(r.ok)closeContext();}
   if(action==="replenish"){const [from,id]=v.split("|");r=G.dispatch(f,id,from,true);managementMessage=r.message;}
+  if(action==="storage-upgrade")r=G.upgradeStorage(f,v);
   if(action==="build")r=G.build(f,v);
   if(action==="upgrade")r=G.buy(f,true);
   if(action==="receive"){r=G.dispatch(f,v,"market",true);if(r.ok)dialog.close();}

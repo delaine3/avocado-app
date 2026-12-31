@@ -26,14 +26,14 @@ function create(rules){
    transit:f.transit?.infrastructure?.depot||Number(Boolean(f.transit?.fleet.length)),house:f.farmhouse,
    tractor:f.operations.tractor+1,trailers:f.trailers})[id]||0;
  }
- function fixed(f){
+ function fixed(f,storage=rules.grocery.storageCosts(f)){
   return Object.entries(overhead).reduce((total,[id,base])=>{
    const level=tier(f,id);
    if(!level)return total;
    const hours=[8,13,24][f.operations.workforce.hours[id]||0]||8;
    const open=f.business.suspended[id] ? .35 : 1;
    return total+Math.ceil(base*(1+(level-1)*.46)*hours/8*open);
-  },0);
+  },storage.fixed);
  }
  function produce(f,site,units){
   if(!unitCosts[site]||!units||!f.economy||site==="market"&&!f.market.tier)return;
@@ -115,7 +115,8 @@ function create(rules){
   }
   s.lastRoad=s.road;s.road=0;s.lastLeave=s.leave;s.leave=0;
   if(s.lastLeave)rules.notifications?.record(f,"staffing","Payroll","paid-leave","Gold paid during approved leave",s.lastLeave,{tab:"finance"});
-  const fresh={businessFixed:fixed(f),businessUsage:Math.round((s.work.businessUsage||0)/10),
+  const storage=rules.grocery.storageCosts(f);
+  const fresh={businessFixed:fixed(f,storage),businessUsage:Math.round((s.work.businessUsage||0)/10)+storage.variable,
    transportUsage:Math.round((s.work.transportUsage||0)/10),welfare:s.welfare};
   s.last={fixed:fresh.businessFixed+fresh.welfare,variable:fresh.businessUsage+fresh.transportUsage};
   for(const [id,n] of Object.entries(fresh))track(s.due,id,n);

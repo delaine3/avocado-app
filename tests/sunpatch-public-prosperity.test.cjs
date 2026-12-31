@@ -127,7 +127,8 @@ test("puzzle departures and staff share real trip capacity, deliver free riders 
  assert.equal(f.transit.trips[0].passengers.length,3);
  assert.ok(f.coins<before);
  const cash=f.coins;
- assert.equal(T.puzzleDispatch(f,3),false);
+ assert.equal(T.puzzleDispatch(f,3),true);
+ assert.equal(f.transit.arcade.seats,3);
  T.releasePuzzleDispatch(f);
  T.tick(f);
  assert.equal(f.transit.trips.length,1);
@@ -145,17 +146,20 @@ test("puzzle departures and staff share real trip capacity, deliver free riders 
  assert.equal(T.takeAdmission(copy,"grocery"),false);
 });
 
-test("an open Willow Lane limits grocery customers to actual admission counts",()=>{
- const f=estate();
- assert.ok(R.grocery.buy(f).ok);
- assert.ok(R.grocery.assign(f,0,"flour").ok);
+test("local shoppers reach the Grocery with Willow Lane open and preserved admissions still carry real passengers",()=>{
+ const f=estate(),G=R.grocery;
+ assert.ok(G.buy(f).ok);
+ assert.ok(G.assign(f,0,"flour").ok);
  f.grocery.shelves[0].qty=12;f.grocery.stock.flour=12;
  R.production.add(f,"grocery","flour",{standard:12});
- for(let i=0;i<10;i++)R.grocery.tick(f,6000,true);
- assert.equal(f.grocery.stats.customers,0);
+ G.tick(f,6000,true);
+ assert.equal(f.grocery.stats.customers,1);
+ assert.equal(f.transit.stats.walkers,1);
  f.transit.admissions.push({id:1,dest:"grocery",until:DAY});
- R.grocery.tick(f,6000,true);
- assert.equal(f.grocery.stats.customers,1);
- for(let i=0;i<10;i++)R.grocery.tick(f,6000,true);
- assert.equal(f.grocery.stats.customers,1);
+ G.tick(f,6000,true);
+ assert.equal(f.grocery.stats.customers,2);
+ assert.equal(f.transit.admissions.length,0);
+ assert.equal(f.transit.stats.walkers,1);
+ for(let i=0;i<10;i++)G.tick(f,6000,true);
+ assert.equal(f.grocery.stats.customers,2);
 });

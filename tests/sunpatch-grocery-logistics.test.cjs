@@ -41,7 +41,7 @@ test("reserved goods travel on the existing tractor, survive every phase and can
  f=restore(f);assert.equal(count(f,id),9);assert.equal(A.total(f,"grocery",id),3);
 });
 test("offscreen staff request and move actual boxes only after tractor delivery",()=>{
- const f=farm(),id="flour";assert.ok(G.build(f,"dry").ok);
+ const f=farm(),id="flour";f.coins=2000000;assert.ok(G.build(f,"dry").ok);
  assert.ok(G.assign(f,0,id).ok);f.market.stock[id]=12;
  for(const worker of ["groceryClerk","groceryStocker"]){
   f.bakery.staff[worker].hired=true;f.bakery.staff[worker].paidUntil=rules.WORKER_DAY_MS*3;

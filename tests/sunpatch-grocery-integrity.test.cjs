@@ -26,7 +26,7 @@ test("a player can replace an empty reservation and stock different SKUs in adja
  assert.ok(G.handleBox(f,"stock",{index:0,compartment:2}).ok);
  f=reload(f);assert.deepEqual(G.productsOn(f,0),{flour:3,sugar:3,truffles:2});
  assert.deepEqual(P.grades(f,"grocery","flour"),{premium:2,standard:1});
- f.grocery.queue=[{id:90,basket:{flour:1,sugar:2},quote:{flour:19,sugar:19},ready:true,scanned:2}];
+ f.grocery.queue=[{id:90,expiresAt:f.dayClock+19000,basket:{flour:1,sugar:2},quote:{flour:19,sugar:19},ready:true,scanned:2}];
  assert.ok(G.pay(f,90).ok);assert.equal(G.displayCount(f,"flour"),2);assert.equal(G.displayCount(f,"sugar"),1);
  assert.ok(G.removeEquipment(f,"shelf:0").ok);
  for(const [id,n] of Object.entries({flour:2,sugar:1,truffles:2}))assert.equal(P.stockBalance(f,"grocery-backroom",id).total,n);
@@ -71,7 +71,7 @@ test("unordered Strawberry Victoria sponge survives aging, grocery delivery, che
  assert.ok(L.loadGrocery(f,100));assert.equal(L.deliverGrocery(f),6);
  assert.ok(G.handleBox(f,"unload").ok);assert.ok(G.handleBox(f,"drop").ok);assert.ok(G.handleBox(f,"pick").ok);
  assert.ok(G.handleBox(f,"stock",1).ok);
- f.grocery.queue=[{id:99,basket:{[id]:2},quote:{[id]:590},ready:true,scanned:1}];assert.ok(G.pay(f,99).ok);
+ f.grocery.queue=[{id:99,expiresAt:f.dayClock+19000,basket:{[id]:2},quote:{[id]:590},ready:true,scanned:1}];assert.ok(G.pay(f,99).ok);
  f=reload(f);
  assert.equal(P.stockBalance(f,"baked",id).total,3);assert.equal(P.stockBalance(f,"grocery",id).total,4);
  assert.equal(P.stockBalance(f,"market",id).total,0);
@@ -128,7 +128,7 @@ for(const [id,yieldCount] of [
   }
   assert.ok(G.handleBox(f,"stock",1).ok);
   assert.equal(P.stockBalance(f,"grocery",id).total,4);
-  f.grocery.queue=[{id:99,basket:{[id]:2},quote:{[id]:P.unit(id)},ready:true,scanned:1}];
+  f.grocery.queue=[{id:99,expiresAt:f.dayClock+19000,basket:{[id]:2},quote:{[id]:P.unit(id)},ready:true,scanned:1}];
   assert.ok(G.pay(f,99).ok);
   f=reload(f);
   assert.equal(P.stockBalance(f,"baked",id).total,total-4);

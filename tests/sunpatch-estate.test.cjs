@@ -163,11 +163,11 @@ test("staff process only assigned batches and a baker can fulfill a real queued 
  assert.equal(farm.bakery.jobs.length,1);
  assert.equal(farm.bakery.pantry.flour,undefined);
  assert.equal(farm.bakery.factories.mill.jobs.length,1);
- const reward=farm.bakery.orders[0].reward;
+ assert.equal(farm.bakery.orders.length,0,"the available oven batch has not been offered yet");
  const events=[];
- for(let i=0;i<45&&!events.some(event=>event.type==="staff-served"&&event.earned===reward);i++)
+ for(let i=0;i<45&&!events.some(event=>event.type==="staff-served");i++)
   events.push(...bakery.tick(farm,1000,NOW).events);
- assert.ok(events.some(event=>event.type==="staff-served"&&event.earned===reward));
+ assert.ok(events.some(event=>event.type==="staff-served"&&event.earned===event.order.reward));
  assert.equal(farm.bakery.sold,1);
  assert.equal(rules.housingUsed(farm),2);
 });
@@ -198,14 +198,13 @@ test("late bakery tiers unlock pineapple recipes and optional oven tending survi
 test("premium bakery customers buy licensed estate goods at a higher price",()=>{
  const farm=estate(4);
  assert.ok(bakery.unlockRecipe(farm,"pineappleTart").ok);
- farm.bakery.pantry.chocolate=4; // Brownies require chocolate before customers can order.
+ farm.bakery.products.pineappleTart=4;
  farm.bakery.nextOrderId=7;
  const order=bakery.tick(farm,100,NOW).events.find(event=>event.type==="arrival").order;
  assert.equal(order.kind,"premium");
  assert.deepEqual(order.items,{pineappleTart:4});
  assert.equal(order.reward,Math.ceil(4*bakery.RECIPES.pineappleTart.unitValue*1.65));
- assert.equal(bakery.canServe(farm,order.id),false);
- farm.bakery.products.pineappleTart=4;
+ assert.equal(bakery.canServe(farm,order.id),true);
  assert.equal(bakery.serve(farm,order.id,NOW).earned,order.reward);
  assert.equal(farm.ledger[rules.ledgerDay(farm)].revenue,order.reward);
 });

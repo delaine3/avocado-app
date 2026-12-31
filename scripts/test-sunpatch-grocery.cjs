@@ -6,7 +6,7 @@ require(path.join(dir,"market-core.js"));
 const bakery=require(path.join(dir,"bakery-core.js"));
 const drop=require(path.join(dir,"creamery-drop-core.js"));
 const g=rules.grocery,p=rules.production;
-const fresh=()=>{const f=rules.initial();f.unlocked=48;f.coins=1000000;return f;};
+const fresh=()=>{const f=rules.initial();f.unlocked=48;f.coins=3000000;return f;};
 for(const collection of Object.keys(require(path.join(dir,"creamery-catalog.js")).collections)){
  const s=drop.create(collection);assert.ok(drop.drop(s,100));
  let time=0;while(s.bodies[0]?.y<400&&time<2){drop.step(s,1/120);time+=1/120;}
@@ -41,7 +41,7 @@ for(let i=0;i<2;i++){
  const box=g.workerPack(f,"groceryStocker","strawberryJam",0);assert.ok(box);
  assert.ok(g.workerFinish(f,"groceryStocker",box,"stock",0).ok);
 }
-f.grocery.queue=[{id:123,basket:{strawberryJam:3},quote:{strawberryJam:g.price(f,"strawberryJam")},scanned:0,ready:true}];
+f.grocery.queue=[{id:123,expiresAt:f.dayClock+19000,basket:{strawberryJam:3},quote:{strawberryJam:g.price(f,"strawberryJam")},scanned:0,ready:true}];
 assert.equal(g.pay(f,123).ok,false);g.scan(f,123);
 const coins=f.coins;const sale=g.pay(f,123);assert.ok(sale.ok);assert.equal(f.coins,coins+sale.earned);assert.equal(g.pay(f,123).ok,false);
 let restored=rules.normalize(JSON.parse(JSON.stringify(f)));

@@ -4,26 +4,29 @@ require("../public/games/sunpatch-simple/market-core");
 require("../public/games/sunpatch-simple/bakery-core");
 const G=rules.grocery,P=rules.production,A=rules.artisan;
 function farm(){
- const f=rules.initial();f.unlocked=48;f.coins=300000;assert.ok(G.buy(f).ok);return f;
+ const f=rules.initial();f.unlocked=48;f.coins=4000000;assert.ok(G.buy(f).ok);return f;
 }
 function restore(f){return rules.normalize(JSON.parse(JSON.stringify(f)));}
 function shape(f){
  return Object.fromEntries(G.floor(f).items.map(({key,row,col})=>[key,{row,col}]));
 }
-test("legacy saves keep all their equipment and stock while the floor expands with installed fixtures",()=>{
+test("legacy saves consolidate storage fixtures and preserve the original backroom capacity",()=>{
  let f=farm();
  const initial=G.floor(f);assert.equal(initial.items.length,2);
- for(const type of ["cold","freezer","bakery","ambient","till","dry","chill","dry"])assert.ok(G.build(f,type).ok);
+ for(const type of ["cold","freezer","bakery","ambient","till","dry","chill"])assert.ok(G.build(f,type).ok);
  assert.ok(G.assign(f,0,"truffles").ok);
  f.grocery.shelves[0].qty=3;f.grocery.stock.truffles=3;
  delete f.grocery.layout;
+ delete f.grocery.storage;
+ f.grocery.equipment.dry=2;
  f=restore(f);
  const layout=G.floor(f);
  assert.ok(layout.height>initial.height);
- assert.equal(layout.items.length,10);
+ assert.equal(layout.items.length,9);
  const departments=layout.items.filter(item=>item.type!=="till").sort((a,b)=>a.row-b.row||a.col-b.col);
- assert.equal(departments.map(item=>item.type).join(","),"dry,dry,chill,cold,freezer,bakery,ambient,ambient");
- assert.deepEqual(f.grocery.equipment,{counters:2,dry:2,chill:1});
+ assert.equal(departments.map(item=>item.type).join(","),"dry,chill,cold,freezer,bakery,ambient,ambient");
+ assert.deepEqual(f.grocery.equipment,{counters:2,dry:1,chill:1});
+ assert.equal(G.storageCapacity(f),180+240+120);
  assert.equal(P.stockBalance(f,"grocery","truffles").total,3);
 });
 test("all equipment supports saved moves, and overlap and unsuited checkout slots are rejected",()=>{
@@ -47,14 +50,15 @@ test("stocked equipment requires compatible room and transfers all grades with i
  const id="blueberryPie",key="shelf:1",expires=f.dayClock+27000;
  assert.ok(G.assign(f,1,id).ok);Object.assign(f.grocery.shelves[1],{qty:9,expires});
  f.grocery.stock[id]=6;P.add(f,"grocery",id,{premium:4});A.put(f,"grocery",id,"signature","certified",3,12);
- G.build(f,"chill");
+ assert.ok(G.build(f,"chill").ok);
+ f.grocery.backroom.sugar=180;
  const gold=f.coins;
  assert.equal(G.removalQuote(f,key).shortfall,9);
  assert.equal(G.removeEquipment(f,key).ok,false);
  assert.equal(P.stockBalance(f,"grocery",id).total,9);
  assert.equal(f.coins,gold);
- G.build(f,"dry");
- f.grocery.queue=[{id:1,basket:{[id]:1}}];
+ assert.ok(G.build(f,"dry").ok);
+ f.grocery.queue=[{id:1,basket:{[id]:1},expiresAt:f.dayClock+1000}];
  assert.match(G.removalQuote(f,key).message,/shoppers/);
  f.grocery.queue=[];
  const quote=G.removalQuote(f,key),before=f.coins;
@@ -73,12 +77,12 @@ test("stocked equipment requires compatible room and transfers all grades with i
 });
 test("reselling surplus storage and tills preserves installed capacities on reload",()=>{
  let f=farm();assert.ok(G.buy(f,true).ok);
- G.build(f,"dry");G.build(f,"dry");G.build(f,"chill");
+ assert.ok(G.build(f,"dry").ok);assert.ok(G.upgradeStorage(f,"dry").ok);assert.ok(G.build(f,"chill").ok);
  f.grocery.backroom.sugar=120;
  const capacity=G.storageCapacity(f),quote=G.removalQuote(f,"dry:0"),gold=f.coins;
  assert.ok(G.removeEquipment(f,"dry:0").ok);
- assert.equal(G.storageCapacity(f),capacity-120);
- assert.equal(G.storageRoom(f,"sugar"),0);
+ assert.equal(G.storageCapacity(f),capacity-360);
+ assert.equal(G.storageRoom(f,"sugar"),300);
  assert.equal(f.coins,gold+quote.price);
  assert.ok(G.removeEquipment(f,"till:0").ok);
  assert.equal(G.removeEquipment(f,"till:0").ok,false);

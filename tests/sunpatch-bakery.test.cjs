@@ -226,35 +226,24 @@ test("paid bakers unload kitchen trays and serve the existing orders",()=>{
  assert.equal(state.bakery.orders.length,0);
 });
 
-test("household and shop bakery orders reserve products and pay more than surplus",()=>{
+test("walk-ins reserve existing finished stock ahead of wholesale, then pay exactly once",()=>{
  const state=open(farm());
  bakery.upgradeBakery(state);
  bakery.unlockRecipe(state,"carrotCake");
  bakery.unlockRecipe(state,"blueberryPie");
- const first=bakery.tick(state,1).events.find(event=>event.type==="arrival").order;
- bakery.tick(state,21000);
- const bulk=bakery.tick(state,21000).events.find(event=>event.type==="arrival").order;
- assert.equal(first.kind,"household");
- assert.equal(bulk.kind,"bulk");
- assert.ok(bulk.dueAt-bulk.createdAt>first.dueAt-first.createdAt);
- assert.equal(Object.keys(bulk.items).length,2);
- assert.equal(bakery.serve(state,bulk.id).ok,false);
- state.bakery.products={carrotCake:16,blueberryPie:16};
- const reserved=state.bakery.orders.reduce((total,order)=>total+(order.items.carrotCake||0),0);
- assert.equal(bakery.wholesaleDetails(state).items.carrotCake,16-reserved);
+ assert.equal(bakery.tick(state,1).events.some(event=>event.type==="arrival"),false);
+ state.bakery.products={blueberryPie:16};
+ const first=bakery.tick(state,3000).events.find(event=>event.type==="arrival").order;
+ assert.deepEqual(first.items,{blueberryPie:1});
+ const reserved=first.items.blueberryPie;
+ assert.equal(bakery.wholesaleDetails(state).items.blueberryPie,16-reserved);
  const quote=bakery.wholesaleDetails(state),balance=state.coins;
  assert.equal(bakery.wholesale(state).earned,quote.earned);
- assert.equal(state.bakery.products.carrotCake,reserved);
- assert.equal(state.coins,balance+quote.earned);
- const sale=bakery.serve(state,String(bulk.id));
- assert.equal(sale.earned,bulk.reward);
- assert.equal(state.coins,balance+quote.earned+bulk.reward);
- assert.equal(bakery.serve(state,bulk.id).ok,false);
- const expiry=bakery.tick(state,first.dueAt-state.bakery.clock).events;
- assert.ok(expiry.some(event=>event.type==="expired"&&event.order.id===first.id));
- assert.equal(bakery.canServe(state,first.id),false);
- assert.equal(state.bakery.sold,1);
- assert.ok(state.bakery.missed>=1);
+ assert.equal(state.bakery.products.blueberryPie,reserved);
+ const sale=bakery.serve(state,String(first.id));
+ assert.equal(sale.earned,first.reward);
+ assert.equal(state.coins,balance+quote.earned+first.reward);
+ assert.equal(bakery.serve(state,first.id).ok,false);
 });
 
 test("a bakery save restores in-flight recipes, dairy progress, and pending orders",()=>{

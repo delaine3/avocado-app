@@ -660,16 +660,23 @@ function mount({getFarm,resetInput,onSave,onChange,onStaff,onVisibility}){
   if(event.target.matches("[data-theme]")){getFarm().restaurant.theme=event.target.value;onSave();}
  });
  dialog.addEventListener("close",()=>{if(!dialog.open)onVisibility(false);onSave();resetInput();});
+ let backgroundService=false;
  function tick(ms){
   const farm=getFarm(),state=farm.restaurant;
   const playerPresent=dialog.open&&(!view||view==="stock");
   if(managerState!==state||farm.dayClock<managerCheck||farm.dayClock-managerCheck>=250){
    managerState=state;managerCheck=farm.dayClock;
    managerOnDuty=state.built&&simulation.staffStatus(farm,"manager")==="working";
+   backgroundService=state.built&&(managerOnDuty||["server","chef","dishwasher"].every(role=>simulation.staffStatus(farm,role)==="working")||
+    state.parties.length&&["host","server","chef","dishwasher"].some(role=>simulation.staffStatus(farm,role)==="working"));
   }
   const manager=managerOnDuty;
   if(state.built&&simulation.supplyTick(farm,manager))onSave();
-  if(!playerPresent&&!manager){if(dialog.open&&farm.dayClock-lastPanelClock>=250){lastPanelClock=farm.dayClock;render();}return;}
+  if(!playerPresent&&!backgroundService){
+   if(simulation.expireWaiting(farm,ms))onSave();
+   if(dialog.open&&farm.dayClock-lastPanelClock>=250){lastPanelClock=farm.dayClock;render();}
+   return;
+  }
   if(!map){if(state.built&&!loading&&!loadFailed)load().then(render);return;}
   syncMap(farm);
   const changed=simulation.tick(farm,map,ms,!playerPresent);
