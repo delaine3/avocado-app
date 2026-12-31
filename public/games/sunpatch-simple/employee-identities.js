@@ -36,25 +36,58 @@ function profileFor(id,saved){
   key,list.includes(saved?.[key])?saved[key]:list[hash(id+"|"+key)%list.length]
  ]));
 }
+// A surname can carry several family names. This leaves the finite portrait and
+// name catalogue intact while making names available for later generations.
+const givenNames=["Aveline","Bastian","Carys","Dorian","Elodie","Fintan","Giselle","Harlan","Ianthe","Jory","Kelda","Leonie","Merrin","Nerio","Oona","Perrin","Runa","Sylvan","Tilda","Yara"];
+const familyNames=["Aubin","Bellay","Cavalli","Dervin","Erlund","Ferrin","Garnier","Hedley","Ibarra","Josselin","Kato","Larkin","Moreau","Neri","Orlov","Pellarin","Ravel","Sola","Talvik","Venn"];
+const agencyNames=["Ovidia","Belisario","Ysolde","Caspiane","Emmeran","Linette","Marceau","Nerina","Osanne","Tavienne"];
+function generatedName(sequence,given=givenNames){
+ const first=given[sequence%given.length];
+ let family=Math.floor(sequence/given.length),last=familyNames[family%familyNames.length];
+ while(family>=familyNames.length){
+  family=Math.floor(family/familyNames.length)-1;
+  last+="-"+familyNames[family%familyNames.length];
+ }
+ return first+" "+last;
+}
+function agencyIdentity(value){
+ const n=typeof value==="number"?value:typeof value==="string"&&/^regional-agency:[0-9]+$/.test(value)?Number(value.slice(16)):-1;
+ if(!Number.isSafeInteger(n)||n<0||n>=1e12)return null;
+ return {id:"regional-agency:"+n,name:generatedName(n,agencyNames),look:""};
+}
 function createRegistry(data){
  const catalogue=[...new Map((Array.isArray(data?.names)?data.names:[]).map(normalizeName)
   .filter(validName).map(name=>[nameKey(name),name])).values()];
  const knownNames=new Set(catalogue.map(nameKey));
  const names=catalogue.map(name=>({name,key:nameKey(name),tokens:tokens(name)}));
- const indices=new WeakMap();
+ const indices=new WeakMap(),savedProfiles=new WeakMap();
  const initial=()=>({serial:0,people:{},offers:{}});
- const record=(id,name,look="",profile,kind)=>({id,name,look,profile:profileFor(id,profile),
-  ...(kind==="dependent"?{kind}:{})});
+ function record(id,name,look="",profile,kind){
+  const defaults=profileFor(id),resolved=profile?profileFor(id,profile):defaults;
+  const person={id,name,look,profile:resolved,...(kind==="dependent"?{kind}:{})};
+  savedProfiles.set(person,Object.fromEntries(Object.keys(defaults).filter(key=>resolved[key]!==defaults[key]).map(key=>[key,resolved[key]])));
+  return person;
+ }
+ function snapshot(state){
+  const people=Object.fromEntries(Object.entries(state.people).map(([id,person])=>{
+   const profile=savedProfiles.get(person)??person.profile;
+   return [id,{name:person.name,...(person.look?{look:person.look}:{}),...(person.kind?{kind:person.kind}:{}),
+    ...(profile&&Object.keys(profile).length?{profile}:{})}];
+  }));
+  return {serial:state.serial,people,offers:state.offers};
+ }
  function index(state){
   if(indices.has(state))return indices.get(state);
-  const used={names:new Map(),tokens:new Map(),looks:new Set()};
+  const used={names:new Map(),tokens:new Map(),looks:new Set(),catalogueUsed:0};
   for(const person of Object.values(state.people))claim(used,person);
   indices.set(state,used);
   return used;
  }
  function claim(used,person){
   if(person.name){
-   used.names.set(nameKey(person.name),person.id);
+   const key=nameKey(person.name);
+   if(knownNames.has(key)&&!used.names.has(key))used.catalogueUsed++;
+   used.names.set(key,person.id);
    for(const token of tokens(person.name))if(!used.tokens.has(token))used.tokens.set(token,person.id);
   }
   if(person.look)used.looks.add(person.look);
@@ -68,6 +101,7 @@ function createRegistry(data){
   return artwork.find(look=>!used.looks.has(look.id))?.id||"";
  }
  function selectName(used,seed){
+  if(used.catalogueUsed>=names.length)return;
   const start=hash(seed)%names.length;
   let available;
   for(let offset=0;offset<names.length;offset++){
@@ -85,10 +119,15 @@ function createRegistry(data){
  }
  function allocate(state,seed,preferred="",id=""){
   const used=index(state),desired=normalizeName(preferred);
+  const idForPerson=id||nextId(state);
   const name=knownNames.has(nameKey(desired))&&!used.names.has(nameKey(desired))&&
    tokens(desired).every(token=>!used.tokens.has(token))?desired:selectName(used,seed);
-  if(!name)return null;
-  return save(state,record(id||nextId(state),name,lookFor(used)));
+  return save(state,record(idForPerson,name||nextGeneratedName(used,state.serial),lookFor(used)));
+ }
+ function nextGeneratedName(used,start){
+  let serial=start,name;
+  do{name=generatedName(serial++);}while(used.names.has(nameKey(name)));
+  return name;
  }
  function offer(state,slot,preferred=""){
   const id=state.offers[slot];
@@ -125,7 +164,7 @@ function createRegistry(data){
  function complete(state){
   const used=index(state);
   for(const person of Object.values(state.people)){
-   if(!person.name)person.name=selectName(used,"repair:"+person.id)||"";
+   if(!person.name)person.name=selectName(used,"repair:"+person.id)||nextGeneratedName(used,state.serial);
    if(person.name&&!person.look)person.look=lookFor(used);
    claim(used,person);
   }
@@ -153,7 +192,7 @@ function createRegistry(data){
    let person=state.people[entry.id];
    if(!person?.name){
     const name=selectName(used,entry.key+"|"+entry.id)||
-     (validName(entry.name)&&!used.names.has(nameKey(entry.name))?entry.name:"");
+     (validName(entry.name)&&!used.names.has(nameKey(entry.name))?entry.name:nextGeneratedName(used,state.serial));
     if(person){
      person.name=name||"";
      claim(used,person);
@@ -163,7 +202,7 @@ function createRegistry(data){
   }
   return planned;
  }
- return {initial,allocate,offer,accept,restore,repair,complete,size:names.length};
+ return {initial,allocate,offer,accept,restore,repair,complete,snapshot,size:names.length};
 }
 const pendingName=id=>"Identity pending · "+id;
 function visual(name,person,legacy=""){
@@ -188,7 +227,7 @@ function paintPortrait(element,visual){
  element.textContent=letters;
  element.classList.add("identity-portrait");
 }
-const api={ART,installed,portraitStyle,paintPortrait,initials,normalizeName,validName,validId,hash,profileFor,visual,pendingName,createRegistry,get registry(){return registry;}};
+const api={ART,installed,portraitStyle,paintPortrait,initials,normalizeName,validName,validId,hash,profileFor,agencyIdentity,visual,pendingName,createRegistry,get registry(){return registry;}};
 async function loadCatalogue(){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),4500);
  try{
@@ -196,7 +235,7 @@ async function loadCatalogue(){
   if(!response.ok)throw new Error("Identity catalogue unavailable");
   registry=createRegistry(await response.json());
  }catch{
-  console.warn("Sunpatch identity catalogue unavailable. Existing identities are preserved and recruitment can be retried after reload.");
+  console.warn("Sunpatch identity catalogue unavailable. Using local names for new employees.");
  }finally{clearTimeout(timeout);}
 }
 api.ready=local||typeof fetch!=="function"?Promise.resolve():loadCatalogue();

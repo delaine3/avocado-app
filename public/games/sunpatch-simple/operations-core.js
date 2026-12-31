@@ -137,7 +137,7 @@ function create(rules){
   Lucía:"Serrano",Amadou:"Sow",Sana:"El-Masri",Pavel:"Sokolov",Yvette:"Beaulieu",Elian:"Mercier"};
  const identityHash=identities.hash;
  const identityState=farm=>farm.operations.workforce.identities;
- const identityFor=(farm,id)=>Object.hasOwn(identityState(farm).people,id)?identityState(farm).people[id]:null;
+ const identityFor=(farm,id)=>Object.hasOwn(identityState(farm).people,id)?identityState(farm).people[id]:identities.agencyIdentity(id);
  const offerIdentity=(farm,slot,name)=>identities.registry.offer(identityState(farm),slot,name);
  const acceptIdentity=(farm,slot)=>identities.registry.accept(identityState(farm),slot);
  const identityUnavailable="No new identities are available in the estate catalogue.";
@@ -177,8 +177,8 @@ function create(rules){
    add(record,row.key,row.spec.name,"legacy:"+row.key);
   }
   for(const [key,slots] of Object.entries(workforce.extra))for(const [index,record] of Object.entries(slots))
-   add(record,key+"-"+index,"","legacy:shift:"+key+":"+index);
-  for(const [key,record] of Object.entries(workforce.people))if(record.agency)add(record.agency,key+"-agency");
+   if(!record.until||identities.agencyIdentity(record.identity)?.name!==record.name)add(record,key+"-"+index,"","legacy:shift:"+key+":"+index);
+  for(const [key,record] of Object.entries(workforce.people))if(record.agency&&identities.agencyIdentity(record.agency.identity)?.name!==record.agency.name)add(record.agency,key+"-agency");
   for(const [site,manager] of Object.entries(workforce.managers))if(!manager.worker)add(manager,"manager:"+site,"","legacy:manager:"+site);
   if(farm.neighborhood.administrator)add(farm.neighborhood.administrator,"administrator");
   const employed=new Set(entries.map(entry=>entry.record.identity).filter(Boolean));
@@ -2034,6 +2034,19 @@ function create(rules){
   return changed;
  }
  function agencyShiftPrice(wage,index){return Math.ceil(wage*SHIFTS[index].premium*1.65);}
+ // Agency workers are external to the estate. Their active commitments are
+ // the saved cover records, so reloading or releasing a shift frees the same slots.
+ function availableAgency(farm,from,until){
+  const workforce=farm.operations.workforce,taken=new Set();
+  for(const slots of Object.values(workforce.extra))for(const cover of Object.values(slots))
+   if(cover.until&&from<cover.until&&cover.from<until)taken.add(cover.identity);
+  for(const record of Object.values(workforce.people))
+   if(record.agency&&overlaps(from,until,record))taken.add(record.agency.identity);
+  for(let index=0;;index++){
+   const person=identities.agencyIdentity(index);
+   if(!taken.has(person.id))return person;
+  }
+ }
  function tempQuote(farm,key,index,row=rosterRow(farm,key),gap=uncovered(farm,true).find(item=>item.key===key&&item.index===index)){
   if(!row||!gap)return null;
   const bakery=root.SunpatchBakery,site=department(key),civic=key.startsWith("civic:")?rules.neighborhood.SERVICES[key.slice(6)]:null;
@@ -2042,10 +2055,9 @@ function create(rules){
   const booked=farm.operations.workforce.extra[key]?.[index];
   const dayStart=(gap.day-1)*rules.WORKER_DAY_MS,from=dayStart+[0,8,13][index]*rules.WORKER_DAY_MS/24;
   const until=dayStart+[8,13,24][index]*rules.WORKER_DAY_MS/24;
-  const slot="agency:"+key+"|"+index,offer=offerIdentity(farm,slot);
+  const offer=availableAgency(farm,from,until);
   return {price:agencyShiftPrice(row.spec.dailyWage,index),from,until,skills,crops,skill,topics:requiredTopics,shift:SHIFTS[index],
-   name:offer?.name||"",identity:offer?.id,slot,blockers:[
-    ...(!offer?[identityUnavailable]:[]),
+   name:offer.name,identity:offer.id,blockers:[
     ...(index===1&&overtimeBooked(farm,key,from)?["Evening overtime is already booked"]:[]),
     ...(booked&&(!booked.until||booked.until>farm.dayClock)?[booked.until&&booked.from!==from?
      "Agency cover already booked here on Day "+rules.dayNumber(booked.from)+" · one agency booking per position and shift at a time":
@@ -2064,7 +2076,7 @@ function create(rules){
    costFailure(farm,q.price,q.blockers);
   if(blocked)return blocked;
   rules.recordCoins(farm,-q.price,"expenses",{category:"otherExpense",label:"Temporary "+q.shift.name+" cover · "+q.name});
-  (farm.operations.workforce.extra[key]??={})[index]={name:q.name,identity:acceptIdentity(farm,q.slot).id,hired:true,paidUntil:q.until,from:q.from,until:q.until,
+  (farm.operations.workforce.extra[key]??={})[index]={name:q.name,identity:q.identity,hired:true,paidUntil:q.until,from:q.from,until:q.until,
    skills:q.skills,levels:key.startsWith("civic:")?{[q.skill]:1}:{},certifications:roleTopics(farm,key),crops:q.crops,rotation:0,cursor:0,bedCursor:0,nextAt:0};
   return success(q.name+" booked for "+q.shift.label+".");
  }
@@ -3262,9 +3274,7 @@ function create(rules){
      if(!quote)return failure("Agency cover is unavailable for this role.");
      const blocked=costFailure(farm,quote.price,quote.blockers);
      if(blocked)return blocked;
-     const slot="leave-agency:"+key;
-     if(!offerIdentity(farm,slot))return failure(identityUnavailable);
-     const agency=acceptIdentity(farm,slot);
+     const agency=availableAgency(farm,from,until);
      spend(farm,quote.price,{category:"otherExpense",label:"Agency cover · "+key});
      record.agency={name:agency.name,identity:agency.id,hired:true,paidUntil:until,nextAt:0,rotation:0,skills:quote.skills,
       levels:key.startsWith("civic:")?{[roleTopics(farm,key)[0]]:1}:{},certifications:roleTopics(farm,key)};

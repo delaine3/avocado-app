@@ -145,7 +145,7 @@ test("household members have saved identities and never add payroll or occupy ex
  assert.deepEqual(lane.householdFor(farm,family.members[0].id).dependents,ids);
 });
 
-test("the full catalogue exhausts without duplicate IDs, names or registered art and expands safely",()=>{
+test("the full catalogue expands persistently without duplicate IDs, names or registered art",()=>{
  const data=require("../public/games/sunpatch-simple/identity-catalogue.json");
  const registry=identities.createRegistry(data),state=registry.initial();
  const first=registry.offer(state,"applicant:test|0");
@@ -155,8 +155,15 @@ test("the full catalogue exhausts without duplicate IDs, names or registered art
  uniquePeople(people);
  assert.equal(people.filter(person=>person.look).length,4);
  assert.equal(new Set(people.map(person=>person.profile.personality)).size,6);
- assert.equal(registry.allocate(state,"exhausted"),null);
- assert.equal(registry.offer(state,"applicant:test|1"),null);
+ const generated=registry.allocate(state,"after-catalogue");
+ const offered=registry.offer(state,"applicant:test|1");
+ uniquePeople([...people,generated,offered]);
+ const compact=registry.snapshot(state);
+ assert.ok(JSON.stringify(compact).length<JSON.stringify(state).length/2);
+ const reopened=registry.restore(copy(compact));
+ assert.deepEqual(reopened.people, state.people);
+ assert.deepEqual(registry.offer(reopened,"applicant:test|1"),offered);
+ assert.notEqual(registry.allocate(reopened,"next").id,generated.id);
  assert.deepEqual(registry.offer(registry.restore(copy(state)),"applicant:test|0"),first);
  const larger=identities.createRegistry({names:[...data.names,"Samira Benali"]});
  const restored=larger.restore(copy(state));
@@ -165,8 +172,37 @@ test("the full catalogue exhausts without duplicate IDs, names or registered art
  const farm=estate();
  farm.operations.workforce.identities=registry.restore(copy(state));
  const cash=farm.coins;
- assert.deepEqual(ops.recruitOptions(farm,"market"),[]);
- assert.match(market.hire(farm).message,/no new identities/i);
- assert.equal(farm.coins,cash);
- assert.equal(farm.market.worker.hired,false);
+ assert.equal(ops.recruitOptions(farm,"market").length,2);
+ assert.ok(market.hire(farm).ok);
+ assert.ok(farm.coins<cash);
+ assert.equal(farm.market.worker.hired,true);
+});
+
+
+test("regional agency fills simultaneous jobs after catalogue exhaustion and reuses staff across dates",()=>{
+ const farm=estate(),registry=identities.registry;
+ const state=farm.operations.workforce.identities;
+ for(let i=0;i<registry.size;i++)registry.allocate(state,"historical:"+i);
+ const people=Object.keys(state.people).length,day=rules.dayNumber(farm.dayClock);
+ for(const key of ["field:2","field:3"])assert.ok(ops.hireTemp(farm,key,0,false,day).ok);
+ assert.ok(ops.hireTemp(farm,"field:4",0,false,day+1).ok);
+ const [first,second,future]=["field:2","field:3","field:4"].map(key=>farm.operations.workforce.extra[key][0]);
+ assert.notEqual(first.identity,second.identity);
+ assert.equal(first.identity,future.identity);
+ assert.equal(Object.keys(state.people).length,people);
+ assert.ok(market.hire(farm).ok);
+ farm.operations.staff.market={shifts:9};
+ assert.ok(ops.decideRequest(farm,"market|leave","approve","agency").ok);
+ const leave=ops.person(farm,"market").agency;
+ assert.notEqual(leave.identity,first.identity);
+ assert.notEqual(leave.identity,second.identity);
+ const restored=rules.normalize(copy(farm));
+ assert.equal(ops.person(restored,"market").agency.identity,leave.identity);
+ for(const [key,expected] of [["field:2",first],["field:3",second],["field:4",future]]){
+  const cover=restored.operations.workforce.extra[key][0];
+  assert.deepEqual([cover.identity,cover.name,cover.from,cover.until],[expected.identity,expected.name,expected.from,expected.until]);
+ }
+ assert.ok(ops.hireTemp(restored,"field:5",0,false,day).ok);
+ assert.notEqual(restored.operations.workforce.extra["field:5"][0].identity,first.identity);
+ assert.notEqual(restored.operations.workforce.extra["field:5"][0].identity,second.identity);
 });

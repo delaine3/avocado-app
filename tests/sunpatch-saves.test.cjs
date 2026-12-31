@@ -621,3 +621,21 @@ test("opening the same save connection repeatedly starts one sync session",async
  assert.equal(reads,1);
  assert.equal(launched.length,1);
 });
+
+
+test("an oversize checkpoint stays exportable and clears its warning after a valid checkpoint",async t=>{
+  const gateway=server(estate()),tab=session(t,gateway);
+  await tab.sync.load();
+  const next=estate(51000);
+  assert.equal(tab.sync.checkpoint(next),true);
+  const oversized=JSON.stringify({...JSON.parse(next),legacyHistory:"x".repeat(1_048_576)});
+  assert.equal(tab.sync.checkpoint(oversized),false);
+  assert.equal(tab.view.needsBackup,true);
+  assert.equal(tab.sync.currentExport(),next);
+  assert.ok(recovery(tab.sync).includes(oversized));
+  assert.equal(tab.sync.checkpoint(next),true);
+  assert.equal(tab.view.needsBackup,undefined);
+  await tab.sync.flush();
+  assert.equal(tab.view.status,"Farm saved");
+  assert.equal(gateway.record.save_data,next);
+});
