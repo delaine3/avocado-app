@@ -14,10 +14,10 @@ const projects={
  healthyHomes:{name:"Household support centre",price:48000,items:{apple:120,flour:100,milk:100},benefit:"Households receive an extra 15 gold in housing purchasing power."}
 };
 const seasons=[
- {name:"Spring exchange",items:{apple:42,flour:36},bonus:12},
- {name:"Summer picnic",items:{watermelon:70,strawberry:52},bonus:22},
- {name:"Orchard harvest fair",items:{orange:70,milk:42},bonus:18},
- {name:"Winter pantry drive",items:{carrot:95,cornmeal:54},bonus:24}
+ {name:"Spring exchange",items:{apple:42,flour:36}},
+ {name:"Summer picnic",items:{watermelon:70,strawberry:52}},
+ {name:"Orchard harvest fair",items:{orange:70,milk:42}},
+ {name:"Winter pantry drive",items:{carrot:95,cornmeal:54}}
 ];
 const locations=["reserve","logistics-warehouse","market","juice-finished","baked"];
 const moneyLimit=Number.MAX_SAFE_INTEGER;
@@ -102,6 +102,12 @@ function create(rules){
   record(farm,"Accepted regional supply for "+buyers[key].name+".");
   return ok("Regional order confirmed. Dispatch will use the next available contractor trip.");
  }
+ function allowPantry(farm){
+  const order=farm.regional.active;
+  if(!order)return fail("Confirm a regional order first.");
+  order.pantry=!order.pantry;clear(farm);
+  return ok(order.pantry?"Dispatch may collect unreserved Bakery pantry surplus for this order.":"Regional deliveries now leave the Bakery pantry untouched.");
+ }
  function remaining(farm){
   const order=farm.regional.active;
   if(!order)return {};
@@ -158,6 +164,7 @@ function create(rules){
  function freeLots(farm,id,shelfDemand,fresh,forDelivery){
   const isBaked=isRecipe(id),trade=bake().trade;
   const accessible=isBaked?["baked"]:locations.filter(from=>from!=="baked");
+  if(!isBaked&&forDelivery&&farm.regional.active?.pantry&&bake().INGREDIENTS[id])accessible.push("pantry");
   const lots=[];
   for(const from of accessible){
    if(from==="baked"){
@@ -207,7 +214,7 @@ function create(rules){
    const minimum=grades?.[id]||"standard";
    // Prefer handcrafted lots at the required grade, then the lowest qualifying ordinary grade.
    const lots=freeLots(farm,id,shelfDemand,forDelivery,forDelivery).filter(row=>rank(row.grade)>=rank(minimum))
-    .sort((a,b)=>Number(Boolean(b.craft))-Number(Boolean(a.craft))||rank(a.grade)-rank(b.grade));
+    .sort((a,b)=>Number(a.from==="pantry")-Number(b.from==="pantry")||Number(Boolean(b.craft))-Number(Boolean(a.craft))||rank(a.grade)-rank(b.grade));
    for(const lot of lots){
     const count=Math.min(lot.count,need);
     if(!count)break;
@@ -238,7 +245,7 @@ function create(rules){
  }
  function restoreCargo(farm){
   for(const row of farm.regional.cargo){
-   const from=locations.includes(row.from)&&p.stock(farm,row.from)?row.from:isRecipe(row.id)?"baked":"reserve";
+   const from=(locations.includes(row.from)||row.from==="pantry")&&p.stock(farm,row.from)?row.from:isRecipe(row.id)?"baked":"reserve";
    if(row.designation)artisan.put(farm,from,row.id,row.designation,row.grade,row.count,row.bonus);
    else if(from==="baked"){
     farm.bakery.products[row.id]=(farm.bakery.products[row.id]||0)+row.count;
@@ -363,8 +370,8 @@ function create(rules){
   state.season={cycle:spec.cycle,items,handcrafted};
   if(Object.entries(spec.items).every(([id,qty])=>items[id]>=qty)){
    state.lastEvent=spec.cycle;
-   state.food+=allCount(items)+spec.bonus+handcrafted;state.season=null;
-   state.reputation=Math.min(100,state.reputation+2);
+   state.food+=allCount(items);state.season=null;
+   state.reputation=Math.min(100,state.reputation+2+Math.min(2,Math.ceil(handcrafted/18)));
    record(farm,spec.name+" supplied.");
   }
   clear(farm);
@@ -416,7 +423,7 @@ function create(rules){
   const ingredientTargets=view.ingredients={};
   const groups=catalogue(farm);
   const ids=new Set([...Object.values(groups).flat(),...Object.keys(state.reserves),...Object.keys(external),
-   ...Object.keys(bake().PROCESSING)]);
+   ...Object.keys(bake().PROCESSING),...Object.keys(rules.CROPS).filter(id=>rules.hasCrop(farm,id))]);
   for(const from of [...locations,"pantry","pen:dairy","pen:coop","juice-intake"])for(const [id,count] of Object.entries(p.stockTotals(farm,from))){
    view.stock[id]=(view.stock[id]||0)+count;
   }
@@ -469,8 +476,8 @@ function create(rules){
   const view=demandViews.get(farm);
   if(view?.stock)view.stock[id]=(view.stock[id]||0)+count;
  }
- function pantryTarget(farm,id){
-  if(!planning(farm))return Infinity;
+ function pantryTarget(farm,id,manual=false){
+  if(!planning(farm))return manual?(farm.regional.reserves[id]??defaultIngredientReserve):Infinity;
   return Math.max(farm.regional.reserves[id]??defaultIngredientReserve,demand(farm).ingredients[id]||0);
  }
  function normalize(raw,farm){
@@ -485,13 +492,13 @@ function create(rules){
   const order=raw.active;
   if(order&&Number.isInteger(order.key)&&buyers[order.key]&&quantity(order.due)&&quantity(order.id)){
    const items=cleanItems(order.items);
-   if(Object.keys(items).length)s.active={key:order.key,id:order.id,cycle:s.cycle,due:order.due,items,shipped:cleanItems(order.shipped),
+   if(Object.keys(items).length)s.active={key:order.key,id:order.id,pantry:order.pantry===true,cycle:s.cycle,due:order.due,items,shipped:cleanItems(order.shipped),
     grades:Object.fromEntries(Object.keys(items).filter(id=>p.GRADES.includes(order.grades?.[id])).map(id=>[id,order.grades[id]])),
     artisan:quantity(order.artisan),quality:quantity(order.quality)};
   }
   for(const row of (Array.isArray(raw.cargo)?raw.cargo:[])){
    if(!row||!valid(row.id)||!p.GRADES.includes(row.grade)||!quantity(row.count))continue;
-   s.cargo.push({id:row.id,count:quantity(row.count),grade:row.grade,from:locations.includes(row.from)?row.from:"reserve",
+   s.cargo.push({id:row.id,count:quantity(row.count),grade:row.grade,from:locations.includes(row.from)||row.from==="pantry"?row.from:"reserve",
     ...(Object.hasOwn(artisan.DESIGNATIONS,row.designation)?{designation:row.designation,bonus:quantity(row.bonus)}:{}),
     ...(Number.isFinite(row.at)?{at:Math.max(0,row.at)}:{}),...(quantity(row.overflow)?{overflow:quantity(row.overflow,row.count)}:{})});
   }
@@ -499,7 +506,7 @@ function create(rules){
   s.history=(Array.isArray(raw.history)?raw.history:[]).slice(0,16).filter(row=>row&&typeof row.text==="string"&&quantity(row.day))
    .map(row=>({day:row.day,text:row.text.slice(0,120)}));
  }
- return {buyers,projects,ready,name,catalogue,activate,offers,accept,cancel,remaining,salesHold,pending,load,cargo,deliver,review,normalize,queued,pantryTarget,
+ return {buyers,projects,ready,name,catalogue,activate,offers,accept,cancel,allowPantry,remaining,salesHold,pending,load,cargo,deliver,review,normalize,queued,pantryTarget,
   surplus,donate,fund,getStage,contribute,event,sponsor,reserve,reserveFloor,toggle,planning,needed,livingSupport,housingSupport,civicContribution};
 }
 const api={initial,create};

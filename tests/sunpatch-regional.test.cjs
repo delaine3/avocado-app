@@ -132,6 +132,11 @@ test("reserves, actual commitments and orders drive production, ingredient targe
 });
 test("community projects and seasonal events consume stock, apply their benefit once, and preserve the wallet ceiling",()=>{
  let f=estate();f.coins=5000000;
+ assert.ok(rules.hireFieldWorker(f,0).ok);
+ const id=O.person(f,"field:0").identity,household=rules.neighborhood.householdFor(f,id);
+ assert.ok(rules.neighborhood.buildHome(f,"meadow").ok);
+ household.home="meadow";
+ f.prosperity.homes[rules.neighborhood.householdId(f,id)]={dividends:1000,wages:0};
  assert.ok(R.activate(f).ok);
  assert.ok(R.donate(f,"carrot",4).ok===false);
  stock(f,"reserve","carrot",250);stock(f,"reserve","flour",230);stock(f,"reserve","milk",100);stock(f,"reserve","apple",100);
@@ -144,9 +149,16 @@ test("community projects and seasonal events consume stock, apply their benefit 
  assert.equal(R.contribute(f,"foodHub").ok,false);
  assert.equal(f.production.reserve.carrot,90);assert.equal(f.production.reserve.flour,134);
  const event=R.event(f);assert.ok(R.sponsor(f).ok);assert.equal(R.sponsor(f).ok,false);
- assert.equal(f.regional.food,10+42+36+event.bonus);
+ assert.equal(f.regional.food,10+42+36);
  f=restore(f);assert.equal(f.regional.lastEvent,event.cycle);assert.equal(f.regional.paid,22000);
  assert.ok(f.coins<=5000000);
+ newDay(f,2);
+ assert.ok(R.review(f));assert.equal(R.review(f),false);
+ assert.ok(f.regional.population>0);assert.equal(f.regional.served,f.regional.population);
+ assert.ok(rules.prosperity.tick(f));assert.ok(f.regional.livingSavings>0);
+ const savings=f.regional.livingSavings;
+ assert.equal(rules.prosperity.tick(restore(f)),false);
+ assert.equal(restore(f).regional.livingSavings,savings);
 });
 test("the field crew leaves enough open beds to respond to demand without changing the manual plan",()=>{
  const f=estate(),crop="carrot",worker=f.planters[0];
@@ -180,4 +192,23 @@ test("an assigned baker can produce an off-menu regional item while reserving it
  stock(f,"baked",id,8);
  assert.equal(B.bakeryWalkIn(f,"Baker"),null);
  assert.equal(f.bakery.products[id],8);
+});
+test("a regional confectionery order only takes unreserved Pantry surplus after explicit approval",()=>{
+ let f=estate();const offer=accept(f,2),id=Object.keys(offer.items).find(P.isConfectionery);
+ assert.ok(id);
+ f.grocery.reserves[id]=20;
+ stock(f,"pantry",id,offer.items[id]+30,"premium");
+ hire(f);
+ assert.equal(O.tickDriver(f,()=>0),false);
+ assert.equal(P.stockBalance(f,"pantry",id).total,offer.items[id]+30);
+ assert.ok(R.allowPantry(f).ok);
+ f=restore(f);
+ assert.ok(f.regional.active.pantry);
+ tick(f,"loading");tick(f,"hauling");
+ assert.equal(R.cargo(f)[id],offer.items[id]);
+ assert.equal(P.stockBalance(f,"pantry",id).total,30);
+ delete f.operations.driver.regionalRoute;
+ f=restore(f);
+ assert.equal(P.grades(f,"pantry",id).premium,offer.items[id]+30);
+ assert.deepEqual(R.cargo(f),{});
 });

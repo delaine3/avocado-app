@@ -1744,8 +1744,10 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    `<small>Deliver before Day ${order.due} · ${safe(trips.status)}</small>`+
    Object.entries(order.items).map(([id,qty])=>line(id,qty,order.grades[id],(order.shipped[id]||0)+" / ")).join("")+
    Object.entries(regional.cargo(farm)).map(([id,qty])=>`<small>In transit · ${qty} ${safe(regional.name(id))}</small>`).join("")+
-   "<small>On-duty Dispatch staff load qualifying surplus onto the contracted tractor. Existing orders and pantry stock have priority.</small>",
+   "<small>On-duty Dispatch staff load surplus onto the contracted tractor. Existing orders and reserved Pantry ingredients have priority.</small>"+
+   (order.pantry?"<small>Unreserved Pantry surplus is enabled for this order.</small>":""),
    (booking||"")+
+   (Object.keys(order.items).some(id=>bakery.INGREDIENTS[id])?button("regional-pantry","",order.pantry?"Keep all Pantry stock":"Allow unreserved Pantry surplus"):"")+
    button("regional-cancel","","Release commitment",Boolean(state.cargo.length)),"regional-active"):
    offers.map(offer=>card(regional.buyers[offer.key].name,
     `<small>Deliver before Day ${offer.due}</small>`+Object.entries(offer.items).map(([id,qty])=>line(id,qty,offer.grades[id])).join(""),
@@ -2269,6 +2271,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(op==="regional-open")result=regional.activate(farm);
   if(op==="regional-accept")result=regional.accept(farm,Number(value));
   if(op==="regional-cancel")result=regional.cancel(farm);
+  if(op==="regional-pantry")result=regional.allowPantry(farm);
   if(op==="regional-driver")result=ops.hireDriver(farm,value,8);
   if(op==="regional-toggle")result=regional.toggle(farm);
   if(op==="regional-fund")result=regional.fund(farm);
