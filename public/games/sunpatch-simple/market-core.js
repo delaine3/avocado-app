@@ -458,8 +458,8 @@ function retailSale(farm,staff){
  if(artisan.length)rules.artisan.orderRevenue(farm,artisan);
  rules.economy?.produce(farm,"market",count);
  rules.recordCoins(farm,earned,"revenue",{category:row.id==="milk"||row.id==="eggs"?"livestock":"market",label:staff+" · Walk-in sale · "+count+" "+name,product:row.id});
- farm.rules.notifications?.record(farm,"production","Market","served","Customers served",1,{tab:"customers"});
- market.served++;
+ rules.notifications?.record(farm,"production","Market","served","Customers served",1,{tab:"customers"});
+ farm.market.served++;
  return {ok:true,action:"retail",product:row.id,count,earned,message:"Walk-in sale · "+count+" "+name+" · "+earned+" gold"};
 }
 function workerDuty(farm,now=farm.dayClock,takeover=false,key="market"){
