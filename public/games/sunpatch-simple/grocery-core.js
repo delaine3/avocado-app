@@ -299,7 +299,7 @@ function create(rules){
   if(upgrade&&!g.level)return fail("Purchase the Grocery Store first.");
   const next=UPGRADES[g.level];if(!next)return fail("Store is fully upgraded.");
   if(f.unlocked<next.beds||!rules.affordability(f,next.price).ok)return fail("Requires "+next.beds+" beds and "+next.price+" gold.");
-  rules.recordCoins(f,-next.price,"expenses",{category:"otherExpense",label:next.name});
+  rules.recordCoins(f,-next.price,"expenses",{category:"capital",label:next.name});
   g.level++;g.equipment ||= {counters:1,dry:0,chill:0};g.equipment.counters=Math.max(g.equipment.counters,next.counters);if(!upgrade)g.shelves=[{type:"ambient",id:"",qty:0}];
   else while(g.shelves.length<next.shelves)g.shelves.push({type:g.shelves.filter(s=>s.type==="cold").length<next.cold?"cold":g.shelves.filter(s=>s.type==="bakery").length<Math.ceil(next.shelves/3)?"bakery":"ambient",id:"",qty:0});
   return ok(next.name+" opened.");
@@ -578,6 +578,7 @@ function create(rules){
   }
   g.queue=g.queue.filter(x=>x!==q);
   rules.recordCoins(f,total,"revenue",{category:"grocery",label:"Grocery checkout"});
+  rules.economy?.produce(f,"grocery",units);
   g.stats.revenue+=total;g.stats.units+=units;return {...ok("Payment received · "+total+" gold."),earned:total};
  }
  function tick(f,delta,player=false){
@@ -651,7 +652,7 @@ function create(rules){
  function upgradeAutomation(f){
   const g=f.grocery,price=[4500,11000][g.automation];
   if(!g.level||!price||!rules.affordability(f,price).ok)return fail("Automation upgrade unavailable or insufficient gold.");
-  rules.recordCoins(f,-price,"expenses",{category:"otherExpense",label:"Grocery replenishment upgrade"});
+  rules.recordCoins(f,-price,"expenses",{category:"capital",label:"Grocery replenishment upgrade"});
   g.automation++;return ok("Replenishment upgraded.");
  }
  function expense(f,wage){

@@ -18,7 +18,8 @@ const STANDARDS={
 };
 const ROUTES={pantry:"Bakery",market:"Market",split:"Split",manual:"Manual"};
 const CASH={seedAssistance:"Emergency seed allowance",wealthDistribution:"Wallet ceiling distributions",employeeDividend:"Employee dividends",residentDividend:"Resident dividends",transitFare:"Transit passenger fares",transitFuel:"Transit fuel",grocery:"Grocery Store revenue",market:"Market revenue",bakery:"Bakery revenue",wholesale:"Wholesale revenue",livestock:"Livestock product revenue",
- commercial:"Commercial revenue",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
+ commercial:"Commercial revenue",capital:"Capital purchases and replacement",businessFixed:"Business standing costs",businessUsage:"Production and business consumption",
+ transportUsage:"Tractor and freight operating costs",welfare:"Employee welfare",pensions:"Pension contributions",otherRevenue:"Other revenue",wages:"Wages",maintenance:"Maintenance",repairs:"Repairs",fertilizer:"Fertilizer",
  supplies:"Ingredients and supplies",training:"Training",premiums:"Insurance",repayments:"Financing repayments",supplier:"Supplier payments",
  incidents:"Incident losses",housing:"Housing",housingAssistance:"Housing assistance",infrastructure:"Neighborhood services",otherExpense:"Other expenses",finance:"Borrowed funds",claims:"Insurance receipts",assetSales:"Asset sales"};
 const integer=(n,max)=>Number.isSafeInteger(n)&&n>0?Math.min(n,max):0;
@@ -139,7 +140,7 @@ function create(rules){
   const locations=["grocery","grocery-backroom","grocery-transit","grocery-reserved","grocery-freight","market","pantry","baked","reserve","holding","loaded","carried","pen:dairy","pen:coop","juice-intake","juice-finished","logistics-warehouse",...farm.crates.map((_,i)=>"crate:"+i)];
   const value=locations.reduce((total,location)=>total+Object.keys(stock(farm,location)||{}).reduce((amount,id)=>amount+proceeds(id,grades(farm,location,id)),0),0);
   return {by,ledger,wages,debt,bills,value,
-   net:ledger.revenue-ledger.wages-ledger.expenses+(by.repayments||0),
+   net:ledger.revenue-ledger.wages-ledger.expenses+(ledger.capital||0)+(ledger.financing??(by.repayments||0)),
    cashChange:ledger.revenue-ledger.wages-ledger.expenses-(ledger.distributions||0)+(by.finance||0)+(by.claims||0)+(by.assetSales||0)+(by.seedAssistance||0)};
  }
  function requirements(farm,id){

@@ -203,6 +203,7 @@ function serve(farm,orderId,staff="",handcrafted=false){
  const portions=Object.entries(order.items).map(([id,count])=>count+" "+production.product(id)[count===1?"singular":"plural"]);
  const source=(staff?staff+" sold ":"Market sale · ")+portions.join(", ");
  const livestockRevenue=Object.keys(livestock).length?Math.floor(reward*value(livestock)/value(order.items)):0;
+ rules.economy?.produce(farm,"market",sum(order.items));
  if(livestockRevenue)rules.recordCoins(farm,livestockRevenue,"revenue",{category:"livestock",label:source,product:Object.keys(livestock)[0]});
  if(reward>livestockRevenue)rules.recordCoins(farm,reward-livestockRevenue,"revenue",{category:"market",label:source,product:Object.keys(order.items).find(id=>!Object.hasOwn(livestock,id))});
  return {ok:true,action:"serve",order,count:sum(order.items),earned:reward,message:`Served ${order.name} · ${reward} gold`};
@@ -401,7 +402,7 @@ function expandCounter(farm){
  if(!quote)return {ok:false,message:"The second counter is already installed."};
  const funds=rules.affordability(farm,quote.price,quote.blockers);
  if(!funds.ok)return {ok:false,message:[...funds.blockers,...(funds.shortfall?[funds.shortfall+" gold short"]:[])].join(" · ")};
- rules.recordCoins(farm,-quote.price,"expenses",{label:"Market Hall · second counter"});
+ rules.recordCoins(farm,-quote.price,"expenses",{category:"capital",label:"Market Hall · second counter"});
  farm.market.secondCounter=true;
  return {ok:true,message:"Second counter installed. Recruit its attendant under People."};
 }
@@ -454,6 +455,7 @@ function retailSale(farm,staff){
  const earned=production.proceeds(row.id,normal)+artisan.reduce((sum,lot)=>sum+lot.earned,0),name=production.product(row.id)?.name||root.SunpatchBakery?.RECIPES[row.id]?.name||row.id;
  if(production.sum(normal)){production.removeGrades(farm,"market",row.id,normal);removeStock(farm.market.stock,{[row.id]:production.sum(normal)});}
  if(artisan.length)rules.artisan.orderRevenue(farm,artisan);
+ rules.economy?.produce(farm,"market",count);
  rules.recordCoins(farm,earned,"revenue",{category:row.id==="milk"||row.id==="eggs"?"livestock":"market",label:staff+" · Walk-in sale · "+count+" "+name,product:row.id});
  farm.market.served++;
  return {ok:true,action:"retail",product:row.id,count,earned,message:"Walk-in sale · "+count+" "+name+" · "+earned+" gold"};

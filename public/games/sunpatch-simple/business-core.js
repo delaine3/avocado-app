@@ -467,6 +467,7 @@ function create(rules){
    farm.business.reports.splice(oldest,1);
   }
   farm.business.reports.push(record);
+  rules.notifications?.incident(farm,record,TYPES[type].department,TYPES[type].issue);
   return record;
  }
  function recordEstateRisk(farm,key,{value=0,asset="",understaffed=false}={}){
@@ -533,6 +534,7 @@ function create(rules){
   expense(farm,price,"incidents","Incident · "+quote.department+" · "+quote.employee);
   report.paid=price;
   report.resolution=action;
+  rules.notifications?.record(farm,"finance",quote.department,"settlement:"+report.type,"Incidents settled",1,{tab:"incidents"});
   farm.business.settlements=Math.min(100,farm.business.settlements+1);
   farm.business.missed=Math.max(0,farm.business.missed-1);
   return ok("Incident resolved and recorded.");

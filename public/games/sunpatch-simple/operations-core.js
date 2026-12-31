@@ -317,6 +317,7 @@ function create(rules){
    if(entry.kind==="retirement"){
     if(reservedDuty(farm,entry.row.key,rules.dayEnd(farm.dayClock)))return failure("Resolve the upcoming shift commitment first.");
     const result=entry.row.dismiss();if(!result.ok)return result;
+    rules.prosperity.releasePension(farm,entry.identity);
    }else if(entry.kind==="study"){
     record.leaveFrom=rules.dayEnd(farm.dayClock);record.leaveUntil=record.leaveFrom+rules.WORKER_DAY_MS;
     record.restOnLeave=true;
@@ -1265,6 +1266,8 @@ function create(rules){
   for(const id of Object.keys(observations))if(!findings[id]){
    const workplace=id.replace(/-conflict$/,""),entry=observations[id];
    if(workplace===manual&&entry.kind!=="equipment"){delete observations[id];changed=true;continue;}
+   if(entry.elapsed>=entry.threshold&&!Object.hasOwn(farm.operations.workforce.daily.open,"manager:"+id+":"+entry.key))rules.notifications?.record(farm,entry.kind==="equipment"?"maintenance":"production",
+    BUSINESS[workplace]||workplace,"resolved:manager:"+id+":"+entry.key,"Resolved · "+entry.message,1,{once:true});
    delete observations[id];changed=true;
   }
   return changed;
@@ -1455,6 +1458,7 @@ function create(rules){
   const resolved=Object.entries(journal.open).filter(([key])=>!Object.hasOwn(open,key));
   const changed=newDay||resolved.length>0||Object.entries(open).some(([key,title])=>journal.open[key]!==title);
   if(!changed)return false;
+  rules.notifications?.observe(farm,items,journal.open);
   journal.resolved.push(...resolved.map(([,title])=>title));
   journal.resolved=journal.resolved.slice(-40);
   for(const [key] of resolved)delete journal.seen[key];
@@ -1484,6 +1488,9 @@ function create(rules){
   if(farm.trailers)add("trailers","Trailer set",routinePrice("trailers",farm.trailers));
   for(const [field,name] of rules.FIELDS.entries())if(farm.irrigation[field])add("irrigation:"+field,name.shortName+" irrigation",routinePrice("irrigation",farm.irrigation[field]));
   for(const [id,spec] of Object.entries(rules.neighborhood.SERVICES))if(farm.neighborhood.services[id])add("civic:"+id,spec.name+" equipment",spec.upkeep*3);
+  if(farm.grocery.level)add("grocery","Grocery lighting and refrigeration",870);
+  if(farm.logistics.tier)add("logistics","Dispatch handling equipment",750);
+  if(farm.restaurant.built)add("restaurant","Restaurant kitchen equipment",1150);
   if(farm.juicery.tier)add("juicery","Juicery press & bottling line",2400+farm.juicery.tier*850);
   if(farm.bakery?.level){
    add("bakery","Bakery equipment",690);
@@ -1670,26 +1677,31 @@ function create(rules){
  }
  function use(farm,id,amount,scale=1){
   const item=farm.operations.equipment[id]??={wear:0,age:0,grade:0};
-  if(item.wear>=100||item.protectedUntil>farm.dayClock)return;
+  if(item.wear>=100)return;
+  rules.economy?.activity(farm,id,amount);
+  item.age=Math.min(10000,item.age+amount);
+  if(item.protectedUntil>farm.dayClock)return;
   const rate=WEAR_RATES[item.grade]*(1+Math.min(.45,item.age/1200));
   const wear=(item.carry||0)+amount*rate*scale;
   const whole=Math.floor(wear);
   item.carry=wear-whole;
-  item.age=Math.min(10000,item.age+amount);
   const total=item.wear+whole;
   if(total>=100){
    if(farm.dayClock<farm.operations.nextBreakdownAt){item.wear=99;return;}
    const hardship=farm.production.pressure==="struggling"||farm.business.loans.some(loan=>loan.overdue);
    farm.operations.nextBreakdownAt=Math.floor(farm.dayClock)+WEAR_GRACE_MS*(hardship?2:1);
   }
+  const previous=item.wear;
   item.wear=Math.min(100,total);
+  if(previous<65&&item.wear>=65&&farm.economy&&!rules.economy.arrears(farm))rules.economy.maintain(farm,id);
  }
  function serviceInfo(farm,id){
   const asset=assets(farm)[id];
   if(!asset)return null;
   const state=condition(farm,id);
-  return {...asset,...state,service:Math.round(asset.price*(state.broken?3.2:state.condition<=35?1.65:1)),
-   replace:Math.round(asset.price*6),upgrade:Math.round(asset.price*(8+state.grade*4))};
+  const factor=rules.economy?.assetTerms(farm,id).factor??1,price=Math.round(asset.price*factor);
+  return {...asset,price,...state,service:Math.round(price*(state.broken?3.2:state.condition<=35?1.65:1)),
+   replace:Math.round(price*6),upgrade:Math.round(price*(8+state.grade*4))};
  }
  function service(farm,id,action,method="cash"){
   const asset=serviceInfo(farm,id);
@@ -1698,10 +1710,12 @@ function create(rules){
   if(action==="replace"&&!asset.age)return failure("This equipment has no accumulated use.");
   if(action==="service"&&asset.condition===100)return failure("This equipment is already serviced.");
   if(action==="upgrade"&&asset.grade===2)return failure("This equipment is fully upgraded.");
-  if(!rules.business.purchase(farm,asset[action],asset.broken&&action==="service"?"repairs":"maintenance",method,asset.name+" "+(asset.broken&&action==="service"?"repair":action)))
+  if(!rules.business.purchase(farm,asset[action],action!=="service"?"capital":asset.broken?"repairs":"maintenance",method,asset.name+" "+(asset.broken&&action==="service"?"repair":action)))
    return method==="cash"?costFailure(farm,asset[action])||failure("This service is unavailable."):failure("The supplier’s terms are unavailable. Review Finance.");
   farm.operations.equipment[id]={wear:0,age:action==="service"?asset.age:0,grade:asset.grade+Number(action==="upgrade"),protectedUntil:Math.floor(farm.dayClock)+WEAR_GRACE_MS};
   delete farm.business.alerts[id];
+  rules.notifications?.record(farm,"maintenance",asset.name,action+":"+id,
+   asset.name+" · "+(action==="service"?"serviced":action==="replace"?"replaced":"upgraded"));
   return success(asset.name+" is ready.");
  }
  function efficiency(farm,id){
@@ -1765,10 +1779,12 @@ function create(rules){
   }
   return success(next.name+" fitted.");
  }
- function recordTrip(farm,distance){
+ function recordTrip(farm,distance,payload=rules.loadedCount(farm)){
   if(distance<20||farm.carrier<3)return false;
   if(farm.carrier===3){use(farm,"wheelbarrow",Math.max(1,Math.round(distance/650)),.12);return true;}
-  const amount=Math.max(1,Math.round(distance/650*tractor(farm).wear*(cargoBody(farm).wear||1)));
+  const capacity=rules.capacity(farm);
+  rules.economy?.transport(farm,distance,capacity,payload);
+  const amount=Math.max(1,Math.round(distance/650*tractor(farm).wear*(cargoBody(farm).wear||1)*(1+Math.min(1,payload/capacity)*.24)));
   use(farm,"tractor",amount);
   if(farm.trailers)use(farm,"trailers",amount);
   return true;
@@ -1911,11 +1927,16 @@ function create(rules){
     const travel=tier.travel-Math.ceil(tier.travel*.35);
     const count=regional?rules.regional.load(farm,capacity,travel):rules.logistics.loadGrocery(farm,capacity);
     if(!count){leg("returning",tier.rest,arrived);return true;}
+    rules.economy?.freight(farm,[],capacity,count,regional?"regional":"grocery");
     leg("hauling",travel,arrived);
    }else if(driver.phase==="hauling"){
     const amount=regional?rules.regional.deliver(farm):rules.logistics.deliverGrocery(farm);
     if(!amount&&!regional){driver.started=arrived;driver.arrival=now+1000;return false;}
-    if(amount){driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});}
+    if(amount){
+     driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});
+     const name=regional?"Regional supply":"Grocery Store";
+     rules.notifications?.record(farm,"deliveries",name,"received","Items delivered",amount,{tab:regional?"regional":"logistics"});
+    }
     leg("returning",tier.rest,arrived);
    }else{
     driver.phase="";driver.field=-1;driver.arrival=0;driver.started=0;delete driver.groceryRoute;delete driver.regionalRoute;
@@ -1934,6 +1955,7 @@ function create(rules){
     driver.loadCapacity=capacity;
     driver.unloading=false;
     if(!driver.loads.length){delete driver.loads;delete driver.loadCapacity;leg("returning",tier.rest,arrived);return true;}
+    rules.economy?.freight(farm,driver.loads.map(load=>load.field),capacity,rules.production.sum(driverCargo(farm)));
     leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
     if(driver.arrival<=now)return tickDriver(farm,deliver,canDeliver);
    }else if(driver.phase==="hauling"){
@@ -1942,7 +1964,10 @@ function create(rules){
      const wasWaiting=driver.unloading;
      driver.unloading=true;driver.started=arrived;
      const amount=unloadDriverCargo(farm,driver);
-     if(amount&&driver.delegated)farm.logistics.delegation.delivered+=amount;
+     if(amount){
+     if(driver.delegated)farm.logistics.delegation.delivered+=amount;
+     rules.notifications?.record(farm,"deliveries","Dispatch","field-delivery","Field items received",amount,{tab:"logistics"});
+    }
      if(driver.loads.length)return Boolean(amount)||!wasWaiting;
      delete driver.loads;delete driver.loadCapacity;delete driver.unloading;
      driver.trips++;
@@ -3378,7 +3403,7 @@ function create(rules){
   const wage=due?workforceWage(farm,key,payInfo(farm,key,base).wage):0;
   const reserve=due&&!(key.startsWith("civic:")&&farm.neighborhood.administrator)?rules.seedReserve(farm):0;
   if(due&&farm.coins>=wage+reserve){
-   rules.recordCoins(farm,-wage,"wages",{category:"wages",employee:person(farm,key).identity,label:"Payroll · "+(person(farm,key).name||rosterRow(farm,key)?.spec.name||"Staff")});
+   rules.recordCoins(farm,-wage,"wages",{category:"wages",employee:person(farm,key).identity,leave:onLeave(farm,key,now),label:"Payroll · "+(person(farm,key).name||rosterRow(farm,key)?.spec.name||"Staff")});
    if(key.startsWith("bakery:grocery"))rules.grocery.expense(farm,wage);
    worker.paidUntil=rules.dayEnd(now);paid+=wage;
    const stats=farm.operations.staff[key]??={shifts:0,trained:0,trainingUntil:0};

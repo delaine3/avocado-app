@@ -1,6 +1,8 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const economyModule=root.SunpatchEstateEconomy||(typeof module==="object"?require("./estate-economy.js"):null);
+const notificationsModule=root.SunpatchEstateNotifications||(typeof module==="object"?require("./estate-notifications.js"):null);
 const regionalModule=root.SunpatchRegional||(typeof module==="object"?require("./regional-core.js"):null);
 const prosperityModule=root.SunpatchProsperity||(typeof module==="object"?require("./prosperity-core.js"):null);
 const transitModule=root.SunpatchTransit||(typeof module==="object"?require("./transit-core.js"):null);
@@ -167,7 +169,7 @@ function improveCultivation(s,field){
  const blockers=next?cultivationBlockers(s,field):["Cultivation fully upgraded"];
  const quote=affordability(s,next?.price||0,blockers);
  if(!quote.ok)return {ok:false,message:quote.blockers.join(" · ")||"More gold required"};
- recordCoins(s,-next.price,"expenses",{label:next.name+" · "+FIELDS[field].shortName});
+ recordCoins(s,-next.price,"expenses",{category:"capital",label:next.name+" · "+FIELDS[field].shortName});
  s.cultivation[field]++;
  return {ok:true,message:next.name+" installed."};
 }
@@ -201,7 +203,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   grocery:groceryModule.initial(),hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, prosperity:prosperityModule.initial(), regional:regionalModule?.initial(), transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, economy:economyModule?.initial(), notifications:notificationsModule?.initial(), prosperity:prosperityModule.initial(), regional:regionalModule?.initial(), transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -224,8 +226,17 @@ function recordCoins(s,delta,kind="expenses",details){
  if(kind!=="finance"){
   const entry=s.ledger[day]??={revenue:0,wages:0,expenses:0};
   entry[kind]=(entry[kind]||0)+Math.abs(delta);
+  const classification=api.economy?.classify(kind,details);
+  if(classification&&delta<0){
+   const variablePart=classification==="fixed"?Math.min(-delta,details?.variablePart||0):0;
+   entry[classification]=(entry[classification]||0)-delta-variablePart;
+   if(variablePart)entry.variable=(entry.variable||0)+variablePart;
+  }
  }
- if(kind==="wages"&&details?.employee)prosperity.wage(s,details.employee,-delta);
+ if(kind==="wages"&&delta<0){
+  if(details?.employee)prosperity.wage(s,details.employee,-delta);
+  api.economy?.payroll(s,-delta,details?.employee,details?.leave===true);
+ }
  if(delta>0)prosperity.enforce(s);
  const days=Object.keys(s.ledger).sort((a,b)=>ledgerOrder(a)-ledgerOrder(b));
  if(days.length>14)delete s.ledger[days[0]];
@@ -235,7 +246,7 @@ function upgradeHouse(s){
  if(!tier)return {ok:false,message:"The farmhouse is fully upgraded."};
  if(s.unlocked<tier.farmBeds)return {ok:false,message:"Requires "+tier.farmBeds+" farm beds opened."};
  if(s.coins<tier.price+seedReserve(s))return {ok:false,message:"Not enough gold to upgrade the farmhouse."};
- recordCoins(s,-tier.price,"expenses",{label:tier.name});s.farmhouse++;
+ recordCoins(s,-tier.price,"expenses",{category:"capital",label:tier.name});s.farmhouse++;
  if(s.farmhouse>=5&&s.operations.equipment.house)s.operations.equipment.house.wear=0;
  return {ok:true,message:tier.name+" built."};
 }
@@ -686,6 +697,10 @@ function normalize(raw,now=Date.now(),onStage){
    s.ledger[day]=Object.fromEntries(["revenue","wages","expenses"].map(key=>[key,finite(entry?.[key],0,Number.MAX_SAFE_INTEGER,0)]));
    const distributions=finite(entry?.distributions,0,Number.MAX_SAFE_INTEGER,0);
    if(distributions)s.ledger[day].distributions=distributions;
+   for(const key of ["fixed","variable","capital","financing"]){
+    const amount=finite(entry?.[key],0,Number.MAX_SAFE_INTEGER,0);
+    if(amount)s.ledger[day][key]=amount;
+   }
   }
  }
  if(previousVersion<13){
@@ -715,6 +730,8 @@ function normalize(raw,now=Date.now(),onStage){
   for(const date of dates)production.sample(s,date);
  }
  api.regional?.normalize(raw.regional,s);
+ api.economy?.normalize(raw.economy,s);
+ api.notifications?.normalize(raw.notifications,s);
  logistics.reconcileGrocery(s);
  groceryModule.create(api).reconcileDisplays(s);
  for(let i=0;i<s.unlocked;i++){
@@ -1249,7 +1266,7 @@ function buyTrailer(s){
  const next=nextTrailer(s);
  if(!next)return {ok:false,message:"All trailer slots are fitted."};
  if(!canBuyTrailer(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" gold for this trailer."};
- recordCoins(s,-next.price,"expenses",{label:next.name});s.trailers++;
+ recordCoins(s,-next.price,"expenses",{category:"capital",label:next.name});s.trailers++;
  return {ok:true,action:"buyTrailer",trailers:s.trailers,capacity:capacity(s),spent:next.price,
   message:next.name+" attached. Tractor holds "+capacity(s)+" produce."};
 }
@@ -1318,7 +1335,7 @@ function upgrade(s){
  if(!next)return {ok:false,message:"All carry upgrades purchased."};
  if(operations.tractorRental(s)&&s.carrier===TRACTOR&&loadedCount(s)&&CARRIERS.indexOf(next)!==TRACTOR)return {ok:false,message:"Unload or deliver the rented tractor’s cargo first."};
  if(!canUpgrade(s))return {ok:false,message:"Save "+(next.price+seedReserve(s))+" gold to upgrade."};
- recordCoins(s,-next.price,"expenses",{label:next.name});s.carrier=CARRIERS.indexOf(next);s.ownedCarriers=[...new Set([...s.ownedCarriers,...CARRIERS.slice(0,s.carrier+1).map((_,id)=>id)])];
+ recordCoins(s,-next.price,"expenses",{category:"capital",label:next.name});s.carrier=CARRIERS.indexOf(next);s.ownedCarriers=[...new Set([...s.ownedCarriers,...CARRIERS.slice(0,s.carrier+1).map((_,id)=>id)])];
  return {ok:true,action:"upgrade",carrier:s.carrier,capacity:next.capacity,
   message:next.name+" holds "+next.capacity+" produce"};
 }
@@ -1510,6 +1527,8 @@ const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
 const logistics=api.logistics=logisticsModule.create(api);
 api.regional=regionalModule?.create(api);
+api.economy=economyModule?.create(api);
+api.notifications=notificationsModule?.create(api);
 api.confectionery=confectioneryModule.create(api);
 const restaurant=api.restaurant=restaurantModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;

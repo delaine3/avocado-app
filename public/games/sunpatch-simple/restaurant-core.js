@@ -257,7 +257,7 @@ function create(rules){
   const cost=catalog.STARTER.price;
   if(farm.restaurant.built)return fail("The restaurant is already open.");
   if(farm.coins<cost+rules.seedReserve(farm))return fail("Save "+cost.toLocaleString()+" gold plus your seed reserve.");
-  rules.recordCoins(farm,-cost,"expenses",{label:"Build Sunpatch Restaurant"});
+  rules.recordCoins(farm,-cost,"expenses",{category:"capital",label:"Build Sunpatch Restaurant"});
   farm.restaurant.built=true;
   return ok("Sunpatch Restaurant is open.");
  }
@@ -542,6 +542,7 @@ function create(rules){
   case "collectPayment":
    const revenue=bill(party,production.GRADES);
    rules.recordCoins(farm,revenue,"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
+   rules.economy?.produce(farm,"restaurant",party.size||1);
    stockroom.finance(farm,"revenue",revenue);
    state.served+=party.size;
    party.phase="departing";

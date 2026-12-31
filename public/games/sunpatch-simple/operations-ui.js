@@ -6,7 +6,7 @@ const polish=window.SunpatchPolish,art=window.SunpatchEstateArt,business=rules.b
 const nav=window.SunpatchWorkplaceNavigation;
 const lane=rules.neighborhood,logistics=rules.logistics;
 const sections={
- overview:["Management",{overview:"Today",requests:"Approvals",reports:"Manager reports"}],
+ overview:["Management",{overview:"Today",requests:"Approvals",reports:"Manager reports",notifications:"Notification history"}],
  workforce:["People",{workforce:"Directory",gaps:"Vacancies",recruitment:"Recruitment",shifts:"Shifts & managers",coverage:"7-day coverage",reliefPool:"Relief pool",training:"Academy",personal:"My coverage"}],
  fields:["Operations",{fields:"Fields",workshops:"Production",logistics:"Dispatch & storage",transport:"Transport",service:"Maintenance"}],
  neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services",laneDevelopment:"Development",communityDevelopment:"Community projects"}],
@@ -43,7 +43,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
  const content=dialog.querySelector(".operations-content");
  let tab="overview",target="",previous="",confirmDismiss="",confirmSale="",externalBack=false;
  const history=[];
- let peopleFilter="",staffingReport=null,residentSearch="";
+ let peopleFilter="",staffingReport=null,residentSearch="",notificationSearch="";
  let coveragePlace="",coverageShift="",coverageMissing=false,selectedShift="",scheduleScroll=0,coverageDayOffset=0;
  let reliefSearch="",preferredRelief="";
   let academyView="overview",academyDepartment="",academyFamily="required",academyCourse="",academyPercent=25;
@@ -1432,10 +1432,37 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     (course?button("alert","training|"+report.worker,"Training"):""),id);
   }).join(""):"<p>No incidents recorded.</p>";
  }
+ function renderNotifications(farm){
+  const journal=rules.notifications;
+  const rows=journal.history(farm,notificationSearch);
+  const days=rows.reduce((groups,row)=>{
+   (groups[row.day]??=[]).push(row);return groups;
+  },{});
+  const allowed=new Set(["finance","incidents","service","transport","logistics","regional","reports","workshops","gaps","requests","neighborhood"]);
+  const preferences=Object.entries(journal.modes).map(([mode,label])=>button("notification-setting",mode,label,farm.notifications.mode===mode)).join("");
+  const filters=Object.entries(journal.categories).map(([id,label])=>
+   button("notification-setting",id,safe(label)+(farm.notifications.muted[id]?" · Muted":" · Included"))).join("");
+  return `<label>Search notification history <input type="search" data-notification-search value="${safe(notificationSearch)}" placeholder="Department, issue or day"></label>`+
+   lazyDetails("notification-settings","Briefing preferences",()=>
+    `<p>Urgent alerts stay enabled. Muted categories remain in the history.</p>
+     <div class="operations-summary" aria-label="Briefing frequency">${preferences}</div>
+     <div class="operations-summary" aria-label="Routine categories">${filters}</div>`)+
+   (Object.entries(days).sort(([a],[b])=>Number(b)-Number(a)).map(([day,entries],index)=>lazyDetails((notificationSearch?"notice-search:":"notice-day:")+day,
+    "Day "+day+" · "+entries.length+(entries.length===1?" summary":" summaries"),()=>{
+     const departments=new Map();
+     for(const row of entries){
+      const heading=journal.categories[row.category]+(row.department===journal.categories[row.category]?"":" · "+row.department);
+      if(!departments.has(heading))departments.set(heading,[]);
+      departments.get(heading).push(row);
+     }
+     return [...departments].map(([heading,group])=>card(safe(heading),group.map(row=>`<small>${row.urgent?"<b>Urgent</b> · ":""}${safe(row.label)}${row.amount>1?" · "+row.amount:""}${row.locations?.length?" · "+row.locations.map(safe).join(", "):""} ${allowed.has(row.tab)?button("alert",row.tab+"|"+row.target,"Review"):""}</small>`).join(""),
+      "",heading)).join("");
+    },index===0||Boolean(notificationSearch),"notice-day:"+day)).join("")||"<p>No notifications match.</p>");
+ }
  function renderFinance(farm){
   const {by,ledger,wages,debt,bills,value,net,cashChange}=production.summary(farm);
-  const revenueKeys=["market","bakery","wholesale","livestock","commercial","otherRevenue"];
-  const expenseKeys=["wages","maintenance","repairs","fertilizer","supplies","training","premiums","repayments","supplier","incidents","housing","infrastructure","otherExpense"];
+  const revenueKeys=["market","bakery","grocery","wholesale","livestock","commercial","otherRevenue"];
+  const expenseKeys=["wages","capital","businessFixed","businessUsage","transportUsage","transitFuel","welfare","pensions","maintenance","repairs","fertilizer","supplies","training","premiums","repayments","supplier","incidents","housing","infrastructure","otherExpense"];
   const breakdown={...by};
   breakdown.wages=ledger.wages;
   breakdown.otherRevenue=(by.otherRevenue||0)+Math.max(0,ledger.revenue-revenueKeys.reduce((sum,key)=>sum+(by[key]||0),0));
@@ -1444,7 +1471,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    "Operating net":net,"Cash change":cashChange,"Inventory estimate":value,Debt:debt,"Bills by tomorrow":bills,"Daily payroll":wages};
   const panel=(label,keys)=>`<details><summary>${label}</summary><div class="operations-summary">${keys.map(key=>
    `<div>${production.CASH[key]} ${coin(breakdown[key]||0)}</div>`).join("")}</div></details>`;
-  return `<h3>Day ${rules.dayNumber(farm.dayClock)} · Reputation ${business.score(farm)}/100</h3>
+  const forecast=rules.economy?.forecast(farm,wages);
+  const overview=forecast?card("Daily operating forecast",
+   `<div class="operations-summary"><div>Expected revenue ${forecast.revenueDays?coin(forecast.revenue):"—"}</div>
+    <div>Fixed costs ${coin(forecast.fixed)}</div><div>Variable costs ${forecast.variableDays?coin(forecast.variable):"—"}</div>
+    <div>Operating surplus ${forecast.revenueDays&&forecast.variableDays?coin(forecast.surplus):"—"}</div><div>Unpaid operating bills ${coin(forecast.arrears)}</div>
+    <div>Capital spent today ${coin(ledger.capital||0)}</div></div>
+    <small>Approved paid leave in the latest payroll ${coin(farm.economy.lastLeave)}. Revenue and variable costs use up to seven completed days.</small>
+    <small>Estimated daily allowance for equipment replacement ${coin(forecast.provision)}. Actual replacements are charged when authorized.</small>`+
+   lazyDetails("major-outgoings","Upcoming service, replacement and repayments",()=>forecast.capital.map(item=>
+    `<small>Day ${item.day} · ${safe(item.name)} · ${safe(item.action)} ${coin(item.cost)}</small>`).join("")||"<small>No major expense is estimated within the listed period.</small>"),
+   `<div class="operations-summary">${button("economy-auto","",farm.economy.auto?"Pause automatic servicing":"Resume automatic servicing")}</div>`,
+   "","operating-forecast"):"";
+  return overview+`<h3>Day ${rules.dayNumber(farm.dayClock)} · Reputation ${business.score(farm)}/100</h3>
    <div class="operations-summary business-finance">${Object.entries(summary).map(([label,amount])=>`<div>${label} ${coin(amount)}</div>`).join("")}</div>
    ${panel("Revenue by source",revenueKeys)}
    ${panel("Public dividends and distributions",["wealthDistribution","employeeDividend","residentDividend"])}
@@ -1795,7 +1834,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const local=/^field:\d+$/.test(target)||target==="hauler"||target.startsWith("civic:")||Object.hasOwn(ops.BUSINESS,target)?target:"";
   const views={workplace:renderWorkplace,overview:renderOverview,neighborhood:renderNeighborhood,residents:renderNeighborhood,laneBuildings:renderNeighborhood,laneDevelopment:renderDevelopment,
    personal:renderPersonalCoverage,logistics:renderLogistics,gaps:renderGaps,gap:renderGap,coverage:renderCoverage,reliefPool:renderReliefPool,fields:farm=>renderFields(farm,target!==""?Number(target):undefined),transport:renderTransport,rental:renderRental,finance:renderFinance,
-   incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,regional:renderRegional,communityDevelopment:renderCommunity,
+   notifications:renderNotifications,incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,regional:renderRegional,communityDevelopment:renderCommunity,
    "report-feed":renderFeedReport,"report-stock":renderReportStock,reports:farm=>{
     const reports=ops.managerReports(farm,"",true);
     return (target&&!reports.some(entry=>entry.id===target)?"<p>The selected report has cleared.</p>":"")+
@@ -1909,6 +1948,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   if(event.target.matches("[data-development-amount]")){
    developmentAmounts[development.mode]=event.target.value;developmentComplete=false;render(true);return;
   }
+  if(event.target.matches("[data-notification-search]")){notificationSearch=event.target.value;render(true);return;}
   if(event.target.matches("[data-people-search]")){peopleSearch=event.target.value;peopleLimit=pageSize;render(true);return;}
   if(event.target.matches("[data-relief-search]")){reliefSearch=event.target.value;render(true);return;}
   if(event.target.matches("[data-resident-search]")){
@@ -2267,6 +2307,11 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    return;
   }
   let result=workforceAction(farm,op,value);
+  if(op==="notification-setting")result=rules.notifications.configure(farm,value);
+  if(op==="economy-auto"){
+   farm.economy.auto=!farm.economy.auto;
+   result={ok:true,message:farm.economy.auto?"Automatic servicing enabled for administrators and paid managers.":"Automatic servicing paused."};
+  }
   const regional=rules.regional;
   if(op==="regional-open")result=regional.activate(farm);
   if(op==="regional-accept")result=regional.accept(farm,Number(value));

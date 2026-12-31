@@ -57,6 +57,17 @@ function create(rules){
  function wage(farm,id,amount){
   if(id&&amount>0)account(farm.prosperity.staff,id).wages+=amount;
  }
+ function pension(farm,id,amount){
+  const balance=account(farm.prosperity.staff,id);
+  const key=balance.retired?"retirement":"pension";
+  balance[key]=(balance[key]||0)+amount;
+ }
+ function releasePension(farm,id){
+  const balance=account(farm.prosperity.staff,id);
+  balance.retired=true;
+  balance.retirement=(balance.retirement||0)+(balance.pension||0);
+  balance.pension=0;
+ }
  const supplement=farm=>[0,.18,.35,.60,1][farm.prosperity?.tier||0];
  function tick(farm){
   const p=farm.prosperity,today=rules.dayNumber(farm.dayClock);
@@ -107,13 +118,14 @@ function create(rules){
   result.tier=Math.min(4,gold(raw?.tier));result.reviewDay=Math.min(today,gold(raw?.reviewDay));
   for(const kind of ["staff","homes"])for(const [id,row] of Object.entries(raw?.[kind]||{})){
    if(!/^[a-z0-9:_-]{1,170}$/i.test(id)||Object.hasOwn(Object.prototype,id))continue;
-   result[kind][id]={wages:gold(row?.wages),dividends:gold(row?.dividends),...(kind==="homes"&&{living:gold(row?.living)})};
+   result[kind][id]={wages:gold(row?.wages),dividends:gold(row?.dividends),...(kind==="homes"?{living:gold(row?.living)}:{
+    ...(row?.retired===true?{retired:true}:{}),...(gold(row?.pension)?{pension:gold(row.pension)}:{}),...(gold(row?.retirement)?{retirement:gold(row.retirement)}:{})})};
   }
   return result;
  }
  function householdFinances(farm,group){
   const p=farm.prosperity,home=rules.neighborhood.homeInfo(farm,group.household.home);
-  const accumulated=group.members.reduce((sum,member)=>sum+(p.staff[member.id]?.wages||0)+(p.staff[member.id]?.dividends||0),0)+
+  const accumulated=group.members.reduce((sum,member)=>sum+(p.staff[member.id]?.wages||0)+(p.staff[member.id]?.dividends||0)+(p.staff[member.id]?.retirement||0),0)+
    (p.homes[group.householdId]?.dividends||0);
   const income=group.members.reduce((sum,{row})=>sum+rules.operations.housingCompensation(farm,row.key,row.spec.dailyWage),0);
   const rent=home?.rent||0,savings=Math.max(0,accumulated-(p.homes[group.householdId]?.living||0));
@@ -125,7 +137,7 @@ function create(rules){
   const services=["utilities","school","health","park","safety"].filter(id=>rules.neighborhood.serviceInfo(farm,id).available).length;
   return {...householdFinances(farm,group),services,food:Boolean(food),transport:Boolean(transport)};
  }
- return {enforce,wage,supplement,tick,normalize,household};
+ return {enforce,wage,pension,releasePension,supplement,tick,normalize,household};
 }
 const api={LIMIT,initial:book,create};
 if(typeof module==="object"&&module.exports)module.exports=api;

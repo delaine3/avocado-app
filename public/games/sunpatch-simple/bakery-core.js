@@ -713,7 +713,7 @@ function expandLine(farm,id){
  if(!quote)return fail("This workshop has no additional line available.");
  const funds=rules.affordability(farm,quote.price,quote.blockers);
  if(!funds.ok)return fail([...funds.blockers,...(funds.shortfall?[funds.shortfall+" gold short"]:[])].join(" · "));
- rules.recordCoins(farm,-quote.price,"expenses",{label:FACILITIES[id].name+" · additional line"});
+ rules.recordCoins(farm,-quote.price,"expenses",{category:"capital",label:FACILITIES[id].name+" · additional line"});
  if(id==="mill")farm.bakery.factories[id].grainLines=grainLines(farm.bakery.factories[id])+1;
  farm.bakery.factories[id].parallel=true;
  return okLine(id);
@@ -738,7 +738,7 @@ function canUpgradeFactory(farm,id){
 function upgradeFactory(farm,id){
  if(!canUpgradeFactory(farm,id))return fail("Meet the factory's bed and gold requirements.");
  const {spec,building,level}=factoryInfo(farm,id),next=spec.tiers[level+1];
- rules.recordCoins(farm,-next.price,"expenses",{label:next.name});building.tier++;
+ rules.recordCoins(farm,-next.price,"expenses",{category:"capital",label:next.name});building.tier++;
  return {ok:true,action:"upgradeFactory",facility:id,tier:building.tier,spent:next.price,message:`${next.name} is ready.`};
 }
 function operatorIds(){return Object.keys(STAFF).filter(id=>id==="processor"||Object.hasOwn(FACILITIES,STAFF[id].facility));}
@@ -1087,6 +1087,7 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
   .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
  building.jobs.push(job);rules.regional?.queued(farm,product,job.count);
+ rules.economy?.produce(farm,quote.facility,quote.count);
  if(building.parallel||quote.facility==="mill")building.jobs.sort((a,b)=>a.dueAt-b.dueAt||a.id-b.id);
  return {ok:true,action:"startProcess",facility:quote.facility,product,job,spent:quote.price,
   message:`${INGREDIENTS[product].name} batch queued.`};
@@ -1429,6 +1430,7 @@ function finishGrainPuzzle(farm){
  const name=puzzle.size===48?FAIRY_GALLERY[puzzle.art].name:puzzle.size===24?GRAIN_GALLERY[puzzle.art].name:"Mosaic";
  const next=unlocked&&completed.length<FAIRY_GALLERY.length;
  delete farm.bakery.grainPuzzle;rules.operations.use(farm,"mill",2);
+ rules.economy?.produce(farm,"mill",artisan.count);
  return {ok:true,type:"processed",facility:"mill",product:puzzle.product,count:artisan.count,artisan,message:name+" complete! "+artisan.message+(next?" · New artwork unlocked!":""),artwork:name,unlocked:next};
 }
 function sandYield(level,base,paid=null){
@@ -1961,6 +1963,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  if(worker==="bakery:baker")job.operator={name:staffName(farm,"baker"),inputs:recipeInputs(id).map(input=>input.from+":"+input.id)};
  if(grade!=="standard")job.grade=grade;
  state.jobs.push(job);rules.regional?.queued(farm,id,spec.yield);
+ rules.economy?.produce(farm,"bakery",spec.yield);
  return {ok:true,action:"bake",job,recipe:id,spent:spec.bakeFee,message:`${spec.name} is in the oven.`};
 }
 function placeBake(farm,id,slot){return bake(farm,id,Date.now(),slot);}
@@ -2214,7 +2217,7 @@ function coopRunQuote(farm){
 function expandCoopRun(farm){
  const quote=coopRunQuote(farm);
  if(!quote||!enoughCoins(farm,quote.price))return fail("An estate poultry yard and expansion funds are required.");
- rules.recordCoins(farm,-quote.price,"expenses",{label:"Coop outdoor run"});
+ rules.recordCoins(farm,-quote.price,"expenses",{category:"capital",label:"Coop outdoor run"});
  farm.bakery.coopRuns++;
  return {ok:true,message:"Outdoor run expanded to "+quote.next+" hen places."};
 }
@@ -2237,7 +2240,7 @@ function expandDairy(farm){
  if(!quote)return fail("An Orchard dairy barn with space for another expansion is required.");
  const blocked=rules.operations.costFailure(farm,quote.price);
  if(blocked)return blocked;
- rules.recordCoins(farm,-quote.price,"expenses",{label:"Dairy herd expansion"});
+ rules.recordCoins(farm,-quote.price,"expenses",{category:"capital",label:"Dairy herd expansion"});
  farm.bakery.dairyExpansions++;
  return {ok:true,message:"Dairy expanded to "+quote.next+" cow places."};
 }
@@ -2458,7 +2461,7 @@ function tickLivestock(farm,id,events,now,activeDepartment){
   delete farm.artisan.animal[id];
   delete farm.production.feed[id];
   state[spec.due]=0;
-  rules.operations.use(farm,id,1);
+  rules.operations.use(farm,id,1);rules.economy?.produce(farm,id,artisan?.count||count);
   events.push({type:"livestock-ready",pen:id,artisan,message:artisan?.message||(count?`${INGREDIENTS[spec.product].name} ready to collect.`:"No usable "+spec.product+" collected this round.")});
  }
  const staff=staffStatus(farm,id,now)==="working"?id:id+"Hand";

@@ -189,18 +189,11 @@ rentalAlert.addEventListener("click",event=>{
 });
 const dialogs=[guideDialog,settingsDialog,resetDialog,workerDialog,crateDialog,haulerDialog,seedDialog,rentalAlert];
 function notifyCollectionContract(){
- if(modalOpen()||scene?.vehicleActive||scene?.destination||scene?.pointerDrag)return;
  const notice=ops.driverNotice(state);
  if(!notice)return;
- const usage=ops.driverUsage(state),ending=notice==="warning";
- const name=ops.DRIVERS[state.operations.driver.tier]?.name||"Collection contractor";
- rentalAlert.querySelector("h2").textContent=ending?"Collection contract ending soon":"Collection contract needs renewal";
- rentalAlert.querySelector("p").textContent=ending?
-  name+" has "+usage.remaining.toFixed(2)+" productive hours remaining. Extend the existing contract without losing unused time.":
-  name+(usage.remaining>0?" has "+usage.remaining.toFixed(2)+" hours left, too little for another round trip. Extend to keep the unused balance.":" has used all purchased collection hours. Book more hours to resume deliveries.");
- rentalAlert.querySelector("[data-rental-action]").textContent=ending||usage.remaining>0?"Extend contract":"Renew contract";
- rentalAlert.querySelector(".dialog-actions [data-rental-dismiss]").textContent=ending?"Not now":"Dismiss";
- rentalAlert.showModal();
+ rules.notifications?.record(state,"deliveries","Dispatch","contractor:"+notice,
+  notice==="warning"?"Tractor contractor hours running low":"Tractor contractor needs renewal",
+  1,{tab:"transport",once:true});
  ops.markDriverNotice(state,notice);save();
 }
 const marketUI=window.SunpatchMarketUI.mount({
@@ -385,7 +378,7 @@ const productionRoom=window.SunpatchProductionUI.mount({
  onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
 });
 const notices=window.SunpatchBusinessUI.mount({
- getFarm:()=>state,resetInput,onOpen:operationsUI.open,onChange(){save();scene?.drawBeds();renderHUD();}
+ getFarm:()=>state,onOpen:operationsUI.open,onChange(){save();}
 });
 const expansionUI=window.SunpatchExpansionUI.mount({
  getFarm:()=>state,getField:()=>scene?.fieldPage??0,openBakery,openJuicery:()=>juiceryUI.open("plans"),openSeeds:showSeedDialog,openOperations:operationsUI.open,resetInput,
@@ -2442,7 +2435,8 @@ class LittleFarm extends Phaser.Scene{
       if(this.mapDrawing()&&this.visualAt(this.expansions.anchor(event.pen).x,this.expansions.anchor(event.pen).y))this.expansions.feed(event.pen,event.crop,t);
       this.estate.staffAction(event.staff,event.crop,t);
      }
-     if(event.artisan&&!(event.facility==="sugarworks"&&productionRoom.isOpen()))feedback(event.message);
+     if(event.artisan)rules.notifications?.record(state,"production",ops.BUSINESS[event.facility]||"Bakery",
+      "artisan:"+(event.product||event.recipe||"batch"),"Handcrafted items completed",event.artisan.count||event.count||1,{tab:"workshops"});
      if(event.type==="livestock-ready"||event.type==="ingredient")this.buildingEffect(event.pen,"",event.pen==="dairy"?"milk":"eggs");
     }
     if(groceryChanged||juicy||transferred||changes.changed||baking.changed||state.market.clock-this.marketSavedAt>=8000){
@@ -2735,12 +2729,7 @@ class LittleFarm extends Phaser.Scene{
   if(dawn){production.tickDay(state);rules.regional?.review(state);}
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
-   const beforeLoans=state.business.loans.filter(loan=>loan.overdue).length;
    const accountsChanged=business.tickDay(state);
-   const arrears=state.business.loans.filter(loan=>loan.overdue).length;
-   if(arrears>beforeLoans)feedback("Payment overdue · Review Finance in the farm office",4800);
-   else if(dawn&&state.business.loans.some(loan=>loan.due===rules.dayNumber(state.dayClock)+1))
-    feedback("Financing payment due tomorrow · Farm office",3600);
    const fieldPaid=rules.payFieldWorkers(state);
    const haulerPaid=rules.payHauler(state);
    const plantersPaid=rules.payPlanters(state);
@@ -2751,6 +2740,7 @@ class LittleFarm extends Phaser.Scene{
    if(legacyYard)rules.transit.handOver(state);
    const transitChanged=rules.transit.tick(state)||legacyYard;
    if(transitOffice.active())transitOffice.render();
+   const economyChanged=rules.economy?.settle(state);
    const shift=ops.clock(state).index;
    let laneChanged=false;
    if(state.neighborhood.open&&(dawn||shift!==this.lastLaneShift||t>=(this.nextLaneReview||0))){
@@ -2758,8 +2748,7 @@ class LittleFarm extends Phaser.Scene{
     laneChanged=rules.neighborhood.tick(state);
    }
    const prosperityChanged=rules.prosperity.tick(state);
-   if(dawn||accountsChanged||laneChanged||prosperityChanged||transitChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
-    if(dawn&&!accountsChanged&&(state.ledger[rules.ledgerDay(state)]?.wages||0)>0)feedback("Wages · "+state.ledger[rules.ledgerDay(state)].wages+" gold");
+   if(dawn||accountsChanged||economyChanged||laneChanged||prosperityChanged||transitChanged||fieldPaid||haulerPaid||plantersPaid||reliefPaid||marketPaid||bakeryPaid||restaurantPaid){
     save();
    }else if(state.dayClock-this.daySavedAt>=5000)save();
   }
