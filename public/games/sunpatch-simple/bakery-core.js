@@ -499,7 +499,7 @@ function normalize(raw,groceryPurchased=false,transitPurchased=false){
    const createdAt=integer(order?.createdAt,0,state.clock,0),dueAt=integer(order?.dueAt,createdAt+1,limit,0);
    const items=inventory(order?.items,licensed,12);
    if(!id||seen.has(id)||customer<0||!dueAt||!Object.keys(items).length)continue;
-   state.orders.push(orderFor(id,customer,items,createdAt,dueAt));
+   state.orders.push({...orderFor(id,customer,items,createdAt,dueAt),fresh:order.fresh===true});
    state.nextOrderId=Math.max(state.nextOrderId,id+1);
    seen.add(id);
   }
@@ -2075,6 +2075,7 @@ function serve(farm,orderId,now=Date.now(),staff="",handcrafted=false){
  }
  state.orders=state.orders.filter(candidate=>candidate!==order);
  state.nextOrderAt=Math.min(state.nextOrderAt,state.clock+6000);
+ rules.notifications?.record(farm,"production","Bakery","served","Customers served",1,{tab:"customers"});
  state.sold++;
  const lines=Object.entries(quote.items).map(([id,count])=>count+" × "+orderItemName(id));
  const served={...order,items:quote.items};
@@ -2177,32 +2178,54 @@ function menuCommitments(farm,id){
   Boolean(state.trade.advance?.accepted&&state.trade.advance.items[id]>0);
 }
 
-function nextOrder(farm,licensed){
- const state=farm.bakery;
- const id=state.nextOrderId++;
- const start=(id-1)%CUSTOMERS.length;
- const available=CUSTOMERS.map((customer,index)=>index).filter(index=>(state.level>=4||state.level>=3&&(state.trade.reputation>=68||rules.business.premium(farm))||CUSTOMERS[index].kind!=="premium")&&
-  !state.orders.some(order=>order.customer===index));
- if(!available.length)return null;
- const customer=id%3===0&&available.some(index=>state.trade.repeat[index])?available.slice().sort((a,b)=>(state.trade.repeat[b]||0)-(state.trade.repeat[a]||0))[0]:
-  available.find(index=>index>=start)??available[0];
- const {kind,patience}=CUSTOMERS[customer];
- const extras=cafeMenu(farm);
- if(!licensed.length)return null;
- const premiumRecipes=kind==="premium"?licensed.filter(id=>RECIPES[id].level>=3):[];
- const selection=premiumRecipes?.length?premiumRecipes:licensed;
- const recipe=selection[(id-1)%selection.length];
- const rush=farm.production.pressure==="thriving"&&kind!=="household"&&state.level>=3&&id%4===0;
- const count=(kind==="premium"?4:kind==="bulk"?3+id%3:1+Number(id%3===0))+(rush?Math.min(2,freeOvens(farm).length):0);
- const items=recipe?{[recipe]:count}:{};
- if(kind==="bulk"&&state.level>=2&&licensed.length>1)items[licensed[id%licensed.length]]=2;
- if(extras.length&&(!recipe||id%3!==0)){
-  const sweets=extras.filter(p=>CAFE_SWEETS.includes(p)),dairy=extras.filter(p=>CAFE_DAIRY.includes(p));
-  const add=(p,n=1)=>{if(p&&!Object.hasOwn(items,p)&&Object.keys(items).length<3)items[p]=n;};
-  add(extras[(id-1)%extras.length],kind==="bulk"?2:1);
-  if(id%3===1){if(extras.includes("milk"))add("milk");if(sweets.length)add(sweets[Math.floor(id/3)%sweets.length],2);else if(dairy.length)add(dairy[Math.floor(id/3)%dairy.length]);}
+function walkInCommitments(farm){
+ const held=Object.create(null);
+ for(const order of farm.bakery.orders)if(order.dueAt>farm.bakery.clock)
+  for(const [recipe,n] of Object.entries(order.items))held[recipe]=(held[recipe]||0)+n;
+ return held;
+}
+function protectedBakes(farm,recipe){
+ const advance=farm.bakery.trade.advance;
+ const advanceNeed=advance?.reserve?Math.max(0,(advance.items[recipe]||0)-trade.line(farm,advance,recipe)):0;
+ return advanceNeed+(rules.regional?.salesHold(farm,recipe)||0);
+}
+function bakeryRetailStock(farm,recipe,held){
+ const handmade=rules.artisan.total(farm,"baked",recipe);
+ // trade.stockInfo already excludes ordinary lots held for advance orders.
+ const available=trade.stockInfo(farm,recipe).saleable+handmade-(held[recipe]||0)-protectedBakes(farm,recipe);
+ return {id:recipe,available,handmade};
+}
+function nextOrder(farm){
+ const state=farm.bakery,id=state.nextOrderId;
+ const premium=state.level>=4||state.level===3&&(state.trade.reputation>=68||rules.business.premium(farm));
+ const eligible=CUSTOMERS.map((_,index)=>index).filter(index=>(premium||CUSTOMERS[index].kind!=="premium")&&!state.orders.some(order=>order.customer===index));
+ let next=eligible.find(index=>index>=(id-1)%CUSTOMERS.length)??eligible[0]??-1;
+ if(next<0)return null;
+ const held=walkInCommitments(farm),options=[],premiumVisit=CUSTOMERS[next].kind==="premium";
+ for(const recipe of trade.listFinished(farm)){
+  const {available:stock}=bakeryRetailStock(farm,recipe,held);
+  if(stock>0){
+   const fresh=premiumVisit&&RECIPES[recipe].level>=3?trade.count(trade.pick(farm,recipe,Infinity,{fresh:true}))+
+    rules.artisan.orderStock(farm,recipe,Infinity,"premium","baked").reduce((sum,row)=>sum+row.count,0):0;
+   options.push({recipe,count:stock,fresh:Math.min(stock,fresh-(held[recipe]||0))});
+  }
  }
- return orderFor(id,customer,items,state.clock,state.clock+patience+Math.min(16000,(state.trade.repeat[customer]||0)*2000));
+ if(options.length){
+  options.sort((a,b)=>b.count-a.count);
+  if(premiumVisit){
+   const offer=options.find(row=>row.fresh>0&&RECIPES[row.recipe].level>=3);
+   if(offer)return orderFor(id,next,{[offer.recipe]:Math.min(4,offer.fresh)},state.clock,state.clock+26000);
+   next=eligible.find(index=>CUSTOMERS[index].kind!=="premium")??-1;
+   if(next<0)return null;
+  }
+  const {recipe,count}=options[(id-1)%Math.min(4,options.length)];
+  return orderFor(id,next,{[recipe]:Math.min(count,1+Number(id%3===0))},state.clock,state.clock+24000);
+ }
+ // Only offer a fresh order against a bake already under way, with a qualified baker on duty.
+ if(CUSTOMERS[next].kind==="premium"||staffStatus(farm,"baker",farm.dayClock)!=="working")return null;
+ const job=state.jobs.find(job=>job.operator&&!job.manual&&job.dueAt<=state.clock+28000&&
+  RECIPES[job.recipe].yield>(held[job.recipe]||0)+protectedBakes(farm,job.recipe));
+ return job?{...orderFor(id,next,{[job.recipe]:1},state.clock,state.clock+44000),fresh:true}:null;
 }
 function animalLimit(state,id){
  const spec=LIVESTOCK[id];
@@ -2561,17 +2584,9 @@ function tickPayroll(farm,now=farm.dayClock,events=[]){
 function bakeryWalkIn(farm,staff){
  const state=farm.bakery;
  if(!trade.accepting(farm)||farm.business.suspended.bakery)return null;
- const held={};
- for(const order of state.orders)if(order.dueAt>state.clock)for(const [id,n] of Object.entries(order.items))held[id]=(held[id]||0)+n;
- const ids=[...new Set([...Object.keys(state.products),...rules.artisan.lots(farm,"baked").map(l=>l.id)])].filter(id=>Object.hasOwn(RECIPES,id));
- const candidates=ids.map(id=>{
-  const ordinary=trade.stockInfo(farm,id).saleable,handmade=rules.artisan.total(farm,"baked",id);
-  // Keep enough ordinary + artisan stock to cover waiting customers; advance stock is protected by trade.pick.
-  const advance=state.trade.advance;
-  const advanceNeed=advance?.reserve?Math.max(0,(advance.items[id]||0)-trade.line(farm,advance,id)):0;
-  const regionalHold=rules.regional?.salesHold(farm,id)||0;
-  return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed-regionalHold),handmade};
- }).filter(row=>row.available>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
+ const held=walkInCommitments(farm);
+ const candidates=trade.listFinished(farm).map(id=>bakeryRetailStock(farm,id,held)).filter(row=>row.available>0)
+  .sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
  const row=candidates[0];if(!row||rules.transit&&!rules.transit.customerAccess(farm,"bakery"))return null;
  const qty=Math.min(3,row.available),picks=rules.artisan.orderStock(farm,row.id,qty,"standard","baked"),crafted=picks.reduce((n,p)=>n+p.count,0);
  const ordinary=trade.pick(farm,row.id,qty-crafted),count=crafted+trade.count(ordinary);
@@ -2581,6 +2596,7 @@ function bakeryWalkIn(farm,staff){
  if(picks.length)rules.artisan.orderRevenue(farm,picks);
  rules.recordCoins(farm,earned,"revenue",{category:"bakery",label:staff+" · Walk-in sale · "+count+" "+RECIPES[row.id].name,product:row.id});
  trade.record(farm,"served",{gold:earned,units:count});
+ rules.notifications?.record(farm,"production","Bakery","served","Customers served",1,{tab:"customers"});
  state.sold++;
  return {ok:true,type:"bakery-retail",recipe:row.id,count,earned,message:"Walk-in sale · "+count+" "+RECIPES[row.id].name+" · "+earned+" gold"};
 }
@@ -2732,24 +2748,25 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
   }
   return true;
  });
- if(waitingPaused)for(const order of state.orders)order.dueAt+=Math.floor(deltaMs);
+ let walkouts=0;
  state.orders=state.orders.filter(order=>{
   if(order.dueAt>state.clock)return true;
-  state.missed++;
+  state.missed++;walkouts++;
   trade.record(farm,"walkout",{customer:order.customer,score:-.5});
   events.push({type:"expired",order,message:`${order.name} left the bakery.`});
   return false;
  });
+ if(walkouts)rules.notifications?.record(farm,"production","Bakery","walkouts","Walk-ins left",walkouts,{tab:"customers"});
  if(trade.accepting(farm)&&state.orders.length<BAKERY_TIERS[state.level].orderLimit){
-  const ordinary=!farm.neighborhood.open&&state.clock>=state.nextOrderAt;
-  const waiting=farm.transit?.admissions.some(p=>p.dest==="bakery"&&p.until>farm.dayClock);
-  const licensed=ordinary||waiting?menuRecipes(farm).filter(id=>recipeSupplyReady(farm,id)):[];
-  const delivered=licensed.length&&waiting&&rules.transit.takeAdmission(farm,"bakery");
-  const order=(ordinary||delivered)&&licensed.length&&nextOrder(farm,licensed);
-  if(order){
-   state.orders.push(order);
-   if(!delivered)state.nextOrderAt=state.clock+trade.forecast(farm).pace;
-   events.push({type:"arrival",order,message:`${order.name} placed a bakery order.`});
+  const waiting=state.clock+1500>=state.nextOrderAt&&rules.transit?.hasAdmission(farm,"bakery");
+  if(state.clock>=state.nextOrderAt||waiting&&state.clock+1500>=state.nextOrderAt){
+   const pace=trade.forecast(farm).pace;
+   const order=nextOrder(farm);
+   if(order&&(!rules.transit||rules.transit.customerAccess(farm,"bakery",pace,.9))){
+    state.nextOrderId++;state.orders.push(order);
+    events.push({type:"arrival",order,message:`${order.name} placed a bakery order.`});
+    state.nextOrderAt=state.clock+(farm.neighborhood.open?Math.max(1800,Math.floor(pace*.5)):pace);
+   }else state.nextOrderAt=state.clock+3000;
   }
  }
  if(trade.tick(farm))handedOver=true;

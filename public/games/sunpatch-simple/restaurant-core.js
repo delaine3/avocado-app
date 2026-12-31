@@ -45,7 +45,7 @@ const transitions={welcome:"welcomed",prepare:"prepared",cook:"cooked",plate:"re
 const worker=()=>({hired:false,paidUntil:0});
 const initial=()=>({...stockModule.initial(),built:false,clock:0,nextPartyAt:0,nextId:1,parties:[],claims:{},actors:{},
  plates:Array.from({length:plateCount},()=>({state:"clean",party:0})),
- staff:Object.fromEntries(crewSlots.map(role=>[role,worker()])),served:0,upgrades:{},suppliers:false,expandedMenu:false,theme:"auto"});
+ staff:Object.fromEntries(crewSlots.map(role=>[role,worker()])),served:0,missed:0,upgrades:{},suppliers:false,expandedMenu:false,theme:"auto"});
 const ok=message=>({ok:true,message});
 const fail=message=>({ok:false,message});
 const whole=(value,fallback=0)=>Number.isSafeInteger(value)&&value>=0?value:fallback;
@@ -209,7 +209,7 @@ function create(rules){
   state.suppliers=raw.suppliers===true;
   state.expandedMenu=raw.expandedMenu===true;
   if([...catalog.SEASONS,"festival","auto"].includes(raw.theme))state.theme=raw.theme;
-  for(const prop of ["clock","nextPartyAt","nextId","served"])state[prop]=whole(raw[prop],state[prop]);
+  for(const prop of ["clock","nextPartyAt","nextId","served","missed"])state[prop]=whole(raw[prop],state[prop]);
   const partyPhases=["arriving","walking","eating","departing",...Object.values(actions).map(action=>action.phase)];
   for(const party of (Array.isArray(raw.parties)?raw.parties:[]).slice(0,5)){
    if(!party||!whole(party.id)||![...menu,...expanded].includes(party.recipe)||!partyPhases.includes(party.phase)||
@@ -220,8 +220,8 @@ function create(rules){
    const guests=Array.isArray(party.guests)&&party.guests.length===party.size?party.guests:[];
    const order=["ordered","prepared"].includes(party.phase)?restoreOrder(party):null;
    state.parties.push({id:party.id,recipe:party.recipe,size:party.size,phase:["ordered","prepared"].includes(party.phase)&&!order?"seated":party.phase,table:tableFree?null:party.table,
-    wait:Math.min(2,whole(party.wait)),until:whole(party.until),guests,patience:whole(party.patience,state.clock+45000),
-    ...(order?{order}:{}),...(production.GRADES.includes(party.grade)?{grade:party.grade}:{}),...(party.walkout===true&&party.phase==="departing"?{walkout:true}:{})});
+    wait:Math.min(2,whole(party.wait)),until:whole(party.until),guests,patience:Math.min(whole(party.patience,state.clock+45000),state.clock+45000),
+    ...(order?{order}:{}),...(production.GRADES.includes(party.grade)?{grade:party.grade}:{}),...(party.walkout===true&&party.phase==="departing"?{walkout:true,leaveClean:party.leaveClean===true}:{})});
   }
   state.nextId=Math.max(1,state.nextId,...state.parties.map(party=>party.id+1));
   for(const role of crewSlots)if(raw.staff?.[role]?.hired===true)state.staff[role]={hired:true,paidUntil:whole(raw.staff[role].paidUntil)};
@@ -316,7 +316,7 @@ function create(rules){
   if(!party)return fail("This order has already been placed.");
   const next=availableMenu(farm,party.size).find(recipe=>recipe!==party.recipe);
   if(!next)return fail("No alternative meal has every ingredient. Open the stockroom.");
-  party.recipe=next;party.patience=farm.restaurant.clock+45000;
+  party.recipe=next;
   return ok("Guests accepted "+catalog.MENU[next].name+".");
  }
  function spawnGuests(farm,map,transit=false){
@@ -325,10 +325,15 @@ function create(rules){
   if(wait<0)return false;
   const id=state.nextId;
   let size=transit?1:state.upgrades.booth&&id%5===0?3:id%3===0?1:2;
-  let offers=availableMenu(farm,size);
-  if(!offers.length&&size>1){size=1;offers=availableMenu(farm,1);}
-  if(!transit)state.nextPartyAt=state.clock+(offers.length?6500:2500);
-  if(!offers.length||transit&&!rules.transit?.takeAdmission(farm,"restaurant"))return false;
+  const open=map.tables.filter(table=>!state.parties.some(p=>p.table===table.id)&&!Object.values(state.claims).some(claim=>claim.table===table.id));
+  const clean=state.plates.filter(plate=>plate.state==="clean").length;
+  if(!open.some(table=>table.seats.length>=size)||clean<size)size=1;
+  let offers=open.length&&clean?availableMenu(farm,size).filter(recipe=>stationsFor(map,catalog.MENU[recipe].station).length||catalog.MENU[recipe].station==="beverage"):[];
+  if(!offers.length&&size>1&&open.length&&clean){size=1;offers=availableMenu(farm,1).filter(recipe=>stationsFor(map,catalog.MENU[recipe].station).length||catalog.MENU[recipe].station==="beverage");}
+  const reviews=(state.served+6)/(state.served+state.missed+12);
+  const appeal=Math.min(1.3,.8+Math.min(.19,offers.length*.04)+reviews*.28);
+  if(!offers.length||rules.transit&&!rules.transit.customerAccess(farm,"restaurant",6500,appeal)){state.nextPartyAt=state.clock+2500;return false;}
+  state.nextPartyAt=state.clock+(farm.neighborhood.open?3200:6500);
   state.nextId++;
   state.parties.push({id,size,recipe:offers[(id-1)%offers.length],phase:"arriving",table:null,wait,until:0,patience:state.clock+45000,
    guests:Array.from({length:size},()=>({pos:[...map.layout.entrance],facing:0}))});
@@ -357,18 +362,30 @@ function create(rules){
   caches.paths.set(actor,{target,path:next});
   return same(step,target);
  }
+ const beforeMeal=party=>["arriving","waiting","welcomed","walking","seated","ordered"].includes(party.phase);
+ function expireWaiting(farm,elapsed=0){
+  const state=farm.restaurant;
+  if(!state.built||!state.parties.length)return false;
+  state.clock+=Math.max(0,Math.floor(elapsed));
+  let changed=false;
+  for(const party of state.parties)if(beforeMeal(party)&&state.clock>=party.patience){
+   dismissParty(farm,party.id,true);changed=true;
+  }
+  if(elapsed){
+   const keep=state.parties.filter(party=>!(party.phase==="departing"&&party.walkout&&party.leaveClean));
+   if(keep.length!==state.parties.length){state.parties=keep;changed=true;}
+  }
+  return changed;
+ }
  function tickGuests(farm,map,open){
   const state=farm.restaurant;
-  let changed=false;
+  let changed=expireWaiting(farm);
   if(open&&state.parties.filter(p=>!p.table).length<2){
-   if(farm.transit?.admissions.some(p=>p.dest==="restaurant"&&p.until>farm.dayClock))changed=spawnGuests(farm,map,true)||changed;
-   if(!farm.neighborhood.open&&state.clock>=state.nextPartyAt&&state.parties.filter(p=>!p.table).length<2)changed=spawnGuests(farm,map)||changed;
+   const admission=state.clock+1500>=state.nextPartyAt&&rules.transit?.hasAdmission(farm,"restaurant");
+   if(state.clock>=state.nextPartyAt||admission&&state.clock+1500>=state.nextPartyAt)changed=spawnGuests(farm,map,admission)||changed;
   }
   for(const party of [...state.parties]){
    const fixture=map.fixtures[party.table];
-   if(["waiting","welcomed","seated"].includes(party.phase)&&state.clock>(party.patience||state.clock)){
-    dismissParty(farm,party.id);changed=true;continue;
-   }
    if(party.phase==="eating"&&state.clock>=party.until){party.phase="payment";changed=true;}
    if(!["arriving","walking","departing"].includes(party.phase))continue;
    let arrived=true,progress=false;
@@ -383,11 +400,11 @@ function create(rules){
    if(!arrived&&party.stall<3500)continue;
    if(!arrived&&party.phase!=="departing"){
     // If reservations or a new fixture obstruct a party's path, free the seat and let them leave.
-    party.walkout=true;party.phase="departing";party.stall=0;changed=true;continue;
+    dismissParty(farm,party.id,true);party.stall=0;changed=true;continue;
    }
    changed=true;
    if(party.phase==="walking")party.guests.forEach((guest,index)=>{guest.facing=index===0?1:3;});
-   if(party.walkout&&!party.table)state.parties.splice(state.parties.indexOf(party),1);
+   if(party.walkout&&(!party.table||party.leaveClean))state.parties.splice(state.parties.indexOf(party),1);
    else party.phase=party.phase==="arriving"?"waiting":party.phase==="walking"?"seated":party.walkout?"washed":"dirty";
   }
   return changed;
@@ -474,9 +491,9 @@ function create(rules){
   states.get(state).walk=point;
   return true;
  }
- function dismissParty(farm,id){
+ function dismissParty(farm,id,leaveClean=false){
   const state=farm.restaurant,party=state.parties.find(entry=>entry.id===id);
-  if(!party||!["waiting","welcomed","seated","ordered"].includes(party.phase))return fail("This party already has meals in service.");
+  if(!party||!beforeMeal(party))return fail("This party already has meals in service.");
   for(const [actor,claim] of Object.entries(state.claims))if(claim.party===id)release(state,actor);
   for(const {from,id:product,lot,ages} of party.order||[]){
    if(from==="supplier")continue;
@@ -500,7 +517,9 @@ function create(rules){
    }
   }
   delete party.order;
-  party.walkout=true;party.phase="departing";
+  party.walkout=true;party.phase="departing";party.leaveClean=leaveClean;
+  state.missed+=party.size;
+  rules.notifications?.record(farm,"production","Restaurant","walkouts","Parties left",1,{tab:"customers"});
   return ok("Party dismissed. Unused ingredients returned.");
  }
  function complete(farm,state,party,claim){
@@ -508,7 +527,7 @@ function create(rules){
   const plates=state.plates.filter(plate=>plate.party===party.id);
   switch(action){
   case "seat":
-   party.table=claim.table;party.phase="walking";party.patience=state.clock+45000;return true;
+   party.table=claim.table;party.phase="walking";return true;
   case "takeOrder":{
    const {lots,missing,cost}=ingredients(farm,party.recipe,party.size);
    if(missing.length||cost&&!rules.affordability(farm,cost).ok)return false;
@@ -544,6 +563,7 @@ function create(rules){
    rules.recordCoins(farm,revenue,"revenue",{label:"Restaurant · "+catalog.MENU[party.recipe].name});
    rules.economy?.produce(farm,"restaurant",party.size||1);
    stockroom.finance(farm,"revenue",revenue);
+   rules.notifications?.record(farm,"production","Restaurant","served","Diners served",party.size,{tab:"customers"});
    state.served+=party.size;
    party.phase="departing";
    for(const plate of plates)plate.state="dirty";
@@ -720,7 +740,7 @@ function create(rules){
   return stockroom.plan(farm,[...shortage,...supplierTargets])||delivered;
  }
  return {normalize,activeMap,upgrade,seasonalTheme,menuFor,availableMenu,alternative,build,hire,dismiss,payroll,staffStatus,ingredients,
-  taskOptions,interact,move,prepare,dismissParty,tick,manualTask,gesture,cancelPlayer,stockroom,supplyTick,roleAvailable,
+  taskOptions,interact,move,prepare,dismissParty,tick,manualTask,gesture,cancelPlayer,stockroom,supplyTick,expireWaiting,roleAvailable,
   reportWage:(farm,value)=>stockroom.finance(farm,"wages",value)};
 }
 const works=(role,action)=>catalog.ROLES[role]?.tasks.includes(action)||

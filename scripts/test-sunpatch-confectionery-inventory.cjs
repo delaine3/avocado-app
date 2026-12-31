@@ -68,7 +68,7 @@ for(const [recipe] of Object.entries(b.RECIPES)){
 }
 console.log("Confectionery production, merges, overflow, saved lots and bakery consumption passed.");
 
-const g=r.grocery,f=fresh();assert.ok(g.buy(f).ok);
+const g=r.grocery,f=fresh();f.coins=2_000_000;assert.ok(g.buy(f).ok);
 add(f,"pantry","strawberryJam",10,"premium");r.artisan.put(f,"pantry","strawberryJam","signature","premium",2,7);
 assert.ok(g.build(f,"dry").ok);f.logistics.tier=1;
 assert.ok(r.operations.hireDriver(f,"local",8).ok);

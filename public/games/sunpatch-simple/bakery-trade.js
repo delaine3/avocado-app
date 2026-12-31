@@ -96,6 +96,7 @@ function create(rules,api){
  const count=picks=>picks.reduce((n,row)=>n+row.qty,0);
  const value=(id,picks,factor)=>picks.reduce((n,{lot,qty,stage})=>
   n+production.proceeds(id,{[stage==="fresh"?lot.grade:"standard"]:qty},factor*factors[stage]),0);
+ function listFinished(farm){return [...new Set([...Object.keys(farm.bakery.products),...rules.artisan.lots(farm,"baked").map(lot=>lot.id)])].filter(id=>farm.bakery.licenses[id]&&api().RECIPES[id]);}
  function stockInfo(farm,id){
   const lots=shelf(farm,id),holds=protectedLots(farm,id,lots);
   return lots.reduce((info,lot)=>{
@@ -305,7 +306,7 @@ function create(rules,api){
   return {ok:true,earned,message:late?"Picked up late. The agreed late discount was applied.":"Advance order collected."};
  }
  function advanceTime(farm,elapsed,paused){
-  if(paused)return;
+  if(paused)return; // Paid advance pickup grace and shelf aging use the trade clock.
   const book=state(farm);
   book.clock+=elapsed;
   if(book.advance&&farm.dayClock>book.advance.due)
@@ -363,7 +364,7 @@ function create(rules,api){
   }
   return book;
  }
- return {define,restore,life,shelf,register,movement,stockInfo,pick,count,value,remove,record,forecast,accepting,toggle,quoteOrder,surplus,
+ return {define,restore,life,shelf,register,movement,stockInfo,listFinished,pick,count,value,remove,record,forecast,accepting,toggle,quoteOrder,surplus,
   offer,advance,line,pickupBlock,ingredientAvailable,takeIngredient,heldSpace,useHeld,restoreHold,ingredientHold,advanceTime,tick};
 }
 if(typeof module==="object"&&module.exports)module.exports={create};

@@ -55,7 +55,7 @@ test("residents and licensed businesses generate bounded demand, while bunks and
  f.business.suspended.market=true;f.business.suspended.bakery=true;
  f.bakery.staff.transitDriver.paidUntil=0;
  f.dayClock=2*hour+1;assert.ok(T.refresh(f));
- assert.ok(f.transit.queue.some(p=>p.kind==="customer"&&p.person===driver.identity&&p.dest==="grocery"));
+ assert.ok([...f.transit.admissions,...f.transit.queue].some(p=>p.person===driver.identity&&p.dest==="grocery"));
  const before=f.transit.queue.map(p=>p.id);
  assert.equal(T.refresh(f),false);assert.deepEqual(f.transit.queue.map(p=>p.id),before);
  f.business.suspended.grocery=true;
@@ -79,7 +79,7 @@ test("transported shoppers join the real grocery checkout and unavailable stock 
  assert.ok(paid.ok);assert.equal(f.grocery.stock.flour,before-qty);assert.equal(f.coins,gold+paid.earned);
  assert.equal(rules.grocery.pay(f,customer.id,true).ok,false);
  const empty=estate();loadedGrocery(empty);empty.grocery.stock.flour=0;empty.grocery.shelves[0].qty=0;
- assert.equal(rules.grocery.arrive(empty),true);assert.equal(empty.grocery.queue.length,0);
+ assert.equal(rules.grocery.arrive(empty),false);assert.equal(empty.grocery.queue.length,0);
 });
 test("seeded yard choices fit as owned and every tested layout has a collision-free exit sequence",()=>{
  const inputs=Object.keys(model.VEHICLES).map((type,i)=>({id:i+1,type}));

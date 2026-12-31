@@ -138,7 +138,7 @@ for(const viewport of ["1194,834","834,1194"])test("Chromium "+viewport+": full-
 
 test("multiple boxes, individual equipment, cold storage and checkout conserve inventory and gold",()=>{
  const f=rules.initial(),G=rules.grocery,p=rules.production;
- f.unlocked=24;f.coins=50000;assert.ok(G.buy(f).ok);
+ f.unlocked=24;f.coins=1500000;assert.ok(G.buy(f).ok);
  assert.ok(G.build(f,"cold").ok);assert.ok(G.build(f,"till").ok);assert.ok(G.build(f,"chill").ok);
  assert.equal(G.tier(f).counters,2);
  f.market.stock.butter=12;p.add(f,"market","butter",{premium:3});

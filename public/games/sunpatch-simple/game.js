@@ -486,7 +486,7 @@ const guided=window.SunpatchGuidance.mount({
 });
 const transitUI=window.SunpatchTransitUI.mount({
  getFarm:()=>state,
- onDispatch:capacity=>{if(rules.transit.puzzleDispatch(state,capacity)){save();renderHUD();}},
+ onDispatch:(capacity,run,bus)=>{if(rules.transit.puzzleDispatch(state,capacity,run,bus)){save();renderHUD();}},
  onClose:()=>rules.transit.releasePuzzleDispatch(state)
 });
 const transitOffice=window.SunpatchTransitOfficeUI.mount({

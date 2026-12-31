@@ -192,9 +192,11 @@ window.addEventListener("load", async () => {
   click("finish-layout");ui.close();farm=rules.normalize(JSON.parse(saved));ui.open();
   check(JSON.stringify(G.floor(farm).positions["shelf:0"])===JSON.stringify(moved),"Shelf position did not survive saving");
   click("manage");click("layout");
+  farm.grocery.backroom.sugar=G.storageCapacity(farm);
   const freezer=()=>scene.querySelector(".g-world-shelf.freezer");
   freezer().click();
   check(scene.querySelector('[data-g-action="quote-removal"]').disabled&&scene.querySelector(".g-layout-warning").textContent.includes("8 more units"),"Stocked freezer lacked a capacity explanation");
+  farm.coins=1200000;
   check(G.build(farm,"chill").ok);ui.render();
   const resale=G.BUILDS.freezer.cost/2,balance=farm.coins;
   click("quote-removal");

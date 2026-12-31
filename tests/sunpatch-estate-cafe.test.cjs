@@ -6,6 +6,7 @@ const bakery=require("../public/games/sunpatch-simple/bakery-core");
 function estate(){
  const f=rules.initial();Object.assign(f,{coins:300000,unlocked:48,farmhouse:5});
  f.bakery.level=5;f.bakery.licenses.blueberryPie=true;f.bakery.dairyLevel=1;
+ f.bakery.products.blueberryPie=10;
  f.bakery.factories.creamery.tier=1;f.bakery.factories.chocolateFactory.tier=1;
  return f;
 }
@@ -17,18 +18,20 @@ test("Bakery customers exclusively order finished Bakery products",()=>{
  });
  assert.deepEqual(bakery.cafeMenu(f),[]);
  for(let i=0;i<50;i++){
-  const order=bakery.nextOrder(f,["blueberryPie"]);
+  const order=bakery.nextOrder(f);
   assert.ok(order);
+  f.bakery.nextOrderId++;
   assert.ok(Object.keys(order.items).length>0);
   assert.ok(Object.keys(order.items).every(id=>
    Object.hasOwn(bakery.RECIPES,id)));
  }
- assert.equal(bakery.nextOrder(f,[]),null);
+ f.bakery.products={};
+ assert.equal(bakery.nextOrder(f),null);
 });
 
 test("legacy mixed orders cannot consume Bakery ingredients",()=>{
  const f=estate();
- const order=bakery.nextOrder(f,["blueberryPie"]);
+ const order=bakery.nextOrder(f);
  order.items.mascarpone=5;
  order.items.milk=2;
  f.bakery.orders=[order];
@@ -45,7 +48,7 @@ test("legacy mixed orders cannot consume Bakery ingredients",()=>{
 
 test("legacy mixed orders retain pastries without ingredient charges",()=>{
  const f=estate();
- const order=bakery.nextOrder(f,["blueberryPie"]);
+ const order=bakery.nextOrder(f);
  const originalReward=order.reward;
  const originalItems={...order.items};
  order.items.mascarpone=5;
@@ -59,7 +62,7 @@ test("legacy mixed orders retain pastries without ingredient charges",()=>{
 
 test("ingredient-only legacy orders disappear without penalties",()=>{
  const f=estate();
- const order=bakery.nextOrder(f,["blueberryPie"]);
+ const order=bakery.nextOrder(f);
  order.items={mascarpone:5};
  f.bakery.orders=[order];
  f.bakery.nextOrderAt=1e8;
@@ -71,7 +74,7 @@ test("ingredient-only legacy orders disappear without penalties",()=>{
 
 test("normal pastry sales leave ingredient inventories untouched",()=>{
  const f=estate();
- const order=bakery.nextOrder(f,["blueberryPie"]);
+ const order=bakery.nextOrder(f);
  f.bakery.orders=[order];
  f.bakery.products.blueberryPie=10;
  f.bakery.pantry.mascarpone=100;
@@ -82,14 +85,15 @@ test("normal pastry sales leave ingredient inventories untouched",()=>{
 });
 test("saved cafe orders restore only finished Bakery products",()=>{
  const f=estate();
- const mixed=bakery.nextOrder(f,["blueberryPie"]);
+ const mixed=bakery.nextOrder(f);
  const originalItems={...mixed.items};
  const originalReward=mixed.reward;
  mixed.items.mascarpone=5;
  mixed.items.milk=2;
  mixed.reward+=1000;
 
- const external=bakery.nextOrder(f,["blueberryPie"]);
+ f.bakery.nextOrderId++;
+ const external=bakery.nextOrder(f);
  external.items={mascarpone:10};
 
  f.bakery.orders=[mixed,external];

@@ -196,6 +196,7 @@ function serve(farm,orderId,staff="",handcrafted=false){
  removeStock(market.stock,Object.fromEntries(Object.entries(ordinary).filter(([,count])=>count)));
  if(selected)rules.artisan.orderRevenue(farm,selected.picks);
  market.orders=market.orders.filter(candidate=>candidate!==order);
+ rules.notifications?.record(farm,"production","Market","served","Customers served",1,{tab:"customers"});
  market.served++;
  if(market.tier)rules.operations.use(farm,"market",1);
  market.nextArrivalAt=Math.min(market.nextArrivalAt,market.clock+(market.orders.length?4500:450));
@@ -457,7 +458,8 @@ function retailSale(farm,staff){
  if(artisan.length)rules.artisan.orderRevenue(farm,artisan);
  rules.economy?.produce(farm,"market",count);
  rules.recordCoins(farm,earned,"revenue",{category:row.id==="milk"||row.id==="eggs"?"livestock":"market",label:staff+" · Walk-in sale · "+count+" "+name,product:row.id});
- farm.market.served++;
+ farm.rules.notifications?.record(farm,"production","Market","served","Customers served",1,{tab:"customers"});
+ market.served++;
  return {ok:true,action:"retail",product:row.id,count,earned,message:"Walk-in sale · "+count+" "+name+" · "+earned+" gold"};
 }
 function workerDuty(farm,now=farm.dayClock,takeover=false,key="market"){
@@ -492,13 +494,14 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  const replenished=production.refillConfectionery(farm);
  if(replenished)events.push({type:"pantry-refill",message:"Confectionery reserve replenished the Bakery pantry."});
  market.clock+=Math.floor(deltaMs);
- if(!openForTrade(farm,now))for(const order of market.orders)order.dueAt+=Math.floor(deltaMs);
+ let walkouts=0;
  market.orders=market.orders.filter(order=>{
   if(order.dueAt>market.clock)return true;
-  market.missed++;
+  market.missed++;walkouts++;
   events.push({type:"expired",order,message:`${order.name} left without their order.`});
   return false;
  });
+ if(walkouts)rules.notifications?.record(farm,"production","Market","walkouts","Walk-ins left",walkouts,{tab:"customers"});
  const open=openForTrade(farm,now);
  if(open&&rules.artisan.total(farm,"holding")){
   const result=rules.artisan.deliver(farm,"holding",false);
@@ -535,12 +538,33 @@ function tick(farm,deltaMs,now=farm.dayClock,playerAtCounter=false){
  }
 
  const queueSize=farm.unlocked>=6?MARKET_TIERS[market.tier].orders:farm.unlocked>=2?2:1;
- const delivered=open&&market.orders.length<queueSize&&rules.transit?.takeAdmission(farm,"market");
- if(open&&(delivered||!farm.neighborhood.open&&market.clock>=market.nextArrivalAt)&&market.orders.length<queueSize){
-  const order=nextOrder(farm,market);
-  market.orders.push(order);
-  if(!delivered)market.nextArrivalAt=market.clock+Math.round(ARRIVAL_MS*MARKET_TIERS[market.tier].arrival);
-  events.push({type:"arrival",order,message:`${order.name} placed an order.`});
+ if(open&&market.orders.length<queueSize&&(market.clock>=market.nextArrivalAt||
+  market.clock+1200>=market.nextArrivalAt&&rules.transit?.hasAdmission(farm,"market"))){
+  const pace=Math.round(ARRIVAL_MS*MARKET_TIERS[market.tier].arrival),id=market.nextOrderId;
+  if(!farm.neighborhood.open){
+   const order=nextOrder(farm,market);
+   order.dueAt=market.clock+Math.ceil((order.dueAt-market.clock)*.75);
+   market.orders.push(order);market.nextArrivalAt=market.clock+pace;
+   events.push({type:"arrival",order,message:`${order.name} placed an order.`});
+   return {changed:true,events};
+  }
+  const held=Object.create(null);
+  for(const order of market.orders)for(const [product,n] of Object.entries(order.items))held[product]=(held[product]||0)+n;
+  const choices=[...new Set([...Object.keys(market.stock),...rules.artisan.lots(farm,"market").map(lot=>lot.id)])].filter(product=>cropIds.includes(product)||product==="eggs"||product==="milk")
+   .map(product=>({product,count:stockForOrder(farm,product)-(held[product]||0)-(rules.regional?.salesHold(farm,product)||0)})).filter(row=>row.count>0);
+  choices.sort((a,b)=>b.count-a.count);
+  const reviews=market.served+market.missed;
+  const appeal=Math.min(1.3,.76+Math.min(.18,choices.length*.036)+.36*(market.served+3)/(reviews+6));
+  if(choices.length&&(!rules.transit||rules.transit.customerAccess(farm,"market",pace,appeal))){
+   const customer=nextCustomer(farm,id,market.orders);
+   const quality=CUSTOMERS[customer].kind==="premium"&&choices.find(({product})=>stockForOrder(farm,product,"premium")>(held[product]||0));
+   const {product,count}=quality||choices[(id-1)%Math.min(5,choices.length)];
+   const saleable=quality?stockForOrder(farm,product,"premium")-(held[product]||0):count;
+   const order=orderFor(id,customer,{[product]:Math.min(saleable,1+id%(2+market.tier))},market.clock,market.clock+21000,"",quality?"premium":undefined);
+   market.nextOrderId++;market.orders.push(order);
+   market.nextArrivalAt=market.clock+(farm.neighborhood.open?Math.max(2200,Math.floor(pace*.5)):pace);
+   events.push({type:"arrival",order,message:`${order.name} placed an order.`});
+  }else market.nextArrivalAt=market.clock+3000;
  }
  return {changed:events.length>0,events};
 }

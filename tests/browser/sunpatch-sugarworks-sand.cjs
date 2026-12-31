@@ -128,6 +128,58 @@ async function check() {
     await fit();
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length, document.cookie]), [0, 0, ""]);
     assert.deepEqual(errors, []);
+    const catalogue = await browser.newPage({ viewport: { width: 1194, height: 834 }, deviceScaleFactor: 2, hasTouch: true });
+    await catalogue.goto(route);
+    const pictures = await catalogue.evaluate(() => SunpatchSandSession.catalog.map(level => level.id));
+    for (const id of pictures) {
+      await catalogue.evaluate(id => {
+        const host = document.querySelector("#sand-demo");
+        window.catalogueView?.dispose();
+        host.replaceChildren();
+        const session = SunpatchSandSession;
+        const run = session.create(0, id);
+        window.catalogueView = SunpatchSandView.mount(host, session.engine(run), {
+          level: session.levelFor(run),
+        });
+        window.catalogueView.show();
+      }, id);
+      await catalogue.locator("#sand-colours:not([disabled])").waitFor();
+      await catalogue.waitForFunction(() => [...document.querySelectorAll("#queue img")].every(img => "loaded" in img.dataset));
+      const error = await catalogue.evaluate(async id => {
+        const image = new Image();
+        image.src = "/games/sunpatch-simple/sprites/sugarworks/artwork/" + id + ".webp";
+        await image.decode();
+        const canvas = document.querySelector("canvas"), reference = document.createElement("canvas");
+        const level = SunpatchSandSession.levelFor(SunpatchSandSession.create(0, id));
+        reference.width = canvas.width;
+        reference.height = canvas.height;
+        const height = canvas.height * level.height / (level.height + 12);
+        const context = reference.getContext("2d");
+        context.drawImage(image, 0, 0, canvas.width, height);
+        const expected = context.getImageData(0, 0, canvas.width, Math.floor(height)).data;
+        const actual = canvas.getContext("2d").getImageData(0, 0, canvas.width, Math.floor(height)).data;
+        let difference = 0, channels = 0;
+        for (let row = 2; row < level.height - 2; row += 8) {
+          for (let col = 2; col < level.width - 2; col += 8) {
+            const offset = (Math.floor((row + .5) * height / level.height) * canvas.width +
+              Math.floor((col + .5) * canvas.width / level.width)) * 4;
+            for (let channel = 0; channel < 3; channel++) difference += Math.abs(expected[offset + channel] - actual[offset + channel]);
+            channels += 3;
+          }
+        }
+        return difference / channels;
+      }, id);
+      assert.ok(error < 4, id + " canvas should match its artwork");
+      if (id === "autumn-slumber") {
+        const canvas = catalogue.locator("canvas");
+        const artwork = await canvas.evaluate(node => node.toDataURL());
+        await catalogue.locator("#sand-colours").tap();
+        assert.notEqual(await canvas.evaluate(node => node.toDataURL()), artwork);
+        await catalogue.locator("#sand-colours").tap();
+        assert.equal(await canvas.evaluate(node => node.toDataURL()), artwork);
+      }
+    }
+    await catalogue.close();
     // The view remains playable even if the room, belt or collection art fails to load.
     const fallback = await browser.newPage({ viewport: { width: 820, height: 1180 }, hasTouch: true });
     await fallback.route(/sugarworks-interior\.webp|conveyor\.webp|containers\/pink\//, request => request.abort());

@@ -40,6 +40,7 @@ function mount({getFarm,onChange,onStaff}){
     <div class="transit-office-top"><div><h3>Dispatch office</h3><p>Employee dispatch · ${s.fleet.length} / ${T.fleetLimit(f)} garage spaces</p></div></div>
     ${installed?`<div class="transit-metrics"><span><small>Passengers</small><strong>${stats.riders}</strong></span><span><small>Public fares</small><strong>Free</strong></span><span><small>Operating costs</small><strong>${(stats.fuel+stats.maintenance+stats.wages).toLocaleString()}</strong></span><span><small>Reputation</small><strong>${s.reputation}</strong></span></div>
     <p>${pending} employees waiting · ${stats.late} fallback commutes · ${stats.walkers} local walkers · ${stats.shops} shop arrivals</p>
+    ${s.arcade.seats?`<p>${s.arcade.seats} passenger places earned in the bus puzzle and available for upcoming journeys.</p>`:""}
     ${!s.fleet.length?"<p>Buy a bus before starting service.</p>":""}
     ${!s.manual&&!T.drivers(f)?"<p>Employee service needs a paid driver on this shift.</p>":""}
     ${contract?`<h4>Regional booking</h4><p>${contract.done?"Group booking completed.":contract.delivered+" / "+contract.target+" visitors carried personally"}</p>`:""}`:""}
@@ -52,7 +53,7 @@ function mount({getFarm,onChange,onStaff}){
  function render(force=false){
   if(scene.hidden||document.hidden)return;
   const f=getFarm(),s=f.transit;
-  const current=JSON.stringify([s.stats,s.infrastructure,s.fleet,s.contract,s.queue.length,f.coins,
+  const current=JSON.stringify([s.stats,s.infrastructure,s.fleet,s.contract,s.queue.length,s.arcade.seats,f.coins,
    rules.operations.clock(f).index,T.drivers(f),confirm]);
   if(!force&&current===key)return;
   key=current;main.innerHTML=office(f);

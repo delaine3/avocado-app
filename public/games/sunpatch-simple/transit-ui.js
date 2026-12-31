@@ -127,7 +127,7 @@ function mount({getFarm,onDispatch=()=>{},onClose=()=>{}}){
  }
  function start(level=current){
   current=level;stop();
-  game=P.create(P.generate(level));result.hidden=true;
+  game=P.create(P.generate(level));game.estateRun=root.SunpatchSimple.transit.beginPuzzle(getFarm());result.hidden=true;
   title.textContent="Level "+level;progress.max=game.total;progress.value=0;
   render();
  }
@@ -148,8 +148,9 @@ function mount({getFarm,onDispatch=()=>{},onClose=()=>{}}){
  }
  function departure(bus){
   const node=byBus(bus),[x,y]=A.bay(layout,bus.bay,game.bayCount),road=layout.roadY;
+ onDispatch(bus.loaded,game.estateRun,bus.id);
  animate(node,[[x,y],[x,road],[layout.w+90,road]],90,610,()=>{
-   setLamp(bus,false);if(P.depart(game,bus))onDispatch(bus.loaded);node.remove();
+   setLamp(bus,false);P.depart(game,bus);node.remove();
    progress.value=game.sent;check();pump();
   });
  }
