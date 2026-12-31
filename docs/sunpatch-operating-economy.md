@@ -9,7 +9,7 @@ Each stage replayed the same sold quantities, input spend, machinery work and tr
 | Estate | Revenue, both versions | Expenditure before | Expenditure after | Net surplus before | Net surplus after |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Early, 2 beds | 5,040 | 420 | 420 | 4,620 | 4,620 |
-| Middle, 24 beds and 6 residents | 236,700 | 117,061 | 120,917 | 119,639 | 115,783 |
+| Middle, 24 beds and 6 residents | 236,700 | 117,061 | 131,874 | 119,639 | 104,826 |
 | Late, 48 beds and 396 residents | 2,486,850 | 2,192,552 | 2,441,670 | 294,298 | 45,180 |
 
 The late estate generated 84,642 gold in operating surplus and spent 39,462 gold on capital replacement. It finished with 788,867 gold after profit distributions and zero outstanding operating bills. The early estate stayed profitable without installed business overhead. Results describe these workloads and service levels. A change in sales, staff, or service capacity affects the result.

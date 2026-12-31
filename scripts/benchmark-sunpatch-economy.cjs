@@ -69,8 +69,10 @@ for(const stage of ["early","middle","late"]){
     R.economy?.produce(f,"bakery",3);R.economy?.produce(f,"mill",4);R.economy?.produce(f,"dairy",2);
    }
    for(let trip=0;trip<(late?15:4);trip++)O.recordTrip(f,late?2800:1500,late?70:18);
-   // Run the baseline service policy where the original game had no automatic servicing.
-   if(!R.economy)for(const id of Object.keys(O.assets(f)))if(O.condition(f,id).condition<=60)O.service(f,id,"service");
+   // Service equipment manually whenever the applicable administrator or supervisor cannot do so.
+   for(const id of Object.keys(O.assets(f))){
+    if(!R.economy?.managed(f,id)&&O.condition(f,id).condition<=60)O.service(f,id,"service");
+   }
   }
   low=Math.min(low,f.coins);
   const row=f.ledger[R.ledgerDay(f)]||{};
