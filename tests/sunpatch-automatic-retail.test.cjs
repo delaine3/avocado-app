@@ -36,3 +36,15 @@ test("reusable products split by default while final workshop products are route
  assert.equal(output.market,4);assert.equal(output.storage,0);
 });
 
+
+test("market walk-in completes once and records its sale",()=>{
+ const f=estate();
+ rules.artisan.put(f,"market","carrot","signature","standard",4);
+ const before=f.coins,served=f.market.served;
+ const result=market.retailSale(f,"Rosa");
+ assert.ok(result?.ok,result?.message);
+ assert.ok(f.coins>before);
+ assert.equal(f.market.served,served+1);
+ assert.equal(rules.artisan.total(f,"market","carrot"),4-result.count);
+ assert.equal(market.retailSale(f,"Rosa"),null);
+});
