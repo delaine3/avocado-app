@@ -984,7 +984,8 @@ function operatorWork(farm,id,activeDepartment){
  const shift=staffStatus(farm,id);
  if(shift!=="working")return {reason:({training:"In training",unqualified:"Required training missing",unpaid:"Shift wage unpaid",closed:"Closed · opens 09:00",offshift:"No employee on this shift",leave:"On approved leave",covering:"Covering another station"})[shift]||"Not hired"};
  const assigned=assignedProducts(worker).filter(skill=>Object.hasOwn(PROCESSING,skill)&&(!STAFF[id].facility||PROCESSING[skill].facility===STAFF[id].facility)),offset=worker.rotation||0;
- const need=()=>0;
+ const regional=rules.regional?.planning(farm)?rules.regional:null;
+ const need=product=>regional?.needed(farm,product)||0;
  const demand=STAFF[id].facility==="creamery"||id==="processor"?creameryIngredientDemand(farm):{};
  const rotated=assigned.slice(offset).concat(assigned.slice(0,offset)).sort((a,b)=>need(b)-need(a));
  const sweets=rotated.some(production.isConfectionery)?confectioneryPriorities(farm,rotated):new Map();
@@ -1004,7 +1005,7 @@ function operatorWork(farm,id,activeDepartment){
   if(facility===activeDepartment)block={reason:"Player operating this line"};
   else if(!rules.operations.opening(farm,facility).open)block={reason:"Workshop closed · opens 09:00"};
   else if(operator(farm,facility,product,Boolean(delegated))!==id&&!STAFF[id].expansion)block={reason:"Dedicated operator covers this product"};
-  else if(!delegated&&sweets.get(product)?.shortage===0)block={reason:"Production stock target met"};
+  else if(!delegated&&(regional?!need(product):sweets.get(product)?.shortage===0))block={reason:"Production stock target met"};
   else block=processingBlock(farm,product,destination,true,false,false,quote);
   if(!block)return {...work,reason:"Ready to make "+INGREDIENTS[product].name,ready:true};
   if(!blocked||blocked.delegated&&!delegated)blocked={...work,...block};
@@ -1085,7 +1086,7 @@ function startProcess(farm,product,now=Date.now(),manual=false,worker,destinatio
  if(isCreamery)job.creameryBatches=creameryBatches;
  if(worker)job.operator={name:staffName(farm,worker),inputs:[["market",quote.crops],["pantry",quote.ingredients],["reserve",quote.reserve]]
   .flatMap(([from,items])=>Object.keys(items||{}).map(id=>from+":"+id))};
- building.jobs.push(job);
+ building.jobs.push(job);rules.regional?.queued(farm,product,job.count);
  if(building.parallel||quote.facility==="mill")building.jobs.sort((a,b)=>a.dueAt-b.dueAt||a.id-b.id);
  return {ok:true,action:"startProcess",facility:quote.facility,product,job,spent:quote.price,
   message:`${INGREDIENTS[product].name} batch queued.`};
@@ -1959,7 +1960,7 @@ function bake(farm,id,now=Date.now(),requestedSlot,prepared=false,worker=""){
  if(ingredientBonus)job.ingredientBonus=ingredientBonus;
  if(worker==="bakery:baker")job.operator={name:staffName(farm,"baker"),inputs:recipeInputs(id).map(input=>input.from+":"+input.id)};
  if(grade!=="standard")job.grade=grade;
- state.jobs.push(job);
+ state.jobs.push(job);rules.regional?.queued(farm,id,spec.yield);
  return {ok:true,action:"bake",job,recipe:id,spent:spec.bakeFee,message:`${spec.name} is in the oven.`};
 }
 function placeBake(farm,id,slot){return bake(farm,id,Date.now(),slot);}
@@ -2565,7 +2566,8 @@ function bakeryWalkIn(farm,staff){
   // Keep enough ordinary + artisan stock to cover waiting customers; advance stock is protected by trade.pick.
   const advance=state.trade.advance;
   const advanceNeed=advance?.reserve?Math.max(0,(advance.items[id]||0)-trade.line(farm,advance,id)):0;
-  return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed),handmade};
+  const regionalHold=rules.regional?.salesHold(farm,id)||0;
+  return {id,available:Math.max(0,ordinary+handmade-(held[id]||0)-advanceNeed-regionalHold),handmade};
  }).filter(row=>row.available>0).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||b.available-a.available||a.id.localeCompare(b.id));
  const row=candidates[0];if(!row||rules.transit&&!rules.transit.customerAccess(farm,"bakery"))return null;
  const qty=Math.min(3,row.available),picks=rules.artisan.orderStock(farm,row.id,qty,"standard","baked"),crafted=picks.reduce((n,p)=>n+p.count,0);
@@ -2643,9 +2645,14 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  }
  const walkIn=bakeryWalkIn(farm,staffName(farm,id));
  if(walkIn){rules.operations.noteAction(farm,"bakery:"+id,walkIn.message);events.push(walkIn);return;}
- const featured=new Set(menuRecipes(farm));
+ const featured=new Set(menuRecipes(farm)),regional=rules.regional?.planning(farm)?rules.regional:null;
+ const planningNeeds=new Map();
+ const needs=recipe=>{
+  if(!planningNeeds.has(recipe))planningNeeds.set(recipe,regional?.needed(farm,recipe)||0);
+  return planningNeeds.get(recipe);
+ };
  const candidates=assignedProducts(worker).filter(recipe=>state.licenses[recipe]&&
-  (featured.has(recipe)||menuCommitments(farm,recipe))&&canBake(farm,recipe,true));
+  (featured.has(recipe)||menuCommitments(farm,recipe)||needs(recipe))&&canBake(farm,recipe,true));
  const commitment=state.trade.advance;
  const deficit=recipe=>state.orders.reduce((sum,order)=>sum+(order.items[recipe]||0),0)+
   (commitment?.accepted&&commitment.items[recipe]?Math.max(0,commitment.items[recipe]-trade.line(farm,commitment,recipe))*2:0)
@@ -2653,8 +2660,9 @@ function tickWorkshopStaff(farm,id,now,events,activeDepartment){
  const rotation=(worker.rotation||0)%Math.max(candidates.length,1);
  const assignment=candidates.slice(rotation).concat(candidates.slice(0,rotation)).filter(recipe=>{
   const spare=trade.stockInfo(farm,recipe).saleable+rules.artisan.total(farm,"baked",recipe)+state.jobs.filter(job=>job.recipe===recipe).length*RECIPES[recipe].yield;
-  return deficit(recipe)>0||featured.has(recipe)&&trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
- }).sort((a,b)=>Math.max(0,deficit(b))-Math.max(0,deficit(a)))[0];
+  return deficit(recipe)>0||needs(recipe)>0||
+   featured.has(recipe)&&trade.accepting(farm)&&spare<RECIPES[recipe].yield*(state.level>=3?2:1);
+ }).sort((a,b)=>Math.max(needs(b),deficit(b))-Math.max(needs(a),deficit(a)))[0];
  if(assignment){
   worker.rotation=(candidates.indexOf(assignment)+1)%candidates.length;
   const result=bake(farm,assignment,now,undefined,false,"bakery:"+id);

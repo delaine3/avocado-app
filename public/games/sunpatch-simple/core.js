@@ -1,6 +1,7 @@
 /* Sunpatch: crop growth, carrying and loading, market sales and farm expansion. */
 (function(root){
 "use strict";
+const regionalModule=root.SunpatchRegional||(typeof module==="object"?require("./regional-core.js"):null);
 const prosperityModule=root.SunpatchProsperity||(typeof module==="object"?require("./prosperity-core.js"):null);
 const transitModule=root.SunpatchTransit||(typeof module==="object"?require("./transit-core.js"):null);
 const groceryModule=root.SunpatchGroceryModule||require("./grocery-core.js");
@@ -200,7 +201,7 @@ function initial(){
   planters:FIELDS.map(emptyPlanter),planterSlots:FIELDS.map(()=>PLANTER_BASE_CROPS),irrigation:FIELDS.map(()=>0),cultivation:FIELDS.map(()=>0),specialties:FIELDS.map(()=>"none"),
   grocery:groceryModule.initial(),hauler:emptyWorker(),market:root.SunpatchMarket?.initial()??null,
   bakery:root.SunpatchBakery?.initial()??null,
-  farmhouse:0, dayClock:0, ledger:{}, prosperity:prosperityModule.initial(), transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
+  farmhouse:0, dayClock:0, ledger:{}, prosperity:prosperityModule.initial(), regional:regionalModule?.initial(), transit:transitModule?.initial()??null, neighborhood:neighborhoodModule.initial(), operations:operationsModule.initial(),business:businessModule.initial(),production:productionModule.initial(),artisan:artisanModule.initial(),juicery:juiceModule.initial(),logistics:logisticsModule.initial(),confectionery:confectioneryModule.initial(), restaurant:restaurantModule.initial(), relief:FIELDS.map(emptyWorker),
   plots:Array.from({length:TOTAL},emptyPlot),harvests:0};
 }
 function finite(n,min,max,otherwise){
@@ -713,6 +714,7 @@ function normalize(raw,now=Date.now(),onStage){
    .filter(date=>date<currentDay).sort((a,b)=>a-b).slice(-3);
   for(const date of dates)production.sample(s,date);
  }
+ api.regional?.normalize(raw.regional,s);
  logistics.reconcileGrocery(s);
  groceryModule.create(api).reconcileDisplays(s);
  for(let i=0;i<s.unlocked;i++){
@@ -1003,6 +1005,7 @@ function nextPlanterCrop(s,index,worker){
  const crops=worker.crops&&worker!==s.planters[field]?worker.crops:fieldPlan(s,field);
  for(let offset=0;offset<crops.length;offset++){
   const slot=(cursor+offset)%crops.length,id=crops[slot];
+  if(api.regional?.planning(s)&&!api.regional.needed(s,id))continue;
   if(plantingEligibility(s,index,id).ok)return {id,slot};
  }
  return null;
@@ -1028,6 +1031,7 @@ function performPlanterAction(s,field,index,now=Date.now()){
  if(planted.ok){
   worker.cursor=(choice.slot+1)%(worker.crops&&worker!==s.planters[field]?worker.crops:fieldPlan(s,field)).length;
   worker.bedCursor=(index-FIELDS[field].start+1)%STARTER_TOTAL;
+  api.regional?.queued(s,choice.id,CROPS[choice.id].yield*(1+CROPS[choice.id].regrows));
   business.recordTask(s,"planter:"+field,{value:planted.spent,action:"Planted "+CROPS[choice.id].name});
  }
  return {...planted,field};
@@ -1505,6 +1509,7 @@ const artisan=api.artisan=artisanModule.create(api);
 const neighborhood=api.neighborhood=neighborhoodModule.create(api);
 const juicery=api.juicery=juiceModule.create(api);
 const logistics=api.logistics=logisticsModule.create(api);
+api.regional=regionalModule?.create(api);
 api.confectionery=confectioneryModule.create(api);
 const restaurant=api.restaurant=restaurantModule.create(api);
 if(typeof module==="object"&&module.exports)module.exports=api;

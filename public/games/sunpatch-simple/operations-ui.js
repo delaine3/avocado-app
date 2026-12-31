@@ -9,9 +9,9 @@ const sections={
  overview:["Management",{overview:"Today",requests:"Approvals",reports:"Manager reports"}],
  workforce:["People",{workforce:"Directory",gaps:"Vacancies",recruitment:"Recruitment",shifts:"Shifts & managers",coverage:"7-day coverage",reliefPool:"Relief pool",training:"Academy",personal:"My coverage"}],
  fields:["Operations",{fields:"Fields",workshops:"Production",logistics:"Dispatch & storage",transport:"Transport",service:"Maintenance"}],
- neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services",laneDevelopment:"Development"}],
+ neighborhood:["Willow Lane",{neighborhood:"Housing actions",residents:"Who lives where?",laneBuildings:"Homes & services",laneDevelopment:"Development",communityDevelopment:"Community projects"}],
  finance:["Finance",{finance:"Accounts & transactions",incidents:"Settlements"}],
- contracts:["Commerce",{contracts:"Contracts",customers:"Customers",standards:"Certifications"}]
+ contracts:["Commerce",{contracts:"Contracts",regional:"Regional supply",customers:"Customers",standards:"Certifications"}]
 };
 const sectionFor=view=>["gap","workplace"].includes(view)?"workforce":Object.keys(sections).find(key=>Object.hasOwn(sections[key][1],view))||(view==="terms"?"finance":view==="rental"?"fields":"overview");
 const coinMarkup=new Map();
@@ -108,6 +108,12 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const upkeep=dialog.querySelector(`[data-home-upkeep="${escape}"]`);
   if(upkeep&&quote.upkeep)upkeep.innerHTML=coin(quote.upkeep*(quote.price?qty:1))+" / day";
  }
+ dialog.addEventListener("change",event=>{
+  if(!event.target.matches("[data-regional-product]"))return;
+  const input=dialog.querySelector("[data-regional-reserve]");
+  input.value=reserveValue(getFarm(),event.target.value);
+ });
+ const reserveValue=(farm,id)=>rules.regional.reserveFloor(farm,id);
  dialog.addEventListener("input",event=>{
   const input=event.target.closest("[data-home-build-qty]");
   if(input)syncHomeQty(input);
@@ -772,6 +778,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
     " from "+({market:"Market",pantry:"Pantry",reserve:"Reserve"})[from]):"";
   })).filter(Boolean).join("");
   const routes=button("go-stock","market","Market inventory")+button("go-stock","juicery","Juicery inventory")+
+   button("tab","regional","Regional supply")+
    (target&&target!=="logistics"&&Object.hasOwn(ops.BUSINESS,target)?button("go-stock",target,"Open "+safe(ops.BUSINESS[target])+" storage"):"");
   const office=card(current?.name||"Dispatch & storage",
    "<small>Paid dispatch staff replenish inputs and clear output. Field crates still need a physical haul.</small>"+
@@ -1716,11 +1723,77 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   lastRefresh=now;
   contextualRead(farm,()=>renderContent(farm));
  }
+ function renderRegional(farm){
+  const regional=rules.regional,state=farm.regional;
+  if(!state.enabled)return card("Regional supply",
+   "<small>Supply schools, hospitals, regional shops and neighbouring communities. Open 36 beds, build Orchard manor and Willow Lane, and upgrade Dispatch to tier 2.</small>",
+   button("regional-open","","Open regional supply",!regional.ready(farm)),"regional-start");
+  const line=(id,qty,grade="standard",progress="")=>"<small>"+safe(regional.name(id))+" · "+progress+qty+" · "+grade+"</small>";
+  const order=state.active;
+  const trips=ops.driverUsage(farm),driver=farm.operations.driver,book=!ops.driverActive(farm)||trips.needsExtension;
+  const booking=book&&(trips.needsExtension?[driver.tier]:["estate","commercial"]).map(tier=>{
+   const quote=ops.driverQuote(farm,tier,8);
+   return priced(farm,"regional-driver",tier,safe(quote.name)+" · 8 hours · "+coin(quote.price),quote.price);
+  }).join("");
+  const review=card("Regional supply",
+   `<small>Reputation ${state.reputation} / 100 · ${state.fulfilled} completed · ${state.missed} missed or released</small>
+    <small>Community fund ${coin(state.fund)} · Contracts pay into the Willow Lane fund.</small>`,
+   button("tab","communityDevelopment","Community projects"),"regional-status");
+  const offers=regional.offers(farm);
+  const shipments=order?card(regional.buyers[order.key].name,
+   `<small>Deliver before Day ${order.due} · ${safe(trips.status)}</small>`+
+   Object.entries(order.items).map(([id,qty])=>line(id,qty,order.grades[id],(order.shipped[id]||0)+" / ")).join("")+
+   Object.entries(regional.cargo(farm)).map(([id,qty])=>`<small>In transit · ${qty} ${safe(regional.name(id))}</small>`).join("")+
+   "<small>On-duty Dispatch staff load qualifying surplus onto the contracted tractor. Existing orders and pantry stock have priority.</small>",
+   (booking||"")+
+   button("regional-cancel","","Release commitment",Boolean(state.cargo.length)),"regional-active"):
+   offers.map(offer=>card(regional.buyers[offer.key].name,
+    `<small>Deliver before Day ${offer.due}</small>`+Object.entries(offer.items).map(([id,qty])=>line(id,qty,offer.grades[id])).join(""),
+    button("regional-accept",offer.key,"Accept order"),"regional-offer:"+offer.key)).join("")||
+    card("Next round of buyers",`<small>New offers from Day ${Math.max(1,(state.cycle+1)*4+1)}. Buyers return in four-day rounds.</small>`,"","regional-next");
+  return review+shipments+card("Surplus and stock reserves",
+   `<small>${state.planning?"Production follows confirmed demand, ingredient needs and stock reserves.":"Production follows the current department settings."}</small>`+
+   lazyDetails("regional-stock","Manage surplus and reserves",()=>{
+    const surplus=regional.surplus(farm),catalogue=regional.catalogue(farm);
+    const ids=[...new Set([...surplus.map(row=>row.id),...Object.values(catalogue).flat(),...Object.keys(bakery.PROCESSING)])]
+     .sort((a,b)=>regional.name(a).localeCompare(regional.name(b)));
+    const options=ids.map(id=>`<option value="${safe(id)}">${safe(regional.name(id))}</option>`).join("");
+    const foods=surplus.map(({id,count})=>`<option value="${safe(id)}">${safe(regional.name(id))} · ${count} available</option>`).join("");
+    return `<div class="workforce-slot"><label>Product <select data-regional-product>${options}</select></label>
+     <label>Retain units <input data-regional-reserve type="number" min="0" max="1200" value="${reserveValue(farm,ids[0])}"></label>`+
+     button("regional-reserve","","Save reserve")+
+     "</div>"+(foods?`<div class="workforce-slot"><label>Surplus food <select data-regional-food>${foods}</select></label>
+      <label>Donation quantity <input data-regional-donation type="number" min="1" max="160" value="40"></label>`+
+      button("regional-donate","","Donate to Willow Lane")+"</div>":"<small>No surplus food is available after confirmed commitments.</small>");
+   }),
+   button("regional-toggle","",state.planning?"Resume department targets":"Enable demand planning"),"regional-management")+
+   lazyDetails("regional-ledger","Recent activity",()=>state.history.map(row=>`<small>Day ${row.day} · ${safe(row.text)}</small>`).join("")||"<small>No activity yet.</small>");
+ }
+ function renderCommunity(farm){
+  const regional=rules.regional,state=farm.regional;
+  if(!state.enabled)return card("Community projects","<small>Open regional supply to start the Willow Lane food programme and community projects.</small>",button("tab","regional","Open regional supply"),"community-intro");
+  const supplies=(items,progress)=>Object.entries(items).map(([id,qty])=>
+   `<small>${safe(regional.name(id))} · ${progress[id]||0} / ${qty}</small>`).join("");
+  const programme=card("Willow Lane food programme",
+   `<small>${state.served} / ${state.population} residents reached in the latest daily review · ${state.food} food units available</small>
+    <small>${state.donated} units directly donated · ${coin(state.livingSavings)} saved by households</small>
+    <small>Community fund ${coin(state.fund)} · ${coin(state.paid)} spent on projects and services</small>`,
+   button("tab","regional","Manage food donations")+priced(farm,"regional-fund","","Contribute "+coin(10000),10000),"community-food");
+  const event=regional.event(farm);
+  return programme+Object.entries(regional.projects).map(([id,project])=>{
+   const progress=regional.getStage(farm,id);
+   return card(project.name,`<small>${safe(project.benefit)}</small>`+supplies(project.items,progress.items)+
+    (progress.day?`<small>Completed on Day ${progress.day}</small>`:`<small>Completion requires ${coin(project.price)} from the community fund.</small>`),
+    progress.day?"":button("regional-project",id,"Contribute supplies or complete project"),"community-project:"+id);
+  }).join("")+card(event.name,
+   "<small>Seasonal event supplies feed the community and improve regional reputation.</small>"+supplies(event.items,event.supplied),
+   event.cycle<=state.lastEvent?status("Supplied"):button("regional-event","","Contribute event supplies"),"community-event");
+ }
  function renderContent(farm){
   const local=/^field:\d+$/.test(target)||target==="hauler"||target.startsWith("civic:")||Object.hasOwn(ops.BUSINESS,target)?target:"";
   const views={workplace:renderWorkplace,overview:renderOverview,neighborhood:renderNeighborhood,residents:renderNeighborhood,laneBuildings:renderNeighborhood,laneDevelopment:renderDevelopment,
    personal:renderPersonalCoverage,logistics:renderLogistics,gaps:renderGaps,gap:renderGap,coverage:renderCoverage,reliefPool:renderReliefPool,fields:farm=>renderFields(farm,target!==""?Number(target):undefined),transport:renderTransport,rental:renderRental,finance:renderFinance,
-   incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,
+   incidents:renderIncidents,training:renderTraining,terms:renderTerms,standards:renderStandards,contracts:renderContracts,regional:renderRegional,communityDevelopment:renderCommunity,
    "report-feed":renderFeedReport,"report-stock":renderReportStock,reports:farm=>{
     const reports=ops.managerReports(farm,"",true);
     return (target&&!reports.some(entry=>entry.id===target)?"<p>The selected report has cleared.</p>":"")+
@@ -2192,6 +2265,19 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
    return;
   }
   let result=workforceAction(farm,op,value);
+  const regional=rules.regional;
+  if(op==="regional-open")result=regional.activate(farm);
+  if(op==="regional-accept")result=regional.accept(farm,Number(value));
+  if(op==="regional-cancel")result=regional.cancel(farm);
+  if(op==="regional-driver")result=ops.hireDriver(farm,value,8);
+  if(op==="regional-toggle")result=regional.toggle(farm);
+  if(op==="regional-fund")result=regional.fund(farm);
+  if(op==="regional-project")result=regional.contribute(farm,value);
+  if(op==="regional-event")result=regional.sponsor(farm);
+  if(op==="regional-donate")result=regional.donate(farm,dialog.querySelector("[data-regional-food]")?.value,
+   Number(dialog.querySelector("[data-regional-donation]")?.value));
+  if(op==="regional-reserve")result=regional.reserve(farm,dialog.querySelector("[data-regional-product]")?.value,
+   Number(dialog.querySelector("[data-regional-reserve]")?.value));
   if(op==="expand-relief")result=ops.expandRelief(farm);
   if(op==="relief-shift"){const [key,index]=value.split("|");result=ops.setReliefShift(farm,key,Number(index));}
   if(op==="relief-backup")result=ops.assignBackup(farm,...value.split("|"));

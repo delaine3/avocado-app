@@ -72,8 +72,11 @@ function create(rules){
   releaseTrust(farm,eligible);
   for(const group of eligible.homes){
    const balance=account(p.homes,group.householdId),view=householdFinances(farm,group);
-   const livingCost=view.rent+8*(group.household.adults+group.household.children);
-   balance.living=(balance.living||0)+Math.min(view.savings,livingCost);
+   const residents=group.household.adults+group.household.children;
+   const livingCost=view.rent+8*residents,support=rules.regional?.livingSupport(farm,residents)||0;
+   const paid=Math.min(view.savings,livingCost-support);
+   balance.living=(balance.living||0)+paid;
+   if(support)farm.regional.livingSavings+=Math.min(view.savings,livingCost)-paid;
   }
   const margin=row=>row.revenue-row.expenses-row.wages;
   const payroll=rules.operations.payrollForecast(farm);
@@ -117,7 +120,7 @@ function create(rules){
   return {income,rent,affordable:rent<=income*.35,savings};
  }
  function household(farm,group){
-  const food=rules.neighborhood.serviceInfo(farm,"shops").available||Object.values(farm.grocery.stock).some(n=>n>0);
+  const food=Boolean(farm.regional?.served&&farm.regional.served>=farm.regional.population)||rules.neighborhood.serviceInfo(farm,"shops").available||Object.values(farm.grocery.stock).some(n=>n>0);
   const transport=farm.transit?.fleet.some(bus=>bus.condition>=18)&&Boolean(rules.transit.drivers(farm));
   const services=["utilities","school","health","park","safety"].filter(id=>rules.neighborhood.serviceInfo(farm,id).available).length;
   return {...householdFinances(farm,group),services,food:Boolean(food),transport:Boolean(transport)};
