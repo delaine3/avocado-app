@@ -837,7 +837,8 @@ test("farmhouse relief capacity is additive and wages stay separate from expense
  assert.ok(farm.plotAction(s,0,now).ok);
  assert.ok(farm.performFieldWorkerAction(s,0,0,now,true).ok);
  assert.equal(farm.performFieldWorkerAction(s,2,0,now,true).ok,false);
- assert.deepEqual(s.ledger[day],{revenue:0,wages:2*farm.RELIEF.dailyWage,expenses:4800+2*780+2});
+ assert.deepEqual(s.ledger[day],{revenue:0,wages:2*farm.RELIEF.dailyWage,expenses:4800+2*780+2,
+  capital:4800,variable:2*780+2,fixed:2*farm.RELIEF.dailyWage});
  const loaded=farm.normalize(JSON.parse(JSON.stringify(s)),now);
  assert.deepEqual(loaded.ledger,s.ledger);
  assert.equal(farm.reliefStatus(loaded,0,now),"working");

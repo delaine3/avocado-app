@@ -98,7 +98,7 @@ function create(rules){
   const q=buildQuote(f,id);if(!q)return fail("No further expansion is available here.");
   const blocked=buyable(f,q.price,q.blockers);if(blocked)return blocked;
   S(f).infrastructure[id]=q.next;
-  rules.recordCoins(f,-q.price,"expenses",{category:"infrastructure",label:BUILDS[id].label+" · level "+q.next});
+  rules.recordCoins(f,-q.price,"expenses",{category:"capital",label:BUILDS[id].label+" · level "+q.next});
   return success(BUILDS[id].label+" is ready.");
  }
  function purchase(f,type){
@@ -106,8 +106,8 @@ function create(rules){
   if(S(f).fleet.length>=fleetLimit(f))return fail("No garage space. Upgrade the depot or retire a vehicle.");
   if((type==="articulated"||type==="deck")&&level(f,"depot")<2)return fail("This bus requires a level 2 depot.");
   const blocked=buyable(f,spec.price);if(blocked)return blocked;
-  S(f).fleet.push({id:++S(f).vehicleSerial,type,condition:100,upgrade:0,readyAt:0});
-  rules.recordCoins(f,-spec.price,"expenses",{category:"infrastructure",label:"Purchased "+spec.label});
+  S(f).fleet.push({id:++S(f).vehicleSerial,type,condition:100,upgrade:0,readyAt:0,distance:0});
+  rules.recordCoins(f,-spec.price,"expenses",{category:"capital",label:"Purchased "+spec.label});
   return success(spec.label+" added to the fleet.");
  }
  const vehicle=(f,id)=>S(f).fleet.find(v=>v.id===id);
@@ -131,12 +131,32 @@ function create(rules){
   }else{
    const blocked=buyable(f,cost);if(blocked)return blocked;
    if(action==="tune")v.upgrade++;
-   else{v.condition=100;if(action==="replace")v.upgrade=0;}
-   rules.recordCoins(f,-cost,"expenses",{category:"maintenance",label:spec.label+" · "+action});
+   else{v.condition=100;if(action==="replace"){v.upgrade=0;v.distance=0;}}
+   rules.recordCoins(f,-cost,"expenses",{category:action==="repair"?"maintenance":"capital",label:spec.label+" · "+action});
+   rules.notifications?.record(f,"maintenance","Transit fleet",action+":"+id,spec.label+" "+id+" · "+action,1,{tab:"transport"});
   }
   return success(spec.label+" · "+action+" complete.");
  }
 
+ const replacementDue=bus=>(bus.distance||0)>=260+VEHICLES[bus.type].seats*12;
+ function maintain(f){
+  if(!f.transit||!f.economy?.auto||!f.neighborhood.administrator||rules.economy.arrears(f))return false;
+  let changed=false;
+  for(const bus of f.transit.fleet){
+   if(!parked(f,bus.id))continue;
+   if(replacementDue(bus)||bus.condition<55)changed=service(f,bus.id,replacementDue(bus)?"replace":"repair").ok||changed;
+  }
+  return changed;
+ }
+ function maintenancePlan(f){
+  const today=rules.dayNumber(f.dayClock);
+  return (f.transit?.fleet||[]).filter(bus=>bus.condition<65||replacementDue(bus)).map(bus=>{
+   const action=replacementDue(bus)?"replace":"repair",spec=VEHICLES[bus.type];
+   const cost=action==="replace"?spec.price-Math.floor(spec.price*(.18+bus.condition/650)):
+    Math.ceil((100-bus.condition)*(2+spec.wear*.6)/(1+level(f,"workshop")*.22));
+   return {id:"bus:"+bus.id,name:spec.label+" "+bus.id,day:bus.condition<55||replacementDue(bus)?today:today+1,cost,action:action==="replace"?"Replacement":"Service"};
+  });
+ }
  function available(f,id,at=f.dayClock){
   if(f.business.suspended[id]||!ops().opening(f,id,at).open)return false;
   if(id==="market")return root.SunpatchMarket?.openForTrade(f,at);
@@ -363,8 +383,11 @@ function create(rules){
   const full=passengers.length===seats(bus),trained=crew(f,"transitMechanic")?1:0;
   const skill=Math.max(0,...["transitDriver","transitDriver2","transitDriver3"].filter(id=>crew(f,id))
    .map(id=>ops().proficiency(f,"bakery:"+id,"logistics")));
-  const cost=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual?(full?12:limit!==undefined?6:0):0))/100));
+  const fuel=Math.max(1,Math.ceil(spec.fuel*(100-bus.upgrade*9-trained*5-skill*3-(manual?(full?12:limit!==undefined?6:0):0))/100));
+  const cost=rules.economy?.busFuel(fuel,route,seats(bus),passengers.length)||fuel;
   const blocked=buyable(f,cost);if(blocked)return blocked;
+  if(rules.economy)rules.economy.road+=Math.ceil((route==="regional"?3:1)*seats(bus)/3+passengers.length/4);
+  bus.distance=(bus.distance||0)+(route==="regional"?3:1);
   const ids=new Set(passengers.map(p=>p.id)),due=Math.floor(f.dayClock+hour*(route==="regional"?.12:.065));
   const trip={bus:bus.id,route,passengers,due,manual,full,...(ticket&&{ticket:ticket.id})};
   s.queue=s.queue.filter(p=>!ids.has(p.id));s.trips.push(trip);
@@ -485,9 +508,9 @@ function create(rules){
   const mechanic=crew(f,"transitMechanic");
   const candidates=Object.keys(ROUTES).map(route=>({route,people:riders(f,route)})).filter(row=>row.people.length);
   candidates.sort((a,b)=>Number(b.people.some(p=>p.kind==="worker"))-Number(a.people.some(p=>p.kind==="worker"))||a.people[0].until-b.people[0].until);
-  if(mechanic){
-   const bus=s.fleet.find(v=>v.condition<42&&parked(f,v.id));
-   if(bus)changed=service(f,bus.id,"repair").ok||changed;
+  if(mechanic&&f.economy?.auto!==false){
+   const bus=s.fleet.find(v=>(v.condition<42||replacementDue(v))&&parked(f,v.id));
+   if(bus)changed=service(f,bus.id,replacementDue(bus)?"replace":"repair").ok||changed;
   }
   for(const {route,people} of candidates.slice(0,Math.min(driversFree,crew(f,"transitManager")?3:2))){
    const fleet=s.fleet.filter(v=>ready(f,v)).sort((a,b)=>{
@@ -527,7 +550,7 @@ function create(rules){
   const owned=new Set(),seen=new Set(),travelling=new Set(),sites=new Set(DEST);
   for(const v of (Array.isArray(raw.fleet)?raw.fleet:[]).slice(0,3+s.infrastructure.depot*2)){
    if(!number(v?.id)||owned.has(v.id)||!Object.hasOwn(VEHICLES,v.type))continue;
-   owned.add(v.id);s.fleet.push({id:v.id,type:v.type,condition:number(v.condition,100),upgrade:number(v.upgrade,2),readyAt:number(v.readyAt)});
+   owned.add(v.id);s.fleet.push({id:v.id,type:v.type,condition:number(v.condition,100),upgrade:number(v.upgrade,2),readyAt:number(v.readyAt),distance:number(v.distance,10000000)});
   }
   s.vehicleSerial=Math.max(number(raw.vehicleSerial),...owned);
   const passengers=list=>(Array.isArray(list)?list:[]).slice(0,CAP).filter(p=>{
@@ -582,7 +605,7 @@ function create(rules){
   }
   return s;
  }
- return {normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,customerAccess,attendance,puzzleDispatch,releasePuzzleDispatch,
+ return {maintain,maintenancePlan,normalize,level,drivers,staffAvailable,buildQuote,build,fleetLimit,bays,purchase,vehicleQuote,service,available,room,takeAdmission,customerAccess,attendance,puzzleDispatch,releasePuzzleDispatch,
   refresh,tick,openContract,boarded,sessionInfo,sessionRiders,startSession,resetPuzzle,resumeManual,release,send,park,handOver,riders,snapshot};
 }
 const api={ROUTES,VEHICLES,BUILDS,STAFF,grid,cells,clearExit,generate,initial,create};

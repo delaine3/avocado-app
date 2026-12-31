@@ -80,7 +80,7 @@ function create(rules){
  function upgrade(farm){
   const offer=quote(farm);
   if(!offer||!offer.ok)return {ok:false,message:offer?.blockers.join(" · ")||(offer?.shortfall?offer.shortfall+" gold short":"Storage is fully expanded.")};
-  rules.recordCoins(farm,-offer.next.price,"expenses",{label:offer.next.name});farm.logistics.tier++;
+  rules.recordCoins(farm,-offer.next.price,"expenses",{category:"capital",label:offer.next.name});farm.logistics.tier++;
   return {ok:true,message:offer.next.name+" opened."};
  }
  function autoTractor(farm){return AUTO_TRACTOR_BODIES[farm.logistics.autoTractor||0];}
@@ -603,6 +603,7 @@ function create(rules){
    const moved=claim(farm,task.id,task.from,task.to,qty,task.kind,task.min,task.floor);
    if(!moved)continue;
    movedRoutes.add(task.id+"|"+task.from+"|"+task.to);
+   rules.economy?.produce(farm,"logistics",moved);
    const fee=Math.ceil(moved/30),dedicated=Math.min(allowance,moved);cost+=fee;remaining-=moved-dedicated;
    if(dedicated){
     specialist[role]-=dedicated;

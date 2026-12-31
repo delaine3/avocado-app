@@ -280,6 +280,7 @@ function create(rules){
      const handcrafted=a.handcrafted&&c.handcrafted;
      const deposit=a.family===c.family&&a.level===c.level&&receive(farm,a.family,stage,handcrafted);
      if(deposit){
+      rules.economy?.produce(farm,"chocolateFactory",(deposit.pantry||0)+(deposit.reserve||0));
       const x=(a.x+c.x)/2,y=(a.y+c.y)/2,tasting=reward(farm,b,a.family,stage,handcrafted);
       if(tasting.award&&deposit.artisan)deposit.artisan.message+=" · "+tasting.award.message;
       pieces.splice(j,1);pieces.splice(i,1);

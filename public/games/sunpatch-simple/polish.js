@@ -69,10 +69,10 @@ function actionFeedback(result, action){
  const host=topDialog()||document.body;
  document.querySelector(".sunpatch-action-toast")?.remove();
  const toast=document.createElement("aside");
- toast.className="sunpatch-action-toast";toast.dataset.tone=result.ok?"success":"failure";
+ toast.className="sunpatch-action-toast";toast.dataset.tone=result.urgent||!result.ok?"failure":"success";
  const copy=document.createElement("span");
- copy.setAttribute("role",result.ok?"status":"alert");
- copy.textContent=(result.ok?"✓ ":"! ")+result.message;
+ copy.setAttribute("role",result.urgent||!result.ok?"alert":"status");
+ copy.textContent=(result.notice?(result.urgent?"! ":""):result.ok?"✓ ":"! ")+result.message;
  const close=document.createElement("button");
  close.type="button";close.textContent="×";close.setAttribute("aria-label","Dismiss action feedback");
  close.onclick=()=>toast.remove();
@@ -83,7 +83,7 @@ function actionFeedback(result, action){
  }
  host.append(toast);
  clearTimeout(feedbackTimer);
- if(result.ok)feedbackTimer=setTimeout(()=>toast.remove(),4600);
+ if(result.ok)feedbackTimer=setTimeout(()=>toast.remove(),result.notice?8500:4600);
 }
 
 // Legacy dialogs and purpose-built rooms share the same fixed chrome and scroll contract.

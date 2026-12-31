@@ -128,7 +128,7 @@ function create(rules){
   const quote=quoteUpgrade(farm);
   if(!quote)return fail("Cold Press Works is already installed.");
   if(!quote.ok)return fail(quote.blockers.join(" · ")||quote.shortfall.toLocaleString()+" gold short");
-  rules.recordCoins(farm,-quote.next.price,"expenses",{label:"Juicery · "+quote.next.name});
+  rules.recordCoins(farm,-quote.next.price,"expenses",{category:"capital",label:"Juicery · "+quote.next.name});
   farm.juicery.tier++;
   return ok(quote.next.name+" is ready.");
  }
@@ -389,6 +389,7 @@ function create(rules){
   if(salvage)deposit(farm,id,count,grade);
   j.run=next;
   ops.use(farm,"juicery",salvage?1:2,farm.juicery.tier>=4?.75:1);
+  rules.economy?.produce(farm,"juicery",count);
   return ok((artisan?PRODUCTS[id].name+" · "+artisan.message:"Batch salvaged · "+count+" "+grade+" "+PRODUCTS[id].name)+" · "+(committed-count)+" units lost from "+committed+" fruit.",{...outcome,results,next:Boolean(next)});
  }
  function settleSolved(farm){
@@ -474,6 +475,7 @@ function create(rules){
   j.job={id:q.id,count:q.quantity,destination:j.destination,remaining:duration,duration,
    grade:quality(farm,q.input.grades,100,false)};
   rules.regional?.queued(farm,q.id,q.quantity);
+  rules.economy?.produce(farm,"juicery",q.quantity);
   return true;
  }
  function duty(farm){
