@@ -2499,7 +2499,7 @@ class LittleFarm extends Phaser.Scene{
   const size=spot.height*(.67+Math.min(fill,1)*.33);
   sprites.forEach((item,i)=>{
    if(i>=count){item.setVisible(false);return;}
-   const crop=produce[i%produce.length],packaged=sprites===this.contractCargo&&state.operations.driver.groceryRoute;
+   const crop=produce[i%produce.length],packaged=sprites===this.contractCargo&&(state.operations.driver.groceryRoute||state.operations.driver.regionalRoute&&!Object.hasOwn(rules.CROPS,crop));
    const resource="estate-resource-"+crop;
    if(packaged&&!this.textures.exists(resource)){item.setVisible(false);return;}
    const texture=packaged?resource:cropTexture(crop),frame=packaged?undefined:produceFrame(crop);
@@ -2644,7 +2644,7 @@ class LittleFarm extends Phaser.Scene{
   const bay=FIELD_TRANSIT[field].bay,gate=FIELD_TRANSIT[field].lane;
   const p=driver.unloading?1:Phaser.Math.Clamp((state.dayClock-driver.started)/Math.max(1,driver.arrival-driver.started),0,1);
   const loading=driver.phase==="loading",returning=driver.phase==="returning";
-  const points=driver.groceryRoute?(returning?[MARKET_VEHICLE_BAY,MARKET.approach]:[MARKET.approach,MARKET_VEHICLE_BAY]):returning?[MARKET_VEHICLE_BAY,{x:MARKET_VEHICLE_BAY.x,y:gate.y},gate,bay]:
+  const points=driver.regionalRoute?(loading?[MARKET.approach,MARKET_VEHICLE_BAY]:returning?[MARKET.approach,MARKET_VEHICLE_BAY]:[MARKET_VEHICLE_BAY,MARKET.approach]):driver.groceryRoute?(returning?[MARKET_VEHICLE_BAY,MARKET.approach]:[MARKET.approach,MARKET_VEHICLE_BAY]):returning?[MARKET_VEHICLE_BAY,{x:MARKET_VEHICLE_BAY.x,y:gate.y},gate,bay]:
    loading?[gate,bay]:[bay,gate,{x:MARKET_VEHICLE_BAY.x,y:gate.y},MARKET_VEHICLE_BAY];
   const fraction=loading?Math.min(1,p/.65):p;
   const distances=points.slice(1).map((point,i)=>Math.hypot(point.x-points[i].x,point.y-points[i].y));
@@ -2657,10 +2657,10 @@ class LittleFarm extends Phaser.Scene{
   this.contractCargo.forEach(item=>item.setVisible(false));
   const stationary=loading&&p>=.65,view=stationary?"park":rules.facing(dx,dy,"side");
   const capacity=driver.loadCapacity||ops.driverCapacity(state,driver.tier);
-  const cargo=driver.groceryRoute&&driver.phase==="hauling"?rules.production.stockTotals(state,"grocery-freight"):
+  const cargo=driver.regionalRoute?rules.regional.cargo(state):driver.groceryRoute&&driver.phase==="hauling"?rules.production.stockTotals(state,"grocery-freight"):
    Array.isArray(driver.loads)?ops.driverCargo(state):{};
   let quantity=Object.values(cargo).reduce((n,count)=>n+count,0);
-  if(!driver.groceryRoute&&!Array.isArray(driver.loads)&&!returning&&(!loading||stationary)){
+  if(!driver.groceryRoute&&!driver.regionalRoute&&!Array.isArray(driver.loads)&&!returning&&(!loading||stationary)){
    const allowance=loading?Math.floor(capacity*(p-.65)/.35):capacity;
    for(const [crop,n] of Object.entries(state.crates[field].cargo)){
     const take=Math.min(n,allowance-quantity);if(take>0){cargo[crop]=take;quantity+=take;}
@@ -2732,7 +2732,7 @@ class LittleFarm extends Phaser.Scene{
    this.briefingItems=ops.briefing(state,{detailed:false});
    if(ops.trackBriefing(state,this.briefingItems))save();
   }
-  if(dawn)production.tickDay(state);
+  if(dawn){production.tickDay(state);rules.regional?.review(state);}
   if(focused&&(dawn||t>=this.payrollAt)){
    this.payrollAt=t+500;
    const beforeLoans=state.business.loans.filter(loan=>loan.overdue).length;

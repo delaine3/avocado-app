@@ -496,7 +496,7 @@ function create(rules){
  function calculateHousingBudget(farm,household,entry){
   const base=entry?(entry.members||[entry]).reduce((sum,member)=>sum+Math.round(
    rules.operations.housingCompensation(farm,member.row.key,member.row.spec.dailyWage)*(household.minQuality>=2?.52:.43)),0):household.budget||0;
-  return base+(household.allowance||0);
+  return base+(household.allowance||0)+(rules.regional?.housingSupport(farm)||0);
  }
  function occupancy(farm,rows){
   const view=currentView(farm,rows);
@@ -1104,8 +1104,9 @@ function create(rules){
     if(Object.keys(SERVICES[id]?.needs||{}).some(feeder=>district.unfunded[feeder])){essentialPending||=essential;continue;}
    }
    if(district.unfunded[id]){
-    const cost=bill(farm,id);
+    const billDue=bill(farm,id),community=rules.regional?.civicContribution(farm,id,billDue)||0,cost=billDue-community;
     if(farm.coins<cost+(admin?0:rules.seedReserve(farm))){essentialPending||=essential;continue;}
+    if(community){farm.regional.fund-=community;farm.regional.paid+=community;}
     const label=id==="housing"?"Willow Lane housing upkeep":id==="administrator"?"Willow Lane Administrator":SERVICES[id].name+" operations";
     rules.recordCoins(farm,-cost,id==="administrator"?"wages":"expenses",
      {label,category:id==="housing"?"housing":id==="administrator"?"wages":"infrastructure"});

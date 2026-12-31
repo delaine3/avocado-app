@@ -1539,7 +1539,7 @@ function create(rules){
    const phase=field<0?"":legacy?"loading":["loading","hauling","returning"].includes(driver.phase)?driver.phase:"";
    const arrival=phase?bound(driver.arrival,1e12):0;
    state.driver={hours,used,field,phase,arrival,tier,trips:bound(driver.trips,10000),cursor:bound(driver.cursor,rules.FIELDS.length-1),
-    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),...(driver.groceryRoute===true&&phase?{groceryRoute:true}:{}),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
+    started:legacy?Math.max(0,Math.min(Math.floor(farm.dayClock),arrival)):bound(driver.started,1e12),...(driver.groceryRoute===true&&phase?{groceryRoute:true}:driver.regionalRoute===true&&phase?{regionalRoute:true}:{}),warned:driver.warned===true,notified:driver.notified===true,...(driver.delegated===true?{delegated:true,autoCapacity:bound(driver.autoCapacity,10000)}:{})};
   }
   if(state.driver.phase==="hauling"&&Array.isArray(driver?.loads)){
    let remaining=10000;
@@ -1817,7 +1817,7 @@ function create(rules){
   const current=driver.phase?Math.max(0,Math.min(farm.dayClock,driver.arrival)-driver.started):0;
   const used=Math.min(total,(driver.used||0)+current),remaining=Math.max(0,total-used);
   const tier=driverTiming(farm,driver.tier),needsExtension=Boolean(!driver.phase&&remaining>0&&remaining<(tier?.travel+tier?.rest));
-  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.groceryRoute?"Hauling to Grocery Store":driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
+  const status=!driverActive(farm)?"No active contract":needsExtension?"Remaining time is shorter than a round trip":({loading:"Collecting",hauling:driver.groceryRoute?"Hauling to Grocery Store":driver.regionalRoute?"Hauling a regional order":driver.unloading?"Waiting for receiving space":"Hauling to market",returning:"Returning from delivery"})[driver.phase]||
    (clock(farm).index&&!rules.FIELDS.some((_,index)=>opening(farm,"field:"+index).open)?"Paused until field shift at 09:00":"Waiting for a deliverable load");
   return {purchased:driver.hours||0,used:used/gameHour,remaining:remaining/gameHour,status,needsExtension};
  }
@@ -1904,19 +1904,21 @@ function create(rules){
   const leg=(phase,duration,start=now)=>{
    driver.phase=phase;driver.started=start;driver.arrival=start+duration;
   };
-  if(driver.groceryRoute&&driver.phase){
-   const arrived=driver.arrival;
+  if((driver.groceryRoute||driver.regionalRoute)&&driver.phase){
+   const arrived=driver.arrival,regional=driver.regionalRoute;
    driver.used=Math.min(driver.hours*gameHour,driver.used+Math.max(0,arrived-driver.started));
    if(driver.phase==="loading"){
-    if(!rules.logistics.loadGrocery(farm,capacity)){leg("returning",tier.rest,arrived);return true;}
-    leg("hauling",tier.travel-Math.ceil(tier.travel*.35),arrived);
+    const travel=tier.travel-Math.ceil(tier.travel*.35);
+    const count=regional?rules.regional.load(farm,capacity,travel):rules.logistics.loadGrocery(farm,capacity);
+    if(!count){leg("returning",tier.rest,arrived);return true;}
+    leg("hauling",travel,arrived);
    }else if(driver.phase==="hauling"){
-    const amount=rules.logistics.deliverGrocery(farm);
-    if(!amount){driver.started=arrived;driver.arrival=now+1000;return false;}
-    driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});
+    const amount=regional?rules.regional.deliver(farm):rules.logistics.deliverGrocery(farm);
+    if(!amount&&!regional){driver.started=arrived;driver.arrival=now+1000;return false;}
+    if(amount){driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});}
     leg("returning",tier.rest,arrived);
    }else{
-    driver.phase="";driver.field=-1;driver.arrival=0;driver.started=0;delete driver.groceryRoute;
+    driver.phase="";driver.field=-1;driver.arrival=0;driver.started=0;delete driver.groceryRoute;delete driver.regionalRoute;
    }
    return true;
   }
@@ -1972,7 +1974,11 @@ function create(rules){
    return true;
   }
   if(driverUsage(farm).needsExtension)return false;
-  if(rules.logistics.groceryPending(farm)){
+  const grocery=rules.logistics.groceryPending(farm);
+  if((!grocery||driver.trips%3===2)&&rules.regional?.pending(farm,tier.travel)){
+   driver.regionalRoute=true;driver.field=0;leg("loading",Math.ceil(tier.travel*.35));return true;
+  }
+  if(grocery){
    driver.groceryRoute=true;driver.field=0;leg("loading",Math.ceil(tier.travel*.35));return true;
   }
   const field=candidates()[0];

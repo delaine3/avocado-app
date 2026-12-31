@@ -380,10 +380,12 @@ function create(rules){
     "Staged "+product(id)+" for "+order.name,line.minimum);
   }
   const pantrySources=["logistics-warehouse",...(state.reserves?["reserve"]:[]),"market","holding"];
+  const pantryRoom=id=>Math.min(production.outputRooms(farm,id).storage,Math.max(0,
+   (rules.regional?.pantryTarget(farm,id)??Infinity)-production.stockBalance(farm,"pantry",id).total));
   for(const id of pantry){
    const sources=id==="milk"?[...pantrySources,"pen:dairy"]:id==="eggs"?[...pantrySources,"pen:coop"]:pantrySources;
    if(!sources.some(from=>production.stock(farm,from)?.[id]))continue;
-   const deficit=production.outputRooms(farm,id).storage;
+   const deficit=pantryRoom(id);
    for(const from of sources){
     if(production.stock(farm,from)?.[id])push(id,from,"pantry",deficit,"input","Replenished pantry "+product(id));
    }
@@ -400,7 +402,7 @@ function create(rules){
    for(const [id,amount] of Object.entries(j.finished))for(const to of ["market","logistics-warehouse","reserve"])
    push(id,"juice-finished",to,amount,"output","Cleared bottling rack · "+product(id),"standard",0,"juicery");
   for(const [id,count] of Object.entries(state.warehouse)){
-   const needed=Math.max(fruit[id]||0,pantry.has(id)?production.outputRooms(farm,id).storage:0);
+   const needed=Math.max(fruit[id]||0,pantry.has(id)?pantryRoom(id):0);
    if(count>needed&&!Object.values(farm.bakery.factories).some(f=>f.jobs[0]?.ready&&f.jobs[0].product===id))push(id,"logistics-warehouse","market",count-needed,"surplus","Released warehouse surplus · "+product(id),"standard",needed);
   }
   const crates=farm.crates.map((_,field)=>({field,count:rules.crateCount(farm,field),cap:rules.crateCapacity(farm,field)}))

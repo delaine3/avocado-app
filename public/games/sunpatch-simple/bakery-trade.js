@@ -38,11 +38,11 @@ function create(rules,api){
   else delete book[id];
   return compacted;
  }
- function register(farm,id,count,grade){
-  const book=state(farm).shelf,lots=book[id]??=[],last=lots.at(-1),at=state(farm).clock;
+ function register(farm,id,count,grade,restoredAt){
+  const book=state(farm).shelf,lots=book[id]??=[],last=lots.at(-1),at=restoredAt??state(farm).clock;
   // Ovens can finish together. Identical short-lived batches can share a cohort.
-  if(last?.grade===grade&&at-last.at<5000)last.count+=count;
-  else lots.push({count,grade,at});
+  if(last?.grade===grade&&at>=last.at&&at-last.at<5000)last.count+=count;
+  else {lots.push({count,grade,at});if(last&&at<last.at)lots.sort((a,b)=>a.at-b.at);}
  }
  function movement(farm,id,qty,from,to,reason){
   if(!Object.hasOwn(api().RECIPES,id)||!Number.isSafeInteger(qty)||qty<=0)return;
@@ -327,7 +327,7 @@ function create(rules,api){
   book.clock=bound(raw.clock,0,bakery.clock,bakery.clock);
   book.completed=bound(raw.completed,0,100000,0);
   const routeName=v=>typeof v==="string"&&v.length<=60&&/^[a-z0-9 -]+$/.test(v);
-  const routes=["oven","baked","bakery-retail","grocery-reserved","grocery-freight","grocery-transit","grocery-backroom","grocery","grocery-retail","market","reserve","pantry","holding","carried","loaded","waste"];
+  const routes=["oven","baked","bakery-retail","grocery-reserved","grocery-freight","regional-freight","grocery-transit","grocery-backroom","grocery","grocery-retail","market","reserve","pantry","holding","carried","loaded","waste"];
   for(const row of (Array.isArray(raw.movements)?raw.movements:[]).slice(-200)){
    if(!row||!Object.hasOwn(api().RECIPES,row.id)||!bound(row.qty,1,1e9,0)||!routes.includes(row.from)||!routes.includes(row.to)||!routeName(row.reason)||!Number.isSafeInteger(row.at)||row.at<0)continue;
    book.movements.push({id:row.id,qty:row.qty,from:row.from,to:row.to,reason:row.reason,at:row.at});

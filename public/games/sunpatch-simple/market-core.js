@@ -413,7 +413,8 @@ function retailPlan(farm){
  const ids=[...new Set([...goods,...rules.artisan.lots(farm,"market").map(l=>l.id)])];
  const rows=ids.filter(id=>Object.hasOwn(rules.CROPS,id)||id==="milk"||id==="eggs").map(id=>{
   const ordinary=production.sum(production.availableMarket(farm,id)),handmade=saleableArtisan(farm,id,Infinity).reduce((n,l)=>n+l.count,0);
-  return {id,ordinary,handmade,free:Math.max(0,ordinary+handmade-(held[id]||0))};
+  const regionalHold=rules.regional?.salesHold(farm,id)||0;
+  return {id,ordinary,handmade,free:Math.max(0,ordinary+handmade-(held[id]||0)-regionalHold)};
  }).filter(r=>r.free>0&&(!Object.hasOwn(rules.CROPS,r.id)||r.handmade>0)).sort((a,b)=>Number(b.handmade>0)-Number(a.handmade>0)||Number(!Object.hasOwn(rules.CROPS,b.id))-Number(!Object.hasOwn(rules.CROPS,a.id))||b.free-a.free||a.id.localeCompare(b.id));
  return rows.find(r=>Object.hasOwn(rules.CROPS,r.id)||r.id==="milk"||r.id==="eggs")||null;
 }

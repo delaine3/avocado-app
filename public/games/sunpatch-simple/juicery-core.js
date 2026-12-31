@@ -409,9 +409,15 @@ function create(rules){
  }
  function automaticChoices(farm){
   const j=farm.juicery,enabled=unlocked(farm).filter(id=>!j.excluded?.includes(id)),order=farm.production.commercial.order;
-  if(j.strategy==="specific")return [j.assignment];
+  const regional=rules.regional?.planning(farm)?rules.regional:null;
+  if(j.strategy==="specific")return !regional||regional.needed(farm,j.assignment)?[j.assignment]:[];
   const rotated=[...enabled.slice(j.rotation%Math.max(1,enabled.length)),...enabled.slice(0,j.rotation%Math.max(1,enabled.length))];
   const selected=rotated.filter(id=>j.enabled.includes(id));
+  if(regional){
+   const candidates=j.strategy==="rotate"?selected:rotated;
+   const targets=candidates.map(id=>[id,regional.needed(farm,id)]).filter(([,need])=>need>0);
+   return targets.sort((a,b)=>b[1]-a[1]).map(([id])=>id);
+  }
   if(j.strategy==="rotate")return selected;
   const missing=id=>order?.accepted&&order.due>rules.dayNumber(farm.dayClock)&&order.items[id]?production.contractLine(farm,order,id).missing:0;
   if(j.strategy==="contracts")return rotated.sort((a,b)=>missing(b)-missing(a));
@@ -467,6 +473,7 @@ function create(rules){
   const duration=Math.ceil(q.seconds*1000*pace)+(incident?2500:0);
   j.job={id:q.id,count:q.quantity,destination:j.destination,remaining:duration,duration,
    grade:quality(farm,q.input.grades,100,false)};
+  rules.regional?.queued(farm,q.id,q.quantity);
   return true;
  }
  function duty(farm){
