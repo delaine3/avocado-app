@@ -490,7 +490,7 @@ function create(rules){
  function hireAdministrator(farm){
   const district=state(farm);
   if(!district.open||district.administrator)return fail("Open Willow Lane to hire one administrator.");
-  const blocked=spend(farm,ADMIN.price,rules.operations.nameAdministrator(farm)?[]:["No new identities are available in the estate catalogue."],"Hire Willow Lane Administrator");
+  const blocked=spend(farm,ADMIN.price,rules.operations.nameAdministrator(farm)?[]:["No new identities are available in the estate catalogue."],"Hire Willow Lane Administrator","otherExpense");
   if(blocked)return blocked;
   rules.operations.appointAdministrator(farm);
   return pass("Willow Lane Administrator hired. Routine bills, service and housing assistance are handled automatically.");
