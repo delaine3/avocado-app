@@ -52,7 +52,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   <main class="kitchen-interior">
    <div class="kitchen-workstations">
     <section class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div></section>
-    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf"><div class="kitchen-shelf-stage"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></div></section>
+    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf" tabindex="0" aria-label="Swipe across cooling rack products"><div class="kitchen-shelf-stage"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></div></section>
     <section class="kitchen-prep" aria-label="Preparation counter">
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
@@ -71,7 +71,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  const customers=find(".kitchen-customers"),ingredients=find(".kitchen-ingredients"),mix=find(".kitchen-mixing"),
   recipes=find(".kitchen-recipe-bar"),prep=find(".kitchen-prep-head"),ovens=find(".kitchen-ovens"),shelf=find(".kitchen-shelf-goods"),
   status=find(".kitchen-status"),mixAction=find(".kitchen-prep-action"),recipeBar=find(".kitchen-recipe-bar");
- const burntSlots=new Map();
+ const burntSlots=new Map(),rackCards=new Map();
  const portraits=new Map();
  const mixer=touch("mix",undefined,"Mix batter","kitchen-bowl-button"),bowl=make("img","kitchen-bowl");
  bowl.alt="";bowl.draggable=false;mixer.disabled=true;mixer.append(bowl);mix.append(mixer);
@@ -371,28 +371,36 @@ function mount({getFarm,onChange,onManage,onRequirement}){
    }
   });
 
-  const handmadeShelf=Object.fromEntries(rules.artisan.lots(farm,"baked").map(lot=>[lot.id,rules.artisan.total(farm,"baked",lot.id)]));
-  const freshness=[...new Set([...Object.keys(state.products),...Object.keys(handmadeShelf)])].filter(id=>known(id)).map(id=>[id,bakery.trade.stockInfo(farm,id)]);
-  shelf.parentElement.style.setProperty("--stock-count",String(Math.max(1,freshness.length)));
-  update(shelf,JSON.stringify([state.products,farm.production.lots.baked,handmadeShelf,freshness]),()=>freshness.map(([id,info])=>{
-   const count=(state.products[id]||0)+(handmadeShelf[id]||0);
-   const item=touch("stock",id,`${count} ${bakery.RECIPES[id].name} on the rack`,"kitchen-stock kitchen-quantity");
-   const aged=info["day-old"]+info["last chance"];
-   const stack=make("span","kitchen-rack-goods");
-   stack.append(picture(id,88,aged>0&&info.fresh===0));
-   if(count>=5)stack.append(picture(id,88,aged>0&&info.fresh===0));
-   item.append(stack,make("b","","×"+count));
-   const lots=rules.production.grades(farm,"baked",id);
-   const quality=Object.entries(lots).filter(([grade])=>grade!=="standard").map(([grade,qty])=>qty+" "+grade).join(" · ");
-   if(quality)item.title+=" · "+quality;
-   if(handmadeShelf[id])item.title+=" · "+handmadeShelf[id]+" handcrafted · ready for eligible Bakery customers";
-   if(info["day-old"]||info["last chance"])item.title+=" · "+(info["day-old"]+info["last chance"])+" marked down";
-   if(info.reserved)item.title+=" · "+info.reserved+" reserved";
-   item.setAttribute("aria-label",item.title);
-   if(info["day-old"]||info["last chance"])item.dataset.aged="true";
-   if(info.reserved)item.dataset.reserved="true";
-   return item;
-  }));
+  const handmadeShelf={};
+  for(const {id,count} of rules.artisan.lots(farm,"baked"))handmadeShelf[id]=(handmadeShelf[id]||0)+count;
+  const stocked=new Set([...Object.keys(state.products),...Object.keys(handmadeShelf)].filter(id=>known(id)&&(state.products[id]||handmadeShelf[id])));
+  for(const [id,item] of rackCards)if(!stocked.has(id)){item.remove();rackCards.delete(id);}
+  for(const id of stocked){
+   const info=bakery.trade.stockInfo(farm,id),handcrafted=handmadeShelf[id]||0;
+   const count=(state.products[id]||0)+handcrafted,aged=info["day-old"]+info["last chance"];
+   let item=rackCards.get(id);
+   if(!item){
+    item=touch("stock",id,"","kitchen-stock kitchen-quantity");
+    item.append(make("span","kitchen-rack-goods"),make("b"));
+    rackCards.set(id,item);shelf.append(item);
+   }
+   const aging=String(id==="blueberryPie"&&aged>0&&info.fresh===0);
+   if(item.dataset.agingSprite!==aging){
+    const art=picture(id,128,aging==="true");
+    if(art.tagName==="IMG")art.loading="lazy";
+    item.firstElementChild.replaceChildren(art);
+    item.dataset.agingSprite=aging;
+   }
+   const badge="×"+count;
+   if(item.lastElementChild.textContent!==badge)item.lastElementChild.textContent=badge;
+   const quality=Object.entries(rules.production.grades(farm,"baked",id)).filter(([grade])=>grade!=="standard")
+    .map(([grade,qty])=>qty+" "+grade).join(" · ");
+   const title=[count+" "+bakery.RECIPES[id].name+" on the rack",quality,handcrafted?handcrafted+" handcrafted · ready for eligible Bakery customers":"",
+    aged?aged+" marked down":"",info.reserved?info.reserved+" reserved":""].filter(Boolean).join(" · ");
+   if(item.title!==title){item.title=title;item.setAttribute("aria-label",title);}
+   item.toggleAttribute("data-aged",Boolean(aged));
+   item.toggleAttribute("data-reserved",Boolean(info.reserved));
+  }
  }
  dialog.addEventListener("click",event=>{
   const button=event.target.closest("[data-kitchen]");
@@ -496,7 +504,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
  document.body.append(dialog);
  return {open,render,isOpen:()=>dialog.open,isManaging:()=>dialog.open&&find(".kitchen-management").open,close:()=>{if(dialog.open)dialog.close();},
   burnt(slot,id){burntSlots.set(slot,getFarm().bakery.clock+4500);note(`Oven ${slot+1} · ${bakery.RECIPES[id].name} burnt.`);},
-  reset(){finishMix();selected="";pendingRecipe="";useBest=false;portraits.clear();burntSlots.clear();note("");}};
+  reset(){finishMix();selected="";pendingRecipe="";useBest=false;portraits.clear();burntSlots.clear();rackCards.clear();shelf.replaceChildren();shelf.closest(".kitchen-shelf").scrollLeft=0;note("");}};
 }
 window.SunpatchKitchen={mount};
 })();

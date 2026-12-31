@@ -64,7 +64,7 @@
 .confection-workbench {
  flex:1 1 0;min-height:0;display:grid;
  position:relative;
- grid-template:"play" minmax(0,1fr) "launcher" auto "receipts" auto / minmax(0,1fr);
+ grid-template:"tray" auto "play" minmax(0,1fr) "launcher" auto "receipts" auto / minmax(0,1fr);
  gap:3px 8px;align-items:center;padding:0 3px 4px;
 }
 .confection-play-slot {grid-area:play;align-self:stretch;justify-self:stretch;min-width:0;min-height:0;display:grid;place-items:end center;container-type:size;}
@@ -86,10 +86,8 @@
 .confection-icon {display:block;flex:none;object-fit:contain;object-position:center;width:36px;height:36px;pointer-events:none;}
 .confection-launcher {display:flex;align-items:center;gap:5px;min-width:0;justify-content:center;flex-wrap:wrap;}
 .confection-tray {
- position:absolute;z-index:1;
- inset-block-start:clamp(4px,2vh,20px);
- inset-inline-end:clamp(8px,2vw,24px);
- display:flex;align-items:flex-start;gap:6px;
+ grid-area:tray;min-width:0;max-width:100%;justify-self:center;z-index:1;
+ display:flex;align-items:center;gap:6px;
 }
 .confection-tray > * {background:#fff1d3;border:2px solid #a86e3d;border-radius:12px;padding:4px;box-shadow:0 4px 12px #39201245;}
 .confection-launcher {grid-area:launcher;}
@@ -98,9 +96,9 @@
  min-height:44px;max-width:100%;border:1px solid #a86e3d;border-radius:9px;background:#ffebc3;color:#512b1b;
  box-shadow:0 2px 4px #72452458;
 }
-.confection-recipes {display:grid;gap:4px;margin-block:6px;}
+.confection-recipes {display:flex;gap:4px;min-width:0;overflow-x:auto;touch-action:pan-x;overscroll-behavior-inline:contain;scrollbar-width:thin;}
 .confectionery-table .confection-recipe {
- display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:4px 8px;
+ display:grid;place-items:center;flex:0 0 44px;width:44px;padding:2px;
 }
 .confection-recipe .confection-icon {width:30px;height:30px;}
 .confection-recipe .confection-icon[hidden] {display:none;}
@@ -134,7 +132,13 @@
  border:1.5px solid #a86e3d;border-radius:12px;padding:4px 9px;background:#fff4dc;color:#512b1b;box-shadow:0 2px 6px #39201238;
 }
 
-.confection-receipts .confection-pantry {flex-basis:100%;font-variant-numeric:tabular-nums;}
+ .confection-pantry {position:relative;z-index:3;font-size:.78rem;font-variant-numeric:tabular-nums;}
+ .confection-pantry summary {cursor:pointer;background:#fff4dc;border:1.5px solid #a86e3d;border-radius:12px;padding:5px 9px;}
+ .confection-pantry ul {position:absolute;inset:auto auto calc(100% + 6px) 0;min-width:min(250px,75vw);margin:0;
+  padding:8px;list-style:none;background:#fff4dc;border:1.5px solid #a86e3d;border-radius:12px;box-shadow:0 3px 10px #39201245;}
+ .confection-pantry li {display:flex;justify-content:space-between;gap:5px;padding:3px 0;}
+ .confection-family-progress {grid-column:2;font-size:.67rem;}
+
 .confection-totals.confection-credit {animation:confection-credit .6s ease-out;}
 @keyframes confection-credit {22% {background:#ffe277;box-shadow:0 0 14px #ffe185;}}
 @media (prefers-reduced-motion:reduce) {.confection-totals.confection-credit {animation:none;}}

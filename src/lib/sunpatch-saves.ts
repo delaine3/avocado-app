@@ -502,12 +502,13 @@ export class SunpatchSaves {
       }
       return false;
     }
+    const recovered = this.oversized !== undefined;
     this.oversized = undefined;
     const first = this.pending === null, wasRetained = this.retained;
     this.pending = text;
     this.retained = this.retainPending();
     if (this.mergeBlocked || this.replacing) return true;
-    if (first || wasRetained !== this.retained) {
+    if (first || recovered || wasRetained !== this.retained) {
       this.publish(this.retained ? this.online() ? "Saving farm…" : "Playing offline" :
         this.online() ? "Saving to your account…" : "Offline changes need an export.", false, !this.retained && !this.online());
     }
@@ -625,6 +626,9 @@ export class SunpatchSaves {
       if (!this.oversized) this.publish("Farm saved");
     } else {
       this.retained = this.retainPending();
+      if (!this.oversized) {
+        this.publish(this.retained ? "Saving farm…" : "Saving to your account…");
+      }
     }
   }
 

@@ -4,6 +4,7 @@
 const $=id=>document.getElementById(id);
 const managed=new URLSearchParams(location.search).get("managed")==="1"&&window.parent!==window;
 let managedRun=null,gameStarted=false,gameReady=false,gameFailed=false;
+let contextLostAt=0,contextWatch;
 let renderStage="Load game scripts",rendererType="Not initialized",renderDiagnostic=null,startManaged;
 function reportRender(type,detail={}){
  if(managedRun)window.parent.postMessage({type,run:managedRun,...detail},location.origin);
@@ -375,7 +376,10 @@ const productionRoom=window.SunpatchProductionUI.mount({
  onRequirement:(...args)=>guided.begin(...args),getFarm:()=>state,resetInput,onProgress:save,onChange(){save();renderHUD();},
  // The mill covers the map. Leave the farm simulation running without drawing the covered scene.
  onGrainActive(active){
-  if(!active)queueMicrotask(renderHUD);
+  if(!active)queueMicrotask(()=>{
+   checkGraphicsRecovery();
+   if(!gameFailed)renderHUD();
+  });
  },
  onFinance:()=>operationsUI.open("finance"),
  onNavigate:(id,action,product,view)=>navigateWorkplace(id,action,()=>productionRoom.open(id,product,undefined,view))
@@ -497,7 +501,9 @@ const transitOffice=window.SunpatchTransitOfficeUI.mount({
  onStaff:()=>operationsUI.open("workforce","transit")
 });
 function savePayload(){
- return {...state,resetId,transit:rules.transit.snapshot(state)};
+ const {operations}=state,workforce=operations.workforce;
+ const identities=window.SunpatchEmployeeIdentities.registry.snapshot(workforce.identities);
+ return {...state,resetId,operations:{...operations,workforce:{...workforce,identities}},transit:rules.transit.snapshot(state)};
 }
 function mapCovered(){return transitUI.active()||transitOffice.active()||groceryUI.active()||restaurantUI.isOpen()||productionRoom.grainPlaying();}
 function modalOpen(){return transitUI.active()||transitOffice.active()||groceryUI.isOpen()||restaurantUI.isOpen()||Boolean(document.querySelector(".guide-task[open]"))||dialogs.some(dialog=>dialog.open)||marketUI.isOpen()||bakeryUI.isOpen()||kitchen.isOpen()||operationsUI.isOpen()||productionRoom.isOpen()||juiceryUI.isOpen()||notices.isOpen()||expansionUI.isOpen()||homestead.isOpen()||artisanUI.isOpen();}
@@ -2868,6 +2874,11 @@ class LittleFarm extends Phaser.Scene{
 
  }
 }
+function checkGraphicsRecovery(){
+ if(!contextLostAt||productionRoom.grainPlaying()||performance.now()<contextLostAt+8000)return;
+ captureCheckpoint(true);
+ renderFailure(new Error("WebGL context could not be restored."),"context");
+}
 async function bootGame(text,canvas=false){
  if(gameStarted)return;
  gameStarted=true;
@@ -2897,7 +2908,13 @@ async function bootGame(text,canvas=false){
     paceFarm(game);
     game.canvas.addEventListener("webglcontextlost",event=>{
      event.preventDefault();
-     renderFailure(new Error("WebGL context lost."),"context");
+     if(!gameReady){renderFailure(new Error("WebGL context lost during startup."),"context");return;}
+     contextLostAt=performance.now();
+     clearTimeout(contextWatch);
+     contextWatch=setTimeout(checkGraphicsRecovery,8100);
+    });
+    game.canvas.addEventListener("webglcontextrestored",()=>{
+     contextLostAt=0;clearTimeout(contextWatch);scene?.drawBeds();
     });
    }},
    scene:[LittleFarm]});

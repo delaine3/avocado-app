@@ -1,7 +1,8 @@
 /* Canvas owns the mosaic. Only the selected group, belt parcels and sampled transfers move. */
 (function(root){
 "use strict";
-const STAMP=40, ROWS=5, FLIGHT_LIMIT=20, BELT_PERIOD=24000, BELT_INSET=18;
+const STAMP=40, ROWS=5, FLIGHT_LIMIT=20, BELT_PERIOD=24000, BELT_INSET=18, MAX_BOARD_PIXELS=1024;
+const release=canvas=>{canvas.width=canvas.height=1;};
 const fairyColors=["#a868e1","#21c7e2","#5374dc","#6639b4","#ec5ba9","#f79a32",
  "#ffe179","#19b98d","#087d76","#98cf37","#d23973","#354ea1"];
 const colorsFor=palette=>palette.length===fairyColors.length?fairyColors:palette;
@@ -30,6 +31,7 @@ function makeAtlas(palette){
  const sheet=document.createElement("canvas");
  sheet.width=STAMP*palette.length;sheet.height=STAMP*ROWS;
  const ctx=sheet.getContext("2d");
+ if(!ctx)throw new Error("Grain artwork canvas is unavailable");
  palette.forEach((color,index)=>{
   ctx.save();ctx.translate(index*STAMP,0);
   for(let style=0;style<ROWS;style++){
@@ -74,8 +76,12 @@ function makeAtlas(palette){
 
 function layer(host,name,opaque=false){
  const canvas=document.createElement("canvas");
- canvas.className=name;canvas.setAttribute("aria-hidden","true");host.append(canvas);
- return {canvas,ctx:canvas.getContext("2d",{alpha:!opaque})};
+ canvas.className=name;canvas.setAttribute("aria-hidden","true");
+ release(canvas);
+ const ctx=canvas.getContext("2d",{alpha:!opaque});
+ if(!ctx)return null;
+ host.append(canvas);
+ return {canvas,ctx};
 }
 
 function beltTrack(width,height){
@@ -98,12 +104,31 @@ function beltTrack(width,height){
  return points.map(([x,y],i)=>({offset:distances[i]/distance,transform:`translate3d(${x}px,${y}px,0) translate(-50%,-50%)`}));
 }
 
-function mount({host,board,shelf,activate,onIdle}){
- const base=layer(board,"grain-mosaic",true),lift=layer(board,"grain-lift");
+function mount({host,board,shelf,activate,onIdle,onError}){
+ const base=layer(board,"grain-mosaic",true);
+ if(!base)throw new Error("Grain board canvas is unavailable");
+ let lift=null;
+ function ensureLift(){
+  if(lift)return lift;
+  lift=layer(board,"grain-lift");
+  if(!lift)return null;
+  scaleLayer(lift);
+  return lift;
+ }
+ function scaleLayer({canvas,ctx}){
+  canvas.width=canvas.height=Math.min(MAX_BOARD_PIXELS,Math.ceil(size*dpr));
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+ }
+ function clearLift(){
+  if(!lift)return;
+  release(lift.canvas);lift.canvas.remove();lift=null;
+ }
  const cargo=shelf.querySelector(".grain-cargo");
  const motion=matchMedia("(prefers-reduced-motion: reduce)");
  const tokens=new Map(),beltAnimations=new Map();
- let painting=null;
+ let painting=null,loadingPainting=null;
+ const abort=new AbortController(),listeners={signal:abort.signal};
+ base.canvas.addEventListener("contextlost",()=>onError(new Error("Grain board canvas lost")),listeners);
  let puzzle,target,palette,atlas,atlasURL,step=0,size=0,dpr=1,painted,frame=0;
  let selection=null,raised=null,liftAnimation,flight=null,cursor=0,boardDirty=true,rail="",track=[];
  const observer=new ResizeObserver(resize);
@@ -116,13 +141,11 @@ function mount({host,board,shelf,activate,onIdle}){
    for(const [node,entry] of beltAnimations)circulate(node,entry.phase);
    if(flight){stopFlight();onIdle();}
   }
-  const resolution=Math.min(devicePixelRatio||1,2);
+  const resolution=Math.min(devicePixelRatio||1,2,MAX_BOARD_PIXELS/w);
   if(w!==size||dpr!==resolution){
    size=w;dpr=resolution;step=size/puzzle.size;
-   for(const {canvas,ctx} of [base,lift]){
-    canvas.width=canvas.height=Math.ceil(size*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-   }
+   scaleLayer(base);
+   clearLift();
    painted=new Int16Array(target.length).fill(-1);
    raised=null;boardDirty=true;
   }
@@ -170,7 +193,7 @@ function mount({host,board,shelf,activate,onIdle}){
   const key=group?group.color+":"+group.indices.length+":"+group.indices[0]:null;
   if((raised?.key??null)!==key){
    liftAnimation?.cancel();
-   if(group){
+   if(group&&ensureLift()){
     lift.ctx.clearRect(0,0,size,size);
     for(const i of group.indices){
      const {x,y}=point(i);stamp(lift.ctx,group.color,4,x,y,step*1.2);
@@ -183,7 +206,7 @@ function mount({host,board,shelf,activate,onIdle}){
     const previous=raised;
     const lower=()=>{
      if(raised!==previous)return;
-     raised=null;lift.ctx.clearRect(0,0,size,size);boardDirty=true;schedule();
+     raised=null;clearLift();boardDirty=true;schedule();
     };
     if(flight||motion.matches)lower();
     else{
@@ -221,7 +244,7 @@ function mount({host,board,shelf,activate,onIdle}){
    cancelAnimationFrame(frame);frame=0;liftAnimation?.cancel();stopFlight();
   }else if(puzzle){
    // A move is already committed to the puzzle; repaint it rather than replaying a flight.
-   raised=null;lift.ctx.clearRect(0,0,size,size);boardDirty=true;
+   raised=null;clearLift();boardDirty=true;
    schedule();onIdle();
   }
  }
@@ -332,10 +355,12 @@ function mount({host,board,shelf,activate,onIdle}){
    painting=null;
    if(imageURL){
     const image=new Image();
+    loadingPainting=image;image.decoding="async";
     image.onload=()=>{
      if(puzzle!==next)return;
-     painting=image;painted?.fill(-1);boardDirty=true;schedule();
+     loadingPainting=null;painting=image;painted?.fill(-1);boardDirty=true;schedule();
     };
+    image.onerror=()=>{loadingPainting=null;};
     image.src=imageURL;
    }
    cursor=Math.max(0,puzzle.board.findIndex((color,i)=>color>=0&&color!==target[i]));
@@ -353,7 +378,7 @@ function mount({host,board,shelf,activate,onIdle}){
  }
  shelf.addEventListener("click",event=>{
   if(selection?.source==="board"&&!event.target.closest(".grain-parcel"))activate("shelf",-1);
- });
+ },listeners);
  // Use the rendered canvas bounds, including fractional tablet scaling. Touch clicks
  // can report detail=0 in WebKit; keyboard activation is handled separately below.
  board.addEventListener("pointerup",event=>{
@@ -377,7 +402,7 @@ function mount({host,board,shelf,activate,onIdle}){
    }
   }
   cursor=index;activate("board",cursor);
- });
+ },listeners);
  const focus=document.createElement("i");focus.className="grain-cursor";board.append(focus);
  function describe(){
   if(!size)return;
@@ -386,19 +411,24 @@ function mount({host,board,shelf,activate,onIdle}){
   const color=puzzle.board[cursor];
   board.setAttribute("aria-label",`Jewel board · Row ${Math.floor(cursor/puzzle.size)+1}, column ${cursor%puzzle.size+1} · ${color<0?"Empty socket for color "+(target[cursor]+1):"Color "+(color+1)}`);
  }
- board.addEventListener("focus",describe);
+ board.addEventListener("focus",describe,listeners);
  board.addEventListener("keydown",event=>{
   if(!size)return;
   const move={ArrowUp:-puzzle.size,ArrowDown:puzzle.size,ArrowLeft:-1,ArrowRight:1}[event.key];
   if(event.key==="Enter"||event.key===" "){event.preventDefault();activate("board",cursor);describe();}
   else if(move!==undefined){event.preventDefault();cursor=Math.max(0,Math.min(target.length-1,cursor+move));describe();}
- });
+ },listeners);
  return {show(){observer.observe(board);observer.observe(shelf);resize();},update,busy:()=>Boolean(flight),
   dispose(){
    puzzle=null;observer.disconnect();cancelAnimationFrame(frame);liftAnimation?.cancel();stopFlight();
    motion.removeEventListener("change",setMotion);document.removeEventListener("visibilitychange",visibility);
    for(const {animation} of beltAnimations.values())animation?.cancel();
-   beltAnimations.clear();base.canvas.width=lift.canvas.width=1;
+   beltAnimations.clear();tokens.clear();abort.abort();
+   if(loadingPainting){loadingPainting.onload=loadingPainting.onerror=null;loadingPainting.removeAttribute("src");loadingPainting=null;}
+   painting=null;
+   clearLift();release(base.canvas);
+   if(atlas)release(atlas);
+   atlas=null;atlasURL=null;painted=null;
   }};
 }
 root.SunpatchGrainBoard={mount,colorsFor};
