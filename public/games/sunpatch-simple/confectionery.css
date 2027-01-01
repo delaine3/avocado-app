@@ -183,3 +183,9 @@
  position:absolute;top:calc(100% + 4px);right:0;max-width:min(330px,93vw);
  background:#fff3d7;color:#542b18;padding:8px 14px;font-size:.87rem;
 }
+
+/* Wide sweets have less visual mass than the round pieces at the same diameter. */
+img:is([src*="/marshmallowBoutique_stage1.webp"],[src*="/ivoryAtelier_stage1.webp"],[src*="/ivoryAtelier.webp"]) {
+ scale:1.2;
+}
+.g-stock-slot img {transform-origin:center bottom;}

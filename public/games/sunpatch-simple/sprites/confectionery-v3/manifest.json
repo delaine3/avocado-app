@@ -929,14 +929,15 @@
         "stage": 1,
         "label": "Marshmallow cereal treat",
         "file": "../grocery/retail/marshmallowBoutique_stage1.webp",
-        "width": 209,
-        "height": 182,
+        "width": 207,
+        "height": 181,
         "contentWidth": 203,
         "contentHeight": 176,
         "contactAnchor": [
-          0.5,
-          0.9835164835164835
-        ]
+          0.5048309178743962,
+          0.988950276243094
+        ],
+        "displayScale": 1.2
       },
       {
         "stage": 2,
@@ -1197,27 +1198,29 @@
         "stage": 1,
         "label": "Strawberry pistachio chocolate bark",
         "file": "../grocery/retail/ivoryAtelier_stage1.webp",
-        "width": 212,
-        "height": 170,
+        "width": 207,
+        "height": 165,
         "contentWidth": 206,
         "contentHeight": 164,
         "contactAnchor": [
-          0.5,
-          0.9823529411764705
-        ]
+          0.5024154589371981,
+          0.9939393939393939
+        ],
+        "displayScale": 1.2
       },
       {
         "stage": 2,
         "label": "Cookies and cream chocolate bar",
         "file": "../grocery/retail/ivoryAtelier.webp",
-        "width": 219,
-        "height": 176,
+        "width": 213,
+        "height": 174,
         "contentWidth": 213,
         "contentHeight": 170,
         "contactAnchor": [
           0.5,
-          0.9829545454545454
-        ]
+          0.9827586206896551
+        ],
+        "displayScale": 1.2
       },
       {
         "stage": 3,

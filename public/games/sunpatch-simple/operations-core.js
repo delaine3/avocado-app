@@ -1931,7 +1931,10 @@ function create(rules){
     leg("hauling",travel,arrived);
    }else if(driver.phase==="hauling"){
     const amount=regional?rules.regional.deliver(farm):rules.logistics.deliverGrocery(farm);
-    if(!amount&&!regional){driver.started=arrived;driver.arrival=now+1000;return false;}
+    if(!amount&&!regional){
+     rules.logistics.reconcileGrocery(farm);
+     if(driver.phase==="hauling"){driver.started=arrived;return true;}
+    }
     if(amount){
      driver.trips++;rules.business.recordTask(farm,"driver",{value:amount*20});
      const name=regional?"Regional supply":"Grocery Store";
@@ -2003,10 +2006,12 @@ function create(rules){
   if((!grocery||driver.trips%3===2)&&rules.regional?.pending(farm,tier.travel)){
    driver.regionalRoute=true;driver.field=0;leg("loading",Math.ceil(tier.travel*.35));return true;
   }
-  if(grocery){
+  // Continuous automatic replenishment must leave turns for farm produce.
+  const fieldTurn=grocery&&grocery.requester!=="Player"&&driver.trips%3===1;
+  const field=!grocery||fieldTurn?candidates()[0]:undefined;
+  if(grocery&&field===undefined){
    driver.groceryRoute=true;driver.field=0;leg("loading",Math.ceil(tier.travel*.35));return true;
   }
-  const field=candidates()[0];
   if(field===undefined)return false;
   driver.field=field;driver.cursor=(field+1)%rules.FIELDS.length;leg("loading",Math.ceil(tier.travel*.35));
   return true;

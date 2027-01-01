@@ -81,6 +81,8 @@ function mount({getFarm,onChange,onStaff}){
  let unloadAt=0;
  function deliveryStatus(f){
   const ops=rules.operations,d=f.operations.driver;
+  if(f.grocery.box?.stage==="truck")return "Awaiting unloading";
+  if(f.grocery.box?.stage==="bay")return "Receiving stock";
   if(d.groceryRoute&&d.phase==="hauling")return "Tractor en route";
   if(!rules.logistics.groceryPending(f))return "";
   if(!ops.driverActive(f))return "Delivery waiting · hire a tractor contractor";
@@ -90,6 +92,49 @@ function mount({getFarm,onChange,onStaff}){
 
  const carried=f=>f.grocery.box&&["unloaded","carried"].includes(f.grocery.box.stage)?f.grocery.box:null;
  const boxesAt=(f,stage)=>G.freeBoxes(f,stage);
+ // Detailed checks run only in Receiving and the open management dashboard.
+ function deliveryList(f){
+  return f.logistics.groceryOrders.map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("")||"<p>No requests yet.</p>";
+ }
+ function supplySummary(f,choices){
+  const L=rules.logistics,d=f.operations.driver,g=f.grocery,ops=rules.operations;
+  const offer=G.customerOffer(f),boxes=G.allBoxes(f);
+  const customers=f.business?.suspended?.grocery||!ops.opening(f,"grocery").open?"Store closed":
+   g.queue.length>=G.tier(f).customers?"Customer queue full":
+   offer.available.length?"Shopping open":!offer.offered.length?"Customers need stocked displays":
+   offer.offered.some(id=>offer.displayed.count(id)>(offer.reservedCounts[id]||0))?"Review shelf prices":"Remaining stock in baskets";
+  function delivery(){
+   const truck=boxes.filter(b=>b.stage==="truck").length;
+   const clerk=G.staffCan(f,"groceryClerk","unload")||G.staffCan(f,"groceryManager","unload");
+   if(truck)return "Awaiting unloading · "+truck+" boxes"+(clerk?"":" · unload manually or check clerk shift");
+   if(boxes.length){
+    if(carried(f))return "Place your box on a shelf or in receiving";
+    if(boxes.some(b=>offer.displayed.room(b.id)))return G.staffCan(f,"groceryStocker","stock")||G.staffCan(f,"groceryManager","stock")?"Restocking shelves":"Check stocker shift";
+    return boxes.some(b=>G.storageRoom(f,b.id)>=G.boxCount(f,b))?"Awaiting backroom storage":"Storage full · free compatible space";
+   }
+   if(d.groceryRoute&&d.phase==="hauling"){
+    const o=f.logistics.groceryOrders.find(o=>o.status==="in-transit");
+    if(o)return "Tractor en route · "+name(o.product)+" × "+o.qty;
+   }
+   if(!f.logistics.tier)return "Build Dispatch Office";
+   if(f.business?.suspended?.logistics)return "Resume Dispatch Office";
+   if(L.groceryPending(f)){
+    if(d.unloading)return "Tractor blocked · free Market or reserve space";
+    if(!ops.driverActive(f)||ops.driverUsage(f).needsExtension){
+     if(!L.freightCoordinator(f))return "Check freight delegation or book tractor hours";
+     return L.freightOption(f).issue||"Awaiting contractor booking";
+    }
+    return deliveryStatus(f);
+   }
+   if(!clerk)return "Check receiving clerk shift";
+   choices??=G.deliveryChoices(f);
+   if(!choices.length)return "Awaiting available surplus";
+   const plan=G.receivingPlan(f,offer.displayed);
+   if(!choices.some(row=>plan.room(row.id)))return "Storage full · free compatible space";
+   return choices.some(row=>plan.shelf(row.id))?"Monitoring replenishment thresholds":"No compatible display space";
+  }
+  return delivery()+" · "+customers;
+ }
  function updateHUD(){
   if(scene.hidden)return;
   const f=getFarm(),box=carried(f);
@@ -152,7 +197,7 @@ function mount({getFarm,onChange,onStaff}){
  function releaseJob(a){G.workerRelease(a.job?.box,a.id);a.job=null;a.route=[];a.wait=0;}
  function targetShelf(f,id){
   const shelves=f.grocery.shelves,available=(s,i)=>G.displayRoom(f,id,i)>0&&![...employees.values()].some(a=>a.job?.duty==="stock"&&a.job.index===i);
-  const match=shelves.findIndex((s,i)=>G.displayCount(f,id,i)>0&&available(s,i));
+  const match=shelves.findIndex((s,i)=>G.fits(s.type,id)&&G.displaySlots(f,i).some(c=>c.id===id&&c.qty<c.capacity)&&available(s,i));
   return match>=0?match:shelves.findIndex(available);
  }
  function planEmployee(f,a){
@@ -613,8 +658,8 @@ function mount({getFarm,onChange,onStaff}){
     const rows=choices.filter(row=>row.from===source).sort((a,b)=>name(a.id).localeCompare(name(b.id)));
     return rows.length?'<optgroup label="'+esc(label)+'">'+rows.map(row=>'<option value="'+esc(row.from+"|"+row.id)+'">'+esc(name(row.id)+" · "+row.count)+'</option>').join("")+'</optgroup>':"";
    }).join("");
-   const deliveries=(f.logistics.groceryOrders||[]) .map(o=>'<p>#'+o.id+' · '+esc(name(o.product))+' × '+o.qty+' · '+esc(o.requester)+' · '+esc(o.source)+' · '+esc(o.status)+'</p>').join("");
-   html=(choices.length?'<label>Product <select id="g-delivery">'+groupedChoices+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3>'+(deliveries||'<p>No requests yet.</p>')+'<p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
+   const deliveries=deliveryList(f);
+   html='<p class="g-supply">'+esc(supplySummary(f,choices))+'</p>'+(choices.length?'<label>Product <select id="g-delivery">'+groupedChoices+'</select></label>'+btn("dispatch","Request delivery"):'<p>No unreserved farm stock available. Produce goods or review stock reservations.</p>')+'<h3>Delivery requests</h3><div class="g-deliveries">'+deliveries+'</div><p>Deliveries require the Dispatch Office and a hired tractor contractor.</p>';
   }
   if(context.kind==="build"){
    title="Build equipment";html=Object.entries(G.BUILDS).filter(([id])=>!["dry","chill"].includes(id)||!g.equipment[id]).map(([id,item])=>btn("build",item.name+" · "+item.cost+" gold",id,!rules.affordability(f,item.cost).ok)).join("");
@@ -650,6 +695,7 @@ function mount({getFarm,onChange,onStaff}){
    return {id,displayed,stored,incoming,sold,lost,offered,status,source};
   }).sort((a,b)=>b.lost-a.lost||b.sold-a.sold||name(a.id).localeCompare(name(b.id)));
   return `<div class="g-metrics">${[["Revenue",s.revenue],["Units sold",s.units],["Customers",s.customers],["Lost units",s.lost],["Shelf utilisation",Math.round(sum/(Math.max(1,g.shelves.length)*t.capacity)*100)+"%"],["Operating expenses",s.expenses],["Net operating profit",s.revenue-s.expenses]].map(([k,v])=>`<div><small>${k}</small><strong>${v}</strong></div>`).join("")}</div>
+  <p>${esc(supplySummary(f,choices))}</p>
   <h3>Unmet demand &amp; product performance</h3><p>Products with unavailable stock are not classified as slow sellers. Sales per availability opportunity uses today's customer visits when stock was offered.</p>
   <div class="g-performance">${rows.map(r=>`<article><strong>${esc(name(r.id))}</strong><p>${esc(r.status)}</p><dl><div><dt>Sold</dt><dd>${r.sold}</dd></div><div><dt>Unmet</dt><dd>${r.lost}</dd></div><div><dt>Displayed</dt><dd>${r.displayed}</dd></div><div><dt>Stored</dt><dd>${r.stored}</dd></div><div><dt>Incoming</dt><dd>${r.incoming}</dd></div><div><dt>Sold / visit</dt><dd>${r.offered?(r.sold/r.offered).toFixed(2):"—"}</dd></div></dl>${r.source?btn("replenish","Request stock",r.source.from+"|"+r.id):"<small>No unreserved source stock. Check production or incoming deliveries.</small>"}</article>`).join("")||"<p>None yet.</p>"}</div>
   <h3>Delivery queue</h3><div class="g-performance">${f.logistics.groceryOrders.map(o=>`<article><strong>#${o.id} · ${esc(name(o.product))}</strong><p>${o.qty} units · ${esc(o.status)} · ${esc(o.requester)}</p></article>`).join("")||"<p>No requests yet.</p>"}</div>`;
@@ -716,6 +762,15 @@ function mount({getFarm,onChange,onStaff}){
     truckNode.classList.toggle("arriving",truckHere);truckNode.classList.toggle("leaving",!truckHere);lastTruck=truckHere;
    }
    ensureActors(f);drawEmployees();drawPlayer(route.length>0);updateInteraction();
+   if(context?.kind==="truck"||context?.kind==="bay"){
+    const status=scene.querySelector(".g-supply");
+    if(status){
+     const summary=supplySummary(f);
+     if(status.textContent!==summary)status.textContent=summary;
+     const list=scene.querySelector(".g-deliveries"),html=deliveryList(f);
+     if(list.innerHTML!==html)list.innerHTML=html;
+    }
+   }
    if(context?.kind==="till"){const q=tillCustomer(f,context.index),panel=scene.querySelector(".g-context"),key=q?q.id+":"+q.scanned:"none";if(panel.dataset.checkoutKey!==key)showContext();}
   }
   if(!dialog.open)return;
