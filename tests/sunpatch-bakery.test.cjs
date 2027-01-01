@@ -33,8 +33,7 @@ test("bakery builds and expands only after progression and protects seed money",
 
 test("livestock need crop feed, store output, and support animal purchases",()=>{
  const state=farm();
- assert.equal(bakery.upgradeDairy(state).ok,false);
- open(state);
+ assert.equal(state.bakery.level,0);
  assert.equal(bakery.upgradeDairy(state).spent,1350);
  assert.equal(bakery.upgradeCoop(state).spent,850);
  assert.equal(bakery.feedAnimals(state,"dairy","carrot").ok,false);
@@ -564,3 +563,22 @@ test("all eight premium pastries have valid progression and saved production",()
   assert.equal(event?.count,spec.yield,id);
  }
 });
+
+for(const [id,build,cost] of [["dairy",bakery.upgradeDairy,1350],["coop",bakery.upgradeCoop,850]]){
+ test(id+" can operate alone and survive a save without the Bakery",()=>{
+  const state=farm({coins:0,farmhouse:4});
+  assert.equal(build(state).ok,false);
+  state.coins=20000;
+  assert.ok(build(state).ok);
+  assert.equal(state.coins,20000-cost);
+  assert.ok(bakery.hireStaff(state,id).ok);
+  const saved=farmRules.normalize(JSON.parse(JSON.stringify(state)));
+  assert.equal(saved.bakery.level,0);
+  assert.equal(saved.bakery[id+"Level"],1);
+  assert.equal(saved.bakery.livestock[id].animals,state.bakery.livestock[id].animals);
+  assert.ok(saved.bakery.staff[id].hired);
+  const before=saved.bakery.clock;
+  bakery.tick(saved,1000);
+  assert.equal(saved.bakery.clock,before+1000);
+ });
+}
