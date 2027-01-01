@@ -321,6 +321,16 @@ async function routeAssets(context) {
        state.bakery.products=Object.fromEntries(ids.map(id=>[id,2]));
        return {resident:ops.displayName(member.row.spec.name,member.id,state),ids};
       },
+      stockedBakeryRack(){
+       const ids=["carrotCake","blueberryPie","kiwiMascarponeTart","celebrationCake","cornbread",
+        "cheddarScones","peachSweetsTart","appleRoseTart","applePie","blueberryCheesecake",
+        "jamLayerCake","greekYoghurtCake","strawberryShortcake","strawberryVictoria",
+        "blueberryVictoria","mixedBerryMuffin","chocolateCupcake"];
+       state.bakery.products=Object.fromEntries(ids.map((id,index)=>[id,index+1]));
+       state.bakery.trade.shelf={};
+       kitchen.render();
+       return ids;
+      },
       mixingFixture(id,resetShop=false){
        const shop=state.bakery;
        if(resetShop){
@@ -752,6 +762,55 @@ async function approvedMixingJourney(page,name,width,height){
  assert.equal(assets,36);
  await screenshot(page,`${name}-bakery-rack-${width}x${height}`);
  console.log(name,width+"x"+height,"eight recipes, six three-frame animations, 36 sprites, charged ingredients once and restored a mixed batch");
+}
+
+async function bakeryRackJourney(page,name,width,height){
+ const ids=await page.evaluate(()=>{
+  window.layoutAudit.open("kitchen","carrotCake");
+  return window.layoutAudit.stockedBakeryRack();
+ });
+ const kitchen=page.locator("#kitchenRoom[open]"),rack=kitchen.locator(".kitchen-shelf");
+ await assertVisibleSprite(kitchen.locator(".kitchen-rack-art"));
+ const cards=rack.locator(".kitchen-stock");
+ assert.equal(await cards.count(),ids.length);
+ assert.equal(await rack.evaluate(node=>node.scrollWidth>node.clientWidth),true,"Stocked rack swipes horizontally");
+ for(const end of [false,true,false]){
+  const visible=await rack.evaluate(async (node,end)=>{
+   node.scrollLeft=end?node.scrollWidth:0;
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   const art=node.parentElement.querySelector(".kitchen-rack-art"),bounds=node.getBoundingClientRect();
+   const artBounds=art.getBoundingClientRect();
+   const cards=[...node.querySelectorAll(".kitchen-stock")].filter(card=>{
+    const rect=card.getBoundingClientRect();
+    return rect.left>=bounds.left-1&&rect.right<=bounds.right+1;
+   });
+   // Enable hit testing on the decorative art temporarily, so an image painted
+   // over a product cannot pass merely because it normally ignores pointer events.
+   const previous=art.style.pointerEvents;
+   art.style.pointerEvents="auto";
+   try{
+    return await Promise.all(cards.map(async card=>{
+     const img=card.querySelector("img");
+     await img.decode();
+     const rect=img.getBoundingClientRect();
+     const x=(Math.max(rect.left,artBounds.left)+Math.min(rect.right,artBounds.right))/2;
+     const y=(Math.max(rect.top,artBounds.top)+Math.min(rect.bottom,artBounds.bottom))/2;
+     return {id:card.dataset.value,badge:card.querySelector("b").textContent,
+      width:rect.width,overlap:rect.right>artBounds.left&&rect.left<artBounds.right&&rect.bottom>artBounds.top&&rect.top<artBounds.bottom,
+      foreground:document.elementFromPoint(x,y)?.closest(".kitchen-stock")===card};
+    }));
+   }finally{art.style.pointerEvents=previous;}
+  },end);
+  assert.ok(visible.length>=2,"Multiple full-size products should be visible");
+  for(const item of visible){
+   assert.ok(item.overlap&&item.foreground,item.id+" must paint in front of cooling rack artwork");
+   assert.ok(item.width>=40,item.id+" should not be reduced to a tiny icon");
+   assert.equal(item.badge,"×"+(ids.indexOf(item.id)+1));
+  }
+  assert.ok(visible.some(item=>item.id===ids.at(end?-1:0)),"Both ends of the rack are accessible");
+  await screenshot(page,`${name}-cooling-rack-${width}x${height}-${end?"end":"start"}`);
+ }
+ console.log(name,width+"x"+height,"17 stocked products; rack layering, sprite size, counts and swipe passed");
 }
 
 async function bakeryFallbackJourney(page,name){
@@ -2242,6 +2301,10 @@ async function run(browser, name) {
       if(process.env.SUNPATCH_CONSOLIDATED){await consolidatedOffice(page);break;}
       if(process.env.SUNPATCH_ROUTE_TEST){await workplaceJourneys(page,external);break;}
       if(process.env.SUNPATCH_LANE_DEVELOPMENT){await developmentJourney(page,name,width,height);break;}
+      if(process.env.SUNPATCH_BAKERY_RACK){
+        await bakeryRackJourney(page,name,width,height);
+        continue;
+      }
       if(process.env.SUNPATCH_BAKERY_ART){
         await illustratedBakery(page,name,width,height);
         continue;
