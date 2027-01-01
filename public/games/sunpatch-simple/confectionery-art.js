@@ -25,10 +25,10 @@ function prepare(){
  return preparing??=(async()=>{
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
   try{
-   const response=await fetch(path+"manifest.json?v=atelier-2",{signal:controller.signal});
+   const response=await fetch(path+"manifest.json?v=retail-3",{signal:controller.signal});
    if(!response.ok)throw Error("Confectionery artwork manifest unavailable");
    const manifest=await response.json(),{IDS,RADII}=root.SunpatchConfectionery;
-   const record=item=>({...item,file:spriteFile(item.file),image:null,status:"idle",promise:null});
+   const record=item=>({...item,file:spriteFile(item.file)+(item.displayScale?"?v=3":""),image:null,status:"idle",promise:null});
    const sprites={},scene={};
    for(const id of IDS){
     const stages=manifest.families[id];
@@ -109,7 +109,7 @@ function spriteGeometry(data,x,y,r,width,height,pop=0,loaded=true,aspect=1){
  }
  const contentW=data.contentWidth??data.width,contentH=data.contentHeight??data.height;
  const anchor=Array.isArray(data.contactAnchor)&&data.contactAnchor.length>=2?data.contactAnchor:[.5,.88];
- const nominalScale=diameter/Math.max(contentW,contentH);
+ const nominalScale=diameter*(data.displayScale||1)/Math.max(contentW,contentH);
  const room=(space,extent)=>extent>0?Math.max(0,space)/extent:Infinity;
  const fitScale=Math.min(
   room(cx,data.width*anchor[0]),
