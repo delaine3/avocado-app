@@ -1498,8 +1498,8 @@ function create(rules){
    if(bakery)for(let i=0;i<bakery.BAKERY_TIERS[farm.bakery.level].slots;i++)add("oven:"+i,"Oven "+(i+1),560+i*90);
    if(farm.bakery.dairyLevel)add("dairy","Dairy equipment",routinePrice("dairy",farm.bakery.dairyLevel));
    if(farm.bakery.coopLevel)add("coop","Coop equipment",routinePrice("coop",farm.bakery.coopLevel));
-   for(const [id,[name,price]] of Object.entries(FACTORIES))if(farm.bakery.factories[id]?.tier)add(id,name,price);
   }
+  for(const [id,[name,price]] of Object.entries(FACTORIES))if(farm.bakery?.factories[id]?.tier)add(id,name,price);
   return result;
  }
  function normalize(raw,farm,saveVersion=Infinity){

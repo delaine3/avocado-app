@@ -564,7 +564,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    entry.station.hidden=!tier;
    entry.staffing.hidden=!tier;
    setText(entry.service,condition.broken?"Repair":"Service");
-   if(state.level&&!(next?.beds>farm.unlocked)){
+   if(!(next?.beds>farm.unlocked)){
     const benefits=next?[
      tier?`Queue ${tier.queue} → ${next.queue}`:`${next.queue} queue slots`,
      ...config.products.map(product=>{
@@ -577,12 +577,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
     ]:[];
     setText(entry.status,next?benefits.join("\n"):"Fully upgraded");
    }
-   if(!state.level||next?.beds>farm.unlocked)requirement(entry.status,!state.level?{type:"building",id:"bakery",amount:1}:
-    {type:"beds",amount:next.beds},{view:"upgrade",id},!state.level?"Build the bakery first":`Requires ${next.beds} beds`);
+   if(next?.beds>farm.unlocked)requirement(entry.status,{type:"beds",amount:next.beds},{view:"upgrade",id},`Requires ${next.beds} beds`);
    else delete entry.status.dataset.requirement;
    entry.upgrade.hidden=!next;
    entry.upgrade.disabled=!next||!bakery.canUpgradeFactory(farm,id);
-   explain(entry.upgrade,farm,next?.price||0,[!state.level?"Build the bakery":"",next?.beds>farm.unlocked?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean));
+   explain(entry.upgrade,farm,next?.price||0,[next?.beds>farm.unlocked?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean));
    if(next)setText(entry.upgrade,`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`);
    entry.work.hidden=!tier;
    renderJobs(entry.queue,factory.jobs,bakery.INGREDIENTS,state.clock,tier?.queue||0,null,farm);

@@ -1070,7 +1070,7 @@ function mount({getFarm,getField,getManual=()=>"",getTransport=()=>null,onChange
   const shortcuts=button("go-station",site.id,site.id==="logistics"?"Open Dispatch & Storage":"Go to "+name+(field?"":" workstation"),factory?.level===0)+
    (site.service&&condition?button("alert","service|"+site.service[2],name+" service"):"")+
    (factory?(next?priced(farm,"upgrade-factory",site.id,(factory.level?"Upgrade to ":"Build ")+safe(next.name)+" "+coin(next.price),next.price,
-    [!farm.bakery.level?"Build the bakery first":"",farm.unlocked<next.beds?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean)):""):
+    [farm.unlocked<next.beds?`Beds ${farm.unlocked} / ${next.beds}`:""].filter(Boolean)):""):
     button("workplace-link",site.id+"|upgrade","Open "+name+" upgrades"))+
    button("alert","coverage|"+site.id,"7-day coverage")+button("go-stock",site.id,name+" inventory")+
    (Object.hasOwn(rules.artisan.PROFESSIONS,site.id)?button("artisan",site.id,"Artisan Mastery"):"");
