@@ -11,7 +11,7 @@ function farm(){
  f.confectionery.unlockedCount=C.IDS.length;
  return f;
 }
-test("old boards, paid batches and legacy stock survive repeated load and unlock the atelier",()=>{
+test("old boards, paid batches and legacy stock survive repeated load and unlock the boutique",()=>{
  let f=farm();
  f.confectionery.boards.length=3;f.confectionery.unlockedCount=13;
  f.confectionery.boards[2].goals.peachSweets=5;
@@ -26,9 +26,10 @@ test("old boards, paid batches and legacy stock survive repeated load and unlock
  }
  for(let i=0;i<2;i++)f=R.normalize(JSON.parse(JSON.stringify(f)));
  assert.equal(f.confectionery.unlockedCount,14);
- assert.equal(f.confectionery.boards.length,5);
+ assert.equal(f.confectionery.boards.length,4);
  assert.ok(table.choose(f,3));
  assert.equal(table.choose(f,4),false);
+ assert.equal(C.COLLECTIONS[3].name,"Candy Boutique");
  for(const [i,b] of f.confectionery.boards.slice(0,3).entries()){
   const family=C.COLLECTIONS[i].ids[0];
   assert.equal(b.prepared[family],4);assert.equal(b.pieces[0].family,family);assert.ok(b.pieces[0].handcrafted);
@@ -40,9 +41,9 @@ test("old boards, paid batches and legacy stock survive repeated load and unlock
   assert.equal(C.FAMILIES[family].products.reduce((n,id)=>n+(f.bakery.pantry[id]||0),0),21);
  }
 });
-test("all 95 collisions pay the exact output once, including terminal merges",()=>{
- assert.equal(C.IDS.length,19);
- assert.equal(new Set(C.PRODUCT_IDS).size,87);
+test("all registered collisions pay the exact output once, including terminal merges",()=>{
+ assert.equal(C.IDS.length,16);
+ assert.equal(new Set(C.PRODUCT_IDS).size,72);
  for(const [index,c] of C.COLLECTIONS.entries())for(const family of c.ids){
   const f=farm();assert.ok(table.choose(f,index));
   const board=table.board(f),line=C.FAMILIES[family];
@@ -101,4 +102,15 @@ test("each sweet travels by tractor through receiving, storage, shelf and checko
   assert.equal(G.displayCount(f,id),4);assert.equal(f.grocery.stock[id],4);
   assert.equal(G.pay(f,q.id).ok,false);
  }
+});
+test("a secondary compartment drives production until the exact goods are in freight",()=>{
+ const f=farm(),id="appleBoutique_stage3";
+ assert.ok(G.buy(f).ok);
+ assert.ok(G.assign(f,0,"appleSweets",0).ok);
+ assert.ok(G.assign(f,0,id,2).ok);
+ assert.equal(G.groceryDemand(f)[id],3);
+ R.artisan.put(f,"grocery-reserved",id,"signature","certified",2,8);
+ f.logistics.groceryFreight[id]=1;
+ assert.equal(G.groceryDemand(f)[id],0);
+ assert.equal(G.groceryDemand(f).appleSweets,3);
 });

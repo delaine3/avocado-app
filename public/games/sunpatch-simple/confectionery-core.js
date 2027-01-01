@@ -1,6 +1,18 @@
 /* Persistent sliding merge table. Prepared pieces are prepaid; successful merges produce stock. */
 (function(root){
 "use strict";
+// Keep incomplete artwork out of production, unlocks and retail until Sheet B is installed.
+// Append this board after Candy Boutique so that existing board indices never move.
+const atelierReady=false;
+const atelier={
+ chocolateAtelier:{name:"Chocolate indulgence",value:125,inputs:{chocolate:1,cream:1},color:"#84412d",
+  stages:["Chocolate fudge","Hazelnut praline","Raspberry chocolate truffle","Rocky road","Luxury chocolate bonbon collection"]},
+ ivoryAtelier:{name:"White chocolate creations",value:110,inputs:{cacao:1,sugar:1,milk:1},color:"#ffe09e",
+  stages:["White chocolate buttons","Strawberry pistachio chocolate bark","Cookies and cream chocolate bar","White chocolate strawberries","White chocolate seashell collection"],
+  chilled:3,extras:{1:{strawberry:1},3:{strawberry:1}}},
+ caramelAtelier:{name:"Caramel creations",extras:{1:{chocolate:1},3:{corn:1}},value:85,inputs:{butter:1,sugar:2},color:"#df8330",
+  stages:["Butter caramel chew","Chocolate caramel fingers","Salted caramel fudge","Caramel popcorn","Caramel pecan gift box"]}
+};
 const FAMILIES={
  turkishDelight:{name:"Turkish delight",value:65,inputs:{sugar:2},color:"#c32d62",stages:["Rose delight", "Powdered rose delight", "Pistachio delight stack", "Turkish delight assortment", "Turkish delight gift tin"]},
  whiteChocolate:{name:"White chocolate",value:95,inputs:{cacao:1,sugar:1,milk:1},color:"#f8da83",stages:["White chocolate drop", "White chocolate square", "White chocolate bar", "Decorated white chocolate bar", "White chocolate gift box"]},
@@ -15,26 +27,20 @@ const FAMILIES={
  cherrySweets:{crop:"cherry",name:"Cherry confections",value:110,inputs:{cherry:1,chocolate:1},color:"#991b1b",stages:["Fresh cherry","Cherry hard candy","Cherry cordial","Chocolate-covered cherries","Cherry truffle box"],slugs:["fresh-cherry", "cherry-drop", "cherry-cordial", "chocolate-cherries", "cherry-truffle-box"]},
  grapeSweets:{crop:"grape",name:"Grape confections",value:75,inputs:{grape:1,sugar:1},color:"#7e22ce",stages:["Grape bunch","Grape chew candy","Grape jelly square","Sugared grape jellies","Vineyard candy jar"],slugs:["grape-bunch", "grape-chew", "grape-jelly-square", "sugared-jellies", "vineyard-jar"]},
  peachSweets:{crop:"peach",name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"],slugs:["peach-slice", "peach-ring", "fruit-leather-roll", "peach-nougat", "peach-basket"]},
- chocolateAtelier:{name:"Chocolate indulgence",value:125,inputs:{chocolate:1,cream:1},color:"#84412d",
-  stages:["Chocolate fudge","Hazelnut praline","Raspberry chocolate truffle","Rocky road","Luxury chocolate bonbon collection"]},
- ivoryAtelier:{name:"White chocolate creations",value:110,inputs:{cacao:1,sugar:1,milk:1},color:"#ffe09e",
-  stages:["White chocolate buttons","Strawberry pistachio chocolate bark","Cookies and cream chocolate bar","White chocolate strawberries","White chocolate seashell collection"],
-  chilled:3,extras:{1:{strawberry:1},3:{strawberry:1}}},
- caramelAtelier:{name:"Caramel creations",extras:{1:{chocolate:1},3:{corn:1}},value:85,inputs:{butter:1,sugar:2},color:"#df8330",
-  stages:["Butter caramel chew","Chocolate caramel fingers","Salted caramel fudge","Caramel popcorn","Caramel pecan gift box"]},
  marshmallowBoutique:{name:"Marshmallow creations",extras:{3:{chocolate:1}},value:76,inputs:{strawberry:1,sugar:1,eggs:1},color:"#fa86b0",
   stages:["Strawberry swirl marshmallow","Marshmallow cereal treat","Rainbow marshmallow twist","Chocolate s'more","Marshmallow sundae cone"]},
  sultanBoutique:{name:"Sultan's sweets",value:80,inputs:{sugar:2},color:"#b881df",
   stages:["Rose petal delight","Lavender vanilla delight","Pistachio delight","Rose and lemon delight hearts","Grand Turkish delight collection"]},
  appleBoutique:{name:"Apple candy workshop",starter:"apple",value:90,inputs:{apple:1,sugar:1,butter:1},color:"#b12439",
-  stages:["Fresh apple","Green apple hard candy","Smooth caramel apple","Apple sugar lollipop","Apple candy cottage"]}
+  stages:["Fresh apple","Green apple hard candy","Smooth caramel apple","Apple sugar lollipop","Apple candy cottage"]},
+ ...(atelierReady?atelier:{})
 };
 const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
  {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]},
  {name:"Orchard tasting",ids:["orangeSweets","appleSweets","cherrySweets","grapeSweets","peachSweets"]},
- {name:"Chocolate Atelier",ids:["chocolateAtelier","ivoryAtelier","caramelAtelier"]},
- {name:"Candy Boutique",ids:["marshmallowBoutique","sultanBoutique","appleBoutique"]}
+ {name:"Candy Boutique",ids:["marshmallowBoutique","sultanBoutique","appleBoutique"]},
+ ...(atelierReady?[{name:"Chocolate Atelier",ids:Object.keys(atelier)}]:[])
 ];
 const UNLOCK_ORDER=COLLECTIONS.flatMap(c=>c.ids),UNLOCK_MERGES=5;
 const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;

@@ -911,123 +911,6 @@
         ]
       }
     ],
-    "chocolateAtelier": [
-      {
-        "stage": 0,
-        "label": "Chocolate fudge",
-        "file": "../grocery/retail/chocolateAtelier_stage0.webp",
-        "pending": true
-      },
-      {
-        "stage": 1,
-        "label": "Hazelnut praline",
-        "file": "../grocery/retail/chocolateAtelier_stage1.webp",
-        "pending": true
-      },
-      {
-        "stage": 2,
-        "label": "Raspberry chocolate truffle",
-        "file": "../grocery/retail/chocolateAtelier.webp",
-        "pending": true
-      },
-      {
-        "stage": 3,
-        "label": "Rocky road",
-        "file": "../grocery/retail/chocolateAtelier_stage3.webp",
-        "pending": true
-      },
-      {
-        "stage": 4,
-        "label": "Luxury chocolate bonbon collection",
-        "file": "../grocery/retail/chocolateAtelier_stage4.webp",
-        "pending": true
-      }
-    ],
-    "ivoryAtelier": [
-      {
-        "stage": 0,
-        "label": "White chocolate buttons",
-        "file": "../grocery/retail/ivoryAtelier_stage0.webp",
-        "pending": true
-      },
-      {
-        "stage": 1,
-        "label": "Strawberry pistachio chocolate bark",
-        "file": "../grocery/retail/ivoryAtelier_stage1.webp",
-        "pending": true
-      },
-      {
-        "stage": 2,
-        "label": "Cookies and cream chocolate bar",
-        "file": "../grocery/retail/ivoryAtelier.webp",
-        "pending": true
-      },
-      {
-        "stage": 3,
-        "label": "White chocolate strawberries",
-        "file": "../grocery/retail/ivoryAtelier_stage3.webp",
-        "width": 288,
-        "height": 247,
-        "contentWidth": 288,
-        "contentHeight": 247,
-        "contactAnchor": [
-          0.5,
-          1
-        ]
-      },
-      {
-        "stage": 4,
-        "label": "White chocolate seashell collection",
-        "file": "../grocery/retail/ivoryAtelier_stage4.webp",
-        "width": 278,
-        "height": 288,
-        "contentWidth": 278,
-        "contentHeight": 288,
-        "contactAnchor": [
-          0.5,
-          1
-        ]
-      }
-    ],
-    "caramelAtelier": [
-      {
-        "stage": 0,
-        "label": "Butter caramel chew",
-        "file": "../grocery/retail/caramelAtelier_stage0.webp",
-        "pending": true
-      },
-      {
-        "stage": 1,
-        "label": "Chocolate caramel fingers",
-        "file": "../grocery/retail/caramelAtelier_stage1.webp",
-        "width": 288,
-        "height": 222,
-        "contentWidth": 288,
-        "contentHeight": 222,
-        "contactAnchor": [
-          0.5,
-          1
-        ]
-      },
-      {
-        "stage": 2,
-        "label": "Salted caramel fudge",
-        "file": "../grocery/retail/caramelAtelier.webp",
-        "pending": true
-      },
-      {
-        "stage": 3,
-        "label": "Caramel popcorn",
-        "file": "../grocery/retail/caramelAtelier_stage3.webp",
-        "pending": true
-      },
-      {
-        "stage": 4,
-        "label": "Caramel pecan gift box",
-        "file": "../grocery/retail/caramelAtelier_stage4.webp",
-        "pending": true
-      }
-    ],
     "marshmallowBoutique": [
       {
         "stage": 0,
@@ -1206,10 +1089,10 @@
         "stage": 3,
         "label": "Apple sugar lollipop",
         "file": "../grocery/retail/appleBoutique_stage3.webp",
-        "width": 150,
-        "height": 288,
-        "contentWidth": 150,
-        "contentHeight": 288,
+        "width": 167,
+        "height": 320,
+        "contentWidth": 167,
+        "contentHeight": 320,
         "contactAnchor": [
           0.5,
           1

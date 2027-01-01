@@ -969,7 +969,8 @@ function confectioneryPriorities(farm,products){
   const kitchen=confectioneryPantryTarget(farm,id,demand,targets);
   const workshop=dependencies.get(id)||0;
   const required=kitchen+workshop;
-  const buffer=confectionery.PRODUCTS[id]?.level===2||id==="chocolate"?3:1;
+  const item=confectionery.PRODUCTS[id];
+  const buffer=!item||item.level===2||confectionery.FAMILIES[item.family].crop?3:1;
   const target=Math.max(buffer*(PROCESSING[id].quantity+confectioneryAutomation(id).bonus),required)+(display[id]||0);
   const ordinary=(farm.bakery.pantry[id]||0)+queued;
   const inputShortage=workshop?Math.max(0,1-ordinary/workshop):0;
