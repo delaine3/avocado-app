@@ -69,8 +69,11 @@ test("all confectionery collections can be assigned and sold through the tractor
  const C=require("../public/games/sunpatch-simple/confectionery-core");
  for(const id of ["chocolate",...C.PRODUCT_IDS]){
   let f=farm();
-  assert.ok(G.fits("ambient",id),id);
-  assert.ok(G.assign(f,0,id).ok,id);
+  const cold=id==="ivoryAtelier_stage3",shelf=cold?1:0;
+  assert.equal(G.fits("ambient",id),!cold,id);
+  assert.equal(G.fits("cold",id),cold,id);
+  if(cold)assert.ok(G.build(f,"cold").ok);
+  assert.ok(G.assign(f,shelf,id).ok,id);
   for(const worker of ["groceryClerk","groceryStocker","groceryCashier"]){
    Object.assign(f.bakery.staff[worker],{hired:true,paidUntil:rules.WORKER_DAY_MS*3});
   }
@@ -83,12 +86,12 @@ test("all confectionery collections can be assigned and sold through the tractor
   assert.equal(P.stockBalance(f,"reserve",id).total,0);
   assert.equal(f.production.confectioneryOverflow[id],undefined);
   assert.equal(G.tick(f,6000,true),true);
-  assert.equal(f.grocery.shelves[0].qty,0);
+  assert.equal(f.grocery.shelves[shelf].qty,0);
   for(let i=0;i<4;i++)advance(f);
   assert.equal(P.stockBalance(f,"grocery-transit",id).total,12);
   f=restore(f);
   for(let i=0;i<2;i++)G.tick(f,6000,false);
-  assert.equal(f.grocery.shelves[0].qty,12);
+  assert.equal(f.grocery.shelves[shelf].qty,12);
   assert.deepEqual(P.grades(f,"grocery",id),{premium:3,standard:5});
   assert.equal(A.lots(f,"grocery",id)[0].grade,"certified");
   const shopper=f.grocery.queue.find(q=>q.basket[id]);

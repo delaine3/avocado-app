@@ -876,7 +876,10 @@ function bakeryIngredientDemand(farm,includes){
  const state=farm.bakery,orders={},pending={},ingredients={};
  for(const order of state.orders){
   if(order.dueAt<=state.clock)continue;
-  for(const [recipe,count] of Object.entries(order.items))if(Object.hasOwn(RECIPES,recipe))orders[recipe]=(orders[recipe]||0)+count;
+  for(const [recipe,count] of Object.entries(order.items)){
+   if(Object.hasOwn(RECIPES,recipe))orders[recipe]=(orders[recipe]||0)+count;
+   else if(includes(recipe))ingredients[recipe]=(ingredients[recipe]||0)+count;
+  }
  }
  for(const job of state.jobs)if(orders[job.recipe])pending[job.recipe]=(pending[job.recipe]||0)+RECIPES[job.recipe].yield;
  for(const [recipe,count] of Object.entries(orders)){
@@ -892,11 +895,17 @@ function confectioneryProtectedStock(farm,id,demand=bakeryIngredientDemand(farm,
   Math.max(max,spec.ingredients[id]||0):max,0);
  return Math.max(nextBake,demand[id]||0);
 }
-function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery)){
- const featured=new Set(menuRecipes(farm));
- const nextBake=Object.entries(RECIPES).reduce((max,[recipe,spec])=>farm.bakery.licenses[recipe]?
-  Math.max(max,(spec.ingredients[id]||0)*(featured.has(recipe)?6:1)):max,0);
- return Math.min(pantryCapacity(farm),nextBake+(demand[id]||0));
+function confectioneryTargets(farm){
+ const featured=new Set(menuRecipes(farm)),targets={};
+ for(const [recipe,spec] of Object.entries(RECIPES)){
+  if(!farm.bakery.licenses[recipe])continue;
+  for(const [id,n] of Object.entries(spec.ingredients))if(production.isConfectionery(id))
+   targets[id]=Math.max(targets[id]||0,n*(featured.has(recipe)?6:1));
+ }
+ return targets;
+}
+function confectioneryPantryTarget(farm,id,demand=bakeryIngredientDemand(farm,production.isConfectionery),targets=confectioneryTargets(farm)){
+ return Math.min(pantryCapacity(farm),(targets[id]||0)+(demand[id]||0));
 }
 // A small buffer is enough to stop one depleted ingredient monopolizing the queue.
 function creameryRecipeReserve(farm,id){
@@ -950,21 +959,18 @@ function confectioneryPriorities(farm,products){
  const line=farm.bakery.factories.chocolateFactory;
  const demand=bakeryIngredientDemand(farm,production.isConfectionery);
  const dependencies=confectioneryDependencies(farm);
- const priorities=new Map();
+ // One snapshot per worker decision, including non-leading shelf compartments.
+ const priorities=new Map(),targets=confectioneryTargets(farm),display=rules.grocery.groceryDemand(farm);
+ const pantry=production.stockTotals(farm,"pantry"),reserve=production.stockTotals(farm,"reserve");
  for(const id of products){
   if(!production.isConfectionery(id))continue;
-  const pantry=production.stockBalance(farm,"pantry",id).total;
-  const reserve=production.stockBalance(farm,"reserve",id).total;
   const queued=line.jobs.reduce((sum,job)=>sum+(job.product===id?job.count:0),0);
-  const stock=pantry+reserve+queued;
-  const kitchen=confectioneryPantryTarget(farm,id,demand);
+  const stock=(pantry[id]||0)+(reserve[id]||0)+queued;
+  const kitchen=confectioneryPantryTarget(farm,id,demand,targets);
   const workshop=dependencies.get(id)||0;
-  const shelf=farm.grocery.shelves.find(s=>s.id===id);
-  const retail=shelf?Math.max(0,rules.grocery.tier(farm).capacity-shelf.qty):0;
-  const freight=shelf?["grocery-reserved","grocery-freight","grocery-transit","grocery-backroom"]
-   .reduce((sum,from)=>sum+production.stockBalance(farm,from,id).total,0):0;
   const required=kitchen+workshop;
-  const target=Math.max(3*(PROCESSING[id].quantity+confectioneryAutomation(id).bonus),required)+Math.max(0,retail-freight);
+  const buffer=confectionery.PRODUCTS[id]?.level===2||id==="chocolate"?3:1;
+  const target=Math.max(buffer*(PROCESSING[id].quantity+confectioneryAutomation(id).bonus),required)+(display[id]||0);
   const ordinary=(farm.bakery.pantry[id]||0)+queued;
   const inputShortage=workshop?Math.max(0,1-ordinary/workshop):0;
   priorities.set(id,{shortage:Math.max(inputShortage,1-stock/target,0),needed:Math.max(0,required-stock)});

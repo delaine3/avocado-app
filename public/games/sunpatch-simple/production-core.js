@@ -250,11 +250,15 @@ function create(rules){
   farm.production.reserveLevel=(farm.production.reserveLevel||0)+1;
   return ok(q.name+" opened · "+q.capacity+" units per product.");
  }
+ let recipeInputs;
  function reusable(id){
   if(["milk","eggs","butter","cream","saltedButter","seaSaltButter","culturedButter","whippedButter","flour","cornmeal","sugar","chocolate"].includes(id))return true;
   const bakery=specs();
-  return [...Object.values(bakery?.RECIPES||{}),...Object.values(bakery?.PROCESSING||{})].some(r=>Object.hasOwn(r.ingredients||{},id))||
-   Object.values(confectionery.FAMILIES).some(r=>Object.hasOwn(r.inputs,id));
+  // The recipe catalogue is immutable once Bakery has loaded.
+  if(!bakery)return Object.values(confectionery.FAMILIES).some(r=>Object.hasOwn(r.inputs,id));
+  recipeInputs??=new Set([...Object.values(bakery.RECIPES),...Object.values(bakery.PROCESSING),
+   ...Object.values(confectionery.FAMILIES)].flatMap(r=>Object.keys(r.ingredients||r.inputs||{})));
+  return recipeInputs.has(id);
  }
  function isConfectionery(id){return Object.hasOwn(confectionery.PRODUCTS,id)||id==="chocolate";}
  function confectioneryRoom(farm,id,queued=true){

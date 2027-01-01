@@ -142,19 +142,7 @@ function create(rules){
   const order=farm.production.commercial.order;
   return orderCount(farm.market.orders,id,farm.market.clock)+(accepted&&order?.accepted&&order.due>day(farm)?order.items[id]||0:0);
  }
- function groceryDemand(farm){
-  const demand={};
-  if(!farm.grocery.level)return demand;
-  for(const index of farm.grocery.shelves.keys())for(const slot of rules.grocery.displaySlots(farm,index)){
-   if(slot.id)demand[slot.id]=(demand[slot.id]||0)+Math.max(0,slot.capacity-slot.qty);
-  }
-  for(const id of Object.keys(demand)){
-   const receiving=(farm.grocery.backroom[id]||0)+(farm.grocery.transit[id]||0)+
-    (farm.logistics.groceryReserved[id]||0)+(farm.logistics.groceryFreight[id]||0);
-   demand[id]=Math.max(0,demand[id]-receiving);
-  }
-  return demand;
- }
+ const groceryDemand=farm=>rules.grocery.groceryDemand(farm);
  function localGrade(farm,id){
   // Keep higher grades for waiting premium customers before offering regular surplus.
   const orders=isRecipe(id)?farm.bakery.orders:farm.market.orders;

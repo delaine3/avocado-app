@@ -31,7 +31,7 @@ function harness(f,loaded=false){
  const host=new Node();host.querySelector=selector=>{if(!nodes.has(selector))nodes.set(selector,new Node());return nodes.get(selector);};
  const pantry=host.querySelector(".confection-pantry"),pantryList=new Node();pantry.querySelector=()=>pantryList;
  const doc=new Node();doc.hidden=false;doc.createElement=()=>new Node();
- const assets={scene:{table:{status:"idle"}},sprites:Object.fromEntries(spec.IDS.map(id=>[id,[{file:id+".webp",label:id,status:"idle"}]]))};
+ const assets={scene:{table:{status:"idle"}},sprites:Object.fromEntries(spec.IDS.map(id=>[id,spec.FAMILIES[id].stages.map(label=>({file:id+".webp",label,status:"idle"}))]))};
  const art={path:"/",request(){},failed(){return false;},revision(){return 0;},prepare:()=>loaded?Promise.resolve(assets):new Promise(()=>{})};
  const wrapped={...rules,production:{...rules.production,stockTotals(...args){reads++;return rules.production.stockTotals(...args);}}};
  const window={SunpatchSimple:wrapped,SunpatchConfectionery:spec,SunpatchConfectioneryArt:art,SunpatchEstateArt:{icon(){return null;}}};
@@ -72,7 +72,7 @@ test("live confectionery pantry matches Bakery Supplies for the selected family,
 });
 
 test("real ordinary and handcrafted merge deposits refresh once per frame; reserve deliveries never inflate pantry or session stock",async()=>{
- const f=farm(),id="turkishDelight",h=harness(f,true),session=h.find(".confection-totals");
+ const f=farm(),id=spec.productAt("turkishDelight",1),h=harness(f,true),session=h.find(".confection-totals");
  h.ui.show();expand(h);await new Promise(setImmediate);
  h.frame(10000);
  const piece=(id,x,handcrafted=false)=>({id,family:"turkishDelight",level:0,x,y:150,vx:0,vy:0,handcrafted});

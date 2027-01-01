@@ -24,6 +24,8 @@ function mount({host,getFarm,onChange}){
    <div class="confection-tray">
     <label class="confection-table-choice"><span class="confection-sr">Table</span><select data-collection aria-label="Choose confection table"></select></label>
     <div class="confection-recipes" role="group" aria-label="Recipes"></div>
+    <div class="confection-sequence" role="group" aria-label="Merge progression and stock"></div>
+    <button type="button" class="confection-info" hidden></button>
    </div>
    <div class="confection-launcher">
     <div class="confection-next" aria-live="polite"></div>
@@ -48,12 +50,45 @@ function mount({host,getFarm,onChange}){
  let sparks=[],lastUI="",lastSave=0,dirty=false,lastRefresh=0,latestMerge=0,chain=0;
  let assets=null,artRevision=-1,redraw=true,drawnPieces=-1,session={count:0,pantry:0,reserve:0},width=0,height=0;
  const pantryPanel=find(".confection-pantry"),pantryList=pantryPanel.querySelector("ul");
+ const sequence=find(".confection-sequence");
+ const info=find(".confection-info");
+ info.addEventListener("click",()=>{info.hidden=true;});
+ function inspect(farm,family,level){
+  info.hidden=false;
+  const id=spec.productAt(family,level),item=spec.PRODUCTS[id],name=FAMILIES[family].stages[level];
+  if(!item){info.textContent=name+" · Farm crop · "+game.available(farm,id,true)+" available · "+rules.production.unit(id)+" gold · Batch ingredient";return;}
+  const count=from=>rules.production.stockBalance(farm,from,id).total;
+  const recipe=Object.values(root.SunpatchBakery.RECIPES).find(r=>r.ingredients[id]);
+  info.textContent=name+" · "+item.value+" gold · Pantry "+count("pantry")+" · Reserve "+count("reserve")+" · "+(item.chilled?"Grocery fridge":"Grocery shelf")+
+   (recipe?" · "+recipe.name:"")+(level===0?" · Make in Batch production":"");
+ }
+ function preview(farm,totals){
+  if(!assets)return;
+  const family=game.family(farm),line=FAMILIES[family];
+  if(sequence.dataset.family!==family){
+   info.hidden=true;sequence.dataset.family=family;
+   sequence.replaceChildren(...line.sequence.map((id,level)=>{
+    const btn=make("button","confection-step");
+    btn.type="button";btn.title=line.stages[level];btn.setAttribute("aria-label",btn.title);
+    btn.append(icon(assets,family,level),make("b"));
+    btn.addEventListener("click",()=>inspect(getFarm(),family,level));
+    return btn;
+   }));
+  }
+  line.sequence.forEach((id,i)=>{
+   const badge=sequence.children[i].children[1];
+   const count="×"+(spec.PRODUCTS[id]?totals[id]||0:game.available(farm,id,true));
+   if(badge.textContent!==count)badge.textContent=count;
+  });
+ }
  let pantryReadAt=-Infinity,pantryKey="";
  function refreshPantry(farm,now=performance.now()){
   pantryReadAt=now;
+  if(!pantryPanel.open&&!assets)return;
+  const stock=rules.production.stockTotals(farm,"pantry");
+  preview(farm,stock);
   if(!pantryPanel.open)return;
   const id=game.family(farm),ids=FAMILIES[id].products;
-  const stock=rules.production.stockTotals(farm,"pantry");
   const contents=ids.map(id=>[id,stock[id]||0,(stock[id]||0)-(farm.bakery.pantry[id]||0)]);
   const key=JSON.stringify(contents);
   if(key===pantryKey)return;
@@ -277,7 +312,7 @@ function mount({host,getFarm,onChange}){
    }
    acc-=1/60;
   }
-  if(pantryPanel.open&&(deposited||now-pantryReadAt>=1000))refreshPantry(farm,now);
+  if(deposited||now-pantryReadAt>=1000)refreshPantry(farm,now);
   sparks=sparks.filter(s=>(s.life-=elapsed)>0);
   if(moving)dirty=true;
   if(dirty&&now-lastSave>=900){lastSave=now;save();}
@@ -321,6 +356,7 @@ function mount({host,getFarm,onChange}){
  });
  canvas.addEventListener("pointerdown",e=>{
   if(!visible||!assets||pointer!==null)return;
+  info.hidden=true;
   if(pack){
    const rect=canvas.getBoundingClientRect();
    const id=art.pickSprite(drawnHits,(e.clientX-rect.left)*width/rect.width,(e.clientY-rect.top)*height/rect.height);
@@ -362,7 +398,7 @@ function mount({host,getFarm,onChange}){
   },
   hide(){
    if(!visible)return;
-   visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;drawnHits=[];
+   info.hidden=true;visible=false;cancelAnimationFrame(frame);frame=0;pointer=null;aim=null;pack=false;drawnHits=[];
    if(dirty)save();
   }
  };

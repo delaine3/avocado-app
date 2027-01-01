@@ -2,24 +2,39 @@
 (function(root){
 "use strict";
 const FAMILIES={
- turkishDelight:{name:"Turkish delight",value:65,inputs:{sugar:2},color:"#c32d62",stages:["Rose cube","Pair","Pistachio stack","Assortment","Gift tin"]},
- whiteChocolate:{name:"White chocolate",value:95,inputs:{cacao:1,sugar:1,milk:1},color:"#f8da83",stages:["Drop","Square","Bar","Stack","Gift box"]},
- caramel:{name:"Caramel",value:55,inputs:{sugar:1,butter:1},color:"#e7942e",stages:["Drop","Chew","Salted caramel","Stack","Caramel jar"]},
- strawberryJam:{name:"Strawberry jam",value:60,inputs:{strawberry:1,sugar:1},color:"#df354c",stages:["Berry","Berry bowl","Jar","Farmhouse jar","Basket"]},
- blueberryJam:{name:"Blueberry jam",value:75,inputs:{blueberry:1,sugar:1},color:"#783db2",stages:["Berry","Berry bowl","Jar","Farmhouse jar","Basket"]},
- marshmallow:{name:"Marshmallows",value:48,inputs:{sugar:1,eggs:1},color:"#f5b8d3",stages:["Fluffy cube","Pair","Twist","Stack","Gift bag"]},
- fruitGummies:{name:"Fruit gummies",value:65,inputs:{kiwi:1,sugar:1},color:"#91c83c",stages:["Jelly drop","Fruit pair","Gummy bear","Assortment","Candy jar"]},
- truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Cocoa truffle","Drizzled truffle","Decorated truffle","Truffle trio","Gift box"]},
+ turkishDelight:{name:"Turkish delight",value:65,inputs:{sugar:2},color:"#c32d62",stages:["Rose delight", "Powdered rose delight", "Pistachio delight stack", "Turkish delight assortment", "Turkish delight gift tin"]},
+ whiteChocolate:{name:"White chocolate",value:95,inputs:{cacao:1,sugar:1,milk:1},color:"#f8da83",stages:["White chocolate drop", "White chocolate square", "White chocolate bar", "Decorated white chocolate bar", "White chocolate gift box"]},
+ caramel:{name:"Caramel",value:55,inputs:{sugar:1,butter:1},color:"#e7942e",stages:["Caramel drop", "Wrapped caramel chew", "Salted caramel pair", "Rustic caramel assortment", "Caramel gift box"]},
+ strawberryJam:{starter:"strawberry",name:"Strawberry jam",value:60,inputs:{strawberry:1,sugar:1},color:"#df354c",stages:["Strawberry", "Strawberry preserve bowl", "Strawberry jam", "Farmhouse strawberry jam", "Strawberry jam gift basket"]},
+ blueberryJam:{starter:"blueberry",name:"Blueberry jam",value:75,inputs:{blueberry:1,sugar:1},color:"#783db2",stages:["Blueberry", "Blueberry preserve bowl", "Blueberry jam", "Farmhouse blueberry jam", "Blueberry jam gift basket"]},
+ marshmallow:{name:"Marshmallows",value:48,inputs:{sugar:1,eggs:1},color:"#f5b8d3",stages:["Mini marshmallow", "Fluffy marshmallow cube", "Marshmallow twist", "Marshmallow skewer", "Marshmallow gift bag"]},
+ fruitGummies:{name:"Fruit gummies",value:65,inputs:{kiwi:1,sugar:1},color:"#91c83c",stages:["Jelly drop", "Gummy bear", "Fruit gummies", "Rainbow gummy bowl", "Gummy jar"]},
+ truffles:{name:"Chocolate truffles",value:115,inputs:{chocolate:1,cream:1},color:"#875036",stages:["Plain chocolate truffle", "Cocoa-dusted truffle", "Decorated chocolate truffle", "Truffle assortment", "Chocolate truffle gift box"]},
  orangeSweets:{crop:"orange",name:"Orange confections",value:80,inputs:{orange:1,sugar:1},color:"#f59e0b",stages:["Orange slice","Candied orange peel","Orange marmalade jar","Chocolate-dipped orange","Citrus gift box"],slugs:["orange-slice", "candied-peel", "marmalade-jar", "chocolate-orange", "citrus-gift-box"]},
  appleSweets:{crop:"apple",name:"Apple confections",value:85,inputs:{apple:1,sugar:1,butter:1},color:"#dc2626",stages:["Apple slice","Apple butter jar","Caramel apple","Toffee apple cluster","Orchard candy box"],slugs:["apple-slice", "apple-butter-jar", "caramel-apple", "toffee-cluster", "orchard-candy-box"]},
  cherrySweets:{crop:"cherry",name:"Cherry confections",value:110,inputs:{cherry:1,chocolate:1},color:"#991b1b",stages:["Fresh cherry","Cherry hard candy","Cherry cordial","Chocolate-covered cherries","Cherry truffle box"],slugs:["fresh-cherry", "cherry-drop", "cherry-cordial", "chocolate-cherries", "cherry-truffle-box"]},
  grapeSweets:{crop:"grape",name:"Grape confections",value:75,inputs:{grape:1,sugar:1},color:"#7e22ce",stages:["Grape bunch","Grape chew candy","Grape jelly square","Sugared grape jellies","Vineyard candy jar"],slugs:["grape-bunch", "grape-chew", "grape-jelly-square", "sugared-jellies", "vineyard-jar"]},
- peachSweets:{crop:"peach",name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"],slugs:["peach-slice", "peach-ring", "fruit-leather-roll", "peach-nougat", "peach-basket"]}
+ peachSweets:{crop:"peach",name:"Peach confections",value:90,inputs:{peach:1,sugar:1},color:"#fb923c",stages:["Peach slice","Peach ring","Peach fruit leather roll","Peach nougat","Peach sweet basket"],slugs:["peach-slice", "peach-ring", "fruit-leather-roll", "peach-nougat", "peach-basket"]},
+ chocolateAtelier:{name:"Chocolate indulgence",value:125,inputs:{chocolate:1,cream:1},color:"#84412d",
+  stages:["Chocolate fudge","Hazelnut praline","Raspberry chocolate truffle","Rocky road","Luxury chocolate bonbon collection"]},
+ ivoryAtelier:{name:"White chocolate creations",value:110,inputs:{cacao:1,sugar:1,milk:1},color:"#ffe09e",
+  stages:["White chocolate buttons","Strawberry pistachio chocolate bark","Cookies and cream chocolate bar","White chocolate strawberries","White chocolate seashell collection"],
+  chilled:3,extras:{1:{strawberry:1},3:{strawberry:1}}},
+ caramelAtelier:{name:"Caramel creations",extras:{1:{chocolate:1},3:{corn:1}},value:85,inputs:{butter:1,sugar:2},color:"#df8330",
+  stages:["Butter caramel chew","Chocolate caramel fingers","Salted caramel fudge","Caramel popcorn","Caramel pecan gift box"]},
+ marshmallowBoutique:{name:"Marshmallow creations",extras:{3:{chocolate:1}},value:76,inputs:{strawberry:1,sugar:1,eggs:1},color:"#fa86b0",
+  stages:["Strawberry swirl marshmallow","Marshmallow cereal treat","Rainbow marshmallow twist","Chocolate s'more","Marshmallow sundae cone"]},
+ sultanBoutique:{name:"Sultan's sweets",value:80,inputs:{sugar:2},color:"#b881df",
+  stages:["Rose petal delight","Lavender vanilla delight","Pistachio delight","Rose and lemon delight hearts","Grand Turkish delight collection"]},
+ appleBoutique:{name:"Apple candy workshop",starter:"apple",value:90,inputs:{apple:1,sugar:1,butter:1},color:"#b12439",
+  stages:["Fresh apple","Green apple hard candy","Smooth caramel apple","Apple sugar lollipop","Apple candy cottage"]}
 };
 const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
  {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]},
- {name:"Orchard tasting",ids:["orangeSweets","appleSweets","cherrySweets","grapeSweets","peachSweets"]}
+ {name:"Orchard tasting",ids:["orangeSweets","appleSweets","cherrySweets","grapeSweets","peachSweets"]},
+ {name:"Chocolate Atelier",ids:["chocolateAtelier","ivoryAtelier","caramelAtelier"]},
+ {name:"Candy Boutique",ids:["marshmallowBoutique","sultanBoutique","appleBoutique"]}
 ];
 const UNLOCK_ORDER=COLLECTIONS.flatMap(c=>c.ids),UNLOCK_MERGES=5;
 const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;
@@ -32,21 +47,25 @@ const initial=()=>({layout:2,progression:1,unlockedCount:1,selected:0,boards:COL
 const PRODUCTS={},retiredStarters={};
 for(const [family,spec] of Object.entries(FAMILIES)){
  if(spec.crop)retiredStarters[family+"_"+spec.slugs[0]]=family;
- spec.products=spec.crop?spec.slugs.slice(1).map((slug,index)=>{
-  const level=index+1;
+ spec.products=[];
+ spec.sequence=spec.stages.map((name,level)=>{
+  if(level===0&&(spec.crop||spec.starter))return spec.crop||spec.starter;
+  const slug=spec.slugs?.[level]||"stage"+level;
   const id=level===2?family:family+"_"+slug;
-  PRODUCTS[id]={family,level,name:spec.stages[level],inputs:spec.inputs,value:spec.value+10*(level-2),
-   file:"sprites/"+family+"/stage-0"+(level+1)+"-"+slug+".png"};
+  // Keep existing orchard prices and stock keys. Other lines have a modest
+  // premium for the last two tiers, including the terminal payout.
+  const value=spec.value+(spec.crop?10*(level-2):[-15,-8,0,12,28][level]);
+  const inputs={...spec.inputs,...spec.extras?.[level]};
+  PRODUCTS[id]={family,level,name,inputs,value,chilled:level===spec.chilled};
+  if(spec.crop)PRODUCTS[id].file="sprites/"+family+"/stage-0"+(level+1)+"-"+slug+".png";
+  spec.products.push(id);
   return id;
- }):[family];
- if(!spec.crop)PRODUCTS[family]={family,name:spec.name,inputs:spec.inputs,value:spec.value};
+ });
 }
 const PRODUCT_IDS=Object.keys(PRODUCTS);
 function productAt(family,level){
- const {crop,products}=FAMILIES[family];
- if(!crop)return family;
- // A terminal merge clears the board and still pays the last real sweet.
- return level===0?crop:products[Math.min(level,products.length)-1];
+ const sequence=FAMILIES[family].sequence;
+ return sequence[Math.min(level,sequence.length-1)];
 }
 function unlocked(farm,id){
  const index=UNLOCK_ORDER.indexOf(PRODUCTS[id]?.family);

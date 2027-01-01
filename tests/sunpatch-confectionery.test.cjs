@@ -43,15 +43,16 @@ for(const id of spec.IDS)test(id+" can merge, produce stock, and reload",()=>{
 });
 test("full storage prevents item loss; packing cannot duplicate inventory",()=>{
  const s=farm(),b=game.board(s);
- s.bakery.pantry.turkishDelight=bakery.pantryCapacity(s);
+ const result=spec.productAt("turkishDelight",1);
+ s.bakery.pantry[result]=bakery.pantryCapacity(s);
  s.market.stock.turkishDelight=market.stockCapacity(s);
- s.production.reserve.turkishDelight=rules.production.reserveCapacity(s);
+ s.production.reserve[result]=rules.production.reserveCapacity(s);
  b.pieces=[{id:1,family:"turkishDelight",level:0,x:100,y:100,vx:0,vy:0},{id:2,family:"turkishDelight",level:0,x:110,y:100,vx:0,vy:0}];
  assert.equal(game.step(s,1/60).length,0);
  assert.equal(b.pieces.length,2);
  assert.ok(game.pack(s,1));
  assert.equal(b.pieces.length,1);
- assert.equal(s.bakery.pantry.turkishDelight,bakery.pantryCapacity(s));
+ assert.equal(s.bakery.pantry[result],bakery.pantryCapacity(s));
 });
 test("ingredient shortages do not deduct partial inputs and old chocolate remains available",()=>{
  const s=farm();
@@ -110,7 +111,7 @@ test("a cascade makes real inventory and a tasting order pays once without consu
  assert.equal(s.coins,balance+137);
  assert.equal(game.order(s,"turkishDelight").completed,1);
  const grade=(state,grade)=>["pantry","market"].reduce((count,from)=>
-  count+(rules.production.grades(state,from,"turkishDelight")[grade]||0),0);
+  count+(rules.production.grades(state,from,grade==="standard"?"turkishDelight":"turkishDelight_stage3")[grade]||0),0);
  assert.equal(grade(s,"standard"),1);
  assert.equal(grade(s,"premium"),1);
  s=rules.normalize(JSON.parse(JSON.stringify(s)));
@@ -143,8 +144,9 @@ test("older crowded tables restore pieces without creating free merges or invent
 });
 
 test("first and terminal merges report and immediately credit real deposits",()=>{
- const s=farm(),b=game.board(s),id="turkishDelight";
+ const s=farm(),b=game.board(s);
  for(const level of [0,4]){
+  const id=spec.productAt("turkishDelight",level+1);
   const before=[s.bakery.pantry[id]||0,s.market.stock[id]||0];
   const piece=(id,x)=>({id,family:"turkishDelight",level,x,y:150,vx:0,vy:0});
   b.pieces=[piece(900,190),piece(901,206)];

@@ -2386,7 +2386,7 @@ class LittleFarm extends Phaser.Scene{
   if(!this.mapDrawing())return;
   const point=this.estate?.anchor(building)||this.expansions.anchor(building);
   if(!this.visualAt(point.x,point.y))return;
-  const pastry=window.SunpatchBakeryArt.pastry(resource);
+  const pastry=window.SunpatchBakeryArt.pastry(resource)||window.SunpatchConfectioneryArt.stockIcon(resource);
   if(pastry&&!this.textures.exists("estate-resource-"+resource)){
    const image=window.SunpatchBakeryArt.preload(pastry);
    // The optional effect never stalls the render or production loop.
