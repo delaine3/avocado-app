@@ -1,9 +1,6 @@
 /* Persistent sliding merge table. Prepared pieces are prepaid; successful merges produce stock. */
 (function(root){
 "use strict";
-// Keep incomplete artwork out of production, unlocks and retail until Sheet B is installed.
-// Append this board after Candy Boutique so that existing board indices never move.
-const atelierReady=false;
 const atelier={
  chocolateAtelier:{name:"Chocolate indulgence",value:125,inputs:{chocolate:1,cream:1},color:"#84412d",
   stages:["Chocolate fudge","Hazelnut praline","Raspberry chocolate truffle","Rocky road","Luxury chocolate bonbon collection"]},
@@ -33,14 +30,14 @@ const FAMILIES={
   stages:["Rose petal delight","Lavender vanilla delight","Pistachio delight","Rose and lemon delight hearts","Grand Turkish delight collection"]},
  appleBoutique:{name:"Apple candy workshop",starter:"apple",value:90,inputs:{apple:1,sugar:1,butter:1},color:"#b12439",
   stages:["Fresh apple","Green apple hard candy","Smooth caramel apple","Apple sugar lollipop","Apple candy cottage"]},
- ...(atelierReady?atelier:{})
+ ...atelier
 };
 const IDS=Object.keys(FAMILIES),COLLECTIONS=[
  {name:"Sweet counter",ids:["turkishDelight","whiteChocolate","caramel","marshmallow"]},
  {name:"Orchard & truffles",ids:["strawberryJam","blueberryJam","fruitGummies","truffles"]},
  {name:"Orchard tasting",ids:["orangeSweets","appleSweets","cherrySweets","grapeSweets","peachSweets"]},
  {name:"Candy Boutique",ids:["marshmallowBoutique","sultanBoutique","appleBoutique"]},
- ...(atelierReady?[{name:"Chocolate Atelier",ids:Object.keys(atelier)}]:[])
+ {name:"Chocolate Atelier",ids:Object.keys(atelier)}
 ];
 const UNLOCK_ORDER=COLLECTIONS.flatMap(c=>c.ids),UNLOCK_MERGES=5;
 const W=420,H=510,MAX=48,RADII=[19,26,34,44,56],LAUNCH=H-27,BATCH_SIZE=8;

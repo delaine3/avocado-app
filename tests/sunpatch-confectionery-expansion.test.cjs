@@ -26,7 +26,7 @@ test("old boards, paid batches and legacy stock survive repeated load and unlock
  }
  for(let i=0;i<2;i++)f=R.normalize(JSON.parse(JSON.stringify(f)));
  assert.equal(f.confectionery.unlockedCount,14);
- assert.equal(f.confectionery.boards.length,4);
+ assert.equal(f.confectionery.boards.length,5);
  assert.ok(table.choose(f,3));
  assert.equal(table.choose(f,4),false);
  assert.equal(C.COLLECTIONS[3].name,"Candy Boutique");
@@ -42,8 +42,8 @@ test("old boards, paid batches and legacy stock survive repeated load and unlock
  }
 });
 test("all registered collisions pay the exact output once, including terminal merges",()=>{
- assert.equal(C.IDS.length,16);
- assert.equal(new Set(C.PRODUCT_IDS).size,72);
+ assert.equal(C.IDS.length,19);
+ assert.equal(new Set(C.PRODUCT_IDS).size,87);
  for(const [index,c] of C.COLLECTIONS.entries())for(const family of c.ids){
   const f=farm();assert.ok(table.choose(f,index));
   const board=table.board(f),line=C.FAMILIES[family];
@@ -113,4 +113,41 @@ test("a secondary compartment drives production until the exact goods are in fre
  f.logistics.groceryFreight[id]=1;
  assert.equal(G.groceryDemand(f)[id],0);
  assert.equal(G.groceryDemand(f).appleSweets,3);
+});
+test("a completed boutique unlocks the atelier and each table retains its own paid pieces",()=>{
+ let f=farm();
+ f.confectionery.unlockedCount=16;
+ f.confectionery.boards.length=4;
+ const boutique=f.confectionery.boards[3];
+ boutique.goals.appleBoutique=5;
+ boutique.prepared.appleBoutique=2;
+ f=R.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(f.confectionery.unlockedCount,17);
+ assert.equal(C.COLLECTIONS[4].name,"Chocolate Atelier");
+ assert.ok(table.choose(f,4));
+ f.bakery.pantry.chocolate=2;f.bakery.pantry.cream=2;
+ assert.ok(table.prepare(f,"chocolateAtelier").ok);
+ assert.ok(table.launch(f,210,90,210).ok);
+ assert.equal(P.stockBalance(f,"pantry","chocolateAtelier_stage0").total,0);
+ f=R.normalize(JSON.parse(JSON.stringify(f)));
+ assert.equal(table.board(f).pieces[0].family,"chocolateAtelier");
+ assert.equal(table.remaining(f,"chocolateAtelier"),7);
+ assert.ok(table.choose(f,3));
+ assert.equal(table.remaining(f,"appleBoutique"),2);
+ assert.equal(table.board(f).pieces.length,0);
+});
+test("both expansion boards use the exact retail art for every sweet, excluding the raw apple",()=>{
+ const manifest=require("../public/games/sunpatch-simple/sprites/confectionery-v3/manifest.json");
+ const art=require("../public/games/sunpatch-simple/confectionery-art");
+ const bakeryArt=require("../public/games/sunpatch-simple/bakery-art");
+ for(const family of C.COLLECTIONS.slice(3).flatMap(c=>c.ids)){
+  for(const entry of manifest.families[family]){
+   const id=C.productAt(family,entry.stage);
+   assert.equal(entry.label,C.FAMILIES[family].stages[entry.stage]);
+   if(id==="apple"){assert.equal(C.PRODUCTS[id],undefined);continue;}
+   assert.equal(new URL(entry.file,"https://example.org"+art.path).pathname,bakeryArt.retail(id));
+   assert.equal(G.fits("cold",id),id==="ivoryAtelier_stage3");
+   assert.equal(G.fits("ambient",id),id!=="ivoryAtelier_stage3");
+  }
+ }
 });
