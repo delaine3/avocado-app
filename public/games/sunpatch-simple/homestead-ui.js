@@ -62,7 +62,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
     ${row("Work station pickup per tap",current.pickup,upgraded.pickup)}
     ${row("Staff for full speed",current.required,upgraded.required)}</dl>
     ${tier&&current.required<upgraded.required?`<small>Optional additional assistant · Base wage ${gold(bakery.STAFF[mode+"Hand"].dailyWage)} per day.</small>`:""}
-    ${priced(farm,"upgrade",`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`,next.price,!farm.bakery.level?["Build the bakery"]:[])}`:"<small>Highest building tier</small>"}
+    ${priced(farm,"upgrade",`${tier?"Upgrade to":"Build"} ${next.name} · ${gold(next.price)}`,next.price)}`:"<small>Highest building tier</small>"}
     ${tier?priced(farm,"animal",`Buy ${spec.animal.toLowerCase()} · ${gold(spec.animalPrice)}`,spec.animalPrice,pen.animals>=limit?["Animal capacity reached"]:[]):""}`);
   const run=mode==="coop"?bakery.coopRunQuote(farm):null;
   const extension=mode==="dairy"?bakery.dairyExpansion(farm):null;
@@ -97,7 +97,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
    <h3>Manage workers</h3><div class="dialog-actions">${button("workers","Field staff")}${button("planters","Planter")}
    ${button("hauler","Hauler",rules.haulerStatus(farm)==="locked")}${button("market","Market attendant")}${button("staff","Bakery staff")}</div>
    <h3>Production</h3><div class="dialog-actions">${button("bakeryBook","Recipe book")}${button("factories","Workshops")}
-   ${farm.bakery.level?button("dairy","Dairy")+button("coop","Chicken coop"):""}</div>
+   ${button("dairy","Dairy")+button("coop","Chicken coop")}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
     priced(farm,"hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,rules.RELIEF.hirePrice+rules.RELIEF.dailyWage,relief==="available"?[]:["Field or housing requirement incomplete"])}
