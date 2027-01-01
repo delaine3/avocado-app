@@ -910,6 +910,408 @@
           0.899
         ]
       }
+    ],
+    "marshmallowBoutique": [
+      {
+        "stage": 0,
+        "label": "Strawberry swirl marshmallow",
+        "file": "../grocery/retail/marshmallowBoutique_stage0.webp",
+        "width": 188,
+        "height": 184,
+        "contentWidth": 182,
+        "contentHeight": 178,
+        "contactAnchor": [
+          0.5,
+          0.9836956521739131
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Marshmallow cereal treat",
+        "file": "../grocery/retail/marshmallowBoutique_stage1.webp",
+        "width": 209,
+        "height": 182,
+        "contentWidth": 203,
+        "contentHeight": 176,
+        "contactAnchor": [
+          0.5,
+          0.9835164835164835
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Rainbow marshmallow twist",
+        "file": "../grocery/retail/marshmallowBoutique.webp",
+        "width": 209,
+        "height": 184,
+        "contentWidth": 203,
+        "contentHeight": 178,
+        "contactAnchor": [
+          0.5,
+          0.9836956521739131
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "Chocolate s'more",
+        "file": "../grocery/retail/marshmallowBoutique_stage3.webp",
+        "width": 214,
+        "height": 182,
+        "contentWidth": 208,
+        "contentHeight": 176,
+        "contactAnchor": [
+          0.5,
+          0.9835164835164835
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "Marshmallow sundae cone",
+        "file": "../grocery/retail/marshmallowBoutique_stage4.webp",
+        "width": 153,
+        "height": 220,
+        "contentWidth": 123,
+        "contentHeight": 214,
+        "contactAnchor": [
+          0.5,
+          0.9863636363636363
+        ]
+      }
+    ],
+    "sultanBoutique": [
+      {
+        "stage": 0,
+        "label": "Rose petal delight",
+        "file": "../grocery/retail/sultanBoutique_stage0.webp",
+        "width": 182,
+        "height": 181,
+        "contentWidth": 176,
+        "contentHeight": 175,
+        "contactAnchor": [
+          0.5,
+          0.9834254143646409
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Lavender vanilla delight",
+        "file": "../grocery/retail/sultanBoutique_stage1.webp",
+        "width": 288,
+        "height": 239,
+        "contentWidth": 288,
+        "contentHeight": 239,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Pistachio delight",
+        "file": "../grocery/retail/sultanBoutique.webp",
+        "width": 189,
+        "height": 183,
+        "contentWidth": 183,
+        "contentHeight": 177,
+        "contactAnchor": [
+          0.5,
+          0.9836065573770492
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "Rose and lemon delight hearts",
+        "file": "../grocery/retail/sultanBoutique_stage3.webp",
+        "width": 288,
+        "height": 197,
+        "contentWidth": 288,
+        "contentHeight": 197,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "Grand Turkish delight collection",
+        "file": "../grocery/retail/sultanBoutique_stage4.webp",
+        "width": 212,
+        "height": 215,
+        "contentWidth": 206,
+        "contentHeight": 209,
+        "contactAnchor": [
+          0.5,
+          0.986046511627907
+        ]
+      }
+    ],
+    "appleBoutique": [
+      {
+        "stage": 0,
+        "label": "Fresh apple",
+        "file": "../grocery/retail/boutique-apple.webp",
+        "width": 170,
+        "height": 198,
+        "contentWidth": 164,
+        "contentHeight": 192,
+        "contactAnchor": [
+          0.5,
+          0.9848484848484849
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Green apple hard candy",
+        "file": "../grocery/retail/appleBoutique_stage1.webp",
+        "width": 288,
+        "height": 214,
+        "contentWidth": 288,
+        "contentHeight": 214,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Smooth caramel apple",
+        "file": "../grocery/retail/appleBoutique.webp",
+        "width": 180,
+        "height": 288,
+        "contentWidth": 180,
+        "contentHeight": 288,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "Apple sugar lollipop",
+        "file": "../grocery/retail/appleBoutique_stage3.webp",
+        "width": 167,
+        "height": 320,
+        "contentWidth": 167,
+        "contentHeight": 320,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "Apple candy cottage",
+        "file": "../grocery/retail/appleBoutique_stage4.webp",
+        "width": 213,
+        "height": 215,
+        "contentWidth": 207,
+        "contentHeight": 209,
+        "contactAnchor": [
+          0.5,
+          0.986046511627907
+        ]
+      }
+    ],
+    "chocolateAtelier": [
+      {
+        "stage": 0,
+        "label": "Chocolate fudge",
+        "file": "../grocery/retail/chocolateAtelier_stage0.webp",
+        "width": 191,
+        "height": 167,
+        "contentWidth": 185,
+        "contentHeight": 161,
+        "contactAnchor": [
+          0.5,
+          0.9820359281437125
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Hazelnut praline",
+        "file": "../grocery/retail/chocolateAtelier_stage1.webp",
+        "width": 180,
+        "height": 174,
+        "contentWidth": 174,
+        "contentHeight": 168,
+        "contactAnchor": [
+          0.5,
+          0.9827586206896551
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Raspberry chocolate truffle",
+        "file": "../grocery/retail/chocolateAtelier.webp",
+        "width": 180,
+        "height": 176,
+        "contentWidth": 174,
+        "contentHeight": 170,
+        "contactAnchor": [
+          0.5,
+          0.9829545454545454
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "Rocky road",
+        "file": "../grocery/retail/chocolateAtelier_stage3.webp",
+        "width": 192,
+        "height": 176,
+        "contentWidth": 186,
+        "contentHeight": 170,
+        "contactAnchor": [
+          0.5,
+          0.9829545454545454
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "Luxury chocolate bonbon collection",
+        "file": "../grocery/retail/chocolateAtelier_stage4.webp",
+        "width": 213,
+        "height": 211,
+        "contentWidth": 207,
+        "contentHeight": 205,
+        "contactAnchor": [
+          0.5,
+          0.985781990521327
+        ]
+      }
+    ],
+    "ivoryAtelier": [
+      {
+        "stage": 0,
+        "label": "White chocolate buttons",
+        "file": "../grocery/retail/ivoryAtelier_stage0.webp",
+        "width": 201,
+        "height": 157,
+        "contentWidth": 195,
+        "contentHeight": 151,
+        "contactAnchor": [
+          0.5,
+          0.9808917197452229
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Strawberry pistachio chocolate bark",
+        "file": "../grocery/retail/ivoryAtelier_stage1.webp",
+        "width": 212,
+        "height": 170,
+        "contentWidth": 206,
+        "contentHeight": 164,
+        "contactAnchor": [
+          0.5,
+          0.9823529411764705
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Cookies and cream chocolate bar",
+        "file": "../grocery/retail/ivoryAtelier.webp",
+        "width": 219,
+        "height": 176,
+        "contentWidth": 213,
+        "contentHeight": 170,
+        "contactAnchor": [
+          0.5,
+          0.9829545454545454
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "White chocolate strawberries",
+        "file": "../grocery/retail/ivoryAtelier_stage3.webp",
+        "width": 288,
+        "height": 247,
+        "contentWidth": 288,
+        "contentHeight": 247,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "White chocolate seashell collection",
+        "file": "../grocery/retail/ivoryAtelier_stage4.webp",
+        "width": 278,
+        "height": 288,
+        "contentWidth": 278,
+        "contentHeight": 288,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      }
+    ],
+    "caramelAtelier": [
+      {
+        "stage": 0,
+        "label": "Butter caramel chew",
+        "file": "../grocery/retail/caramelAtelier_stage0.webp",
+        "width": 215,
+        "height": 170,
+        "contentWidth": 209,
+        "contentHeight": 164,
+        "contactAnchor": [
+          0.5,
+          0.9823529411764705
+        ]
+      },
+      {
+        "stage": 1,
+        "label": "Chocolate caramel fingers",
+        "file": "../grocery/retail/caramelAtelier_stage1.webp",
+        "width": 288,
+        "height": 222,
+        "contentWidth": 288,
+        "contentHeight": 222,
+        "contactAnchor": [
+          0.5,
+          1
+        ]
+      },
+      {
+        "stage": 2,
+        "label": "Salted caramel fudge",
+        "file": "../grocery/retail/caramelAtelier.webp",
+        "width": 174,
+        "height": 192,
+        "contentWidth": 168,
+        "contentHeight": 186,
+        "contactAnchor": [
+          0.5,
+          0.984375
+        ]
+      },
+      {
+        "stage": 3,
+        "label": "Caramel popcorn",
+        "file": "../grocery/retail/caramelAtelier_stage3.webp",
+        "width": 161,
+        "height": 211,
+        "contentWidth": 155,
+        "contentHeight": 205,
+        "contactAnchor": [
+          0.5,
+          0.985781990521327
+        ]
+      },
+      {
+        "stage": 4,
+        "label": "Caramel pecan gift box",
+        "file": "../grocery/retail/caramelAtelier_stage4.webp",
+        "width": 212,
+        "height": 206,
+        "contentWidth": 206,
+        "contentHeight": 200,
+        "contactAnchor": [
+          0.5,
+          0.9854368932038835
+        ]
+      }
     ]
   },
   "notes": "Native-size alpha crops, not enlarged. Fit each sprite inside a radius-dependent draw box, preserving aspect ratio. Use bottom-center contact anchor."

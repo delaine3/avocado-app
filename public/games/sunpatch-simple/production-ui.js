@@ -237,7 +237,9 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    </div>
    <div class="dialog-actions">${action("handmade",handmade?"Handcrafted ingredients allowed":"Allow handcrafted ingredients")}</div>
    ${mode==="mill"||mode==="creamery"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.filter(key=>rules.confectionery.unlocked(farm,key)).map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
-   ${mode==="chocolateFactory"?`<div class="dialog-actions">${bakery.FACILITIES[mode].products.map(key=>action("product:"+key,bakery.INGREDIENTS[key].name,key===id||Boolean(staged))).join("")}</div>`:""}
+   ${mode==="chocolateFactory"?`<label>Batch product <select data-batch-product ${staged?"disabled":""}>${bakery.FACILITIES[mode].products
+    .filter(key=>key===id||rules.confectionery.unlocked(farm,key))
+    .map(key=>`<option value="${key}" ${key===id?"selected":""}>${bakery.INGREDIENTS[key].name}</option>`).join("")}</select></label>`:""}
    <p>${coin(quote.price)} · ${seconds(quote.durationMs)} · ×${quote.count} · Queue ${site.jobs.length}/${bakery.factoryInfo(farm,mode).tier.queue}
 </p>
    ${mode==="creamery"?`<p>${bakery.staffName(farm,"creamOperator")} · ${bakery.operatorWork(farm,"creamOperator",manual?mode:"").reason}</p>`:""}
@@ -461,7 +463,7 @@ function mount({getFarm,onChange,onProgress,onGrainActive,onNavigate,onRequireme
    {transform:`translate(${to.left+to.width/2-x-20}px,${to.top-y+9}px) scale(.55)`,opacity:.4}],370).finished.then(()=>img.remove(),()=>img.remove());
  }
  dialog.addEventListener("change",event=>{
-  if(event.target===stockChoice){product=stockChoice.value;render();return;}
+  if(event.target===stockChoice||event.target.hasAttribute("data-batch-product")){product=event.target.value;render();return;}
   if(event.target.hasAttribute("data-production-destination")){destination=event.target.value;render();}
  });
  dialog.addEventListener("click",event=>{

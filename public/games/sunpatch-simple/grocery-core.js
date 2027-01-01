@@ -26,7 +26,7 @@ function create(rules){
   if(Object.hasOwn(rules.CROPS,id)||id==="milk"||id==="eggs")return "farm";
   if(Object.hasOwn(b()?.RECIPES||{},id))return "bakery";
   if(Object.hasOwn(root.SunpatchJuicery?.PRODUCTS||{},id)||Object.hasOwn(root.SunpatchCreameryCatalog?.products||{},id))return "cold";
-  if(b()?.PROCESSING[id]?.facility==="creamery")return "cold";
+  if(root.SunpatchConfectionery?.PRODUCTS[id]?.chilled||b()?.PROCESSING[id]?.facility==="creamery")return "cold";
   if(p().isConfectionery(id)||Object.hasOwn(b()?.PROCESSING||{},id)||Object.hasOwn(p().MARKET_INGREDIENTS,id))return "ambient";
   return "";
  }
@@ -92,6 +92,18 @@ function create(rules){
    }else open.set(shelf.type,(open.get(shelf.type)||0)+slot.capacity);
   }
   return {count:id=>stock.get(id)||0,room:id=>(remaining.get(id)||0)+(open.get(shelfType(id))||0)};
+ }
+ function groceryDemand(farm){
+  const demand={};
+  if(!farm.grocery.level)return demand;
+  for(const index of farm.grocery.shelves.keys())for(const slot of displaySlots(farm,index)){
+   if(slot.id)demand[slot.id]=(demand[slot.id]||0)+Math.max(0,slot.capacity-slot.qty);
+  }
+  for(const from of ["grocery-reserved","grocery-freight","grocery-transit","grocery-backroom"]){
+   const stock=p().stockTotals(farm,from);
+   for(const id of Object.keys(demand))demand[id]=Math.max(0,demand[id]-(stock[id]||0));
+  }
+  return demand;
  }
  function putDisplay(f,index,id,qty,expires=0,compartment){
   const s=f.grocery.shelves[index],slots=displaySlots(f,index);let left=qty;
@@ -762,7 +774,7 @@ function create(rules){
   rules.recordCoins(f,earned,"revenue",{category:"wholesale",label:"Processed wholesale",product:id});
   return {...ok("Sold wholesale."),earned};
  }
- return {UPGRADES,BUILDS,STORAGE,storageInfo,storageCosts,upgradeStorage,build,reconcileDisplays,displaySlots,productsOn,displayCount,displayRoom,displayTotals,floor,moveEquipment,removalQuote,removeEquipment,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox,staffCan,freeBoxes,storageRoom,workerPickup,workerPack,workerRelease,workerFinish,workerCheckout};
+ return {UPGRADES,BUILDS,STORAGE,storageInfo,storageCosts,upgradeStorage,build,reconcileDisplays,displaySlots,productsOn,displayCount,displayRoom,displayTotals,groceryDemand,floor,moveEquipment,removalQuote,removeEquipment,storageCapacity,allBoxes,roles,initial,create,category,processed,fits,tier,normalize,buy,price,assign,receive,restock,scan,pay,tick,configure,legacySell,available,reserved,arrive,upgradeAutomation,expense,returnShelf,boxCount,deliveryChoices,dispatch,handleBox,staffCan,freeBoxes,storageRoom,workerPickup,workerPack,workerRelease,workerFinish,workerCheckout};
 }
 const api={UPGRADES,roles,initial,create};if(typeof module==="object"&&module.exports)module.exports=api;root.SunpatchGroceryModule=api;
 })(typeof window==="undefined"?globalThis:window);
