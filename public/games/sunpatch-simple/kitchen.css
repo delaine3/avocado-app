@@ -132,20 +132,23 @@
 .kitchen-cooling > strong,.kitchen-oven-hood {
  font-size:clamp(.83rem,2.5cqw,1.53rem);line-height:1.12;
 }
+/* Keep the decorative rack outside the scrolling layer. Sticky artwork inside
+   a touch scroller can be composited over products in Safari. */
+.kitchen-shelf-stage {
+ position:relative;isolation:isolate;min-width:0;min-height:0;margin-inline-start:4%;
+}
+#kitchenRoom .kitchen-rack-art {
+ position:absolute;inset-inline-start:0;bottom:0;z-index:0;
+ width:100%;height:76%;object-fit:fill;pointer-events:none;display:block;
+}
 .kitchen-shelf {
- position:relative;container-type:size;min-height:0;margin-inline-start:4%;
+ position:relative;z-index:1;container-type:size;min-width:0;min-height:0;height:100%;
  overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;touch-action:pan-x;
  overscroll-behavior-x:contain;overflow-anchor:none;-webkit-overflow-scrolling:touch;
 }
-.kitchen-shelf-stage {
- display:grid;grid-template-rows:minmax(0,1fr);position:relative;width:max-content;min-width:100%;height:100%;min-height:0;
-}
-#kitchenRoom .kitchen-rack-art {
- grid-area:1/1;position:sticky;inset-inline-start:0;align-self:end;
- width:100cqw;height:76%;object-fit:fill;pointer-events:none;display:block;
-}
 .kitchen-shelf-goods {
- grid-area:1/1;position:relative;display:flex;align-items:stretch;box-sizing:border-box;
+ position:relative;display:flex;align-items:stretch;box-sizing:border-box;
+ width:max-content;min-width:100%;height:100%;
 }
 #kitchenRoom .kitchen-stock {
  flex:0 0 max(46px,calc(100cqw / 7));width:max(46px,calc(100cqw / 7));
@@ -333,7 +336,7 @@
  .kitchen-order {padding-inline:2%;padding-bottom:10%;}
  .kitchen-customer-area,.kitchen-cooling {border-radius:8px;}
  .kitchen-oven-label {inset-inline:10%;}
- .kitchen-shelf {margin-inline-start:0;}
+ .kitchen-shelf-stage {margin-inline-start:0;}
  .kitchen-cooling {background-image:linear-gradient(#ffe8b5 65%,#e4a457 66%,#f8cd81 81%,#a76133 94%,#c9884e);background-position:center;background-size:100% 100%;}
 }
 
