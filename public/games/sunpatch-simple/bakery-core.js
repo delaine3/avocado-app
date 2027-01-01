@@ -343,9 +343,11 @@ function normalize(raw,groceryPurchased=false,transitPurchased=false){
  raw=migrateGrainBakery(raw);
  state.level=integer(raw.level,1,BAKERY_TIERS.length-1,0);
  const externalStaff=id=>groceryPurchased&&STAFF[id].facility==="grocery"||transitPurchased&&STAFF[id].facility==="transit";
+ state.dairyLevel=integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0);
+ state.coopLevel=integer(raw.coopLevel,0,COOP_TIERS.length-1,0);
  const hasWorkshop=Object.entries(FACILITIES).some(([id,spec])=>integer(raw.factories?.[id]?.tier,1,spec.tiers.length-1,0));
  // Workshop state belongs to the estate, not to the Bakery building.
- if(!state.level&&!hasWorkshop){restoreStaff(state,raw,externalStaff);return state;}
+ if(!state.level&&!state.dairyLevel&&!state.coopLevel&&!hasWorkshop){restoreStaff(state,raw,externalStaff);return state;}
  const limit=Number.MAX_SAFE_INTEGER;
  state.clock=integer(raw.clock,0,limit,0);
  const savedMenu=raw.dailyMenu;
@@ -358,8 +360,6 @@ function normalize(raw,groceryPurchased=false,transitPurchased=false){
  }
  state.pantryLevel=state.level?integer(raw.pantryLevel,0,PANTRY_TIERS.length-1,0):0;
  state.pantry=inventory(raw.pantry,INGREDIENT_IDS,PANTRY_TIERS[state.pantryLevel].capacity);
- state.dairyLevel=state.level?integer(raw.dairyLevel,0,DAIRY_TIERS.length-1,0):0;
- state.coopLevel=state.level?integer(raw.coopLevel,0,COOP_TIERS.length-1,0):0;
  state.dairyExpansions=state.dairyLevel===DAIRY_TIERS.length-1?integer(raw.dairyExpansions,0,5,0):0;
  state.dairyUpkeepDay=integer(raw.dairyUpkeepDay,0,1e8,0);
  state.coopRuns=state.coopLevel===COOP_TIERS.length-1?integer(raw.coopRuns,0,6,0):0;
@@ -552,7 +552,7 @@ function normalize(raw,groceryPurchased=false,transitPurchased=false){
   }
   factory.jobs.sort((a,b)=>id==="mill"?a.dueAt-b.dueAt||a.id-b.id:a.startedAt-b.startedAt||a.id-b.id);
  }
- restoreStaff(state,raw,id=>state.level||externalStaff(id)||id==="processor"&&hasWorkshop||state.factories[STAFF[id].facility]?.tier>0);
+ restoreStaff(state,raw,id=>state.level||((id==="dairy"||id==="dairyHand")&&state.dairyLevel)||((id==="coop"||id==="coopHand")&&state.coopLevel)||externalStaff(id)||id==="processor"&&hasWorkshop||state.factories[STAFF[id].facility]?.tier>0);
  return state;
 }
 
@@ -585,13 +585,12 @@ function upgradeBakery(farm){
 }
 function nextDairyUpgrade(farm){return DAIRY_TIERS[farm.bakery.dairyLevel+1]||null;}
 function nextCoopUpgrade(farm){return COOP_TIERS[farm.bakery.coopLevel+1]||null;}
-function canExpandLivestock(farm,tier){return farm.bakery.level>0&&!!tier&&enoughCoins(farm,tier.price);}
+function canExpandLivestock(farm,tier){return !!tier&&enoughCoins(farm,tier.price);}
 function canUpgradeDairy(farm){return canExpandLivestock(farm,nextDairyUpgrade(farm));}
 function canUpgradeCoop(farm){return canExpandLivestock(farm,nextCoopUpgrade(farm));}
 function upgradeLivestock(farm,id,action){
  const {level:levelKey,due:clockKey,tiers,starter}=LIVESTOCK[id],state=farm.bakery;
  const tier=tiers[state[levelKey]+1];
- if(!farm.bakery.level)return fail("Build the bakery first.");
  if(!tier)return fail("This building is fully upgraded.");
  if(!canExpandLivestock(farm,tier))return fail(`Save ${tier.price+rules.seedReserve(farm)} gold for ${tier.name}.`);
  rules.recordCoins(farm,-tier.price,"expenses",{label:tier.name});
@@ -2711,7 +2710,7 @@ function tick(farm,deltaMs,now=farm.dayClock,playerKitchen=false,activeDepartmen
  const state=farm.bakery,events=[];
  let handedOver=migrateCafeOrders(state);if(finishSkills(farm,now))handedOver=true;
  if(rules.operations.finishTraining(farm,now))handedOver=true;
- if(!Number.isFinite(deltaMs)||deltaMs<1||!state.level&&!Object.values(state.factories).some(factory=>factory.tier))return {changed:handedOver,events};
+ if(!Number.isFinite(deltaMs)||deltaMs<1||!state.level&&!state.dairyLevel&&!state.coopLevel&&!Object.values(state.factories).some(factory=>factory.tier))return {changed:handedOver,events};
  state.clock+=Math.floor(deltaMs);
  if(state.level)trade.advanceTime(farm,Math.floor(deltaMs),waitingPaused);
  tickPayroll(farm,now,events);
