@@ -52,7 +52,7 @@ function mount({getFarm,onChange,onManage,onRequirement}){
   <main class="kitchen-interior">
    <div class="kitchen-workstations">
     <section class="kitchen-customer-area" aria-label="Customers at the counter"><div class="kitchen-customers"></div></section>
-    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf" tabindex="0" aria-label="Swipe across cooling rack products"><div class="kitchen-shelf-stage"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf-goods"></div></div></div></section>
+    <section class="kitchen-cooling" aria-label="Cooling rack"><strong>Cooling rack</strong><div class="kitchen-shelf-stage"><img class="kitchen-rack-art" alt="" draggable="false"><div class="kitchen-shelf" tabindex="0" aria-label="Swipe across cooling rack products"><div class="kitchen-shelf-goods"></div></div></div></section>
     <section class="kitchen-prep" aria-label="Preparation counter">
      <div class="kitchen-recipe-bar" aria-label="Recipes"></div>
      <div class="kitchen-recipe-decision" hidden></div>
