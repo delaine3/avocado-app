@@ -99,7 +99,7 @@ function mount({getFarm,onChange,onStaff}){
  function supplySummary(f,choices){
   const L=rules.logistics,d=f.operations.driver,g=f.grocery,ops=rules.operations;
   const offer=G.customerOffer(f),boxes=G.allBoxes(f);
-  const customers=f.business.suspended.grocery||!ops.opening(f,"grocery").open?"Store closed":
+  const customers=f.business?.suspended?.grocery||!ops.opening(f,"grocery").open?"Store closed":
    g.queue.length>=G.tier(f).customers?"Customer queue full":
    offer.available.length?"Shopping open":!offer.offered.length?"Customers need stocked displays":
    offer.offered.some(id=>offer.displayed.count(id)>(offer.reservedCounts[id]||0))?"Review shelf prices":"Remaining stock in baskets";
@@ -117,7 +117,7 @@ function mount({getFarm,onChange,onStaff}){
     if(o)return "Tractor en route · "+name(o.product)+" × "+o.qty;
    }
    if(!f.logistics.tier)return "Build Dispatch Office";
-   if(f.business.suspended.logistics)return "Resume Dispatch Office";
+   if(f.business?.suspended?.logistics)return "Resume Dispatch Office";
    if(L.groceryPending(f)){
     if(d.unloading)return "Tractor blocked · free Market or reserve space";
     if(!ops.driverActive(f)||ops.driverUsage(f).needsExtension){
