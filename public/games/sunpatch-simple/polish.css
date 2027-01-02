@@ -508,12 +508,6 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
 .artisan-dialog .sunpatch-scroll { padding: 0 1rem 1rem; }
 .artisan-message:empty { display: none; }
 
-/* Direct recruitment: keep actual hiring actions visible, not nested in interviews. */
-.recruit-housing {margin-block:8px;min-width:0;}
-.recruit-housing h4 {margin:4px 0;}
-.recruit-home-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:6px;}
-.recruit-home-grid > .workforce-slot {margin:0;min-width:0;display:flex;flex-direction:column;gap:3px;}
-.recruit-home-grid button {margin-top:auto;max-width:100%;white-space:normal;min-height:44px;}
 .agency-primary {
  display:grid;
  grid-template-columns:minmax(0,1fr) auto;
@@ -541,6 +535,29 @@ dialog .guide-task-badge {position:sticky;bottom:0;left:auto;transform:none;box-
  .agency-primary > button {justify-self:start;width:auto;}
 }
 .agency-fallback {margin-top:9px;}
+
+/* Recruitment uses the same touch targets in the Office and at workplaces. */
+.staffing-post,.regular-offer,.post-summary {padding:12px;border-radius:12px;}
+.staffing-post {align-items:center;gap:12px;}
+.staffing-post:not(:has(>.operations-actions)) {grid-template-columns:minmax(0,1fr);}
+.regular-offers {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px;margin:12px 0;}
+.regular-offer {display:flex;flex-direction:column;align-items:stretch;gap:7px;min-width:0;background:#fffdf5;border:1px solid #d7bd93;}
+.regular-offer:first-child {background:#f4f8dd;border-color:#99ad5e;}
+.regular-offer small,.post-summary small {display:block;line-height:1.4;}
+.post-summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;background:#f7e8c3;}
+:is(.shift-resolution,.staffing-post,.regular-offer) :is(button,summary),.operations-dialog [data-op^="agency-"] {
+ min-height:46px;max-width:100%;white-space:normal;line-height:1.25;padding:10px 14px;
+}
+.regular-offer summary {cursor:pointer;color:#51442e;border-top:1px solid #d7bd93;}
+:is(.staffing-post,.regular-offer) button:is([data-op=recruit],[data-op=cover],[data-value^="gap|"]):enabled {
+ background:#38612e;color:#fffdf5;border-color:#294b21;box-shadow:0 2px 0 #24431b;
+}
+.operations-dialog [data-op=agency-quick],.shift-resolution [data-op=temp-hire] {background:#fff7e2;color:#65411d;}
+.shift-resolution .shift-alternatives {margin:12px 0;}
+@media(max-width:660px){
+ .staffing-post {grid-template-columns:1fr;}
+ .staffing-post .operations-actions {justify-content:start;}
+}
 
 /* seed-select-width-fix */
 #seedSelect {

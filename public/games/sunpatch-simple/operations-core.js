@@ -140,7 +140,7 @@ function create(rules){
  const identityFor=(farm,id)=>Object.hasOwn(identityState(farm).people,id)?identityState(farm).people[id]:identities.agencyIdentity(id);
  const offerIdentity=(farm,slot,name)=>identities.registry.offer(identityState(farm),slot,name);
  const acceptIdentity=(farm,slot)=>identities.registry.accept(identityState(farm),slot);
- const identityUnavailable="No new identities are available in the estate catalogue.";
+ const identityUnavailable="No applicant is available. Reopen this position to refresh candidates or assign a qualified employee.";
  const candidateSlot=(key,index)=>"applicant:"+key+"|"+index;
  const directSlot=key=>"direct:"+key;
  const legacyFull=name=>Object.hasOwn(surnames,name)?name+" "+surnames[name]:identities.normalizeName(name);
@@ -182,7 +182,7 @@ function create(rules){
   for(const [site,manager] of Object.entries(workforce.managers))if(!manager.worker)add(manager,"manager:"+site,"","legacy:manager:"+site);
   if(farm.neighborhood.administrator)add(farm.neighborhood.administrator,"administrator");
   const employed=new Set(entries.map(entry=>entry.record.identity).filter(Boolean));
-  for(const [slot,id] of Object.entries(identityState(farm).offers))if(employed.has(id))acceptIdentity(farm,slot);
+  for(const [slot,id] of Object.entries(identityState(farm).offers))if(employed.has(id)||identityFor(farm,id)?.kind==="dependent")acceptIdentity(farm,slot);
   const assigned=identities.registry.repair(identityState(farm),entries);
   for(const row of roster(farm))if(row.worker.hired){
    const record=workforce.people[row.key]??=employeeRecord();
@@ -333,12 +333,27 @@ function create(rules){
   delete life.pending[code];
   return success(entry.name+" · "+(choice==="approve"?"agreed":choice==="decline"?"declined":"deferred")+".");
  }
+ // A position belongs to a built workplace. Its current shift can be
+ // staffed by relief even when there is no permanent employee.
+ function positionOpen(farm,key){
+  if(key==="market")return Boolean(farm.market);
+  if(key==="hauler")return rules.ownsCarrier(farm,3)&&farm.unlocked>=rules.HAULER.unlockAt;
+  const [role,id]=key.split(":");
+  switch(role){
+   case "field":case "planter":case "relief":
+    return rules.fieldOpened(farm,Number(id))&&(role==="relief"||farm.unlocked>=(role==="field"?rules.FIELD_WORKERS:rules.PLANTERS)[id].unlockAt);
+   case "bakery":return bakeryPosition(farm,key);
+   case "restaurant":return farm.restaurant?.built&&rules.restaurant.roleAvailable(farm,id);
+   case "civic":return farm.neighborhood.open&&Boolean(farm.neighborhood.services[id]);
+   case "reserve":return farm.farmhouse>=4&&Number(id)>=0&&Number(id)<reliefCapacity(farm);
+   default:return false;
+  }
+ }
+ function regularVacancy(farm,row){
+  return Boolean(row&&!row.worker.hired&&positionOpen(farm,row.key));
+ }
  function recruitOptions(farm,key,row=rosterRow(farm,key)){
-  const facility=row&&key.startsWith("bakery:")&&bakeryVacancy(farm,key);
-  const civic=row&&key.startsWith("civic:");
-  const relief=row&&key.startsWith("relief:")&&rules.fieldOpened(farm,Number(key.slice(7)));
-  const planterVacancy=row&&key.startsWith("planter:")&&row.status!=="locked";
-   if(!row||row.worker.hired||!(row.status==="available"||planterVacancy||facility||relief||civic))return [];
+  if(!regularVacancy(farm,row)||key!==row.key)return [];
   const site=department(key),bakery=root.SunpatchBakery;
   const skill=topics(farm,key)[0];
   const products=!bakery?[]:site==="bakery"&&key==="bakery:baker"?Object.keys(bakery.RECIPES).filter(id=>farm.bakery?.licenses[id]):
@@ -362,18 +377,16 @@ function create(rules){
   return {...failure([...reasons,...(quote.shortfall?[`${quote.shortfall.toLocaleString()} gold short${quote.reserve?" · Includes "+quote.reserve+" reserved for seeds":""}`]:[])].join(" · ")),shortfall:quote.shortfall};
  }
  function recruit(farm,key,index,home="",terms=""){
-  const candidate=recruitOptions(farm,key).find(option=>option.id===index);
-  if(!candidate){
-   const remaining=identities.registry.size?"This applicant is unavailable or the estate catalogue has no unused entries.":"The identity catalogue could not be loaded.";
-   return failure(remaining);
-  }
+  const row=rosterRow(farm,key);
+  if(!regularVacancy(farm,row))return failure(row?.worker.hired?"This position is already filled.":"This position requires an open workplace. Check its equipment and upgrades.");
+  const candidate=recruitOptions(farm,key,row).find(option=>option.id===index);
+  if(!candidate)return failure(identityUnavailable);
   if(terms==="negotiate")candidate.wage=candidate.minimum;
   if(terms==="referral"&&candidate.referral)candidate.fee=Math.max(candidate.fee-Math.ceil(candidate.fee*.12),rosterRow(farm,key).spec.hirePrice);
   if(terms==="development"&&!candidate.levels[topics(farm,key)[0]])return failure("This position has no role training available.");
   const housing=rules.neighborhood.applicant(farm,key,index,candidate.wage,home);
   const cash=costFailure(farm,candidate.fee+candidate.wage+housing.housingFee,housing.blockers);
   if(cash)return cash;
-  const row=rosterRow(farm,key);
   let result;
   hiring.set(farm,candidateSlot(key,index));
   try{result=row.hire(housing.home);}finally{hiring.delete(farm);}
@@ -897,7 +910,7 @@ function create(rules){
  }
  function coverageQuote(farm,key,index){
   const row=rosterRow(farm,key),id=staffingSite(key);
-  if(!id||!row||row.status==="locked"||!businessTier(farm,id)&&!extraHoursSite(farm,id)||!SHIFTS[index]||(!index&&!row.worker.hired))return null;
+  if(!id||!row||!positionOpen(farm,key)||!businessTier(farm,id)&&!extraHoursSite(farm,id)||!SHIFTS[index]||(!index&&!row.worker.hired))return null;
   const wage=Math.round(row.spec.dailyWage*SHIFTS[index].premium);
   const fee=row.spec.hirePrice,staff=farm.operations.workforce.extra[key]?.[index];
   const record=person(farm,key);
@@ -2017,8 +2030,11 @@ function create(rules){
   return true;
  }
  function bakeryVacancy(farm,key){
+  return bakeryPosition(farm,key)&&!farm.bakery.staff[key.slice(7)].hired;
+ }
+ function bakeryPosition(farm,key){
   const bakery=root.SunpatchBakery,id=key.slice(7),site=department(key);
-  if(!bakery?.STAFF[id]||farm.bakery.staff[id].hired)return false;
+  if(!bakery?.STAFF[id]||!farm.bakery.staff[id])return false;
   if(site==="grocery"){
    const level=({groceryCashier2:2,groceryCashier3:3,groceryCashier4:4})[id]||1;
    return farm.grocery.level>0&&(farm.grocery.equipment?.counters||farm.grocery.level)>=level;
@@ -2373,12 +2389,8 @@ function create(rules){
   const key=row.key,site=department(key);
   if(site==="restaurant")return Boolean(farm.restaurant.built);
   if(key.startsWith("reserve:")||key==="bakery:processor"||/^relief:/.test(key))return false;
-  if(site)return (!root.SunpatchBakery.STAFF[key.slice(7)]?.expansion||root.SunpatchBakery.extraLineOpen(farm,key.slice(7)))&&(site!=="logistics"||logisticsPosition(farm,key))&&Boolean(businessTier(farm,site))&&!farm.business.suspended[site]&&
-   (key!=="bakery:counter"||farm.bakery.level>=4)&&
-   (key!=="bakery:dairyHand"||farm.bakery.dairyLevel>=4)&&(key!=="bakery:coopHand"||farm.bakery.coopLevel>=3);
-  return key.startsWith("civic:")||key==="hauler"&&rules.ownsCarrier(farm,3)||/^(field|planter):/.test(key)&&
-   rules.fieldOpened(farm,Number(key.split(":")[1]))&&(farm.unlocked>=row.spec.unlockAt||
-    key.startsWith("field:")&&(row.worker.hired||extraStaff(farm,key)));
+  return !farm.business.suspended[site]&&(positionOpen(farm,key)||
+   key.startsWith("field:")&&rules.fieldOpened(farm,Number(key.slice(6)))&&(row.worker.hired||extraStaff(farm,key)));
  }
  // Course catalogue derived from the same requirements used for staff coverage.
  // Includes future services even when their buildings or individual posts are not yet open.
@@ -3555,7 +3567,7 @@ function create(rules){
  }
  function failure(message){return {ok:false,message};}
  function success(message){return {ok:true,message};}
- return {teamTrainingQuote,trainFacilityTeam,teamTrainingSignature,initial,SCHEDULES,RESERVE,RELIEF_OFFICES,foodSafetyRequired,foodSafetyReady,roleRequirement,roleTopics,roleMissing,roleReady,certifiedTopics,hasTopic,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualificationGuide,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,vacantShift,assignGap,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,agencyOnly,agencyPlan,bookAgencyPlan,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,permanentReliefQuote,placeRelief,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingSuites,startTrainingSuite,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,approvalReady,estateApprovalReady,decideRequest,promotionInfo,wellbeing,performanceMorale,employeeOutage,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,cachedBunkCount,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
+ return {positionOpen,regularVacancy,teamTrainingQuote,trainFacilityTeam,teamTrainingSignature,initial,SCHEDULES,RESERVE,RELIEF_OFFICES,foodSafetyRequired,foodSafetyReady,roleRequirement,roleTopics,roleMissing,roleReady,certifiedTopics,hasTopic,reserveHire,reliefCapacity,reliefOfficeQuote,expandRelief,assignBackup,schedule,scheduledRest,setSchedule,qualifies,qualifiedRoles,qualificationGuide,qualifiedProducts,coverageDay,coverageWeek,tickRota,normalize,normalizePeople,previousIdentity,canonicalIdentity,clearIdentityMigration,householdPerson,identityFor,employmentBlock,employmentCandidate,nameAdministrator,appointAdministrator,briefing,civicOnCommute,staffingSlot,gapAt,gapOptions,reliefTraining,vacantShift,assignGap,bookGap,releaseGap,reliefShift,setReliefShift,reliefBookings,lifeProfile,estateRequests,decideEstate,trackBriefing,readBriefing,unreadBriefing,housingCompensation,employeeRecord,civicWorker,payCivic,agencyShiftPrice,tempQuote,dateTempQuote,hireTemp,agencyOnly,agencyPlan,bookAgencyPlan,bakeryVacancy,uncovered,openCoverOptions,assignOpenCover,reservedDuty,managerProfile,managerCourse,trainManager,recruitOptions,recruit,employeeName,employeeVisual,displayName,workingPerson:currentTraining,employeeDuty,noteAction,costFailure,HOURS,SHIFTS,BUSINESS,clock,department,staffingSite,logisticsPosition,opening,hoursQuote,upgradeHours,person,extraStaff,workforceWage,coverageQuote,hireCoverage,dismissCoverage,transferEmployee,permanentReliefQuote,placeRelief,transferOptions,transferVacancies,transferQuote,transferTimingBlock,developmentOptions,trainingSuites,startTrainingSuite,trainingDeveloped,startDevelopment,progressDevelopment,vacancyTransfers,commutes,commuteArrival,overtimeQuote,bookOvertime,overtimeBooked,overtimePending,requests,approvalReady,estateApprovalReady,decideRequest,promotionInfo,wellbeing,performanceMorale,employeeOutage,applyServiceMorale,leaveImpact,supervisorLevel,SKILLS,topics,topicQuote,trainTopic,trainingBlockers,isBakeryTraining,bakeryTrainingTime,activeTraining,finishTopics,finishTraining,practiceQuote,reliefAssignment,proficiency,coverSuggestions,coverIdentity,onLeave,agencyQuote,laterCoverage,personalCoverage,personalStations,personalCover,releasePersonal,managerQuote,appointManager,releaseManager,withRoster,managerTick,managerReports,reportAction,dismissReport,payrollForecast,assets,cachedBunkCount,fertilizer,fertilize,useFertilizer,condition,wear,use,serviceInfo,service,efficiency,
   routinePrice,CARGO_BODIES,FERTILIZERS,FERTILIZER_TIERS,cargoBody,upgradeCargoBody,tractor,upgradeTractor,recordTrip,RENTAL_HOURS,tractorRental,rentalQuote,rentTractor,rentalNotice,markRentalNotice,DRIVERS,SERVICE_HOURS,WEAR_RATES,WEAR_GRACE_MS,driverQuote,driverCapacity,driverCargo,driverActive,driverUsage,driverNotice,markDriverNotice,hireDriver,endDriver,tickDriver,roster,rosterRow,payInfo,startEmployment,dismiss,
   pay,shift,trainedRate,fieldWorkTiming,tractorMotion,trainingPrice,train,UPGRADES,WORK_DELAYS,RAISES,FERTILIZER_USES,DRIVER_PRICE,DRIVER_CAPACITY};
 }

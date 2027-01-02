@@ -220,6 +220,17 @@ async function routeAssets(context) {
         transactions:state.production.cash.recent.filter(item=>item.label.startsWith("Developed ")).length};
       },
       developmentFunds(value){state.coins=value;operationsUI.render(true);},
+      recruitmentFixture(upgrade){
+       const lane=window.SunpatchSimple.neighborhood;
+       if(!upgrade){
+        Object.assign(state,{coins:4990000,unlocked:48,farmhouse:5});
+        lane.buyDistrict(state);
+        lane.buildService(state,"utilities");
+        lane.buildService(state,"safety");
+       }
+       lane.buildHome(state,"meadow");
+       operationsUI.render(true);
+      },
       starter(){return {coins:state.coins,beds:state.unlocked};},
       setJuiceryTestFunds(coins){state.coins=coins;juiceryUI.render(true);},
       dismissEstateBriefing(){
@@ -1217,6 +1228,50 @@ async function artisanJourney(page,name,width,height){
  console.log(name,width+"x"+height,"Bakery, Juicery, Confectionery and Sugarworks gameplay, both profile entries and reload");
 }
 
+async function recruitmentJourney(browser){
+ const context=await browser.newContext({hasTouch:true,viewport:{width:1194,height:834}});
+ try{
+  await routeAssets(context);
+  const page=await context.newPage(),errors=[];
+  page.on("pageerror",e=>errors.push(e.message));
+  await page.goto(url);
+  await page.locator("#loading").waitFor({state:"hidden"});
+  assert.deepEqual(await page.evaluate(()=>window.layoutAudit.starter()),{coins:12,beds:1});
+  await recruitFromGaps(page);
+  assert.deepEqual(errors,[]);
+  console.log("Touch recruitment passed in both iPad orientations");
+ }finally{await context.close();}
+}
+async function recruitFromGaps(page){
+ const office=page.locator(".operations-dialog[open]");
+ const action=(op,id)=>office.locator('[data-op="'+op+'"][data-value^="'+id+'"]:visible').first();
+ await page.evaluate(()=>window.layoutAudit.open("operations","gaps"));
+ await action("alert","gap|market|").tap();
+ const hire=action("recruit","market|0|");
+ assert.ok(await hire.isDisabled());
+ assert.match(await office.innerText(),/363 gold\s+short/);
+ assert.equal(await office.locator("#operationsTitle").innerText(),"Staff this shift");
+ await page.evaluate(()=>window.layoutAudit.developmentFunds(1000));
+ assert.ok((await hire.boundingBox()).height>=44);
+ await hire.tap();
+ assert.equal(await office.locator("#operationsTitle").innerText(),"Vacancies");
+ assert.equal(await action("alert","gap|market|").count(),0);
+ await page.setViewportSize({width:834,height:1194});
+ await page.evaluate(()=>window.layoutAudit.recruitmentFixture(false));
+ await action("alert","gap|field:0|").tap();
+ assert.match(await office.innerText(),/Needs housing quality 2/);
+ await page.evaluate(()=>window.layoutAudit.recruitmentFixture(true));
+ await action("recruit","field:0|1|meadow").tap();
+ assert.equal(await action("alert","gap|field:0|").count(),0);
+ await action("alert","gap|field:1|").tap();
+ await action("recruit","field:1|0|").tap();
+ await action("agency-quick","field:2|").tap();
+ await action("recruit","field:2|0|").tap();
+ assert.equal(await office.locator("#operationsTitle").innerText(),"Vacancies");
+ assert.equal(await action("recruit","field:2|0|").count(),0);
+ assert.equal(await office.evaluate(el=>el.scrollWidth>el.clientWidth+1),false);
+}
+
 async function freshFarmJourney(browser,name){
  for(const [managed,fault] of [[false,false],[false,true],[true,true]]){
   const context=await browser.newContext({hasTouch:true,viewport:{width:390,height:844}});
@@ -1302,7 +1357,7 @@ async function estateIntegrationJourney(page,name,width,height){
  const office=page.locator(".operations-dialog[open]");
  assert.equal(await office.locator("#operationsTitle").textContent(),"Juicery management");
  if(!(await read()).operator){
-  await office.getByText("Interview Juicery operator candidates",{exact:true}).tap();
+  await office.locator('button[data-op="recruit"][data-value^="bakery:juiceOperator|"]').filter({hasText:/Hire regular staff/}).first().waitFor();
   await office.locator('button[data-op="recruit"][data-value^="bakery:juiceOperator|"]:enabled').first().tap();
   assert.ok((await read()).operator);
  }
@@ -1984,7 +2039,8 @@ async function restaurantJourney(page,name,width,height){
  const hire=office.locator('[data-op="recruit"][data-value^="restaurant:chef|"]:visible:enabled').first();
  await tap(hire);
  await page.waitForFunction(()=>window.layoutAudit.restaurantState().room.staff.chef.hired);
- await tap(office.getByRole("button",{name:"← Back",exact:true}));
+ await office.waitFor({state:"hidden"});
+ await room.getByRole("heading",{name:"Restaurant staff"}).waitFor();
  await tap(button("Dining room"));
  await phase("seated");
  const next=(await read()).room.parties[0].id;
@@ -2361,7 +2417,7 @@ if(require.main===module)(async()=>{
   const engine=browserName==="webkit"?webkit:chromium;
   const options=browserName==="chromium"?{executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox","--disable-dev-shm-usage"]}:{};
   const browser=await engine.launch(options);
-  try{if(process.env.SUNPATCH_FRESH_BOOT)await freshFarmJourney(browser,browserName);else await run(browser,browserName);}finally{await browser.close();}
+  try{if(process.env.SUNPATCH_RECRUITMENT)await recruitmentJourney(browser);else if(process.env.SUNPATCH_FRESH_BOOT)await freshFarmJourney(browser,browserName);else await run(browser,browserName);}finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});
 
 module.exports={estate};

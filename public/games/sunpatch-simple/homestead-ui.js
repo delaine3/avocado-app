@@ -100,7 +100,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
    ${button("dairy","Dairy")+button("coop","Chicken coop")}</div>
    <h3>${rules.FIELDS[field].shortName} relief hand</h3><p class="bakery-detail">${hired?(relief==="working"?"On shift":"Off shift"):"Adds another worker who waters and harvests in this field."}</p>
    <div class="dialog-actions">${hired?button("dismiss","Dismiss relief hand"):
-    priced(farm,"hire",`Hire · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,rules.RELIEF.hirePrice+rules.RELIEF.dailyWage,relief==="available"?[]:["Field or housing requirement incomplete"])}
+    priced(farm,"hire",`Hire regular staff · ${crew<bunks?"Bunk":"Commuter"} · ${gold(rules.RELIEF.hirePrice+rules.RELIEF.dailyWage)}`,rules.RELIEF.hirePrice+rules.RELIEF.dailyWage,rules.operations.positionOpen(farm,"relief:"+field)?[]:["Open the field first"])}
    ${blocked?button("require-beds",`Open farm beds · ${farm.unlocked} / ${next.farmBeds}`):""}
    ${next?priced(farm,"upgrade",`${next.name} · ${gold(next.price)}`,next.price,blocked?[needed]:[]):""}</div>
    <p class="bakery-detail">Relief wage ${gold(rules.RELIEF.dailyWage)} per shift.</p>
@@ -134,7 +134,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
  function open(next="house",showStaff=false){
   if(dialog.open||document.querySelector("dialog[open]"))return;
   const staffing=dialog.querySelector(".local-animal-staff");
-  staffing.hidden=next==="house";staffing.open=showStaff;
+  staffing.hidden=next==="house";staffing.open=showStaff||next!=="house"&&rules.operations.bakeryVacancy(getFarm(),"bakery:"+next);
   staffing.querySelector("[data-local-workforce]").dataset.localWorkforce=next==="house"?"":next;
   mode=next;previous="";notice.hidden=true;resetInput();
   title.textContent=mode==="house"?"🏡 Farmhouse":bakery.LIVESTOCK[mode].icon+" "+bakery.LIVESTOCK[mode].label;
@@ -154,7 +154,7 @@ function mount({artisan,getFarm,getField,onChange,workers,planters,hauler,market
    dialog.close();links[action]?.();return;
   }
   const farm=getFarm(),field=getField();
-  const houseActions={upgrade:rules.upgradeHouse,hire:rules.hireRelief,dismiss:rules.dismissRelief};
+  const houseActions={upgrade:rules.upgradeHouse,hire:()=>rules.housingUsed(farm)<rules.housingCapacity(farm)?rules.hireRelief(farm,field):rules.operations.recruit(farm,"relief:"+field,0,"commute"),dismiss:rules.dismissRelief};
   const animalActions={"expand-dairy":bakery.expandDairy,"expand-run":bakery.expandCoopRun,upgrade:mode==="dairy"?bakery.upgradeDairy:bakery.upgradeCoop,
    animal:bakery.buyAnimal,collect:(farm,id)=>bakery.collectAnimals(farm,id,{destination:"split",player:true})};
   const result=mode==="house"?houseActions[action](farm,field):

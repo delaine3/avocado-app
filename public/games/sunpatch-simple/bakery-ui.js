@@ -613,10 +613,11 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
    if(entry.heading.textContent!==bakery.staffName(farm,id))setText(entry.heading,bakery.staffName(farm,id));
    setText(entry.details,`Per farm day · ${gold(wage)}`);
    const labels={working:"On shift",training:"Training",unqualified:"Required training missing",closed:"Closed · opens at 09:00",offshift:"No employee on this shift",leave:"On leave",unpaid:"Off shift · wage unpaid",available:"Available",locked:"Needs a bunk or the relevant building"};
-   setText(entry.status,labels[status]||status);
-   entry.hire.hidden=worker.hired;
-   entry.hire.disabled=!bakery.canHireStaff(farm,id);
-   explain(entry.hire,farm,bakery.STAFF[id].hirePrice+bakery.STAFF[id].dailyWage,status==="locked"?[farmRules.housingUsed(farm)>=farmRules.housingCapacity(farm)?"No free bunk":"Relevant workplace not available"]:[]);
+   const vacant=ops.bakeryVacancy(farm,key),cost=bakery.STAFF[id].hirePrice+base;
+   setText(entry.status,vacant?(capacity.used>=capacity.capacity?"Available · Commuter":"Available"):labels[status]||status);
+   entry.hire.hidden=!vacant;
+   entry.hire.disabled=!vacant||!farmRules.affordability(farm,cost).ok;
+   if(vacant)explain(entry.hire,farm,cost,[]);
    entry.dismiss.hidden=!worker.hired;
    if(!entry.assignment)continue;
    entry.assignment.hidden=!worker.hired;
@@ -863,7 +864,7 @@ function mount({getFarm,onChange,onLivestock,onFarmhouse,onService,onProduction,
   process:bakery.process,
   "upgrade-factory":bakery.upgradeFactory,
   "start-process":bakery.startProcess,
-  "hire-staff":bakery.hireStaff,
+  "hire-staff":(farm,id)=>farmRules.housingUsed(farm)<farmRules.housingCapacity(farm)?bakery.hireStaff(farm,id):farmRules.operations.recruit(farm,"bakery:"+id,0,"commute"),
   "dismiss-staff":bakery.dismissStaff,
   serve:bakery.serve,
   wholesale:farm=>bakery.wholesale(farm),
