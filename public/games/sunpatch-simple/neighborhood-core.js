@@ -928,12 +928,16 @@ function create(rules){
   if(!household.commute)blockers.push(...serviceNeeds(farm,household,household.essentials,undefined,true).map(issue=>issue.message));
   return {household,home:selected,blockers,allowance,housingFee:allowance*20};
  }
- function applicantHomes(farm,key,index,wage){
+ function applicantHomes(farm,key,index,wage,unavailable){
   if(!state(farm).open)return [];
   const household=profile(farm,key,index,wage);
   const homes=builtHomes(farm).flatMap(home=>{
    const offer=applicant(farm,key,index,wage,home.id);
-   return offer.blockers.length?[]:[{...home, vacant:vacancies(farm,home.id),offer}];
+   if(offer.blockers.length){
+    unavailable?.push({name:home.name,blockers:offer.blockers});
+    return [];
+   }
+   return [{...home,vacant:vacancies(farm,home.id),offer}];
   });
   return rankHomes(household,homes);
  }

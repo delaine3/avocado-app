@@ -1060,15 +1060,14 @@ function fieldWorkerStatus(s,index,now=s.dayClock){
  return s.unlocked>=FIELD_WORKERS[index].unlockAt?"available":"locked";
 }
 function canHireFieldWorker(s,index,now=s.dayClock){
- if(fieldWorkerStatus(s,index,now)!=="available")return false;
+ if(!operations.positionOpen(s,"field:"+index)||s.fieldWorkers[index].hired)return false;
  const {hirePrice,dailyWage}=FIELD_WORKERS[index];
  return s.coins>=hirePrice+dailyWage+seedReserve(s);
 }
 function hireFieldWorker(s,index,now=s.dayClock){
- const status=fieldWorkerStatus(s,index,now);
- if(status==="locked")return {ok:false,message:"Unlock more beds to hire a worker here."};
+ if(!operations.positionOpen(s,"field:"+index))return {ok:false,message:"Unlock more beds to hire a worker here."};
  const worker=FIELD_WORKERS[index],price=worker.hirePrice+worker.dailyWage;
- if(status!=="available")return {ok:false,message:worker.name+" is already hired."};
+ if(s.fieldWorkers[index].hired)return {ok:false,message:worker.name+" is already hired."};
  if(!canHireFieldWorker(s,index,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire "+worker.name+"."};
  const identity=operations.employmentBlock(s,"field:"+index,worker.name);
  if(identity)return {ok:false,message:identity};
@@ -1096,12 +1095,12 @@ function haulerStatus(s,now=s.dayClock){
  return operations.shift(s,"hauler",s.hauler,now);
 }
 function canHireHauler(s,now=s.dayClock){
- return haulerStatus(s,now)==="available"&&s.coins>=HAULER.hirePrice+HAULER.dailyWage+seedReserve(s);
+ return operations.positionOpen(s,"hauler")&&!s.hauler.hired&&s.coins>=HAULER.hirePrice+HAULER.dailyWage+seedReserve(s);
 }
 function hireHauler(s,now=s.dayClock){
- const status=haulerStatus(s,now),price=HAULER.hirePrice+HAULER.dailyWage;
- if(status==="locked")return {ok:false,message:"Unlock six beds and a wheelbarrow to hire a hauler."};
- if(status!=="available")return {ok:false,message:"The hauler is already hired."};
+ const price=HAULER.hirePrice+HAULER.dailyWage;
+ if(!operations.positionOpen(s,"hauler"))return {ok:false,message:"Unlock six beds and a wheelbarrow to hire a hauler."};
+ if(s.hauler.hired)return {ok:false,message:"The hauler is already hired."};
  if(!canHireHauler(s,now))return {ok:false,message:"Save "+(price+seedReserve(s))+" gold to hire the hauler."};
  const identity=operations.employmentBlock(s,"hauler",HAULER.name);
  if(identity)return {ok:false,message:identity};

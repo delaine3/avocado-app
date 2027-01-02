@@ -2529,14 +2529,13 @@ function staffStatus(farm,id,now=farm.dayClock){
  if(counterLevel>(farm.grocery.equipment?.counters||farm.grocery.level))return "locked";
  const state=farm.bakery,staff=state.staff[id];
  if(staff.hired||rules.operations.extraStaff(farm,"bakery:"+id,now))return rules.operations.shift(farm,"bakery:"+id,staff,now);
- const {used,capacity}=staffCapacity(farm);
- const facility=STAFF[id].facility==="transit"?rules.transit?.staffAvailable(farm,id):STAFF[id].facility==="logistics"?rules.operations.logisticsPosition(farm,"bakery:"+id):STAFF[id].facility==="grocery"?farm.grocery.level:id==="juiceOperator"?farm.juicery.tier:id==="marketAssistant"?farm.market.secondCounter:STAFF[id].facility?state.factories[STAFF[id].facility]?.tier:id==="processor"?Object.values(state.factories).some(factory=>factory.tier):
-  Object.hasOwn(LIVESTOCK,id)?state[LIVESTOCK[id].level]:
-  id==="dairyHand"?state.dairyLevel>=4:id==="coopHand"?state.coopLevel>=3:id==="counter"?state.level>=4:state.level;
- return facility&&used<capacity?"available":"locked";
+ return bunkVacancy(farm,id)?"available":"locked";
+}
+function bunkVacancy(farm,id){
+ return rules.operations.bakeryVacancy(farm,"bakery:"+id)&&rules.housingUsed(farm)<rules.housingCapacity(farm);
 }
 function canHireStaff(farm,id,now=farm.dayClock){
- if(staffStatus(farm,id,now)!=="available")return false;
+ if(!bunkVacancy(farm,id))return false;
  const {hirePrice,dailyWage}=STAFF[id];
  return enoughCoins(farm,hirePrice+dailyWage);
 }
